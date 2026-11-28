@@ -103,7 +103,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const [history] = await connection.query("SELECT migration, sha256 FROM schema_migrations ORDER BY migration");
     assert.deepEqual(history.map(({ migration }) => migration), [
       "001_initial_schema.sql", "002_master_service_operator_catalogue.sql", "003_scheme_versions_and_audit.sql",
-      "004_scheme_default.sql", "005_customer_scheme_assignments.sql",
+      "004_scheme_default.sql", "005_customer_scheme_assignments.sql", "006_scheme_operator_pricing.sql",
     ]);
     for (const { migration, sha256 } of history) {
       const sql = await readFile(new URL(`../../../database/migrations/${migration}`, import.meta.url), "utf8");
@@ -177,7 +177,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       [firstDraft.id, actor],
     ), fkError);
 
-    // SQL-only lifecycle fixture. Admin APIs do not publish.
+    // Set up a legacy published fixture independently of the new pricing workflow.
     await assert.rejects(connection.execute("UPDATE scheme_versions SET status = 'published' WHERE id = ?", [firstDraft.id]),
       { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
     await connection.execute("UPDATE scheme_versions SET status = 'published', published_by = ?, published_at = NOW() WHERE id = ?",
@@ -185,7 +185,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const path = `/${scheme.id}/versions/${firstDraft.id}`;
     assert.equal((await request(path, 200)).status, "published");
     await request(`${path}/services/${diamondId}`, 409, { method: "PUT", body: { status: 0 } });
-    await request(`${path}/publish`, 404, { method: "POST" });
+    await request(`${path}/publish`, 409, { method: "POST" });
     await assert.rejects(connection.execute(addService, [firstDraft.id, diamondId]), immutable);
     await assert.rejects(connection.execute("UPDATE scheme_services SET status = 0 WHERE scheme_version_id = ?", [firstDraft.id]), immutable);
     await assert.rejects(connection.execute("DELETE FROM scheme_services WHERE scheme_version_id = ?", [firstDraft.id]), immutable);
@@ -472,5 +472,81 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     assert.equal(firstHistory.length, concurrent[1].changedCount === 2 ? 3 : 2);
     assert.equal((await request(`/customers/${first}/assignment-history?limit=1`, 200)).pagination.total, firstHistory.length);
     await request(`/${target.id}/deactivate`, 200, { method: "POST" });
+  });
+
+  await t.test("persists operator rules, fails closed on missing or inactive pricing, and freezes published configurations", async (pricingTest) => {
+    const scheme = await request("", 201, { method: "POST", body: { code: "PRICE-" + suffix, name: "Pricing " + suffix } });
+    const path = `/${scheme.id}/versions/${scheme.initialVersion.id}`;
+    const [diamond] = (await request(path + "/services", 200)).items;
+    const servicePath = `${path}/services/${diamond.serviceId}`;
+    const opsPath = servicePath + "/operators";
+    const operators = await request(opsPath, 200);
+    assert.deepEqual(operators.map(({ code }) => code), ["MASTERCARD", "RUPAY", "VISA", "UPI"]);
+    assert.ok(operators.every(({ pricing, approved }) => pricing === null && approved));
+    await request(path + "/publish", 409, { method: "POST" });
+    await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
+    await request(path + "/publish", 409, { method: "POST" });
+    const pricePath = opsPath + "/" + operators[0].id + "/pricing";
+    const rules = {
+      charge: { type: "flat", value: "1.20" },
+      cashback: { type: "slab", slabs: [
+        { upTo: "500.00", type: "flat", value: "0.25" },
+        { upTo: null, type: "percentage", value: "1.1250" },
+      ] },
+    };
+    await request(pricePath, 400, { method: "PUT", body: { charge: rules.charge } });
+    await request(pricePath, 403, { method: "PUT", body: rules, subject: customer });
+    assert.deepEqual(await request(pricePath, 200, { method: "PUT", body: rules }), rules);
+    assert.deepEqual((await request(opsPath, 200))[0].pricing, rules);
+    await request(path + "/publish", 409, { method: "POST" });
+    for (const { id } of operators.slice(1)) {
+      await request(opsPath + "/" + id + "/pricing", 200, { method: "PUT", body: {
+        charge: { type: "percentage", value: "0.125" }, cashback: { type: "disabled" },
+      } });
+    }
+
+    // Use an inactive service outside the catalogue suite's verified Diamond 4 / BBPS fixtures.
+    const [[inactive]] = await connection.query("SELECT CAST(id AS CHAR) AS id FROM services WHERE code = 'DTH'");
+    const upi = operators.find(({ code }) => code === "UPI");
+    const inactivePath = `${path}/services/${inactive.id}`;
+    await request(inactivePath, 200, { method: "PUT", body: { status: 0 } });
+    await connection.execute("INSERT INTO service_operators (service_id, operator_id, status) VALUES (?, ?, 0)", [inactive.id, upi.id]);
+    try {
+      const [mapping] = await request(inactivePath + "/operators", 200);
+      assert.equal(mapping.approved, false);
+      await request(inactivePath + "/operators/" + upi.id + "/pricing", 409, { method: "PUT", body: rules });
+    } finally {
+      await connection.execute("DELETE FROM service_operators WHERE service_id = ? AND operator_id = ?", [inactive.id, upi.id]);
+    }
+
+    const published = await request(path + "/publish", 200, { method: "POST" });
+    assert.equal(published.status, "published");
+    await request(pricePath, 409, { method: "PUT", body: rules });
+    const keys = [published.id, diamond.serviceId, operators[0].id];
+    await assert.rejects(connection.execute(`
+      UPDATE scheme_operator_pricing SET charge = JSON_OBJECT('type', 'disabled')
+      WHERE scheme_version_id = ? AND service_id = ? AND operator_id = ?`, keys), immutable);
+    await assert.rejects(connection.execute(`
+      DELETE FROM scheme_operator_pricing WHERE scheme_version_id = ? AND service_id = ? AND operator_id = ?`, keys), immutable);
+    await assert.rejects(connection.execute(`
+      INSERT INTO scheme_operator_pricing (scheme_version_id, service_id, operator_id, charge, cashback)
+      VALUES (?, ?, ?, JSON_OBJECT(), JSON_OBJECT())`, keys), immutable);
+
+    const clone = await request(path + "/clone", 201, { method: "POST" });
+    const clonePath = `/${scheme.id}/versions/${clone.id}`;
+    const cloneOperators = `${clonePath}/services/${diamond.serviceId}/operators`;
+    assert.deepEqual((await request(cloneOperators, 200))[0].pricing, rules);
+    const appendAudit = model.appendAudit;
+    const failure = pricingTest.mock.method(model, "appendAudit", (conn, event) => appendAudit(conn, { ...event, actor: "999999" }));
+    await request(clonePath + "/publish", 503, { method: "POST" });
+    failure.mock.restore();
+    assert.equal((await request(path, 200)).status, "published");
+    assert.equal((await request(clonePath, 200)).status, "draft");
+    await request(clonePath + "/publish", 200, { method: "POST" });
+    assert.equal((await request(path, 200)).status, "retired");
+    assert.deepEqual((await request(opsPath, 200))[0].pricing, rules);
+    const [[audit]] = await connection.execute(`SELECT new_state AS state FROM scheme_audit_events
+      WHERE scheme_id = ? AND scheme_version_id = ? AND action = 'SCHEME_PRICING_PUBLISHED'`, [scheme.id, clone.id]);
+    assert.deepEqual(audit.state.retiredVersionIds, [published.id]);
   });
 });

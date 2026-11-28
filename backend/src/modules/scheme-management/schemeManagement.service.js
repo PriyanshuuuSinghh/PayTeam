@@ -1,5 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
 import ApiError from "../../utils/ApiError.js";
 import model from "./schemeManagement.model.js";
+import pricingModel from "./schemePricing.model.js";
+import { parsePricing } from "./schemePricing.validator.js";
 import { requireDefaultScheme, resolveCustomerScheme } from "./schemeResolution.js";
 import { parseId, parsePagination, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment } from "./schemeManagement.validator.js";
 
@@ -46,6 +49,7 @@ function schemeState({ code, name, description, status }) {
 async function addDraft(connection, schemeId, actor, sourceVersionId = null) {
   const version = await model.insertDraft(connection, schemeId, actor);
   await model.initializeServices(connection, version.id, sourceVersionId);
+  if (sourceVersionId) await pricingModel.clonePricing(connection, sourceVersionId, version.id);
   await model.appendAudit(connection, {
     schemeId, versionId: version.id, actor, action: sourceVersionId ? "DRAFT_CLONED" : "DRAFT_CREATED",
     after: { versionNumber: version.versionNumber, status: version.status, sourceVersionId },
@@ -202,12 +206,13 @@ function configureService(rawId, rawVersionId, rawServiceId, body, actor) {
   const serviceId = parseId(rawServiceId, "service");
   const status = parseConfiguration(body);
   return write(async (connection) => {
+    await requireScheme(schemeId, connection, true);
     const version = await requireVersion(schemeId, versionId, connection, true);
     if (version.status !== "draft") throw new ApiError(409, "Only draft service configuration can change");
     const master = await model.findMasterService(connection, serviceId);
     if (!master) throw new ApiError(404, "Master service not found");
     if (status === 1 && master.status !== 1) throw new ApiError(409, "Master service is inactive");
-    const current = await model.findLinkedService(connection, versionId, serviceId);
+    const current = await model.findLinkedService(versionId, serviceId, connection);
     if (current?.status === status) return current;
     const updated = await model.saveLinkedService(connection, versionId, serviceId, status, Boolean(current));
     await model.appendAudit(connection, {
@@ -219,8 +224,78 @@ function configureService(rawId, rawVersionId, rawServiceId, body, actor) {
   });
 }
 
+function listPricingOperators(rawId, rawVersionId, rawServiceId) {
+  const schemeId = parseId(rawId, "scheme");
+  const versionId = parseId(rawVersionId, "version");
+  const serviceId = parseId(rawServiceId, "service");
+  return database(async () => {
+    await requireVersion(schemeId, versionId);
+    const service = await model.findLinkedService(versionId, serviceId);
+    if (!service) throw new ApiError(404, "Service is not linked to this version");
+    return pricingModel.listOperators(versionId, serviceId);
+  });
+}
+
+function configurePricing(rawId, rawVersionId, rawServiceId, rawOperatorId, body, actor) {
+  const schemeId = parseId(rawId, "scheme");
+  const versionId = parseId(rawVersionId, "version");
+  const serviceId = parseId(rawServiceId, "service");
+  const operatorId = parseId(rawOperatorId, "operator");
+  const pricing = parsePricing(body);
+  return write(async (connection) => {
+    await requireScheme(schemeId, connection, true);
+    const version = await requireVersion(schemeId, versionId, connection, true);
+    if (version.status !== "draft") throw new ApiError(409, "Only draft pricing can change");
+    const operator = await pricingModel.findOperator(connection, versionId, serviceId, operatorId);
+    if (!operator) throw new ApiError(404, "No catalogue mapping for this version, service and operator");
+    if (operator.approved !== 1) throw new ApiError(409, "This operator mapping is inactive");
+    if (isDeepStrictEqual(pricing, { charge: operator.charge, cashback: operator.cashback })) return pricing;
+    const before = operator.charge === null ? null : { serviceId, operatorId, charge: operator.charge, cashback: operator.cashback };
+    await pricingModel.savePricing(connection, versionId, serviceId, operatorId, pricing, before !== null);
+    await model.appendAudit(connection, {
+      schemeId, versionId, actor, action: "DRAFT_OPERATOR_PRICING_CONFIGURED",
+      before, after: { serviceId, operatorId, ...pricing },
+    });
+    return pricing;
+  });
+}
+
+function publishPricing(rawId, rawVersionId, body, actor) {
+  const schemeId = parseId(rawId, "scheme");
+  const versionId = parseId(rawVersionId, "version");
+  validateEmptyAction(body);
+  return write(async (connection) => {
+    await requireScheme(schemeId, connection, true);
+    const version = await requireVersion(schemeId, versionId, connection, true);
+    if (version.status !== "draft") throw new ApiError(409, "Only draft versions can be published");
+    const rows = await pricingModel.publicationRows(connection, versionId);
+    if (!rows.length) throw new ApiError(409, "Enable at least one service before publishing");
+    const unconfigured = new Map(rows.map(({ serviceId, serviceName }) => [serviceId, serviceName]));
+    for (const row of rows) {
+      if (row.approved !== 1) continue;
+      unconfigured.delete(row.serviceId);
+      try {
+        parsePricing({ charge: row.charge, cashback: row.cashback });
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        throw new ApiError(409, `Configure valid charge and cashback for ${row.serviceName} / ${row.operatorCode}`);
+      }
+    }
+    if (unconfigured.size) {
+      throw new ApiError(409, `${unconfigured.values().next().value} has no approved operator mappings`);
+    }
+    const retiredVersionIds = await pricingModel.publishVersion(connection, schemeId, versionId, actor);
+    await model.appendAudit(connection, {
+      schemeId, versionId, actor, action: "SCHEME_PRICING_PUBLISHED",
+      before: { status: "draft" }, after: { status: "published", retiredVersionIds },
+    });
+    return requireVersion(schemeId, versionId, connection);
+  });
+}
+
 export {
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, listServices, configureService,
   setSchemeStatus, replaceDefault, getCustomerResolution,
   listAssignmentOptions, listAssignmentHistory, assignCustomers,
+  listPricingOperators, configurePricing, publishPricing,
 };

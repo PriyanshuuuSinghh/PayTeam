@@ -20,7 +20,7 @@ export const adminNavigationGroups = [
     { label: "Reconciliation", icon: ClipboardList, path: "/admin/reconciliation", unavailable: true },
   ] },
   { label: "Business Management", items: [
-    { label: "Scheme Manager", icon: Settings, path: "/admin/schemes", unavailable: true },
+    { label: "Scheme Manager", icon: Settings, path: "/admin/schemes" },
     { label: "Support & Complaints", icon: MessageCircle, path: "/admin/support", unavailable: true },
   ] },
   { label: "System", items: [

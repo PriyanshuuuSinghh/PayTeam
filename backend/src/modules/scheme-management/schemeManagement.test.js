@@ -9,6 +9,7 @@ import { errorHandler, notFound } from "../../middlewares/error.middleware.js";
 import authModel from "../auth/auth.model.js";
 import model from "./schemeManagement.model.js";
 import { requireDefaultScheme } from "./schemeResolution.js";
+import { parsePricing } from "./schemePricing.validator.js";
 import { parseAssignment, parseConfiguration, parseCreate, parseId, parsePagination, parseUpdate, validateEmptyAction } from "./schemeManagement.validator.js";
 
 test("scheme input validation restricts metadata and validates identifiers, pagination and draft changes", () => {
@@ -43,6 +44,20 @@ test("default lookup fails closed when the configured row is missing", async () 
     },
   };
   await assert.rejects(requireDefaultScheme(connection), { statusCode: 503, code: "SERVICE_UNAVAILABLE" });
+});
+
+test("operator pricing normalizes exact decimals and rejects ambiguous or incomplete rules", () => {
+  const disabled = { type: "disabled" };
+  assert.deepEqual(parsePricing({ charge: { type: "flat", value: "1.2" }, cashback: { type: "percentage", value: "0.125" } }),
+    { charge: { type: "flat", value: "1.20" }, cashback: { type: "percentage", value: "0.1250" } });
+  const slabs = { type: "slab", slabs: [{ upTo: "900.01", type: "flat", value: "2" }, { upTo: null, type: "percentage", value: "3" }] };
+  assert.equal(parsePricing({ charge: slabs, cashback: disabled }).charge.slabs[1].value, "3.0000");
+  for (const charge of [undefined, { type: "flat", value: 0 }, { type: "flat", value: "-1" },
+    { type: "flat", value: "1.001" }, { type: "percentage", value: "100.0001" }, { type: "disabled", value: "0" },
+    { type: "slab", slabs: [{ upTo: "1", type: "flat", value: "0" }, { upTo: "1", type: "flat", value: "0" }, slabs.slabs[1]] },
+    { type: "slab", slabs: [slabs.slabs[0], { ...slabs.slabs[1], upTo: "1000" }] }]) {
+    assert.throws(() => parsePricing({ charge, cashback: disabled }), { statusCode: 400 });
+  }
 });
 
 test("customer scheme assignment accepts bounded, unique decimal-string identifiers", () => {
@@ -96,7 +111,9 @@ test("scheme admin routes enforce existing authentication and the feature flag",
     ["GET", "/1/versions/1/services"], ["PUT", "/1/versions/1/services/1"],
     ["POST", "/1/activate"], ["POST", "/1/deactivate"], ["PUT", "/1/default"], ["GET", "/customers/1/resolution"],
     ["GET", "/assignment-options"], ["GET", "/customers/1/assignment-history"],
-    ["PUT", "/customers/1/assignment"], ["PUT", "/customers/assignments"]]) {
+    ["PUT", "/customers/1/assignment"], ["PUT", "/customers/assignments"],
+    ["POST", "/1/versions/1/publish"], ["GET", "/1/versions/1/services/1/operators"],
+    ["PUT", "/1/versions/1/services/1/operators/1/pricing"]]) {
     assert.equal((await request(path, { method })).status, 401);
     assert.equal((await request(path, { method, id: "2" })).status, 403);
   }
@@ -105,7 +122,7 @@ test("scheme admin routes enforce existing authentication and the feature flag",
   assert.equal((await request("/18446744073709551616", { id: "1" })).status, 400);
   assert.equal((await request("/1", { method: "PATCH", id: "1", body: { status: 1 } })).status, 400);
   assert.equal((await request("/1/versions", { method: "POST", id: "1", body: { status: "published" } })).status, 400);
-  assert.equal((await request("/1/versions/1/publish", { method: "POST", id: "1" })).status, 404);
+  assert.equal((await request("/1/versions/1/publish", { method: "POST", id: "1", body: { force: true } })).status, 400);
   assert.equal((await request("/customers/assignments", { method: "PUT", id: "1", body: { schemeId: "1", customerIds: [] } })).status, 400);
   assert.equal(db.mock.callCount(), 0);
 });

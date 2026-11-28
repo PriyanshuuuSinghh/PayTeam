@@ -28,9 +28,15 @@ const listAssignmentOptions = respond((req) => service.listAssignmentOptions(req
 const listAssignmentHistory = respond((req) => service.listAssignmentHistory(req.params.userId, req.query));
 const assignCustomer = respond((req) => service.assignCustomers(req.body, req.user.id, req.params.userId));
 const assignCustomers = respond((req) => service.assignCustomers(req.body, req.user.id));
+const listPricingOperators = respond((req) =>
+  service.listPricingOperators(req.params.schemeId, req.params.versionId, req.params.serviceId));
+const configurePricing = respond((req) =>
+  service.configurePricing(req.params.schemeId, req.params.versionId, req.params.serviceId, req.params.operatorId, req.body, req.user.id));
+const publishPricing = respond((req) => service.publishPricing(req.params.schemeId, req.params.versionId, req.body, req.user.id));
 
 export {
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, cloneVersion, listServices,
   configureService, activateScheme, deactivateScheme, replaceDefault, getCustomerResolution,
   listAssignmentOptions, listAssignmentHistory, assignCustomer, assignCustomers,
+  listPricingOperators, configurePricing, publishPricing,
 };

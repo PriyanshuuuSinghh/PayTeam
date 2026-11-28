@@ -20,7 +20,10 @@ router.get("/:schemeId/versions", controller.listVersions);
 router.post("/:schemeId/versions", controller.createDraft);
 router.get("/:schemeId/versions/:versionId", controller.getVersion);
 router.post("/:schemeId/versions/:versionId/clone", controller.cloneVersion);
+router.post("/:schemeId/versions/:versionId/publish", controller.publishPricing);
 router.get("/:schemeId/versions/:versionId/services", controller.listServices);
 router.put("/:schemeId/versions/:versionId/services/:serviceId", controller.configureService);
+router.get("/:schemeId/versions/:versionId/services/:serviceId/operators", controller.listPricingOperators);
+router.put("/:schemeId/versions/:versionId/services/:serviceId/operators/:operatorId/pricing", controller.configurePricing);
 
 export default router;

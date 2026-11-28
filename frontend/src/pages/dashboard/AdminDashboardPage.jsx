@@ -7,11 +7,12 @@ import UserSettings from '../user/UserSettings';
 import { getUnavailableAdminModule } from '../../features/admin/adminNavigation';
 import { Card, CardContent } from '../../components/ui/card';
 import { Construction } from 'lucide-react';
-import { loadAdminKycReview, loadAdminUserTable } from '../../features/admin/adminPageLoaders';
+import { loadAdminKycReview, loadAdminSchemeManager, loadAdminUserTable } from '../../features/admin/adminPageLoaders';
 import UserProfile from '../user/UserProfile';
 
 const AdminKycReview = lazy(loadAdminKycReview);
 const AdminUserTable = lazy(loadAdminUserTable);
+const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const ActionModal = lazy(() => import('../../features/admin/modals/ActionModal').then(module => ({ default: module.ActionModal })));
 const AddAgentModal = lazy(() => import('../../features/admin/modals/AddAgentModal').then(module => ({ default: module.AddAgentModal })));
 
@@ -67,6 +68,7 @@ export default function AdminDashboardPage({ onPermittedRolesChange }) {
   const isDashboard = Boolean(matchPath('/admin/dashboard', location.pathname));
   const isKycRoute = Boolean(matchPath('/admin/kyc', location.pathname));
   const isSettingsRoute = Boolean(matchPath('/admin/settings', location.pathname));
+  const isSchemesRoute = Boolean(matchPath('/admin/schemes', location.pathname));
   const unavailableModule = getUnavailableAdminModule(location.pathname);
   const selectedRole = permittedRoles.find((role) => String(role.id) === requestedRoleId);
   const directoryRoleId = selectedRole ? String(selectedRole.id) : '';
@@ -93,7 +95,7 @@ export default function AdminDashboardPage({ onPermittedRolesChange }) {
   }, [isDirectoryRoute, location.pathname, directoryRoleId, setAddAgentModalOpen]);
 
   if (isCreateRoute) return <Navigate to="/admin/users" replace />;
-  if (!(isProfileRoute || isDirectoryRoute || isDashboard || isKycRoute || isSettingsRoute || unavailableModule)) {
+  if (!(isProfileRoute || isDirectoryRoute || isDashboard || isKycRoute || isSettingsRoute || isSchemesRoute || unavailableModule)) {
     return <Navigate to="/admin/dashboard" replace />;
   }
 
@@ -118,6 +120,8 @@ export default function AdminDashboardPage({ onPermittedRolesChange }) {
             </div>
           ) : isSettingsRoute ? (
             <UserSettings />
+          ) : isSchemesRoute ? (
+            <AdminSchemeManager />
           ) : unavailableModule ? (
             <Card className="admin-glass-menu mx-auto max-w-7xl rounded-2xl border py-0 ring-0">
               <CardContent className="flex items-start gap-3 p-5 sm:p-6">
