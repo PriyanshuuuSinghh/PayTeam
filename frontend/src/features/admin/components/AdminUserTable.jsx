@@ -1,4 +1,4 @@
-import React from "react";
+import { useState } from "react";
 import {
   Search,
   Download,
@@ -8,6 +8,12 @@ import {
   Eye,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import SchemeAssignmentModal from "../modals/SchemeAssignmentModal";
+
+function canAssignScheme(member) {
+  return Number(member.role_id) === 2 && member.status === "active" &&
+    (typeof member.id === "string" ? /^[1-9]\d*$/.test(member.id) : Number.isSafeInteger(member.id) && member.id > 0);
+}
 
 export function AdminUserTable({
   getCurrentRoleTitle = () => "All Users",
@@ -24,8 +30,21 @@ export function AdminUserTable({
   selectedRoleId = "",
   metricView = false,
 }) {
+  const [selected, setSelected] = useState(() => new Set());
+  const [assignmentCustomers, setAssignmentCustomers] = useState(null);
+  const selectedCustomers = filteredMembers.filter((member) => selected.has(String(member.id)) && canAssignScheme(member));
+
+  function toggleCustomer(id, checked) {
+    setSelected((previous) => {
+      const next = new Set(previous);
+      if (checked) next.add(String(id));
+      else next.delete(String(id));
+      return next;
+    });
+  }
+
   return (
-    <div className="space-y-5 max-w-7xl mx-auto pb-10">
+    <div className="admin-glass-workview mx-auto max-w-7xl space-y-4 pb-8">
       {/* ── Breadcrumb & Page Title ───────────────────────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
@@ -49,7 +68,7 @@ export function AdminUserTable({
         <button
           onClick={() => setAddAgentModalOpen(true)}
           disabled={!selectedRoleId}
-          className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs px-4 py-2 rounded-xl transition shadow-2xs flex items-center gap-2 cursor-pointer self-start sm:self-auto disabled:opacity-50"
+          className="admin-glass-selected bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-4 py-2 rounded-xl flex items-center gap-2 cursor-pointer self-start sm:self-auto disabled:opacity-50"
         >
           <Plus className="w-4 h-4 text-white" strokeWidth={2.25} />
           <span>Create User</span>
@@ -57,9 +76,9 @@ export function AdminUserTable({
       </div>
 
       {/* ── All Users Table Panel Container (User Dashboard Style) ── */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden hover:shadow-sm transition-shadow">
+      <div className="admin-glass-card overflow-hidden rounded-2xl border">
         {/* Header Summary */}
-        <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-slate-900">
               {getCurrentRoleTitle()} Records
@@ -68,6 +87,14 @@ export function AdminUserTable({
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
+            {!isLoadingUsers && !loadError && selectedCustomers.length > 0 && (
+              <button type="button" className="gw-chip" onClick={() => setAssignmentCustomers(selectedCustomers)}>
+                Assign scheme to {selectedCustomers.length} selected
+              </button>
+            )}
+            {selected.size > 0 && <button type="button" className="gw-chip" onClick={() => setSelected(new Set())}>
+              Clear selection
+            </button>}
             <span className="px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200/80 font-bold rounded-xl text-xs">
               {isLoadingUsers || loadError ? "—" : filteredMembers.length + " found"}
             </span>
@@ -79,7 +106,7 @@ export function AdminUserTable({
                   filteredMembers
                 )
               }
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl font-semibold transition cursor-pointer hover:shadow-sm text-xs"
+              className="admin-glass-control flex items-center gap-1.5 px-3.5 py-2 border border-white text-slate-700 rounded-xl font-semibold cursor-pointer text-sm"
             >
               <Download className="w-4 h-4 text-black" />
               <span>Export CSV</span>
@@ -88,7 +115,7 @@ export function AdminUserTable({
         </div>
 
         {/* Search & Filter Toolbar */}
-        <div className="p-4 sm:p-5 bg-slate-50/40 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="admin-glass-workview-toolbar p-3 sm:px-5 border-b flex flex-col md:flex-row md:items-center justify-between gap-3">
           {/* Search Input */}
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -257,6 +284,14 @@ export function AdminUserTable({
                       {/* Action Button */}
                       <td className="py-4 px-5 text-center align-middle">
                         <div className="inline-flex items-center gap-1">
+                          {canAssignScheme(m) && <>
+                            <input type="checkbox" checked={selected.has(String(m.id))}
+                              disabled={!selected.has(String(m.id)) && selected.size >= 100}
+                              aria-label={`Select ${m.name} (#${m.id}) for scheme assignment`}
+                              onChange={(event) => toggleCustomer(m.id, event.target.checked)} />
+                            <button type="button" className="gw-chip" onClick={() => setAssignmentCustomers([m])}
+                              aria-label={`Assign scheme to ${m.name} (#${m.id})`}>Scheme</button>
+                          </>}
                           <Link to={`/admin/users/${m.id}?roleId=${encodeURIComponent(selectedRoleId)}`} className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition border border-slate-200 inline-flex items-center justify-center" title="View user profile">
                             <Eye className="w-4 h-4 text-black" />
                           </Link>
@@ -277,6 +312,13 @@ export function AdminUserTable({
           </table>
         </div>
       </div>
+      {assignmentCustomers && (
+        <SchemeAssignmentModal customers={assignmentCustomers} onClose={() => setAssignmentCustomers(null)}
+          onAssigned={() => {
+            setSelected(new Set());
+            setAssignmentCustomers(null);
+          }} />
+      )}
     </div>
   );
 }
