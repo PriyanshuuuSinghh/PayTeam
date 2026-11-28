@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import FormDialog from "../../../components/workspace/FormDialog";
 import { assignCustomerSchemes, fetchCustomerSchemeResolution, fetchSchemeAssignmentOptions } from "../services/adminApi";
+import { readSchemeManager } from "../services/schemeManagerApi";
 
-export default function SchemeAssignmentModal({ customers, onClose, onAssigned }) {
+export default function SchemeAssignmentModal({ customers, onClose, onAssigned, preferredSchemeId }) {
   const customerId = customers.length === 1 ? String(customers[0].id) : null;
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState(null);
-  const [schemeId, setSchemeId] = useState("");
+  const [schemeId, setSchemeId] = useState(preferredSchemeId ?? "");
   const [resolution, setResolution] = useState(null);
   const [resolutionUnavailable, setResolutionUnavailable] = useState(false);
   const [loadingError, setLoadingError] = useState("");
@@ -16,12 +17,15 @@ export default function SchemeAssignmentModal({ customers, onClose, onAssigned }
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchSchemeAssignmentOptions(offset, controller.signal).then(setPage).catch((error) => {
+    const request = preferredSchemeId
+      ? readSchemeManager(`/${preferredSchemeId}`, controller.signal).then((scheme) => ({ items: scheme.status === 1 ? [scheme] : [] }))
+      : fetchSchemeAssignmentOptions(offset, controller.signal);
+    request.then(setPage).catch((error) => {
       if (controller.signal.aborted) return;
       setLoadingError(error.response?.status === 404 ? "Scheme assignments are unavailable." : "Unable to load active schemes.");
     });
     return () => controller.abort();
-  }, [offset]);
+  }, [offset, preferredSchemeId]);
 
   useEffect(() => {
     if (!customerId) return;
@@ -40,7 +44,7 @@ export default function SchemeAssignmentModal({ customers, onClose, onAssigned }
 
   async function submit(event) {
     event.preventDefault();
-    if (!schemeId || saving) return;
+    if (!page?.items.some((scheme) => scheme.id === schemeId) || saving) return;
     setSaving(true);
     setSavingError("");
     try {
@@ -67,7 +71,9 @@ export default function SchemeAssignmentModal({ customers, onClose, onAssigned }
         </div>}
         {resolutionUnavailable && !loadingError && <p role="status" className="text-xs text-slate-600">Current assignment could not be loaded.</p>}
         {loadingError ? <p role="alert">{loadingError}</p> : !page ? <p role="status">Loading active schemes…</p> : page.items.length === 0 ? (
-          <p role="status">No active schemes on this page.</p>
+          <p role="status">{preferredSchemeId ? "The selected scheme is inactive." : "No active schemes on this page."}</p>
+        ) : preferredSchemeId ? (
+          <p>Assign to <strong>{page.items[0].name}</strong> ({page.items[0].code})</p>
         ) : (
           <label className="block font-semibold text-slate-700">
             Active scheme
@@ -92,7 +98,7 @@ export default function SchemeAssignmentModal({ customers, onClose, onAssigned }
         <div className="flex justify-end gap-2">
           <button type="button" className="gw-chip" disabled={saving} onClick={onClose}>Cancel</button>
           <button type="submit" className="admin-glass-selected rounded-xl px-3 py-2 disabled:opacity-50"
-            disabled={!schemeId || saving}>{saving ? "Assigning…" : "Assign scheme"}</button>
+            disabled={!page?.items.some((scheme) => scheme.id === schemeId) || saving}>{saving ? "Assigning…" : "Assign scheme"}</button>
         </div>
       </form>
     </FormDialog>

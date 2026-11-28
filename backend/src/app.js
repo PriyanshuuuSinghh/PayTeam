@@ -8,6 +8,7 @@ import { measureApiLatency } from "./modules/admin/platformHealth/requestLatency
 import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
+import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
@@ -55,6 +56,9 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);
+if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
+  app.use("/api/pricing", pricingPreviewRoutes);
+}
 // Financial services remain unregistered until PayTeam's KYC approval and
 // scheme-eligibility authorization contract is implemented and approved.
 

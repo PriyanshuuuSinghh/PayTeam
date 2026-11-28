@@ -29,6 +29,8 @@ export function AdminUserTable({
   loadError,
   selectedRoleId = "",
   metricView = false,
+  preferredSchemeId = null,
+  schemeManagerReturn = null,
 }) {
   const [selected, setSelected] = useState(() => new Set());
   const [assignmentCustomers, setAssignmentCustomers] = useState(null);
@@ -77,6 +79,10 @@ export function AdminUserTable({
 
       {/* ── All Users Table Panel Container (User Dashboard Style) ── */}
       <div className="admin-glass-card overflow-hidden rounded-2xl border">
+        {schemeManagerReturn && <div className="admin-glass-workview-toolbar flex flex-wrap items-center justify-between gap-2 border-b p-3">
+          <span>Choose active customers for the selected scheme.</span>
+          <Link className="gw-chip" to={schemeManagerReturn}>Return to scheme</Link>
+        </div>}
         {/* Header Summary */}
         <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -313,7 +319,7 @@ export function AdminUserTable({
         </div>
       </div>
       {assignmentCustomers && (
-        <SchemeAssignmentModal customers={assignmentCustomers} onClose={() => setAssignmentCustomers(null)}
+        <SchemeAssignmentModal customers={assignmentCustomers} preferredSchemeId={preferredSchemeId} onClose={() => setAssignmentCustomers(null)}
           onAssigned={() => {
             setSelected(new Set());
             setAssignmentCustomers(null);

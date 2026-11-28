@@ -45,10 +45,12 @@ test("scheme management on the disposable MySQL upgrade fixture", {
   t.after(() => pool.end());
   const { default: model } = await import("./schemeManagement.model.js");
   const { default: router } = await import("../admin/admin.routes.js");
+  const { default: previewRoutes } = await import("./pricingPreview.routes.js");
   const { notFound, errorHandler } = await import("../../middlewares/error.middleware.js");
   const app = express();
   app.use(express.json());
   app.use("/api/admin", router);
+  app.use("/api/pricing", previewRoutes);
   app.use(notFound, errorHandler);
   const http = app.listen(0, "127.0.0.1");
   t.after(() => new Promise((resolve) => http.close(resolve)));
@@ -56,7 +58,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
   const actor = "30001";
   const customer = "30002";
 
-  async function request(path, expectedStatus, { method = "GET", body, subject = actor } = {}) {
+  async function request(path, expectedStatus, { method = "GET", body, subject = actor, base = "/api/admin/schemes" } = {}) {
     const headers = { "Content-Type": "application/json" };
     if (subject) {
       const token = jwt.sign({}, getAuthConfig().secret, {
@@ -64,7 +66,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       });
       headers.Authorization = `Bearer ${token}`;
     }
-    const response = await fetch(`http://127.0.0.1:${http.address().port}/api/admin/schemes${path}`, {
+    const response = await fetch(`http://127.0.0.1:${http.address().port}${base}${path}`, {
       method, headers, body: JSON.stringify(body),
     });
     const payload = await response.json();
@@ -103,7 +105,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const [history] = await connection.query("SELECT migration, sha256 FROM schema_migrations ORDER BY migration");
     assert.deepEqual(history.map(({ migration }) => migration), [
       "001_initial_schema.sql", "002_master_service_operator_catalogue.sql", "003_scheme_versions_and_audit.sql",
-      "004_scheme_default.sql", "005_customer_scheme_assignments.sql",
+      "004_scheme_default.sql", "005_customer_scheme_assignments.sql", "006_scheme_operator_pricing.sql", "007_pricing_quotes.sql",
     ]);
     for (const { migration, sha256 } of history) {
       const sql = await readFile(new URL(`../../../database/migrations/${migration}`, import.meta.url), "utf8");
@@ -177,7 +179,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       [firstDraft.id, actor],
     ), fkError);
 
-    // SQL-only lifecycle fixture. Admin APIs do not publish.
+    // Set up a legacy published fixture independently of the new pricing workflow.
     await assert.rejects(connection.execute("UPDATE scheme_versions SET status = 'published' WHERE id = ?", [firstDraft.id]),
       { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
     await connection.execute("UPDATE scheme_versions SET status = 'published', published_by = ?, published_at = NOW() WHERE id = ?",
@@ -185,7 +187,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const path = `/${scheme.id}/versions/${firstDraft.id}`;
     assert.equal((await request(path, 200)).status, "published");
     await request(`${path}/services/${diamondId}`, 409, { method: "PUT", body: { status: 0 } });
-    await request(`${path}/publish`, 404, { method: "POST" });
+    await request(`${path}/publish`, 409, { method: "POST" });
     await assert.rejects(connection.execute(addService, [firstDraft.id, diamondId]), immutable);
     await assert.rejects(connection.execute("UPDATE scheme_services SET status = 0 WHERE scheme_version_id = ?", [firstDraft.id]), immutable);
     await assert.rejects(connection.execute("DELETE FROM scheme_services WHERE scheme_version_id = ?", [firstDraft.id]), immutable);
@@ -472,5 +474,188 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     assert.equal(firstHistory.length, concurrent[1].changedCount === 2 ? 3 : 2);
     assert.equal((await request(`/customers/${first}/assignment-history?limit=1`, 200)).pagination.total, firstHistory.length);
     await request(`/${target.id}/deactivate`, 200, { method: "POST" });
+  });
+
+  await t.test("persists operator rules, fails closed on missing or inactive pricing, and freezes published configurations", async (pricingTest) => {
+    const scheme = await request("", 201, { method: "POST", body: { code: "PRICE-" + suffix, name: "Pricing " + suffix } });
+    const path = `/${scheme.id}/versions/${scheme.initialVersion.id}`;
+    const [diamond] = (await request(path + "/services", 200)).items;
+    const servicePath = `${path}/services/${diamond.serviceId}`;
+    const opsPath = servicePath + "/operators";
+    const operators = await request(opsPath, 200);
+    assert.deepEqual(operators.map(({ code }) => code), ["MASTERCARD", "RUPAY", "VISA", "UPI"]);
+    assert.ok(operators.every(({ pricing, approved }) => pricing === null && approved));
+    await request(path + "/publish", 409, { method: "POST" });
+    await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
+    await request(path + "/publish", 409, { method: "POST" });
+    const pricePath = opsPath + "/" + operators[0].id + "/pricing";
+    const rules = {
+      charge: { type: "flat", value: "1.20" },
+      cashback: { type: "slab", slabs: [
+        { upTo: "500.00", type: "flat", value: "0.25" },
+        { upTo: null, type: "percentage", value: "1.1250" },
+      ] },
+    };
+    await request(pricePath, 400, { method: "PUT", body: { charge: rules.charge } });
+    await request(pricePath, 403, { method: "PUT", body: rules, subject: customer });
+    assert.deepEqual(await request(pricePath, 200, { method: "PUT", body: rules }), rules);
+    assert.deepEqual((await request(opsPath, 200))[0].pricing, rules);
+    await request(path + "/publish", 409, { method: "POST" });
+    for (const { id } of operators.slice(1)) {
+      await request(opsPath + "/" + id + "/pricing", 200, { method: "PUT", body: {
+        charge: { type: "percentage", value: "0.125" }, cashback: { type: "disabled" },
+      } });
+    }
+
+    // Use an inactive service outside the catalogue suite's verified Diamond 4 / BBPS fixtures.
+    const [[inactive]] = await connection.query("SELECT CAST(id AS CHAR) AS id FROM services WHERE code = 'DTH'");
+    const upi = operators.find(({ code }) => code === "UPI");
+    const inactivePath = `${path}/services/${inactive.id}`;
+    await request(inactivePath, 200, { method: "PUT", body: { status: 0 } });
+    await connection.execute("INSERT INTO service_operators (service_id, operator_id, status) VALUES (?, ?, 0)", [inactive.id, upi.id]);
+    try {
+      const [mapping] = await request(inactivePath + "/operators", 200);
+      assert.equal(mapping.approved, false);
+      await request(inactivePath + "/operators/" + upi.id + "/pricing", 409, { method: "PUT", body: rules });
+    } finally {
+      await connection.execute("DELETE FROM service_operators WHERE service_id = ? AND operator_id = ?", [inactive.id, upi.id]);
+    }
+
+    const published = await request(path + "/publish", 200, { method: "POST" });
+    assert.equal(published.status, "published");
+    await request(pricePath, 409, { method: "PUT", body: rules });
+    const keys = [published.id, diamond.serviceId, operators[0].id];
+    await assert.rejects(connection.execute(`
+      UPDATE scheme_operator_pricing SET charge = JSON_OBJECT('type', 'disabled')
+      WHERE scheme_version_id = ? AND service_id = ? AND operator_id = ?`, keys), immutable);
+    await assert.rejects(connection.execute(`
+      DELETE FROM scheme_operator_pricing WHERE scheme_version_id = ? AND service_id = ? AND operator_id = ?`, keys), immutable);
+    await assert.rejects(connection.execute(`
+      INSERT INTO scheme_operator_pricing (scheme_version_id, service_id, operator_id, charge, cashback)
+      VALUES (?, ?, ?, JSON_OBJECT(), JSON_OBJECT())`, keys), immutable);
+
+    const clone = await request(path + "/clone", 201, { method: "POST" });
+    const clonePath = `/${scheme.id}/versions/${clone.id}`;
+    const cloneOperators = `${clonePath}/services/${diamond.serviceId}/operators`;
+    assert.deepEqual((await request(cloneOperators, 200))[0].pricing, rules);
+    const appendAudit = model.appendAudit;
+    const failure = pricingTest.mock.method(model, "appendAudit", (conn, event) => appendAudit(conn, { ...event, actor: "999999" }));
+    await request(clonePath + "/publish", 503, { method: "POST" });
+    failure.mock.restore();
+    assert.equal((await request(path, 200)).status, "published");
+    assert.equal((await request(clonePath, 200)).status, "draft");
+    await request(clonePath + "/publish", 200, { method: "POST" });
+    assert.equal((await request(path, 200)).status, "retired");
+    assert.deepEqual((await request(opsPath, 200))[0].pricing, rules);
+    const [[audit]] = await connection.execute(`SELECT new_state AS state FROM scheme_audit_events
+      WHERE scheme_id = ? AND scheme_version_id = ? AND action = 'SCHEME_PRICING_PUBLISHED'`, [scheme.id, clone.id]);
+    assert.deepEqual(audit.state.retiredVersionIds, [published.id]);
+  });
+
+  await t.test("resolves published fallback pricing and preserves owned quotes across publication, acceptance and expiry", async () => {
+    const scheme = await request("", 201, { method: "POST", body: { code: "QUOTE-" + suffix, name: "Quote Pricing " + suffix } });
+    const versionPath = `/${scheme.id}/versions/${scheme.initialVersion.id}`;
+    const [diamond] = (await request(versionPath + "/services", 200)).items;
+    const servicePath = versionPath + "/services/" + diamond.serviceId;
+    await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
+    const operators = await request(servicePath + "/operators", 200);
+    const operator = operators[0];
+    const inputs = { serviceId: diamond.serviceId, operatorId: operator.id, amount: "100.01" };
+    const rules = {
+      charge: { type: "slab", minimum: "1", maximum: "7", slabs: [
+        { upTo: "100", type: "flat", value: "0.25" }, { upTo: null, type: "percentage", value: "20" },
+      ] },
+      cashback: { type: "percentage", value: "0.5" },
+    };
+    const disabled = { type: "disabled" };
+    const pricing = (path, status, options = {}) => request(path, status, { base: "/api/pricing", subject: customer, ...options });
+    const postQuote = (status, body = inputs, subject = customer) => pricing("/quotes", status, { method: "POST", body, subject });
+    const simulate = (status, body = inputs, subject = actor) =>
+      request("/pricing/preview", status, { method: "POST", body: { customerId: customer, ...body }, subject });
+    const changeDefault = (id) => request(`/${id}/default`, 200, { method: "PUT" });
+    await request(`/${scheme.id}/activate`, 200, { method: "POST" });
+    await changeDefault(scheme.id);
+
+    try {
+      await simulate(403, inputs, customer);
+      await postQuote(401, inputs, null);
+      await postQuote(400, { ...inputs, customerId: "1" });
+      await postQuote(400, { ...inputs, amount: "0" });
+      await simulate(409);
+      await postQuote(409);
+      for (const item of operators) {
+        await request(`${servicePath}/operators/${item.id}/pricing`, 200, {
+          method: "PUT", body: item.id === operator.id ? rules : { charge: disabled, cashback: disabled },
+        });
+      }
+      const published = await request(versionPath + "/publish", 200, { method: "POST" });
+      await simulate(409, { ...inputs, operatorId: "18446744073709551615" });
+      await simulate(409, { ...inputs, serviceId: "18446744073709551615" });
+      await connection.execute("UPDATE operators SET status = 0, updated_at = updated_at WHERE id = ?", [operator.id]);
+      try {
+        await simulate(409);
+        await postQuote(409);
+      } finally {
+        await connection.execute("UPDATE operators SET status = 1, updated_at = updated_at WHERE id = ?", [operator.id]);
+      }
+      const preview = await simulate(200);
+      assert.equal(preview.source, "default");
+      assert.equal(preview.scheme.id, scheme.id);
+      assert.equal(preview.version.id, published.id);
+      assert.equal(preview.chargePaise, "700");
+      assert.equal(preview.cashbackPaise, "50");
+      assert.equal(preview.payablePaise, "10701");
+      assert.equal((await simulate(200, { ...inputs, amount: "100" })).chargePaise, "100");
+      const ownPreview = await pricing("/preview", 200, { method: "POST", body: inputs });
+      assert.deepEqual(ownPreview, preview);
+      const quote = await postQuote(201);
+      assert.deepEqual(quote.snapshot, preview);
+      assert.equal(quote.status, "open");
+      assert.equal(Date.parse(quote.expiresAt) - Date.parse(quote.createdAt), 300_000);
+      await pricing("/quotes/" + quote.id, 404, { subject: actor });
+      await pricing("/quotes/" + quote.id + "/accept", 404, { method: "POST", subject: actor });
+      await pricing("/quotes/" + quote.id + "/accept", 400, { method: "POST", body: { amount: "1" } });
+
+      const clone = await request(versionPath + "/clone", 201, { method: "POST" });
+      const nextVersion = `/${scheme.id}/versions/${clone.id}`;
+      await request(`${nextVersion}/services/${diamond.serviceId}/operators/${operator.id}/pricing`, 200, {
+        method: "PUT", body: { charge: { type: "flat", value: "2" }, cashback: disabled },
+      });
+      assert.equal((await simulate(200)).version.id, published.id);
+      await request(nextVersion + "/publish", 200, { method: "POST" });
+      const newer = await postQuote(201);
+      assert.equal(newer.snapshot.version.id, clone.id);
+      assert.equal(newer.snapshot.chargePaise, "200");
+      assert.equal(newer.snapshot.cashbackPaise, "0");
+
+      const acceptPath = "/quotes/" + quote.id + "/accept";
+      const accepted = await Promise.all([pricing(acceptPath, 200, { method: "POST" }), pricing(acceptPath, 200, { method: "POST" })]);
+      assert.deepEqual(accepted[0], accepted[1]);
+      assert.equal(accepted[0].status, "accepted");
+      assert.deepEqual(accepted[0].snapshot, preview);
+      assert.deepEqual(await pricing("/quotes/" + quote.id, 200), accepted[0]);
+      await assert.rejects(connection.execute("UPDATE pricing_quotes SET snapshot = JSON_OBJECT() WHERE id = ?", [quote.id]), immutable);
+      await assert.rejects(connection.execute("DELETE FROM pricing_quotes WHERE id = ?", [quote.id]), immutable);
+      await assert.rejects(connection.execute("DELETE FROM pricing_quote_acceptances WHERE quote_id = ?", [quote.id]), immutable);
+      await assert.rejects(connection.execute("UPDATE pricing_quote_acceptances SET accepted_at = UTC_TIMESTAMP(3) WHERE quote_id = ?", [quote.id]), immutable);
+
+      const expiredId = randomUUID();
+      await connection.execute(`
+        INSERT INTO pricing_quotes (id, customer_id, scheme_id, scheme_version_id, service_id, operator_id, snapshot, created_at, expires_at)
+        SELECT ?, customer_id, scheme_id, scheme_version_id, service_id, operator_id, snapshot,
+          UTC_TIMESTAMP(3) - INTERVAL 2 MINUTE, UTC_TIMESTAMP(3) - INTERVAL 1 MINUTE
+        FROM pricing_quotes WHERE id = ?
+      `, [expiredId, quote.id]);
+      assert.equal((await pricing("/quotes/" + expiredId, 200)).status, "expired");
+      await pricing("/quotes/" + expiredId + "/accept", 410, { method: "POST" });
+      await assert.rejects(connection.execute("INSERT INTO pricing_quote_acceptances (quote_id, accepted_at) VALUES (?, UTC_TIMESTAMP(3))", [expiredId]), immutable);
+
+      await changeDefault("1");
+      assert.equal((await pricing("/quotes/" + quote.id, 200)).snapshot.scheme.id, scheme.id);
+      await simulate(409);
+    } finally {
+      await changeDefault("1");
+      await request(`/${scheme.id}/deactivate`, 200, { method: "POST" });
+    }
   });
 });

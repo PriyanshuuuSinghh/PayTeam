@@ -1,11 +1,16 @@
 import { invalid } from "./payment.errors.js";
 
+// Callers validate scale and syntax before converting a non-negative decimal.
+function decimalToUnits(value, scale) {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole + fraction.padEnd(scale, "0"));
+}
+
 function parsePaise(value, field = "amount") {
   if (typeof value !== "string") throw invalid(`${field} must be a decimal string`);
   const raw = String(value).trim();
   if (!/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(raw)) throw invalid(`Invalid ${field}`);
-  const [rupees, fraction = ""] = raw.split(".");
-  const paise = BigInt(rupees) * 100n + BigInt(fraction.padEnd(2, "0"));
+  const paise = decimalToUnits(raw, 2);
   if (paise <= 0n) throw invalid(`${field} must be greater than zero`);
   return paise;
 }
@@ -14,16 +19,14 @@ function parseFlatPaise(value) {
   if (typeof value !== "string") throw invalid("Flat charge must be a decimal string");
   const raw = String(value).trim();
   if (!/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(raw)) throw invalid("Invalid flat charge");
-  const [rupees, fraction = ""] = raw.split(".");
-  return BigInt(rupees) * 100n + BigInt(fraction.padEnd(2, "0"));
+  return decimalToUnits(raw, 2);
 }
 
 function percentToBasisPoints(value) {
   if (typeof value !== "string") throw invalid("Percentage rate must be a decimal string");
   const raw = String(value).trim();
   if (!/^(?:0|[1-9]\d{0,4})(?:\.\d{1,2})?$/.test(raw)) throw invalid("Invalid percentage rate");
-  const [whole, fraction = ""] = raw.split(".");
-  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  return decimalToUnits(raw, 2);
 }
 
 function calculateConfiguredAmount(amountPaise, config) {
@@ -56,4 +59,4 @@ function calculateOperatorCharges({ amount, serviceCharge, instantCharge = null,
   };
 }
 
-export { parsePaise, calculateConfiguredAmount, calculateOperatorCharges };
+export { decimalToUnits, parsePaise, calculateConfiguredAmount, calculateOperatorCharges };

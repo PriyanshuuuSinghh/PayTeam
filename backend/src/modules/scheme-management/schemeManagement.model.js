@@ -149,7 +149,7 @@ function findMasterService(connection, serviceId) {
   return first(connection, `SELECT status FROM services WHERE id = ${ID} FOR SHARE`, [serviceId]);
 }
 
-function findLinkedService(connection, versionId, serviceId) {
+function findLinkedService(versionId, serviceId, connection = pool) {
   return first(connection, `SELECT ${SERVICE_FIELDS} ${SERVICE_FROM} AND link.service_id = ${ID}`, [versionId, serviceId]);
 }
 
@@ -161,7 +161,7 @@ async function saveLinkedService(connection, versionId, serviceId, status, exist
     await connection.execute(`INSERT INTO scheme_services (scheme_version_id, service_id, status)
       VALUES (${ID}, ${ID}, ?)`, [versionId, serviceId, status]);
   }
-  return findLinkedService(connection, versionId, serviceId);
+  return findLinkedService(versionId, serviceId, connection);
 }
 
 async function appendAudit(connection, { schemeId, versionId = null, actor, action, before = null, after }) {
@@ -172,9 +172,10 @@ async function appendAudit(connection, { schemeId, versionId = null, actor, acti
   ]);
 }
 
-async function transaction(work) {
+async function transaction(work, { consistentSnapshot = false } = {}) {
   const connection = await pool.getConnection();
   try {
+    if (consistentSnapshot) await connection.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
     await connection.beginTransaction();
     const result = await work(connection);
     await connection.commit();
