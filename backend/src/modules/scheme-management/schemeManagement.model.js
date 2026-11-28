@@ -172,9 +172,10 @@ async function appendAudit(connection, { schemeId, versionId = null, actor, acti
   ]);
 }
 
-async function transaction(work) {
+async function transaction(work, { consistentSnapshot = false } = {}) {
   const connection = await pool.getConnection();
   try {
+    if (consistentSnapshot) await connection.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
     await connection.beginTransaction();
     const result = await work(connection);
     await connection.commit();

@@ -6,6 +6,7 @@ const router = Router();
 router.use(requireActiveAdmin);
 router.get("/", controller.listSchemes);
 router.post("/", controller.createScheme);
+router.post("/pricing/preview", controller.simulatePricing);
 router.get("/assignment-options", controller.listAssignmentOptions);
 router.put("/customers/assignments", controller.assignCustomers);
 router.put("/customers/:userId/assignment", controller.assignCustomer);

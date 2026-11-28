@@ -16,7 +16,7 @@ async function requireDefaultScheme(connection, { exclusive = false } = {}) {
 
 // Administrative resolution uses the active assignment or default in one snapshot.
 // Pricing still requires a separately validated published configuration.
-async function resolveCustomerScheme(userId, connection = pool) {
+async function resolveCustomerScheme(userId, connection = pool, { activeOnly = false } = {}) {
   const [[row]] = await connection.execute(`
     SELECT CAST(u.id AS CHAR) AS userId, CAST(u.scheme_id AS CHAR) AS assignedSchemeId,
            assigned.code AS assignedCode, assigned.name AS assignedName, assigned.status AS assignedStatus,
@@ -25,7 +25,7 @@ async function resolveCustomerScheme(userId, connection = pool) {
     LEFT JOIN schemes AS assigned ON assigned.id = u.scheme_id
     LEFT JOIN scheme_default AS setting ON setting.singleton_id = 1
     LEFT JOIN schemes AS fallback ON fallback.id = setting.scheme_id AND fallback.status = 1
-    WHERE u.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.role_id = 2
+    WHERE u.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.role_id = 2${activeOnly ? " AND u.status = 'active'" : ""}
   `, [userId]);
   if (!row) throw new ApiError(404, "Customer not found");
   const assignedScheme = row.assignedSchemeId === null ? null : {

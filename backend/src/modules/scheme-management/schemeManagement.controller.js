@@ -1,6 +1,7 @@
 import ApiResponse from "../../utils/ApiResponse.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 import * as service from "./schemeManagement.service.js";
+import { previewPricing } from "./pricingPreview.service.js";
 
 function respond(read, status = 200) {
   return asyncHandler(async (req, res) => {
@@ -33,10 +34,12 @@ const listPricingOperators = respond((req) =>
 const configurePricing = respond((req) =>
   service.configurePricing(req.params.schemeId, req.params.versionId, req.params.serviceId, req.params.operatorId, req.body, req.user.id));
 const publishPricing = respond((req) => service.publishPricing(req.params.schemeId, req.params.versionId, req.body, req.user.id));
+const simulatePricing = respond((req) => previewPricing(req.body));
 
 export {
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, cloneVersion, listServices,
   configureService, activateScheme, deactivateScheme, replaceDefault, getCustomerResolution,
   listAssignmentOptions, listAssignmentHistory, assignCustomer, assignCustomers,
   listPricingOperators, configurePricing, publishPricing,
+  simulatePricing,
 };

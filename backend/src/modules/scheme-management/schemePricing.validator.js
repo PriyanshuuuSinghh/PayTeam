@@ -1,10 +1,24 @@
 import ApiError from "../../utils/ApiError.js";
+import { decimalToUnits } from "../payments/money.js";
 
-function exactFields(value, fields, label) {
+function exactFields(value, fields, label, optional = []) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      Object.keys(value).length !== fields.length || fields.some((field) => !Object.hasOwn(value, field))) {
+      fields.some((field) => !Object.hasOwn(value, field)) ||
+      Object.keys(value).some((field) => !fields.includes(field) && !optional.includes(field))) {
     throw new ApiError(400, `${label} has missing or unsupported fields`);
   }
+}
+
+function parseLimits(rule, label) {
+  const limits = {};
+  for (const field of ["minimum", "maximum"]) {
+    if (Object.hasOwn(rule, field)) limits[field] = amount(rule[field], `${label} ${field}`);
+  }
+  if (limits.minimum !== undefined && limits.maximum !== undefined &&
+      decimalToUnits(limits.minimum, 2) > decimalToUnits(limits.maximum, 2)) {
+    throw new ApiError(400, `${label} minimum cannot exceed the maximum`);
+  }
+  return limits;
 }
 
 function amount(value, label) {
@@ -36,10 +50,10 @@ function parseRule(rule, label) {
     return { type };
   }
   if (type !== "slab") {
-    exactFields(rule, ["type", "value"], label);
-    return { type, value: readValue(type, rule.value, label) };
+    exactFields(rule, ["type", "value"], label, ["minimum", "maximum"]);
+    return { type, value: readValue(type, rule.value, label), ...parseLimits(rule, label) };
   }
-  exactFields(rule, ["type", "slabs"], label);
+  exactFields(rule, ["type", "slabs"], label, ["minimum", "maximum"]);
   if (!Array.isArray(rule.slabs) || rule.slabs.length < 2 || rule.slabs.length > 20) {
     throw new ApiError(400, `${label} must contain 2 to 20 slabs`);
   }
@@ -52,13 +66,13 @@ function parseRule(rule, label) {
       if (slab.upTo !== null) throw new ApiError(400, `${label} must end with an uncapped slab`);
     } else {
       upTo = amount(slab.upTo, `${slabLabel} upper limit`);
-      const paise = BigInt(upTo.replace(".", ""));
+      const paise = decimalToUnits(upTo, 2);
       if (paise <= previous) throw new ApiError(400, `${label} upper limits must be positive and increasing`);
       previous = paise;
     }
     return { upTo, type: slab.type, value: readValue(slab.type, slab.value, slabLabel) };
   });
-  return { type, slabs };
+  return { type, slabs, ...parseLimits(rule, label) };
 }
 
 function parsePricing(body) {

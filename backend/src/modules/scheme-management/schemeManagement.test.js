@@ -112,7 +112,7 @@ test("scheme admin routes enforce existing authentication and the feature flag",
     ["POST", "/1/activate"], ["POST", "/1/deactivate"], ["PUT", "/1/default"], ["GET", "/customers/1/resolution"],
     ["GET", "/assignment-options"], ["GET", "/customers/1/assignment-history"],
     ["PUT", "/customers/1/assignment"], ["PUT", "/customers/assignments"],
-    ["POST", "/1/versions/1/publish"], ["GET", "/1/versions/1/services/1/operators"],
+    ["POST", "/pricing/preview"], ["POST", "/1/versions/1/publish"], ["GET", "/1/versions/1/services/1/operators"],
     ["PUT", "/1/versions/1/services/1/operators/1/pricing"]]) {
     assert.equal((await request(path, { method })).status, 401);
     assert.equal((await request(path, { method, id: "2" })).status, 403);

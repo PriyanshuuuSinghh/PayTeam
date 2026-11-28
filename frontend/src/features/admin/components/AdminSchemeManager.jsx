@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import FormDialog from "../../../components/workspace/FormDialog";
 import { readSchemeManager, schemeManagerError, writeSchemeManager } from "../services/schemeManagerApi";
 import SchemePricingEditor from "./SchemePricingEditor";
+import SchemePricingSimulator from "./SchemePricingSimulator";
 
 const control = "admin-glass-control rounded-xl border px-3 py-2";
 
@@ -102,6 +103,7 @@ function SchemeVersion({ path, revision, busy, mutate, versionId }) {
     {operator && <SchemePricingEditor key={`${versionId}:${serviceId}:${operatorId}`} operator={operator}
       editable={editable && operator.approved} busy={busy} onSave={(body) =>
         mutate("PUT", `${operatorsPath}/${operatorId}/pricing`, body, "Pricing saved.")} />}
+    {operator?.approved && <SchemePricingSimulator key={`${serviceId}:${operatorId}`} serviceId={serviceId} operatorId={operatorId} />}
   </div>;
 }
 

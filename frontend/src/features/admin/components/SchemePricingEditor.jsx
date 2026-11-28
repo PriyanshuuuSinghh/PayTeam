@@ -56,6 +56,13 @@ function RuleFields({ label, rule, onChange }) {
       <button type="button" className="gw-chip justify-self-start" disabled={rule.slabs.length >= 20}
         onClick={() => onChange({ ...rule, slabs: [...rule.slabs.slice(0, -1), emptySlab(), rule.slabs.at(-1)] })}>Add slab</button>
     </>}
+    {["flat", "percentage", "slab"].includes(rule.type) && <div className="grid gap-2 sm:grid-cols-2">
+      {["minimum", "maximum"].map((field) => <label className="grid gap-1 capitalize" key={field}>
+        {field} (₹)
+        <input className={control} inputMode="decimal" value={rule[field] ?? ""}
+          onChange={(event) => onChange({ ...rule, [field]: event.target.value })} />
+      </label>)}
+    </div>}
   </fieldset>;
 }
 
@@ -72,13 +79,21 @@ function RuleSummary({ label, rule }) {
           {slab.upTo === null ? "Above the last limit" : `Up to ₹${slab.upTo}`} · {formatRate(slab)}
         </li>)}
       </ol> : <p>{formatRate(rule)}</p>}
+    {rule?.minimum !== undefined && <p>Minimum ₹{rule.minimum}</p>}
+    {rule?.maximum !== undefined && <p>Maximum ₹{rule.maximum}</p>}
   </div>;
 }
 
 function payload(rule) {
-  return rule.type === "slab" ? {
-    ...rule, slabs: rule.slabs.map((slab, index) => ({ ...slab, upTo: index === rule.slabs.length - 1 ? null : slab.upTo })),
-  } : rule;
+  const { minimum, maximum, ...fields } = rule;
+  return {
+    ...fields,
+    ...(minimum ? { minimum } : {}),
+    ...(maximum ? { maximum } : {}),
+    ...(rule.type === "slab" ? {
+      slabs: rule.slabs.map((slab, index) => ({ ...slab, upTo: index === rule.slabs.length - 1 ? null : slab.upTo })),
+    } : {}),
+  };
 }
 
 export default function SchemePricingEditor({ operator, editable, busy, onSave }) {
