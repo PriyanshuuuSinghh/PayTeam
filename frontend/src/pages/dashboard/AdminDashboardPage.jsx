@@ -8,6 +8,7 @@ import { getUnavailableAdminModule } from '../../features/admin/adminNavigation'
 import { Card, CardContent } from '../../components/ui/card';
 import { Construction } from 'lucide-react';
 import { loadAdminKycReview, loadAdminSchemeManager, loadAdminUserTable } from '../../features/admin/adminPageLoaders';
+import { schemeQueryId } from '../../features/admin/services/schemeManagerApi';
 import UserProfile from '../user/UserProfile';
 
 const AdminKycReview = lazy(loadAdminKycReview);
@@ -20,6 +21,13 @@ export default function AdminDashboardPage({ onPermittedRolesChange }) {
   const location = useLocation();
   const isDirectoryRoute = Boolean(matchPath('/admin/users', location.pathname));
   const [searchParams] = useSearchParams();
+  const preferredSchemeId = isDirectoryRoute ? schemeQueryId(searchParams.get('assignScheme')) : null;
+  const schemeReturnParams = new URLSearchParams();
+  if (preferredSchemeId) {
+    schemeReturnParams.set('scheme', preferredSchemeId);
+    const versionId = schemeQueryId(searchParams.get('fromVersion'));
+    if (versionId) schemeReturnParams.set('version', versionId);
+  }
   const requestedRoleId = searchParams.get('roleId') || '';
   const [showRoles, setShowRoles] = useState(false);
   const {
@@ -139,6 +147,9 @@ export default function AdminDashboardPage({ onPermittedRolesChange }) {
               {rolesUnavailable && <span role="status">Role-specific account management is unavailable.</span>}
               {(defaultDirectory || directoryKey) && <button className="gw-chip" disabled={isLoadingUsers} onClick={() => loadUsers(directoryRoleId, metricParams)}>Refresh directory</button>}
             </div><AdminUserTable
+              key={preferredSchemeId || 'directory'}
+              preferredSchemeId={preferredSchemeId}
+              schemeManagerReturn={preferredSchemeId ? `/admin/schemes?${schemeReturnParams}` : null}
               getCurrentRoleTitle={metricParams ? () => metricTitle : defaultDirectory ? () => "Customers" : getCurrentRoleTitle}
               memberSearch={memberSearch}
               setMemberSearch={setMemberSearch}

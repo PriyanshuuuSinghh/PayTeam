@@ -107,8 +107,8 @@ export const fetchBackendDescendantRoles = async () => {
   return response.data;
 };
 
-export const fetchBackendUserById = async (id) => {
-  const response = await api.get(`/users/${id}`);
+export const fetchBackendUserById = async (id, { signal } = {}) => {
+  const response = await api.get(`/users/${id}`, { signal });
   return response.data;
 };
 
