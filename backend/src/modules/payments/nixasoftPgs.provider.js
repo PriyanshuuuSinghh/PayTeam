@@ -5,7 +5,7 @@ const PROVIDERS = Object.freeze({
   SILVER_PG_2: { suffix: "nixa-silver-2", class: "SILVER", nameFields: ["beneficiaryName", "mobileNumber", "emailId"], redirectField: "redirect_url" },
   SILVER_PG_3: { suffix: "nixa-silver-3", class: "SILVER", nameFields: ["beneficiaryName", "mobileNumber", "emailId"], redirectField: "redirectUrl" },
   SILVER_PG_4: { suffix: "nixa-silver-4", class: "SILVER", nameFields: ["beneficiaryName", "mobileNumber", "emailId"], redirectField: "redirectUrl" },
-  SILVER_PG_5: { suffix: null, class: "SILVER", nameFields: ["beneficiaryName", "mobileNumber", "emailId"], redirectField: "redirectUrl" },
+  SILVER_PG_5: { suffix: "nixa-silver-5", class: "SILVER", nameFields: ["beneficiaryName", "mobileNumber", "emailId"], redirectField: "redirectUrl" },
   PREMIUM_PG_1: { suffix: "premium-pg-1", class: "PREMIUM", nameFields: ["customer_name", "customer_phone", "customer_email"], redirectField: "redirect_url" },
   PREMIUM_PG_2: { suffix: "premium-pg-2", class: "PREMIUM", nameFields: ["beneficiaryName", "mobileNumber", "emailId"], redirectField: "redirect_url" },
   PREMIUM_PG_3: { suffix: "premium-pg-3", class: "PREMIUM", nameFields: ["customer_name", "customer_phone", "customer_email"], redirectField: "redirect_url" },

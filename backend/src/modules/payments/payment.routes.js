@@ -4,6 +4,7 @@ import ApiResponse from "../../utils/ApiResponse.js";
 import { requireAuth } from "../../middlewares/auth.middleware.js";
 import { createMysqlPaymentRepository } from "./mysqlPayment.repository.js";
 import { createPremiumPg3Provider } from "./nixasoftPremiumPg3.provider.js";
+import { createNixasoftPgRegistry } from "./nixasoftPgRegistry.js";
 import { createAddMoneyService } from "./addMoney.service.js";
 import { createProductContracts } from "./productContracts.service.js";
 import { createPaymentStatusService } from "./paymentStatus.service.js";
@@ -25,9 +26,9 @@ function validateAddMoney(req) {
   return { ...body, redirectUrl, customer: { name: body.customer.name.trim(), phone: normalizeMobile(body.customer.phone), email: normalizeEmail(body.customer.email) } };
 }
 
-function createPaymentRouter({ repository = createMysqlPaymentRepository(), provider = createPremiumPg3Provider(), configurationResolver = createUnavailableAddMoneyConfigurationResolver(), payoutProvider, billProvider } = {}) {
+function createPaymentRouter({ repository = createMysqlPaymentRepository(), provider = createPremiumPg3Provider(), providerResolver = createNixasoftPgRegistry().resolve, configurationResolver = createUnavailableAddMoneyConfigurationResolver(), payoutProvider, billProvider } = {}) {
   const router = Router();
-  const addMoney = createAddMoneyService({ repository, provider, configurationResolver });
+  const addMoney = createAddMoneyService({ repository, provider, providerResolver, configurationResolver });
   const products = createProductContracts(repository, { payoutProvider, billProvider });
   const paymentStatus = createPaymentStatusService(repository);
   const send = (fn, status = 200, message = "Success") => asyncHandler(async (req, res) => res.status(status).json(new ApiResponse(status, await fn(req), message)));

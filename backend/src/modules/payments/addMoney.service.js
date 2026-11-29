@@ -13,7 +13,7 @@ import {
 const OPERATION = "ADD_MONEY_DIAMOND_4";
 const SERVICE_CODE = "Diamond 4";
 
-function createAddMoneyService({ repository, provider, configurationResolver = createUnavailableAddMoneyConfigurationResolver(), now = () => new Date(), requestId = randomUUID }) {
+function createAddMoneyService({ repository, provider, providerResolver = null, configurationResolver = createUnavailableAddMoneyConfigurationResolver(), now = () => new Date(), requestId = randomUUID }) {
   async function initiate({ actorId, customer, amount, redirectUrl, operator, idempotencyKey }) {
     if (!actorId) throw invalid("Authentication required", "UNAUTHORIZED");
     validateIdempotencyKey(idempotencyKey);
@@ -46,7 +46,6 @@ function createAddMoneyService({ repository, provider, configurationResolver = c
     if (redirect.protocol !== "https:") throw new ApiError(503, "Payment return URL is not configured", [], "PAYMENT_CONFIGURATION_ERROR");
 
     const configuration = await resolveConfiguration(configurationResolver, { userId: actorId, serviceCode: SERVICE_CODE, operator });
-    if (typeof provider.assertReady === "function") await provider.assertReady();
     const configuredLevels = new Set();
     for (const item of configuration.commissions) {
       const level = Number(item?.hierarchyLevel);
@@ -87,6 +86,15 @@ function createAddMoneyService({ repository, provider, configurationResolver = c
       instantCharge: configuration.instantCharge ?? null,
       commissions,
     });
+    const gatewayCode = configuration.gatewayCode || "PREMIUM_PG_3";
+    if (!/^(?:SILVER|PREMIUM)_PG_[1-5]$/.test(gatewayCode) || (gatewayCode.startsWith("PREMIUM") && Number(gatewayCode.split("_").at(-1)) > 4)) {
+      throw addMoneyConfigurationInvalid();
+    }
+    const selectedProvider = providerResolver ? providerResolver(gatewayCode) : provider;
+    if (!selectedProvider || typeof selectedProvider.initiate !== "function") {
+      throw unavailable("Selected payment gateway is not available");
+    }
+    if (typeof selectedProvider.assertReady === "function") await selectedProvider.assertReady();
     const request_id = requestId();
     const transaction = {
       request_id,
@@ -94,7 +102,7 @@ function createAddMoneyService({ repository, provider, configurationResolver = c
       idempotency_key: idempotencyKey,
       idempotency_payload_hash: payloadHash,
       txn_id: null, // Source/ownership contract is not confirmed; never fabricate it.
-      gateway: "PREMIUM_PG_3",
+      gateway: gatewayCode,
       user_id: actorId,
       initiator_user_id: actorId,
       amount_paise: amountPaise.toString(),
@@ -138,7 +146,7 @@ function createAddMoneyService({ repository, provider, configurationResolver = c
     const stored = creation.transaction;
     let redirectResult;
     try {
-      redirectResult = await provider.initiate({
+      redirectResult = await selectedProvider.initiate({
         customer_name: normalizedCustomer.name,
         customer_phone: normalizedCustomer.phone,
         customer_email: normalizedCustomer.email,
