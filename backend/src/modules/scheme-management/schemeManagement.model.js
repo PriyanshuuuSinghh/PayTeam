@@ -93,6 +93,113 @@ function listServices(versionId, pagination) {
   return list(SERVICE_FIELDS, SERVICE_FROM, [versionId], "service.display_order ASC, link.service_id ASC", pagination);
 }
 
+async function findAddMoneyConfiguration(schemeVersionId, serviceCode, connection = pool) {
+  const row = await first(connection, `SELECT CAST(id AS CHAR) AS id, CAST(scheme_version_id AS CHAR) AS schemeVersionId,
+      service_code AS serviceCode, revision, enabled, effective_from AS effectiveFrom, effective_to AS effectiveTo,
+      currency, rounding_mode AS roundingMode, gateway_selection AS gatewaySelection
+    FROM scheme_add_money_configurations WHERE scheme_version_id = ${ID} AND service_code = ?`, [schemeVersionId, serviceCode]);
+  if (!row) return null;
+  const [rules] = await connection.execute(`SELECT CAST(id AS CHAR) AS id, rule_code AS code,
+      gateway_code AS gatewayCode, display_name AS name, sequence_no AS sequence, rule_kind AS kind,
+      charge_category AS chargeCategory, calculation_type AS calculationType,
+      CAST(calculation_value AS CHAR) AS value, calculation_base AS calculationBase,
+      CAST(base_rule_id AS CHAR) AS baseRuleId, financial_effect AS effect
+    FROM scheme_add_money_rules WHERE configuration_id = ${ID} ORDER BY sequence_no`, [row.id]);
+  const [gateways] = await connection.execute(`SELECT e.gateway_code AS code, e.eligible,
+      e.priority, g.classification, g.enabled AS providerEnabled,
+      g.callback_auth_confirmed AS callbackAuthConfirmed, g.endpoint_suffix AS endpoint
+    FROM scheme_gateway_eligibility e JOIN payment_gateway_configs g ON g.gateway_code = e.gateway_code
+    WHERE e.scheme_version_id = ${ID} AND e.service_code = ? ORDER BY e.priority, e.gateway_code`, [schemeVersionId, serviceCode]);
+  return { ...row, rules, gateways };
+}
+
+async function saveAddMoneyConfiguration(connection, { schemeVersionId, serviceCode, configuration, actor }) {
+  const current = await first(connection, `SELECT CAST(id AS CHAR) AS id, revision, CAST(created_by AS CHAR) AS createdBy
+    FROM scheme_add_money_configurations WHERE scheme_version_id = ${ID} AND service_code = ? FOR UPDATE`, [schemeVersionId, serviceCode]);
+  let configurationId;
+  if (current) {
+    await connection.execute(`UPDATE scheme_add_money_configurations SET revision = revision + 1, enabled = ?,
+        effective_from = ?, effective_to = ?, currency = ?, rounding_mode = ?, gateway_selection = ?, updated_by = ${ID}
+      WHERE id = ${ID}`, [Number(configuration.enabled), configuration.effectiveFrom, configuration.effectiveTo,
+      configuration.currency, configuration.roundingMode, configuration.gatewaySelection, actor, current.id]);
+    configurationId = current.id;
+  } else {
+    await connection.execute(`INSERT INTO scheme_add_money_configurations
+        (scheme_version_id, service_code, revision, enabled, effective_from, effective_to, currency,
+         rounding_mode, gateway_selection, created_by, updated_by)
+      VALUES (${ID}, ?, 1, ?, ?, ?, ?, ?, ?, ${ID}, ${ID})`, [schemeVersionId, serviceCode, Number(configuration.enabled),
+      configuration.effectiveFrom, configuration.effectiveTo, configuration.currency,
+      configuration.roundingMode, configuration.gatewaySelection, actor, actor]);
+    const inserted = await first(connection, "SELECT CAST(LAST_INSERT_ID() AS CHAR) AS id");
+    configurationId = inserted.id;
+  }
+
+  await connection.execute(`DELETE FROM scheme_gateway_eligibility WHERE scheme_version_id = ${ID} AND service_code = ?`, [schemeVersionId, serviceCode]);
+  for (const gateway of configuration.gateways) {
+    await connection.execute(`INSERT INTO scheme_gateway_eligibility
+        (scheme_version_id, service_code, gateway_code, eligible, priority) VALUES (${ID}, ?, ?, ?, ?)`,
+    [schemeVersionId, serviceCode, gateway.code, Number(gateway.eligible), gateway.priority]);
+  }
+
+  await connection.execute(`DELETE FROM scheme_add_money_rules WHERE configuration_id = ${ID} ORDER BY sequence_no DESC`, [configurationId]);
+  const ruleIds = new Map();
+  for (const rule of configuration.rules) {
+    const baseRuleId = rule.baseRuleCode ? ruleIds.get(rule.baseRuleCode) : null;
+    if (rule.baseRuleCode && !baseRuleId) throw new Error("Add Money rule base must reference an earlier rule");
+    await connection.execute(`INSERT INTO scheme_add_money_rules
+        (configuration_id, gateway_code, rule_code, display_name, sequence_no, rule_kind, charge_category, calculation_type,
+         calculation_value, calculation_base, base_rule_id, financial_effect)
+      VALUES (${ID}, ${ID}, ?, ?, ?, ?, ?, ?, ?, ${ID}, ?)`, [configurationId, rule.gatewayCode, rule.code, rule.name, rule.sequence,
+      rule.kind, rule.chargeCategory, rule.calculationType, rule.value, rule.calculationBase, baseRuleId, rule.effect]);
+    const inserted = await first(connection, "SELECT CAST(LAST_INSERT_ID() AS CHAR) AS id");
+    ruleIds.set(rule.code, inserted.id);
+  }
+  return findAddMoneyConfiguration(schemeVersionId, serviceCode, connection);
+}
+
+async function findPublishedAddMoneyOverlap(connection, schemeId, versionId) {
+  return first(connection, `SELECT c.service_code AS serviceCode
+    FROM scheme_add_money_configurations AS candidate
+    JOIN scheme_versions AS candidate_version ON candidate_version.id = candidate.scheme_version_id
+    JOIN scheme_add_money_configurations AS existing ON existing.service_code = candidate.service_code
+    JOIN scheme_versions AS existing_version ON existing_version.id = existing.scheme_version_id
+    WHERE candidate.scheme_version_id = ${ID} AND candidate.enabled = 1
+      AND existing_version.scheme_id = ${ID} AND existing_version.status = 'published'
+      AND existing.scheme_version_id <> candidate.scheme_version_id AND existing.enabled = 1
+      AND candidate.effective_from < COALESCE(existing.effective_to, '9999-12-31 23:59:59.999')
+      AND existing.effective_from < COALESCE(candidate.effective_to, '9999-12-31 23:59:59.999')
+    LIMIT 1 FOR UPDATE`, [versionId, schemeId]);
+}
+
+async function publishVersion(connection, schemeId, versionId, actor) {
+  await connection.execute(`UPDATE scheme_versions SET status = 'published', published_by = ${ID}, published_at = CURRENT_TIMESTAMP
+    WHERE scheme_id = ${ID} AND id = ${ID} AND status = 'draft'`, [actor, schemeId, versionId]);
+  return findVersion(schemeId, versionId, connection);
+}
+
+async function cloneAddMoneyConfigurations(connection, targetVersionId, sourceVersionId, actor) {
+  if (!sourceVersionId) return;
+  const [configurations] = await connection.execute(`SELECT service_code AS serviceCode
+    FROM scheme_add_money_configurations WHERE scheme_version_id = ${ID} ORDER BY service_code`, [sourceVersionId]);
+  for (const { serviceCode } of configurations) {
+    const source = await findAddMoneyConfiguration(sourceVersionId, serviceCode, connection);
+    const codeById = new Map(source.rules.map((rule) => [String(rule.id), rule.code]));
+    const configuration = {
+      enabled: source.enabled === 1,
+      effectiveFrom: source.effectiveFrom,
+      effectiveTo: source.effectiveTo,
+      currency: source.currency,
+      roundingMode: source.roundingMode,
+      gatewaySelection: source.gatewaySelection,
+      gateways: source.gateways.map((gateway) => ({ code: gateway.code, eligible: gateway.eligible === 1, priority: Number(gateway.priority) })),
+      rules: source.rules.map((rule) => ({ code: rule.code, name: rule.name, gatewayCode: rule.gatewayCode, sequence: Number(rule.sequence), kind: rule.kind, chargeCategory: rule.chargeCategory,
+        calculationType: rule.calculationType, value: rule.value, calculationBase: rule.calculationBase,
+        baseRuleCode: rule.baseRuleId == null ? null : codeById.get(String(rule.baseRuleId)), effect: rule.effect })),
+    };
+    await saveAddMoneyConfiguration(connection, { schemeVersionId: targetVersionId, serviceCode, configuration, actor });
+  }
+}
+
 function findScheme(id, connection = pool, lock = false) {
   return first(connection, `SELECT ${SCHEME_FIELDS} FROM schemes WHERE id = ${ID}${lock ? " FOR UPDATE" : ""}`, [id]);
 }
@@ -149,6 +256,22 @@ function findMasterService(connection, serviceId) {
   return first(connection, `SELECT status FROM services WHERE id = ${ID} FOR SHARE`, [serviceId]);
 }
 
+function findMasterServiceByCode(connection, serviceCode) {
+  return first(connection, "SELECT CAST(id AS CHAR) AS id, status FROM services WHERE code = ? FOR SHARE", [serviceCode]);
+}
+
+function findPaymentGateway(connection, gatewayCode) {
+  return first(connection, `SELECT gateway_code AS code, classification, endpoint_suffix AS endpoint,
+      enabled, callback_auth_confirmed AS callbackAuthConfirmed
+    FROM payment_gateway_configs WHERE gateway_code = ? FOR SHARE`, [gatewayCode]);
+}
+
+function findSchemeServiceByCode(connection, versionId, serviceCode) {
+  return first(connection, `SELECT link.status FROM scheme_services link
+    JOIN services service ON service.id = link.service_id
+    WHERE link.scheme_version_id = ${ID} AND service.code = ? FOR UPDATE`, [versionId, serviceCode]);
+}
+
 function findLinkedService(connection, versionId, serviceId) {
   return first(connection, `SELECT ${SERVICE_FIELDS} ${SERVICE_FROM} AND link.service_id = ${ID}`, [versionId, serviceId]);
 }
@@ -193,6 +316,7 @@ async function transaction(work) {
 
 export default {
   listSchemes, listVersions, listServices, findScheme, findVersion, insertScheme, updateScheme, updateSchemeStatus, updateDefault, insertDraft,
-  initializeServices, findMasterService, findLinkedService, saveLinkedService, appendAudit, transaction,
+  initializeServices, findMasterService, findMasterServiceByCode, findPaymentGateway, findSchemeServiceByCode, findLinkedService, saveLinkedService, appendAudit, transaction,
   listAssignmentOptions, findAssignmentTarget, findCustomer, lockCustomers, saveAssignments, listAssignmentHistory,
+  findAddMoneyConfiguration, saveAddMoneyConfiguration, findPublishedAddMoneyOverlap, publishVersion, cloneAddMoneyConfigurations,
 };
