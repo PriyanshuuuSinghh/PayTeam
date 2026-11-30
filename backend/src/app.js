@@ -8,6 +8,7 @@ import { measureApiLatency } from "./modules/admin/platformHealth/requestLatency
 import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
+import { createNixasoftCallbackRouter } from "./modules/payments/nixasoftCallback.routes.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
@@ -55,6 +56,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);
+app.use("/api/webhooks/nixasoft", createNixasoftCallbackRouter());
 // Financial services remain unregistered until PayTeam's KYC approval and
 // scheme-eligibility authorization contract is implemented and approved.
 

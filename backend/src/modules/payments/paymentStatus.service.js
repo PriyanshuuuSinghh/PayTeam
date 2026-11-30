@@ -5,6 +5,15 @@ function createPaymentStatusService(repository) {
   async function getStatus(userId, requestId) {
     if (!userId) throw invalid("Authentication required", "UNAUTHORIZED");
     if (typeof requestId !== "string" || !/^[A-Za-z0-9._:-]{8,128}$/.test(requestId)) throw invalid("Invalid request ID");
+    const managed = typeof repository.findAddMoneyTransactionForUser === "function"
+      ? await repository.findAddMoneyTransactionForUser(userId, requestId) : null;
+    if (managed) return {
+      transactionId: managed.id, request_id: managed.request_id, gateway: managed.gateway_code,
+      amount: formatAmount(managed.payable_amount_paise), requestedAmount: formatAmount(managed.requested_amount_paise),
+      walletCredit: formatAmount(managed.wallet_credit_paise), cashback: formatAmount(managed.cashback_paise),
+      rewardPoints: managed.reward_points, currency: managed.currency, status: managed.status,
+      reconciliation_required: Boolean(managed.reconciliation_required), created_at: managed.created_at, updated_at: managed.updated_at,
+    };
     const transaction = await repository.findTransactionForUser(userId, requestId);
     if (!transaction) throw new ApiError(404, "Payment transaction not found", [], "NOT_FOUND");
     // Explicit projection avoids exposing provider payloads, PII, and credentials.

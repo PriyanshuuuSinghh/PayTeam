@@ -2,7 +2,7 @@
 
 Scheme Manager's existing admin routes are enabled only when `ADMIN_SCHEME_MANAGEMENT_ENABLED=true` and require `requireActiveAdmin`. Add Money pricing belongs to a draft `scheme_versions` row. Publishing makes its Add Money configuration, rules, and gateway eligibility immutable. To change published pricing, clone a new scheme draft, change that draft, set non-overlapping effective dates, then publish it.
 
-Migration `007_scheme_add_money_pricing.sql` adds `ADD_MONEY` to the existing `services` catalogue, versioned configurations and ordered rules, and a priority column on migration 006's `scheme_gateway_eligibility`. It adds no wallet or balance table. The Add Money service is catalogue-active; each scheme version remains disabled until its `scheme_services.status` is enabled and an admin publishes an enabled pricing configuration.
+Migration `009_scheme_add_money_pricing.sql` adds `ADD_MONEY` to the existing `services` catalogue, versioned configurations and ordered rules, and a priority column on migration 008's `scheme_gateway_eligibility`. It adds no wallet or balance table. The Add Money service is catalogue-active; each scheme version remains disabled until its `scheme_services.status` is enabled and an admin publishes an enabled pricing configuration.
 
 ## Admin configuration
 
@@ -46,7 +46,7 @@ Migration `007_scheme_add_money_pricing.sql` adds `ADD_MONEY` to the existing `s
 }
 ```
 
-Gateway priorities are ascending: `1` is first choice. `PRIORITY` requires unique priority values among eligible gateways and always selects the top-ranked PG; a supplied context gateway must match it. `EXPLICIT` requires the quote request to name a scheme-eligible gateway. The selected PG is not implicitly substituted when unavailable. The response marks operational availability separately; migration 006 seeds every provider disabled and callback authentication unconfirmed.
+Gateway priorities are ascending: `1` is first choice. `PRIORITY` requires unique priority values among eligible gateways and always selects the top-ranked PG; a supplied context gateway must match it. `EXPLICIT` requires the quote request to name a scheme-eligible gateway. The selected PG is not implicitly substituted when unavailable. The response marks operational availability separately; migration 008 seeds every provider disabled and callback authentication unconfirmed.
 
 Rule kinds are `CHARGE`, `TAX`, `CASHBACK`, and `REWARD_POINTS`. Monetary rules accept `FIXED` or `PERCENTAGE`; reward rules accept `FIXED_POINTS` or `POINTS_PER_RUPEE`. Every `CHARGE` requires `chargeCategory` of `INSTANT_WALLET_LOAD` or `OTHER`. `gatewayCode` is optional/null for a shared rule or names an eligible PG for a gateway-specific fee. Charges and tax must explicitly choose `PAYABLE_ADD` or `WALLET_CREDIT_DEDUCT`. Cashback is reported separately as a main-wallet cashback entry, and reward points remain non-cash. Every rule has an explicit calculation base: requested amount, current customer payable, current main-wallet credit, or an earlier rule amount. Array order defines rule sequence. A rule may depend on a shared rule or a rule for the same gateway, but not on a different PG's rule.
 
