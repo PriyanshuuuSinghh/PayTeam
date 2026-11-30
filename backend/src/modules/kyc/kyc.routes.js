@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireAuth } from "../../middlewares/auth.middleware.js";
 import authModel from "../auth/auth.model.js";
 import ApiError from "../../utils/ApiError.js";
+import logKycReadFailure from "../../utils/logKycReadFailure.js";
 import basicDetailsRoutes from "./basic-details/basicDetails.routes.js";
 import statusRoutes from "./status/status.routes.js";
 import agreementRoutes from "./agreement/agreement.routes.js";
@@ -28,7 +29,10 @@ if (config) {
         return next(new ApiError(400, "Review and accept the current KYC disclosure before proceeding", [], "CONSENT_REQUIRED"));
       }
       return next();
-    } catch { return next(new ApiError(503, "KYC authorization unavailable", [], "SERVICE_UNAVAILABLE")); }
+    } catch (error) {
+      logKycReadFailure("kyc.customer_authorization", error);
+      return next(new ApiError(503, "KYC authorization unavailable", [], "SERVICE_UNAVAILABLE"));
+    }
   });
   if (config.aadhaar) {
     // Import Aadhaar first so its handler is registered before the callback is exposed.

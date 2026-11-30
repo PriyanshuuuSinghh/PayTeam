@@ -3,9 +3,12 @@ import GlassWorkspace from "../components/workspace/GlassWorkspace";
 import { useAuth } from "../context/AuthContext";
 import { getKycStatus } from "../api/kyc.api";
 import { interpretKycStatus } from "../features/kyc/utils/kycFlow";
+import { isCustomerKycPath } from "../features/kyc/utils/kycAccess";
 import { useDashboardMetric } from "../features/admin/hooks/useDashboardMetric";
 
-async function loadKyc(signal) {
+async function loadKyc(signal, customerId) {
+  // The KYC wizard already loads its own authoritative status.
+  if (!customerId) return null;
   const { data } = await getKycStatus(signal);
   return interpretKycStatus(data);
 }
@@ -15,7 +18,7 @@ export function UserLayout() {
   const { pathname } = useLocation();
   // Keep the status poll alive while navigating between customer pages.
   const kycResult = useDashboardMetric(loadKyc, 60000, {
-    params: user?.id,
+    params: isCustomerKycPath(pathname) ? null : user?.id,
     refreshVersion: pathname,
   });
   // Preserve the last confirmed status during a refresh or transient error.

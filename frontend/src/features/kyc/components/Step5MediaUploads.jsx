@@ -62,7 +62,7 @@ export function Step5MediaUploads({ enabled, disclosure, retention, videoConsent
           ))}
           <div className="pk-media-video mx-auto w-full max-w-[760px] space-y-3">
             <div className="pk-panel pk-agreement-text"><strong>Read this consent statement during recording</strong>{"\n\n"}{videoConsentScript}</div>
-            <LiveVideoKycRecorder uploadState={uploadStates.video} onUpload={onFileUpload} />
+            <LiveVideoKycRecorder uploadState={uploadStates.video} onUpload={onFileUpload} busy={busy} />
           </div>
         </div>
       )}

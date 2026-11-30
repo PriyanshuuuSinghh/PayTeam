@@ -32,6 +32,7 @@ import Step7ReviewSubmit from "../../features/kyc/components/Step7ReviewSubmit";
 import KycSuccessView from "../../features/kyc/components/KycSuccessView";
 import KycRejectedView from "../../features/kyc/components/KycRejectedView";
 import { interpretKycStatus, currentMediaState } from "../../features/kyc/utils/kycFlow";
+import { createAadhaarPollingPolicy } from "../../features/kyc/utils/aadhaarPolling";
 
 // KYC Backend API Services
 import {
@@ -94,6 +95,8 @@ export function KycVerificationPage() {
   const aadhaarRequestRef = useRef(null);
   const aadhaarStartRef = useRef(null);
   const aadhaarFlowRef = useRef(0);
+  const aadhaarPollingPolicy = useRef(null);
+  if (!aadhaarPollingPolicy.current) aadhaarPollingPolicy.current = createAadhaarPollingPolicy();
 
   const closeAadhaarPopup = useCallback(() => {
     const popup = aadhaarPopupRef.current;
@@ -164,6 +167,7 @@ export function KycVerificationPage() {
   const bankRequestRef = useRef(false);
 
   // Step 5 (Media Uploads) granular tracking
+  const mediaRequestRef = useRef(false);
   const [uploadStates, setUploadStates] = useState({
     selfie: { status: "idle", name: "", error: null },
     video: { status: "idle", name: "", error: null },
@@ -301,6 +305,13 @@ export function KycVerificationPage() {
 
   const handleCheckAadhaarStatus = useCallback(async (quiet = false) => {
     if (!capabilities.aadhaar || aadhaarRequestRef.current || aadhaarStartRef.current || aadhaarVerified || sessionStatus === "verified") return;
+    if (quiet) {
+      const decision = aadhaarPollingPolicy.current.check();
+      if (decision === "timeout") {
+        setAadhaarErrorMessage("Automatic status checking has paused. Finish DigiLocker and click Check verification status to resume.");
+      }
+      if (decision !== "ready") return;
+    }
     const flow = aadhaarFlowRef.current;
     const request = {};
     aadhaarRequestRef.current = request;
@@ -309,6 +320,10 @@ export function KycVerificationPage() {
       const data = (await getAadhaarVerificationStatus(digilockerSessionId || undefined))?.data;
       if (flow !== aadhaarFlowRef.current) return;
       const status = String(data?.status || "").toUpperCase();
+      if (!["VERIFIED", "FAILED", "EXPIRED", "PENDING", "PROCESSING"].includes(status)) {
+        throw new Error("Unexpected verification status response");
+      }
+      if (aadhaarPollingPolicy.current.success(!quiet)) setAadhaarErrorMessage("");
       if (status === "VERIFIED") {
         await confirmAadhaar(data, flow);
       } else if (status === "FAILED" || status === "EXPIRED" || data?.stage === "expired") {
@@ -326,8 +341,12 @@ export function KycVerificationPage() {
         toast.info("Verification has not yet been confirmed. Please try again.");
       }
     } catch (error) {
-      if (flow === aadhaarFlowRef.current && !quiet) {
-        toast.error(parseApiError(error).message || "Failed to check Aadhaar status.");
+      if (flow === aadhaarFlowRef.current) {
+        const paused = aadhaarPollingPolicy.current.failure();
+        setAadhaarErrorMessage(paused
+          ? "Status checking is temporarily unavailable. Automatic checks are paused. Click Check verification status to retry."
+          : "Unable to check verification status right now. PayTeam will retry shortly.");
+        if (!quiet) toast.error(parseApiError(error).message || "Failed to check Aadhaar status.");
       }
     } finally {
       if (aadhaarRequestRef.current === request) {
@@ -345,7 +364,7 @@ export function KycVerificationPage() {
     closeAadhaarPopup();
   }, [stopAadhaarPolling, closeAadhaarPopup]);
 
-  // Keep polling while Step 2 is open. The server owns session expiry.
+  // Poll only during Step 2, with a bounded retry policy. The server owns session expiry.
   useEffect(() => {
     if (!capabilities.aadhaar || currentStep !== 2 || !digilockerSessionId ||
         !["pending", "processing"].includes(sessionStatus)) return;
@@ -722,6 +741,7 @@ export function KycVerificationPage() {
       return;
     }
     const flow = ++aadhaarFlowRef.current;
+    aadhaarPollingPolicy.current.reset();
     const request = {};
     aadhaarStartRef.current = request;
     aadhaarRequestRef.current = null;
@@ -831,31 +851,57 @@ export function KycVerificationPage() {
 
   // Step 5: Granular Media Upload
   const handleFileUpload = async (file, assetType, fieldName) => {
-    if (!capabilities.media || !formData.mediaConsent) return;
-    const stateKey = assetType === "selfie" ? "selfie" : assetType === "consent_video" ? "video" : "shop";
+    if (!capabilities.media || !formData.mediaConsent || mediaRequestRef.current) return;
+    const stateKey = { selfie: "selfie", consent_video: "video", shop_image: "shop" }[assetType];
+    if (!stateKey || uploadStates[stateKey]?.status === "uploaded") return;
+    mediaRequestRef.current = true;
 
-    setUploadStates((prev) => ({
-      ...prev,
-      [stateKey]: { status: "uploading", name: file.name, error: null },
-    }));
+    const markUploaded = (recovered = false) => {
+      setUploadStates(prev => ({ ...prev, [stateKey]: {
+        status: "uploaded", name: recovered ? "Confirmed by server" : file.name, error: null,
+      } }));
+      // A recovered asset may belong to an earlier successful attempt, not this local file.
+      setFormData(prev => ({ ...prev, [fieldName]: recovered ? null : file }));
+      toast.success(recovered ? "Media upload confirmed by server." : `${file.name} uploaded successfully.`);
+    };
+    const serverHasAsset = async () => {
+      const response = await getMediaUploadStatus();
+      const data = response?.data;
+      if (data?.status !== "pending" || !Array.isArray(data.uploadedTypes)) {
+        throw new Error("Media status could not be confirmed. Refresh your KYC status before retrying.");
+      }
+      return data.uploadedTypes.includes(assetType);
+    };
 
+    setUploadStates(prev => ({ ...prev, [stateKey]: { status: "uploading", name: file.name, error: null } }));
+    let postAttempted = false;
     try {
+      // Never resend a failed upload before checking whether the server saved it.
+      if (uploadStates[stateKey]?.status === "failed") {
+        try {
+          if (await serverHasAsset()) { markUploaded(true); return; }
+        } catch {
+          throw new Error("Unable to check the previous upload. Please retry the status check before uploading again.");
+        }
+      }
+      postAttempted = true;
       await uploadKycMedia(file, assetType, capabilities.consentVersion);
-      // ONLY mark as uploaded upon backend confirmation
-      setUploadStates((prev) => ({
-        ...prev,
-        [stateKey]: { status: "uploaded", name: file.name, error: null },
-      }));
-      setFormData((prev) => ({ ...prev, [fieldName]: file }));
-      toast.success(`${file.name} uploaded successfully.`);
+      markUploaded();
     } catch (err) {
+      const status = err?.response?.status;
+      // A timeout, network failure, conflict or 5xx may arrive after a successful commit.
+      if (postAttempted && (!status || status === 408 || status === 409 || status >= 500)) {
+        try {
+          if (await serverHasAsset()) { markUploaded(true); return; }
+        } catch { /* Keep the failure; do not infer success from an unreachable server. */ }
+      }
       const parsed = parseApiError(err);
-      const errMsg = parsed.message || `Failed to upload ${file.name}.`;
-      setUploadStates((prev) => ({
-        ...prev,
-        [stateKey]: { status: "failed", name: file.name, error: errMsg },
-      }));
+      const errMsg = (!status && err?.message?.startsWith("Unable to check the previous upload"))
+        ? err.message : parsed.message || `Failed to upload ${file.name}.`;
+      setUploadStates(prev => ({ ...prev, [stateKey]: { status: "failed", name: file.name, error: errMsg } }));
       toast.error(errMsg);
+    } finally {
+      mediaRequestRef.current = false;
     }
   };
 

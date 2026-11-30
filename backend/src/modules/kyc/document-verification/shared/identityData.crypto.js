@@ -51,9 +51,9 @@ function validateAddress(address) {
         throw invalidIdentityData();
       }
     }
-    // Country is optional in the documented IDTO POA structure; the address
-    // still requires a line, VTC, and state for AquaPay's KYC identity record.
-    if (!["line1", "vtc", "state"].every((key) => entry[key]?.trim())) {
+    // Match the Aadhaar XML parser: house/street and country are optional.
+    // VTC and state remain required; preserve missing line1 as absent.
+    if (!["vtc", "state"].every((key) => entry[key]?.trim())) {
       throw invalidIdentityData();
     }
   }

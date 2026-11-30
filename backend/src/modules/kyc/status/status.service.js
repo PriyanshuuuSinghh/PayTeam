@@ -2,6 +2,7 @@
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 import statusModel from "./status.model.js";
+import logKycReadFailure from "../../../utils/logKycReadFailure.js";
 
 function serviceUnavailable() {
   return new ApiError(
@@ -17,7 +18,8 @@ async function getKycStatus(userId) {
 
   try {
     cases = await statusModel.findCasesByUserId(userId);
-  } catch {
+  } catch (error) {
+    logKycReadFailure("kyc.case_lookup", error);
     throw serviceUnavailable();
   }
 
@@ -45,7 +47,8 @@ async function getKycStatus(userId) {
 
   try {
     steps = await statusModel.findStepsByCaseId(kycCase.id);
-  } catch {
+  } catch (error) {
+    logKycReadFailure("kyc.step_lookup", error);
     throw serviceUnavailable();
   }
 
@@ -63,7 +66,8 @@ async function getKycStatus(userId) {
     let records;
     try {
       records = await statusModel.findVerifiedAadhaarByCaseId(kycCase.id);
-    } catch {
+    } catch (error) {
+      logKycReadFailure("kyc.aadhaar_display_lookup", error);
       throw serviceUnavailable();
     }
 
@@ -101,7 +105,8 @@ async function getKycStatus(userId) {
     let records;
     try {
       records = await statusModel.findVerifiedPanByCaseId(kycCase.id);
-    } catch {
+    } catch (error) {
+      logKycReadFailure("kyc.pan_display_lookup", error);
       throw serviceUnavailable();
     }
 
