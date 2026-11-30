@@ -8,6 +8,8 @@ import {
   assertBankAccountEncryptionConfiguration,
   encryptAccountNumber,
   decryptAccountNumber,
+  createBankPreviewToken,
+  readBankPreviewToken,
 } from "./bankAccountEncryption.js";
 
 import bankDetailsService from "./bankDetails.service.js";
@@ -782,4 +784,59 @@ test("Bank model: retrieves KYC cases with row locking", async () => {
   assert.match(capturedSql, /LIMIT 2/i);
   assert.match(capturedSql, /FOR UPDATE/i);
   assert.deepEqual(capturedParams, [52]);
+});
+
+// A preview is authenticated, short-lived and bound to the current customer.
+test("Bank preview: rejects tampering, another customer and expiration", () => {
+  const now = 1700000000000;
+  const token = createBankPreviewToken(52, 13, sampleBankDetails, {
+    accountHolderName: "Test User", bankName: "Test Bank",
+  }, now);
+  assert.deepEqual(readBankPreviewToken(52, token, now).bankDetails, sampleBankDetails);
+  assert.throws(() => readBankPreviewToken(53, token, now));
+  assert.throws(() => readBankPreviewToken(52, token, now + 300000));
+  const bytes = Buffer.from(token, "base64url");
+  bytes[bytes.length - 1] ^= 1;
+  assert.throws(() => readBankPreviewToken(52, bytes.toString("base64url"), now));
+});
+
+test("Bank preview: verifies without saving, confirms once without another provider call", async () => {
+  const restoreIdto = mockSuccessfulIdtoVerification();
+  const connection = createMockConnection();
+  let inserted = 0;
+  let completed = false;
+  mockBankDetailsModel({
+    ...mockValidContext(),
+    async getConnection() { return connection; },
+    async findKycStepForUpdate(conn, caseId, step) {
+      assert.equal(caseId, 13);
+      return { id: step, status: step === 3 || completed ? "completed" : "pending" };
+    },
+    async findBankAccountByCaseIdForUpdate() { return null; },
+    async insertBankAccount(conn, caseId, details) {
+      inserted++;
+      assert.equal(details.accountHolderName, "Test User");
+      assert.equal(decryptAccountNumber(details.encryptedAccountNumber), sampleBankDetails.accountNumber);
+      return 99;
+    },
+    async completeStep4() { completed = true; return true; },
+    async updateCompletedStepsCount() { return 4; },
+  });
+  try {
+    const result = await bankDetailsService.previewBankDetails(52, sampleBankDetails);
+    assert.equal(result.accountHolderName, "Test User");
+    assert.equal(result.accountNumberLast4, "9012");
+    assert.equal(result.accountNumber, undefined);
+    assert.equal(inserted, 0);
+    assert.equal(completed, false);
+    globalThis.fetch = async () => { throw new Error("Confirmation must not contact the provider"); };
+    await assert.rejects(() => bankDetailsService.confirmBankDetails(53, result.previewToken));
+    const saved = await bankDetailsService.confirmBankDetails(52, result.previewToken);
+    assert.equal(saved.stepNumber, 4);
+    assert.equal(saved.accountHolderName, "Test User");
+    assert.equal(inserted, 1);
+    assert.equal(completed, true);
+    await assert.rejects(() => bankDetailsService.confirmBankDetails(52, result.previewToken));
+    assert.equal(inserted, 1);
+  } finally { restoreIdto(); restoreBankDetailsModel(); }
 });

@@ -42,7 +42,7 @@ function formatDuration(seconds) {
 }
 
 export default function LiveVideoKycRecorder({ uploadState = {}, onUpload }) {
-  const [phase, setPhase] = useState("idle");
+  const [phase, setPhase] = useState(() => uploadState.status === "uploaded" ? "uploaded" : "idle");
   const [previewUrl, setPreviewUrl] = useState("");
   const [recordedFile, setRecordedFile] = useState(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -270,7 +270,7 @@ export default function LiveVideoKycRecorder({ uploadState = {}, onUpload }) {
   };
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
       <div className="flex items-start gap-3">
         <div className="rounded-xl bg-blue-50 p-2.5 text-blue-700">
           <Video className="h-5 w-5" />
@@ -284,8 +284,8 @@ export default function LiveVideoKycRecorder({ uploadState = {}, onUpload }) {
         {isUploaded && <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />}
       </div>
 
-      {phase === "camera" || phase === "recording" ? (
-        <div className="space-y-3">
+      {!isUploaded && (phase === "camera" || phase === "recording") ? (
+        <div className="mx-auto w-full max-w-[560px] space-y-3">
           <div className="relative overflow-hidden rounded-xl bg-slate-950">
             <video ref={liveVideoRef} autoPlay muted playsInline className="aspect-video w-full object-cover" />
             <div className={`absolute left-3 top-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold text-white ${phase === "recording" ? "bg-rose-600" : "bg-slate-700"}`}>
@@ -303,20 +303,16 @@ export default function LiveVideoKycRecorder({ uploadState = {}, onUpload }) {
         </div>
       ) : null}
 
-      {phase === "preview" || phase === "uploading" || phase === "uploaded" ? (
-        <div className="space-y-3">
+      {((!isUploaded && (phase === "preview" || phase === "uploading")) || (isUploaded && previewUrl)) ? (
+        <div className="mx-auto w-full max-w-[560px] space-y-3">
           <div className="overflow-hidden rounded-xl bg-slate-950">
             <video ref={previewVideoRef} src={previewUrl || undefined} controls playsInline className="aspect-video w-full object-contain" />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
             <span>{recordedFile ? `${(recordedFile.size / (1024 * 1024)).toFixed(2)} MB · ${formatDuration(elapsedSeconds)}` : "Recorded video"}</span>
-            <span className="text-emerald-700">Preview your recording before submitting</span>
+            {!isUploaded && <span className="text-emerald-700">Preview your recording before submitting</span>}
           </div>
-          {isUploaded ? (
-            <div className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-800">
-              <CheckCircle2 className="h-5 w-5" /> Video uploaded and confirmed by server.
-            </div>
-          ) : (
+          {!isUploaded && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button type="button" onClick={retakeRecording} disabled={isUploading} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50">
                 <RefreshCw className="h-4 w-4" /> Retake Video
@@ -331,22 +327,28 @@ export default function LiveVideoKycRecorder({ uploadState = {}, onUpload }) {
         </div>
       ) : null}
 
-      {phase === "idle" || phase === "error" ? (
+      {isUploaded && (
+        <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm font-semibold text-[var(--pk-ink)]">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" /> Video uploaded and confirmed by server.
+        </div>
+      )}
+
+      {!isUploaded && (phase === "idle" || phase === "error") ? (
         <div className="space-y-3">
           {phase === "error" && cameraError ? (
             <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs leading-relaxed text-rose-700">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {cameraError}
             </div>
           ) : null}
-          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-center">
+            <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
               <Camera className="h-6 w-6" />
             </div>
             <p className="text-sm font-semibold text-slate-900">Ready to record your KYC video?</p>
             <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
               Keep your face visible, speak clearly, and read the consent statement. Your browser will ask for camera and microphone permission.
             </p>
-            <button type="button" onClick={startRecording} className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0a1945] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#13286b]">
+            <button type="button" onClick={startRecording} className="mt-3 inline-flex items-center justify-center gap-2 rounded-xl bg-[#0a1945] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#13286b]">
               <Video className="h-4 w-4" /> Start Live Video KYC
             </button>
           </div>

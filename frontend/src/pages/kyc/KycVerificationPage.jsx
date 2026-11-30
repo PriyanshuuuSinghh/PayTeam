@@ -45,7 +45,8 @@ import {
   initiateAadhaarVerification,
   getAadhaarVerificationStatus,
   verifyPanDetails,
-  saveBankDetails,
+  verifyBankDetails,
+  confirmBankDetails,
   getBankDetails,
   uploadKycMedia,
   acceptAgreement,
@@ -55,15 +56,50 @@ import {
 export function KycVerificationPage() {
   const navigate = useNavigate();
   const [capabilities, setCapabilities] = useState({});
+  const [capabilitiesState, setCapabilitiesState] = useState("loading");
+  const [capabilitiesError, setCapabilitiesError] = useState("");
+  const [capabilitiesRetry, setCapabilitiesRetry] = useState(0);
   const [authorizationUrl, setAuthorizationUrl] = useState("");
   useEffect(() => {
     const controller = new AbortController();
-    api.get("/kyc/capabilities", { signal: controller.signal }).then(res => {
-      if (!controller.signal.aborted) setCapabilities(res.data?.data || {});
-    }).catch(() => {});
-    return () => controller.abort();
-  }, []);
+    let retryTimer;
+    setCapabilitiesState("loading");
+    setCapabilitiesError("");
+    const load = async (attempt = 0) => {
+      try {
+        const res = await api.get("/kyc/capabilities", { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const data = res.data?.data;
+        if (res.data?.success !== true || !data || typeof data.aadhaar !== "boolean") {
+          throw new Error("Invalid capability response");
+        }
+        setCapabilities(data);
+        setCapabilitiesState("ready");
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        const status = error.response?.status;
+        if (attempt < 2 && (!status || status >= 500 || status === 429)) {
+          retryTimer = setTimeout(() => load(attempt + 1), 1000 * (attempt + 1));
+          return;
+        }
+        setCapabilitiesError(status ? `Provider settings request failed (HTTP ${status}).` : "Could not reach or read the provider settings endpoint.");
+        setCapabilitiesState("error");
+      }
+    };
+    void load();
+    return () => { controller.abort(); clearTimeout(retryTimer); };
+  }, [capabilitiesRetry]);
   const pollIntervalRef = useRef(null);
+  const aadhaarPopupRef = useRef(null);
+  const aadhaarRequestRef = useRef(null);
+  const aadhaarStartRef = useRef(null);
+  const aadhaarFlowRef = useRef(0);
+
+  const closeAadhaarPopup = useCallback(() => {
+    const popup = aadhaarPopupRef.current;
+    aadhaarPopupRef.current = null;
+    try { if (popup && !popup.closed) popup.close(); } catch { /* Cross-origin window may be detached. */ }
+  }, []);
 
   const storedUser = (() => {
     try {
@@ -123,6 +159,9 @@ export function KycVerificationPage() {
   const [panVerified, setPanVerified] = useState(false);
   const [panLoading, setPanLoading] = useState(false);
   const [panError, setPanError] = useState("");
+  const [bankPreview, setBankPreview] = useState(null);
+  const [bankError, setBankError] = useState("");
+  const bankRequestRef = useRef(false);
 
   // Step 5 (Media Uploads) granular tracking
   const [uploadStates, setUploadStates] = useState({
@@ -165,13 +204,13 @@ export function KycVerificationPage() {
   ];
 
   // Synchronize real legal name fetched from UIDAI Aadhaar across entire app state
-  const syncAadhaarVerifiedName = useCallback(async (directVerifiedName, maskedId) => {
+  const syncAadhaarVerifiedName = useCallback(async (directVerifiedName, maskedId, isCurrent = () => true, allowLookup = true) => {
     let finalName = directVerifiedName;
     let verifiedMaskedId = maskedId;
 
     // The DigiLocker session status confirms completion but does not return
     // the saved Aadhaar mask. Read the authenticated KYC case status instead.
-    if (!verifiedMaskedId || !finalName) {
+    if (allowLookup && (!verifiedMaskedId || !finalName)) {
       try {
         const kycResponse = await getKycStatus();
         const kycData = kycResponse?.data;
@@ -184,7 +223,7 @@ export function KycVerificationPage() {
       }
     }
 
-    if (!finalName) {
+    if (allowLookup && !finalName) {
       try {
         const meRes = await getCurrentUser();
         finalName = meRes?.data?.name || null;
@@ -203,6 +242,7 @@ export function KycVerificationPage() {
     // older localStorage entries may contain unverified placeholder digits.
     const formattedMasked = last4 ? `•••• •••• ${last4}` : "—";
 
+    if (!isCurrent()) return;
     setFormData((prev) => ({
       ...prev,
       ...(finalName
@@ -243,115 +283,84 @@ export function KycVerificationPage() {
     }
   }, []);
 
-  // Check Aadhaar Verification Status from backend
-  const handleCheckAadhaarStatus = useCallback(async () => {
-    if (!capabilities.aadhaar) return;
-    setIsCheckingAadhaarStatus(true);
+  // One status request at a time, shared by automatic polling and manual refresh.
+  // Never infer verification from a popup closing or a browser message.
+  const confirmAadhaar = useCallback(async (data, flow) => {
+    if (flow !== aadhaarFlowRef.current) return;
+    stopAadhaarPolling();
+    closeAadhaarPopup();
+    setAuthorizationUrl("");
+    setSessionStatus("verified");
     setAadhaarErrorMessage("");
+    await syncAadhaarVerifiedName(data?.verifiedName, data?.maskedIdentifier, () => flow === aadhaarFlowRef.current);
+    if (flow !== aadhaarFlowRef.current) return;
+    setAadhaarVerified(true);
+    setCompletedSteps(prev => Array.from(new Set([...prev, 2])));
+    toast.success("Aadhaar verification completed. Continue to PAN when ready.");
+  }, [stopAadhaarPolling, closeAadhaarPopup, syncAadhaarVerifiedName]);
+
+  const handleCheckAadhaarStatus = useCallback(async (quiet = false) => {
+    if (!capabilities.aadhaar || aadhaarRequestRef.current || aadhaarStartRef.current || aadhaarVerified || sessionStatus === "verified") return;
+    const flow = aadhaarFlowRef.current;
+    const request = {};
+    aadhaarRequestRef.current = request;
+    if (!quiet) setIsCheckingAadhaarStatus(true);
     try {
-      const sessId = digilockerSessionId;
-      const statusRes = await getAadhaarVerificationStatus(sessId || undefined);
-      const statusUpper = String(statusRes?.data?.status || "").toUpperCase();
-
-      if (statusUpper === "VERIFIED") {
+      const data = (await getAadhaarVerificationStatus(digilockerSessionId || undefined))?.data;
+      if (flow !== aadhaarFlowRef.current) return;
+      const status = String(data?.status || "").toUpperCase();
+      if (status === "VERIFIED") {
+        await confirmAadhaar(data, flow);
+      } else if (status === "FAILED" || status === "EXPIRED" || data?.stage === "expired") {
         stopAadhaarPolling();
-        setAadhaarVerified(true);
-        setSessionStatus("verified");
-        await syncAadhaarVerifiedName(
-          statusRes.data?.verifiedName,
-          statusRes.data?.maskedIdentifier
-        );
-        setCompletedSteps((prev) => Array.from(new Set([...prev, 2])));
-        toast.success("Aadhaar verification confirmed.");
-        setCurrentStep(3);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        return;
+        closeAadhaarPopup();
+        setAuthorizationUrl("");
+        setOtpSent(false);
+        const expired = status === "EXPIRED" || data?.stage === "expired";
+        setSessionStatus(expired ? "expired" : "failed");
+        setAadhaarErrorMessage(expired ? "DigiLocker session expired. Restart verification." : "DigiLocker verification failed. Restart verification.");
+      } else if (["PENDING", "PROCESSING"].includes(status)) {
+        setSessionStatus(status.toLowerCase());
+        if (!quiet) toast.info("Verification is still in progress.");
+      } else if (!quiet) {
+        toast.info("Verification has not yet been confirmed. Please try again.");
       }
-
-      if (statusUpper === "FAILED") {
-        stopAadhaarPolling();
-        setSessionStatus("failed");
-        setAadhaarErrorMessage("DigiLocker verification failed. Start a new session.");
-        toast.error("Aadhaar authentication failed. Please try again.");
-        return;
+    } catch (error) {
+      if (flow === aadhaarFlowRef.current && !quiet) {
+        toast.error(parseApiError(error).message || "Failed to check Aadhaar status.");
       }
-
-      if (statusUpper === "EXPIRED" || statusRes?.data?.stage === "expired") {
-        stopAadhaarPolling();
-        setSessionStatus("expired");
-        setAadhaarErrorMessage("DigiLocker session has expired. Please restart the verification.");
-        toast.error("Aadhaar session expired. Please restart.");
-        return;
-      }
-
-      // Check overall KYC case status
-      const kycRes = await getKycStatus();
-      if (kycRes?.data?.completedSteps?.includes(2)) {
-        stopAadhaarPolling();
-        setAadhaarVerified(true);
-        setSessionStatus("verified");
-        await syncAadhaarVerifiedName();
-        setCompletedSteps((prev) => Array.from(new Set([...prev, 2])));
-        toast.success("Aadhaar verification confirmed.");
-        setCurrentStep(3);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        return;
-      }
-
-      toast.info(
-        "Verification is still in progress. Complete authorization on DigiLocker and check status again."
-      );
-    } catch (err) {
-      const parsed = parseApiError(err);
-      toast.error(parsed.message || "Failed to check Aadhaar status.");
     } finally {
-      setIsCheckingAadhaarStatus(false);
+      if (aadhaarRequestRef.current === request) {
+        aadhaarRequestRef.current = null;
+        if (flow === aadhaarFlowRef.current) setIsCheckingAadhaarStatus(false);
+      }
     }
-  }, [digilockerSessionId, capabilities.aadhaar, stopAadhaarPolling, syncAadhaarVerifiedName]);
+  }, [digilockerSessionId, capabilities.aadhaar, aadhaarVerified, sessionStatus, confirmAadhaar, stopAadhaarPolling, closeAadhaarPopup]);
 
-  // Clean up polling interval on unmount
-  useEffect(() => {
-    return () => {
-      stopAadhaarPolling();
-    };
-  }, [stopAadhaarPolling]);
+  useEffect(() => () => {
+    aadhaarFlowRef.current += 1;
+    aadhaarRequestRef.current = null;
+    aadhaarStartRef.current = null;
+    stopAadhaarPolling();
+    closeAadhaarPopup();
+  }, [stopAadhaarPolling, closeAadhaarPopup]);
 
-  // Poll only the current authenticated session. Stop on terminal status, step change or unmount.
+  // Keep polling while Step 2 is open. The server owns session expiry.
   useEffect(() => {
     if (!capabilities.aadhaar || currentStep !== 2 || !digilockerSessionId ||
         !["pending", "processing"].includes(sessionStatus)) return;
-    let cancelled = false;
-    let busy = false;
-    const tick = async () => {
-      if (busy || cancelled) return;
-      busy = true;
-      try {
-        const data = (await getAadhaarVerificationStatus(digilockerSessionId))?.data;
-        if (cancelled) return;
-        const status = String(data?.status || "").toUpperCase();
-        if (status === "VERIFIED") {
-          stopAadhaarPolling();
-          await syncAadhaarVerifiedName(data.verifiedName, data.maskedIdentifier);
-          if (cancelled) return;
-          setAadhaarVerified(true);
-          setSessionStatus("verified");
-          setCompletedSteps(prev => Array.from(new Set([...prev, 2])));
-          setAadhaarErrorMessage("");
-          toast.success("Aadhaar verification confirmed.");
-          setCurrentStep(3);
-        } else if (status === "EXPIRED" || data?.stage === "expired" || status === "FAILED") {
-          stopAadhaarPolling();
-          const expired = status === "EXPIRED" || data?.stage === "expired";
-          setSessionStatus(expired ? "expired" : "failed");
-          setAadhaarErrorMessage(expired ? "DigiLocker session expired. Start a new session." : "DigiLocker verification failed. Start a new session.");
-        }
-      } catch { /* Network failures do not imply a successful or failed verification. */ }
-      finally { busy = false; }
-    };
+    const tick = () => { void handleCheckAadhaarStatus(true); };
     pollIntervalRef.current = setInterval(tick, 3500);
-    const timeout = setTimeout(stopAadhaarPolling, 600000);
-    return () => { cancelled = true; clearTimeout(timeout); stopAadhaarPolling(); };
-  }, [capabilities.aadhaar, currentStep, digilockerSessionId, sessionStatus, stopAadhaarPolling, syncAadhaarVerifiedName]);
+    const onVisible = () => { if (!document.hidden) tick(); };
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", onVisible);
+    tick();
+    return () => {
+      stopAadhaarPolling();
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [capabilities.aadhaar, currentStep, digilockerSessionId, sessionStatus, handleCheckAadhaarStatus, stopAadhaarPolling]);
 
   // Check authoritative KYC case + submission status on load and on explicit refresh.
   // Fail closed on conflicting backend responses rather than showing an editable Step 1.
@@ -381,7 +390,23 @@ export function KycVerificationPage() {
 
         // Confirm that we're looking at the same authenticated KYC application.
         // The second endpoint also provides the admin's exact rejection reason.
-        const submission = (await getSubmissionStatus())?.data;
+        // Independent read-only requests can run together. Media cannot exist
+        // before Step 4 completes; bank details are only needed after that step.
+        const loadMedia = state.view === "wizard" && state.completedSteps.includes(4);
+        const [submissionResponse, media, bank] = await Promise.all([
+          getSubmissionStatus(),
+          loadMedia ? getMediaUploadStatus().then(res => {
+            if (!res?.data || String(res.data.status).toLowerCase() !== state.status) {
+              throw new Error("Media status changed. Refresh to continue safely.");
+            }
+            return res.data;
+          }).catch(error => {
+            if (error?.response?.status === 404) return null;
+            throw error;
+          }) : Promise.resolve(null),
+          loadMedia ? getBankDetails().then(res => res?.data || null).catch(() => null) : Promise.resolve(null),
+        ]);
+        const submission = submissionResponse?.data;
         if (cancelled) return;
         if (!submission || String(submission.status).toLowerCase() !== state.status) {
           throw new Error("KYC review status changed while loading. Refresh to get the latest result.");
@@ -412,33 +437,10 @@ export function KycVerificationPage() {
           return;
         }
 
-        // The backend lists active media separately; partial uploads must survive refresh.
-                
-        let media = null;
-
-        try {
-          const mediaResponse = await getMediaUploadStatus();
-          media = mediaResponse?.data;
-
-          if (!media || String(media.status).toLowerCase() !== state.status) {
-            throw new Error("Media status changed. Refresh to continue safely.");
-          }
-        } catch (error) {
-          if (error?.response?.status !== 404) {
-            throw error;
-          }
-
-          // Older backend does not provide media-status.
-          // Do not assume that any partial uploads succeeded.
-          console.warn("Media status API unavailable; using verified KYC step progress.");
-        }
-
-        if (cancelled) return;
-
         const restarted = media
           ? Boolean(media.isRestartAttempt && state.status === "pending")
           : Boolean(
-              restartFlagKey &&
+              loadMedia && restartFlagKey &&
               localStorage.getItem(restartFlagKey) === "true" &&
               state.status === "pending"
             );
@@ -474,7 +476,10 @@ export function KycVerificationPage() {
           await syncAadhaarVerifiedName(
             response?.data?.aadhaar?.verifiedName,
             response?.data?.aadhaar?.maskedIdentifier,
+            () => !cancelled,
+            false, // Status response already contains the authoritative display fields.
           );
+          if (cancelled) return;
         }
         if (state.completedSteps.includes(3)) {
           setPanVerified(true);
@@ -493,17 +498,15 @@ export function KycVerificationPage() {
               : {}),
           }));
         }
-        if (state.completedSteps.includes(4)) {
-          try {
-            const bank = (await getBankDetails())?.data;
-            if (!cancelled && bank) setFormData(prev => ({
-              ...prev,
-              bankName: bank.bankName || prev.bankName,
-              ifscCode: bank.ifscCode || prev.ifscCode,
-              accountNumber: `••••••••${bank.accountNumberLast4 || "XXXX"}`,
-              confirmAccountNumber: `••••••••${bank.accountNumberLast4 || "XXXX"}`,
-            }));
-          } catch { /* Bank details are informational for previously verified Step 4. */ }
+        if (state.completedSteps.includes(4) && bank?.verificationStatus === "verified") {
+          setFormData(prev => ({
+            ...prev,
+            accountHolderName: bank.accountHolderName || "",
+            bankName: bank.bankName || prev.bankName,
+            ifscCode: bank.ifscCode || prev.ifscCode,
+            accountNumber: `••••••••${bank.accountNumberLast4 || "XXXX"}`,
+            confirmAccountNumber: `••••••••${bank.accountNumberLast4 || "XXXX"}`,
+          }));
         }
       } catch (error) {
         if (!cancelled) {
@@ -633,6 +636,10 @@ export function KycVerificationPage() {
   };
 
   const handleChange = (field, value) => {
+    if (["accountNumber", "confirmAccountNumber", "ifscCode", "bankConsent"].includes(field)) {
+      setBankPreview(null);
+      setBankError("");
+    }
     setFormData((prev) => ({ ...prev, [field]: value }));
 
     if (step1Errors[field]) {
@@ -671,30 +678,63 @@ export function KycVerificationPage() {
     return Object.keys(errors).length === 0;
   };
 
-  // Step 2: Trigger Aadhaar DigiLocker Verification
+  // Step 2: Open a real browser popup during the user's click, before awaiting IDTO.
   const handleTriggerOtp = async () => {
-    if (!capabilities.aadhaar || isInitiatingDigilocker) return;
-    // Open during the click, not after an asynchronous provider request.
-    // Sever the opener relationship; the authenticated status API is authoritative.
-    let popup = null;
-    try {
-      popup = window.open("about:blank", "_blank", "width=520,height=680,location=yes,status=yes");
-      if (popup) {
-        popup.opener = null;
-        popup.document.title = "Connecting to DigiLocker…";
-      }
-    } catch {
-      try { popup?.close(); } catch { /* use the manual link */ }
-      popup = null;
+    if (!capabilities.aadhaar || aadhaarStartRef.current || aadhaarVerified || sessionStatus === "verified") return;
+    const active = ["pending", "processing"].includes(sessionStatus) && Boolean(digilockerSessionId);
+    if (active && (sessionStatus === "processing" || !authorizationUrl)) {
+      await handleCheckAadhaarStatus();
+      return;
     }
-    stopAadhaarPolling();
-    setIsInitiatingDigilocker(true);
+    // Reuse the same pending session; never initiate a second live provider request.
+    if (active) {
+      try {
+        if (aadhaarPopupRef.current && !aadhaarPopupRef.current.closed) {
+          aadhaarPopupRef.current.focus();
+          setAadhaarErrorMessage("");
+          return;
+        }
+      } catch { /* A detached cross-origin window can be reopened with the same URL. */ }
+    }
+    let popup;
+    try {
+      const width = Math.min(580, window.screen.availWidth);
+      const height = Math.min(760, window.screen.availHeight);
+      const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+      const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+      popup = window.open("about:blank", "_blank", `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+      if (!popup || popup.closed) throw new Error("Popup blocked");
+      // Provider pages must not be able to navigate or script the PayTeam opener.
+      popup.opener = null;
+      popup.document.title = "Connecting to DigiLocker…";
+      if (popup.document.body) popup.document.body.textContent = "Connecting securely to DigiLocker. Please wait…";
+      aadhaarPopupRef.current = popup;
+      try { popup.focus(); } catch { /* Browser controls focus. */ }
+    } catch {
+      try { popup?.close(); } catch { /* No controllable window. */ }
+      setAadhaarErrorMessage("Allow pop-ups for PayTeam, then click verification again.");
+      return;
+    }
     setAadhaarErrorMessage("");
+    if (active) {
+      try { popup.location.replace(authorizationUrl); }
+      catch { closeAadhaarPopup(); setAadhaarErrorMessage("Could not open DigiLocker. Restart verification to try again."); }
+      return;
+    }
+    const flow = ++aadhaarFlowRef.current;
+    const request = {};
+    aadhaarStartRef.current = request;
+    aadhaarRequestRef.current = null;
+    stopAadhaarPolling();
+    setIsCheckingAadhaarStatus(false);
+    setIsInitiatingDigilocker(true);
     setAuthorizationUrl("");
     setDigilockerSessionId(null);
     setOtpSent(false);
+    setSessionStatus("idle");
     try {
       const res = await initiateAadhaarVerification(true, capabilities.consentVersion);
+      if (flow !== aadhaarFlowRef.current) return;
       const url = new URL(res?.data?.authorizationUrl);
       if (url.protocol !== "https:" || url.hostname !== "digilocker.idto.ai" || url.username || url.password || url.port || !res.data.sessionId) {
         throw new Error("Unexpected DigiLocker authorization response");
@@ -704,36 +744,39 @@ export function KycVerificationPage() {
       setOtpSent(true);
       setSessionStatus("pending");
       setAadhaarVerified(false);
-      if (popup && !popup.closed) {
-        try { popup.location.replace(url.href); }
-        catch { try { popup.close(); } catch { /* use the manual link */ } }
+      try {
+        if (popup.closed) throw new Error("Popup closed");
+        popup.location.replace(url.href);
+      } catch {
+        closeAadhaarPopup();
+        setAadhaarErrorMessage("The window closed before DigiLocker opened. Restart verification to reopen this session.");
       }
-      toast.info("Complete DigiLocker authorization. Use the Open DigiLocker link if the window did not open.");
     } catch (error) {
-      try { popup?.close(); } catch { /* no active popup */ }
+      if (flow !== aadhaarFlowRef.current) return;
+      closeAadhaarPopup();
       setSessionStatus("failed");
       setAadhaarErrorMessage(parseApiError(error).message || "Unable to start Aadhaar verification.");
       if (error?.response?.status === 409) {
-        // Resume the existing session only if the authenticated backend confirms it.
         try {
           const status = (await getAadhaarVerificationStatus())?.data;
+          if (flow !== aadhaarFlowRef.current) return;
           const state = String(status?.status || "").toUpperCase();
           if (state === "VERIFIED") {
-            setAadhaarVerified(true);
-            setSessionStatus("verified");
-            await syncAadhaarVerifiedName(status.verifiedName, status.maskedIdentifier);
-            setCompletedSteps(prev => Array.from(new Set([...prev, 2])));
-            setAadhaarErrorMessage("");
-            setCurrentStep(3);
+            await confirmAadhaar(status, flow);
           } else if (status?.sessionId && ["PENDING", "PROCESSING"].includes(state)) {
             setDigilockerSessionId(status.sessionId);
             setOtpSent(true);
             setSessionStatus(state.toLowerCase());
-            setAadhaarErrorMessage("A verification session is already active. Complete it in DigiLocker or check its status.");
+            setAadhaarErrorMessage("A session from an earlier page is active. Finish it in its existing window or wait for it to expire before restarting.");
           }
         } catch { /* Preserve the original failure and allow retry. */ }
       }
-    } finally { setIsInitiatingDigilocker(false); }
+    } finally {
+      if (aadhaarStartRef.current === request) {
+        aadhaarStartRef.current = null;
+        if (flow === aadhaarFlowRef.current) setIsInitiatingDigilocker(false);
+      }
+    }
   };
 
   // Step 3: PAN Verification
@@ -752,10 +795,38 @@ export function KycVerificationPage() {
       setCompletedSteps(prev => Array.from(new Set([...prev, 3])));
       setFormData(prev => ({ ...prev, panNumber: "", panMasked: data.maskedIdentifier || "", panName: data.verifiedName || "" }));
       toast.success("PAN verification confirmed.");
-      setCurrentStep(4);
     } catch (error) {
       setPanError(parseApiError(error).message || "PAN verification failed.");
     } finally { setPanLoading(false); }
+  };
+
+  // Step 4: verify without saving; keep the customer on this step.
+  const handleVerifyBank = async () => {
+    if (!capabilities.bank || !formData.bankConsent || bankRequestRef.current || completedSteps.includes(4)) return;
+    const accountNumber = String(formData.accountNumber || "");
+    const ifscCode = String(formData.ifscCode || "").trim().toUpperCase();
+    if (!/^\d{9,18}$/.test(accountNumber) || accountNumber !== formData.confirmAccountNumber || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode)) {
+      setBankError("Enter matching account numbers and a valid IFSC code.");
+      return;
+    }
+    bankRequestRef.current = true;
+    setIsSavingStep(true);
+    setBankPreview(null);
+    setBankError("");
+    try {
+      const { data } = await verifyBankDetails({ accountNumber, ifscCode }, capabilities.consentVersion);
+      if (data?.verificationStatus !== "verified" || !data.previewToken || !data.accountHolderName ||
+          !data.bankName || data.ifscCode !== ifscCode || data.accountNumberLast4 !== accountNumber.slice(-4)) {
+        throw new Error("Bank verification was not confirmed");
+      }
+      setBankPreview(data);
+      toast.success("Bank account verified. Review the details before continuing.");
+    } catch (error) {
+      setBankError(parseApiError(error).message || "Bank verification failed. Check your details and try again.");
+    } finally {
+      bankRequestRef.current = false;
+      setIsSavingStep(false);
+    }
   };
 
   // Step 5: Granular Media Upload
@@ -859,56 +930,33 @@ export function KycVerificationPage() {
       return;
     }
 
-    // STEP 4 VALIDATION (Bank Details)
+    // STEP 4: confirmation is deliberately separate from the provider lookup.
     if (currentStep === 4) {
       if (completedSteps.includes(4)) {
         setCurrentStep(5);
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-      if (!capabilities.bank || !formData.bankConsent) return;
-      const cleanAcc = String(formData.accountNumber || "").replace(/\D/g, "");
-      const cleanConfirm = String(formData.confirmAccountNumber || "").replace(/\D/g, "");
-      if (!cleanAcc || cleanAcc.length < 9 || cleanAcc.length > 18) {
-        toast.error("Bank account number must be between 9 and 18 digits.");
-        return;
-      }
-      if (cleanAcc !== cleanConfirm) {
-        toast.error("Account numbers do not match. Please verify.");
-        return;
-      }
-      const cleanIfsc = String(formData.ifscCode || "").trim().toUpperCase();
-      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
-        toast.error("Invalid IFSC code format. Must follow standard 11-character format (e.g. SBIN0001234).");
-        return;
-      }
-
+      if (!capabilities.bank || !formData.bankConsent || !bankPreview?.previewToken || bankRequestRef.current) return;
+      bankRequestRef.current = true;
       setIsSavingStep(true);
+      setBankError("");
       try {
-        const res = await saveBankDetails({
-          ifscCode: cleanIfsc,
-          accountNumber: cleanAcc,
-        }, capabilities.consentVersion);
-        if (res?.data?.verificationStatus !== "verified") throw new Error("Bank verification was not confirmed");
-
-        const bankName = res?.data?.bankName || "";
-
-        setFormData((prev) => ({
-          ...prev,
-          bankName,
-          accountNumber: `••••••••${res.data.accountNumberLast4 || ""}`,
-          confirmAccountNumber: "",
-          ifscCode: cleanIfsc,
-        }));
-
-toast.success("Bank details saved successfully.");
-        setCompletedSteps((prev) => Array.from(new Set([...prev, 4])));
+        const { data } = await confirmBankDetails(bankPreview.previewToken, capabilities.consentVersion);
+        if (data?.verificationStatus !== "verified" || data.stepNumber !== 4) throw new Error("Bank confirmation was not received");
+        setFormData(prev => ({ ...prev, accountHolderName: data.accountHolderName || "", bankName: data.bankName || "",
+          accountNumber: `••••••••${data.accountNumberLast4 || ""}`, confirmAccountNumber: "", ifscCode: data.ifscCode || "" }));
+        setCompletedSteps(prev => Array.from(new Set([...prev, 4])));
+        setBankPreview(null);
+        toast.success("Bank account confirmed and saved.");
         setCurrentStep(5);
         window.scrollTo({ top: 0, behavior: "smooth" });
-      } catch (err) {
-        const parsed = parseApiError(err);
-        toast.error(parsed.message || "Bank details verification failed.");
+      } catch (error) {
+        const status = error?.response?.status;
+        if (status === 400 || status === 409) setBankPreview(null);
+        setBankError(error?.response?.data?.message || "Unable to confirm bank details. Refresh to check whether they were saved before retrying.");
       } finally {
+        bankRequestRef.current = false;
         setIsSavingStep(false);
       }
       return;
@@ -976,6 +1024,7 @@ toast.success("Bank details saved successfully.");
   };
 
   const handlePrevStep = () => {
+    if (bankRequestRef.current || panLoading) return;
     if (isRestartFlow && currentStep <= 5) {
       toast.info("Steps 1–4 remain verified. Restart continues at Step 5.");
       return;
@@ -987,6 +1036,7 @@ toast.success("Bank details saved successfully.");
   };
 
   const handleSelectStep = (stepId) => {
+    if (bankRequestRef.current || panLoading) return;
     if (isRestartFlow && stepId < 5) {
       toast.info("Steps 1–4 remain verified. Continue from Step 5.");
       return;
@@ -1109,8 +1159,7 @@ toast.success("Bank details saved successfully.");
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
-      <header className="pk-page-head"><div><span className="pk-eyebrow">PAYTEAM / IDENTITY</span><h1>Complete your KYC</h1><p>Follow the seven verification steps to prepare your account for review.</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
-      {capabilities.aadhaar && <div className="pk-live-banner" role="status">Authorized live-provider testing · Your verification requests use the configured external providers. Payment access remains locked.</div>}
+      <header className="pk-page-head"><div><span className="pk-eyebrow">PAYTEAM / IDENTITY</span><h1>Complete your KYC</h1><p>Complete all seven steps for review. Payment access remains locked until approval and eligibility checks.{capabilities.aadhaar && " Live-provider testing is enabled."}</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
 
       <div className="pk-layout">
         {/* Stepper Progress */}
@@ -1174,7 +1223,21 @@ toast.success("Bank details saved successfully.");
               />
             )}
 
-            {currentStep === 2 && (
+            {currentStep >= 2 && currentStep <= 6 && capabilitiesState !== "ready" && (
+              <section className="pk-verification" role="status">
+                <span className="pk-verification-icon">{capabilitiesState === "loading" ? <Loader2 className="animate-spin" /> : <RefreshCw />}</span>
+                <h3>{capabilitiesState === "loading" ? "Checking verification availability…" : "Could not load verification settings"}</h3>
+                <p>{capabilitiesState === "loading" ? "Connecting to PayTeam. Please wait." : capabilitiesError}</p>
+                {capabilitiesState === "error" && <button type="button" className="pk-primary" onClick={() => setCapabilitiesRetry(value => value + 1)}>Retry connection</button>}
+              </section>
+            )}
+
+            {currentStep === 2 && capabilitiesState === "ready" && capabilities.aadhaar !== true && !aadhaarVerified && (
+              <div className="flex justify-center mb-3">
+                <button type="button" className="pk-secondary" onClick={() => setCapabilitiesRetry(value => value + 1)}>Refresh provider availability</button>
+              </div>
+            )}
+            {currentStep === 2 && capabilitiesState === "ready" && (
               <Step2AadhaarAuth
                 formData={formData}
                 onChange={handleChange}
@@ -1184,7 +1247,7 @@ toast.success("Bank details saved successfully.");
                 onTriggerOtp={handleTriggerOtp}
                 isInitiating={isInitiatingDigilocker}
                 digilockerSessionActive={otpSent}
-                onCheckStatus={handleCheckAadhaarStatus}
+                onCheckStatus={() => handleCheckAadhaarStatus()}
                 isCheckingStatus={isCheckingAadhaarStatus}
                 aadhaarVerified={aadhaarVerified}
                 verifiedData={aadhaarVerifiedData}
@@ -1193,7 +1256,7 @@ toast.success("Bank details saved successfully.");
               />
             )}
 
-            {currentStep === 3 && (
+            {currentStep === 3 && capabilitiesState === "ready" && (
               <Step3PanVerification
                 formData={formData}
                 onChange={handleChange}
@@ -1206,7 +1269,7 @@ toast.success("Bank details saved successfully.");
               />
             )}
 
-            {currentStep === 4 && (
+            {currentStep === 4 && capabilitiesState === "ready" && (
               <Step4BankDetails
                 enabled={capabilities.bank === true}
                 disclosure={capabilities.disclosures?.bank}
@@ -1214,10 +1277,14 @@ toast.success("Bank details saved successfully.");
                 formData={formData}
                 onChange={handleChange}
                 isVerified={completedSteps.includes(4)}
+                preview={bankPreview}
+                error={bankError}
+                onVerify={handleVerifyBank}
+                onEdit={() => { setBankPreview(null); setBankError(""); }}
               />
             )}
 
-            {currentStep === 5 && (
+            {currentStep === 5 && capabilitiesState === "ready" && (
               <Step5MediaUploads
                 enabled={capabilities.media === true}
                 disclosure={capabilities.disclosures?.media}
@@ -1233,7 +1300,7 @@ toast.success("Bank details saved successfully.");
               />
             )}
 
-            {currentStep === 6 && (
+            {currentStep === 6 && capabilitiesState === "ready" && (
               <Step6Agreements
                 enabled={capabilities.agreement === true}
                 isStepCompleted={completedSteps.includes(6)}
@@ -1261,7 +1328,7 @@ toast.success("Bank details saved successfully.");
               <button
                 type="button"
                 onClick={handlePrevStep}
-                disabled={currentStep === 1 || isSavingStep}
+                disabled={currentStep === 1 || isSavingStep || panLoading}
                 className="flex items-center space-x-2 text-xs font-medium text-slate-700 hover:text-slate-900 px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer shadow-xs"
               >
                 <ChevronLeft className="w-4 h-4" />
@@ -1273,7 +1340,7 @@ toast.success("Bank details saved successfully.");
                   <button
                     type="button"
                     onClick={handleNextStep}
-                    disabled={isSavingStep || (currentStep === 2 && !aadhaarVerified) || (currentStep === 3 && !panVerified) || (currentStep === 4 && !completedSteps.includes(4) && (!capabilities.bank || !formData.bankConsent))}
+                    disabled={isSavingStep || (currentStep >= 2 && currentStep <= 6 && capabilitiesState !== "ready") || (currentStep === 2 && !aadhaarVerified) || (currentStep === 3 && !panVerified) || (currentStep === 4 && !completedSteps.includes(4) && (!capabilities.bank || !formData.bankConsent || !bankPreview?.previewToken))}
                     className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] disabled:opacity-60 text-white text-xs font-medium px-6 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
                   >
                     {isSavingStep ? (

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, ChartNoAxesCombined, ChevronLeft, LogOut, Menu, Moon, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
@@ -6,6 +7,7 @@ import { useAuth } from "../../context/AuthContext";
 import { adminNavigationGroups } from "../../features/admin/adminNavigation";
 import { preloadAdminPage } from "../../features/admin/adminPageLoaders";
 import { services, workspaceLinks } from "./catalog";
+import CustomerAccountMenu from "./CustomerAccountMenu";
 import "@fontsource-variable/manrope";
 import "./workspace.css";
 import "./workspace-pages.css";
@@ -35,7 +37,7 @@ function WorkspaceDialog({ title, close, drawer, children }) {
   </motion.dialog>;
 }
 
-export default function GlassWorkspace({ admin = false, permittedRoles = [], children }) {
+export default function GlassWorkspace({ admin = false, permittedRoles = [], customerKycApproved = false, children }) {
   const { user, logout, adminLogout } = useAuth();
   const location = useLocation();
   const reduced = useReducedMotion();
@@ -124,7 +126,8 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], chi
       ))}</nav>;
     }
 
-    return <nav aria-label="Customer navigation">{links.map(({ label, to, icon }) => {
+    const visibleLinks = customerKycApproved ? links.filter(link => link.to !== "/kyc") : links;
+    return <nav aria-label="Customer navigation">{visibleLinks.map(({ label, to, icon }) => {
       const [path, hash] = to.split("#");
       const active = hash ? overview && (location.hash === "#" + hash || (hash === "services" && location.hash.startsWith("#service-")))
         : location.pathname === path.split("?")[0] && !location.hash || label === "KYC" && location.pathname.startsWith("/user/kyc");
@@ -151,7 +154,31 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], chi
         </div>}
         {nav(false)}
         {admin ? <div className="gw-admin-sidebar-footer">{adminSignOut}</div> :
-          <button className="gw-collapse" aria-label={collapseLabel} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+          <button className="gw-collapse" aria-label={collapseLabel} aria-expanded={!collapsed} onClick={event => {
+            // Snapshot the two affected regions, not the whole viewport. The grid
+            // changes width once; the browser animates the captured surfaces.
+            const frame = event.currentTarget.closest(".gw-frame");
+            const toggle = () => setCollapsed(value => !value);
+            if (!frame || reduced || !document.startViewTransition ||
+                !window.matchMedia("(min-width: 901px)").matches || document.hidden) {
+              toggle();
+              return;
+            }
+            if (frame.hasAttribute("data-ptg-sidebar-transition")) return;
+            frame.setAttribute("data-ptg-sidebar-transition", "");
+            const cleanup = () => frame.removeAttribute("data-ptg-sidebar-transition");
+            try {
+              const transition = document.startViewTransition(() => {
+                if (frame.isConnected) flushSync(toggle);
+              });
+              // A skipped snapshot still runs the update callback. Never toggle twice.
+              transition.ready.catch(() => {});
+              transition.finished.then(cleanup, cleanup);
+            } catch {
+              cleanup();
+              toggle();
+            }
+          }}>
             {collapsed ? <PanelLeftOpen size={17}/> : <ChevronLeft size={17}/>}<span className="gw-nav-label">Collapse</span>
           </button>}
       </aside>
@@ -161,7 +188,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], chi
         <button className="gw-search" aria-label={"Search workspace. " + searchHint} onClick={openSearch}><i className="gw-orb"/><span>{searchHint}</span><Search size={21}/></button>
         <div className="gw-actions"><button className="gw-round" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>{theme === "dark" ? <Sun/> : <Moon/>}</button>
         {admin ? <Link className="gw-round" to="/admin/profile" aria-label="My profile" title="My profile"><UserRound/></Link>
-          : <button className="gw-round" aria-label="Account menu" onClick={() => setDialog("account")}><UserRound/></button>}</div>
+          : <CustomerAccountMenu name={user?.name} theme={theme} onSignOut={logout}/>}</div>
       </header>
       <main className="gw-main" id="workspace-main" ref={mainRef}>
         {admin ? <div className={overview ? "gw-overview" : "gw-internal"}>{children}</div> :
@@ -183,9 +210,6 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], chi
       <div className="gw-results">{results.map(({ label, to, icon: Icon, locked }) => <Link to={to} key={label} onClick={() => setDialog("")}><Icon size={17}/>{label}<small>{locked ? "Unavailable" : <ArrowUpRight size={14}/>}</small></Link>)}
       {!results.length && <p>No matching pages or services.</p>}</div>
     </WorkspaceDialog>}
-    {!admin && dialog === "account" && <WorkspaceDialog key="account" title={user?.name || "Account"} close={() => setDialog("")}>
-      <div className="gw-results"><Link to={base + "/profile"} onClick={() => setDialog("")}><UserRound size={18}/>My profile</Link>
-      <button onClick={logout}><LogOut size={18}/>Sign out</button></div>
-    </WorkspaceDialog>}</AnimatePresence>
+    </AnimatePresence>
   </div></MotionConfig>;
 }

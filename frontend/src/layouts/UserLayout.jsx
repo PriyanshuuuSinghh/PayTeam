@@ -1,8 +1,32 @@
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import GlassWorkspace from "../components/workspace/GlassWorkspace";
+import { useAuth } from "../context/AuthContext";
+import { getKycStatus } from "../api/kyc.api";
+import { interpretKycStatus } from "../features/kyc/utils/kycFlow";
+import { useDashboardMetric } from "../features/admin/hooks/useDashboardMetric";
+
+async function loadKyc(signal) {
+  const { data } = await getKycStatus(signal);
+  return interpretKycStatus(data);
+}
 
 export function UserLayout() {
-  return <GlassWorkspace><Outlet/></GlassWorkspace>;
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  // Keep the status poll alive while navigating between customer pages.
+  const kycResult = useDashboardMetric(loadKyc, 60000, {
+    params: user?.id,
+    refreshVersion: pathname,
+  });
+  // Preserve the last confirmed status during a refresh or transient error.
+  // This is navigation visibility only; payment and KYC guards are unchanged.
+  const customerKycApproved = kycResult.data
+    ? kycResult.data.view === "approved"
+    : ["approved", "completed", "verified"].includes(String(user?.kyc?.status || "").toLowerCase());
+
+  return <GlassWorkspace customerKycApproved={customerKycApproved}>
+    <Outlet context={kycResult}/>
+  </GlassWorkspace>;
 }
 
 export default UserLayout;
