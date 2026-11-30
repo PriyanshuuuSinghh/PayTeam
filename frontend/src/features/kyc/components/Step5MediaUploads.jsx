@@ -1,10 +1,11 @@
-import { useRef } from "react";
-import { Camera, ImagePlus, CheckCircle2, Loader2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import { ImagePlus, CheckCircle2, Loader2, Upload } from "lucide-react";
 import { KycDisclosure, KycUnavailable } from "./KycDisclosure";
 import LiveVideoKycRecorder from "./LiveVideoKycRecorder";
+import LiveSelfieCapture from "./LiveSelfieCapture";
+import { createCameraLease } from "../utils/selfieDetection";
 
 const PHOTO_FIELDS = [
-  { key: "selfie", type: "selfie", field: "selfieFile", title: "Selfie", Icon: Camera },
   { key: "shop", type: "shop_image", field: "shopPhotoFile", title: "Shop photo", Icon: ImagePlus },
 ];
 
@@ -47,29 +48,34 @@ function PhotoUploadCard({ title, Icon, state, file, busy, onSelect }) {
 }
 
 export function Step5MediaUploads({ enabled, disclosure, retention, videoConsentScript, formData, onChange, onFileUpload, onNext, onPrev, isSavingStep, uploadStates = {} }) {
+  const [cameraOwner, setCameraOwner] = useState(null);
+  const cameraLease = useRef(null);
+  if (!cameraLease.current) cameraLease.current = createCameraLease(setCameraOwner);
   const allUploaded = ["selfie", "video", "shop"].every(key => uploadStates[key]?.status === "uploaded");
   const busy = isSavingStep || Object.values(uploadStates).some(v => v.status === "uploading");
+  const mediaBusy = busy || cameraOwner !== null;
   if (!enabled && !allUploaded) return <KycUnavailable title="Media collection"/>;
 
   return (
     <section className="space-y-4">
-      <header className="pk-section-head"><h3>Photos and live video</h3><p>Upload the two required photos and record your video using the camera.</p></header>
-      {enabled && <KycDisclosure text={disclosure} retention={retention} checked={formData.mediaConsent} onChange={v => onChange("mediaConsent", v)} disabled={busy} />}
+      <header className="pk-section-head"><h3>Photos and live video</h3><p>Capture a clear live selfie, upload your shop photo, and record your consent video.</p></header>
+      {enabled && <KycDisclosure text={disclosure} retention={retention} checked={formData.mediaConsent} onChange={v => onChange("mediaConsent", v)} disabled={mediaBusy} />}
       {enabled && formData.mediaConsent && (
         <div className="pk-media-grid">
+          <LiveSelfieCapture uploadState={uploadStates.selfie} onUpload={onFileUpload} busy={busy || cameraOwner === "video"} acquireCamera={cameraLease.current.acquire} />
           {PHOTO_FIELDS.map(({ key, type, field, title, Icon }) => (
-            <PhotoUploadCard key={key} title={title} Icon={Icon} state={uploadStates[key]} file={formData[field]} busy={busy} onSelect={file => onFileUpload(file, type, field)} />
+            <PhotoUploadCard key={key} title={title} Icon={Icon} state={uploadStates[key]} file={formData[field]} busy={mediaBusy} onSelect={file => onFileUpload(file, type, field)} />
           ))}
           <div className="pk-media-video mx-auto w-full max-w-[760px] space-y-3">
             <div className="pk-panel pk-agreement-text"><strong>Read this consent statement during recording</strong>{"\n\n"}{videoConsentScript}</div>
-            <LiveVideoKycRecorder uploadState={uploadStates.video} onUpload={onFileUpload} busy={busy} />
+            <LiveVideoKycRecorder uploadState={uploadStates.video} onUpload={onFileUpload} busy={busy || cameraOwner === "selfie"} acquireCamera={cameraLease.current.acquire} />
           </div>
         </div>
       )}
       {!formData.mediaConsent && allUploaded && <p><CheckCircle2 size={16} className="inline"/> All required media uploaded.</p>}
       <div className="pk-step-actions">
-        {onPrev && <button type="button" className="pk-secondary" disabled={busy} onClick={onPrev}>Previous step</button>}
-        <button type="button" className="pk-primary" onClick={onNext} disabled={!allUploaded || busy}>Continue to agreement</button>
+        {onPrev && <button type="button" className="pk-secondary" disabled={mediaBusy} onClick={onPrev}>Previous step</button>}
+        <button type="button" className="pk-primary" onClick={onNext} disabled={!allUploaded || mediaBusy}>Continue to agreement</button>
       </div>
     </section>
   );

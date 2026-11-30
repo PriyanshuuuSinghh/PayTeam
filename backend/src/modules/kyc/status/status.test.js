@@ -462,3 +462,71 @@ test("mounted KYC status route rejects unauthenticated requests", async () => {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test("Aadhaar details decrypt only the authenticated case and return an allowlisted projection", async (t) => {
+  const { createIdentityDataCrypto } = await import("../document-verification/shared/identityData.crypto.js");
+  const previous = Object.fromEntries(["APP_ENV", "KYC_IDENTITY_ENCRYPTION_ACTIVE_KEY_VERSION", "KYC_IDENTITY_TEST_ENCRYPTION_KEY_V1"].map(key => [key, process.env[key]]));
+  Object.assign(process.env, { APP_ENV: "test", KYC_IDENTITY_ENCRYPTION_ACTIVE_KEY_VERSION: "1", KYC_IDENTITY_TEST_ENCRYPTION_KEY_V1: Buffer.alloc(32, 42).toString("base64") });
+  t.after(() => { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
+  const crypto = createIdentityDataCrypto();
+  const context = { userId: "52", caseId: "13", verificationId: "31" };
+  const encrypted = crypto.encryptIdentityPayload("aadhaar", {
+    aadhaarNumber: "999999999999", dateOfBirth: "1990-01-01",
+    address: [{ vtc: "Example Village", state: "Example State", pin: "000001" }],
+  }, context);
+  const row = { case_id: "13", verification_id: "31", masked_identifier: "XXXXXX9999", verified_name: "Synthetic Customer",
+    payload_ciphertext: encrypted.ciphertext, payload_iv: encrypted.iv,
+    payload_authentication_tag: encrypted.authenticationTag, encryption_key_version: encrypted.keyVersion };
+  let rows = [row];
+  t.mock.method(statusModel, "findCasesByUserId", async userId => { assert.equal(userId, "52"); return [caseRow]; });
+  t.mock.method(statusModel, "findVerifiedAadhaarDetails", async (userId, caseId) => { assert.equal(userId, "52"); assert.equal(caseId, 13); return rows; });
+  const result = await statusService.getVerifiedAadhaarDetails("52");
+  assert.deepEqual(result, { verifiedName: "Synthetic Customer", maskedIdentifier: "•••• •••• 9999", dateOfBirth: "1990-01-01", address: "Example Village, Example State, 000001" });
+  assert.equal(JSON.stringify(result).includes("999999999999"), false);
+  rows = [{ ...row, masked_identifier: "XXXXXX1234" }];
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "SERVICE_UNAVAILABLE" });
+  rows = [{ ...row, verification_id: "32" }];
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "SERVICE_UNAVAILABLE" });
+  rows = [{ ...row, payload_authentication_tag: Buffer.alloc(16) }];
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "SERVICE_UNAVAILABLE" });
+  rows = [row, row];
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "AADHAAR_VERIFICATION_AMBIGUOUS" });
+  rows = [];
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "AADHAAR_DETAILS_NOT_AVAILABLE" });
+  rows = [{ ...row, payload_ciphertext: null }];
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "AADHAAR_DETAILS_NOT_AVAILABLE" });
+});
+
+test("Aadhaar details query requires owner, customer role, verified Aadhaar and completed Step 2", async (t) => {
+  t.mock.method(pool, "execute", async (sql, params) => {
+    assert.deepEqual(params, ["52", 13]);
+    for (const pattern of [/c\.user_id = \? AND c\.id = \?/, /r\.slug = 'US'/, /u\.status = 'active'/, /i\.user_id = c\.user_id/, /i\.case_id = c\.id/, /i\.verification_id = v\.id/, /i\.identity_type = 'aadhaar'/, /v\.verification_type = 'aadhaar'/, /v\.status = 'verified'/, /s\.step_number = 2/, /s\.status = 'completed'/]) assert.match(sql, pattern);
+    assert.doesNotMatch(sql, /SELECT \*/i);
+    return [[]];
+  });
+  assert.deepEqual(await statusModel.findVerifiedAadhaarDetails("52", 13), []);
+});
+
+test("Aadhaar details HTTP endpoint is authenticated, owner-scoped and not cacheable", async (t) => {
+  const { default: authModel } = await import("../../auth/auth.model.js");
+  const { default: jwt } = await import("jsonwebtoken");
+  const { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } = await import("../../../config/auth.js");
+  t.mock.method(authModel, "isUserActive", async id => id === "52");
+  let calls = 0;
+  t.mock.method(statusService, "getVerifiedAadhaarDetails", async id => {
+    assert.equal(id, "52"); calls++;
+    return { verifiedName: "Synthetic Customer", maskedIdentifier: "•••• •••• 9999", dateOfBirth: "1990-01-01", address: "Example Village, Example State" };
+  });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => { server.once("listening", resolve); server.once("error", reject); });
+    const url = `http://127.0.0.1:${server.address().port}/api/kyc/aadhaar/details?userId=99`;
+    const unauthorized = await fetch(url); assert.equal(unauthorized.status, 401); await unauthorized.text();
+    assert.equal(calls, 0);
+    const token = jwt.sign({}, getAuthConfig().secret, { subject: "52", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h" });
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+    assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal((await response.json()).data.verifiedName, "Synthetic Customer");
+    assert.equal(calls, 1);
+  } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+});

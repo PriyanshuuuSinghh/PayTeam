@@ -21,5 +21,13 @@ const getKycStatus = asyncHandler(async (req, res) => {
     .json(new ApiResponse(httpStatus.OK, data, "KYC status retrieved successfully"));
 });
 
-export { getKycStatus };
-export default { getKycStatus };
+const getVerifiedAadhaarDetails = asyncHandler(async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const userId = req.user?.id;
+  if (!userId) throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
+  const data = await statusService.getVerifiedAadhaarDetails(userId);
+  return res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, data, "Verified Aadhaar details retrieved"));
+});
+
+export { getKycStatus, getVerifiedAadhaarDetails };
+export default { getKycStatus, getVerifiedAadhaarDetails };

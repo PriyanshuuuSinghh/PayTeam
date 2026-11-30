@@ -27,8 +27,13 @@ export function disposeRecordingAttempt(attempt) {
       try { recorder.stop(); } catch { /* Device may already be gone. */ }
     }
   }
-  stopStream(attempt.stream);
-  attempt.chunks = [];
+  try { stopStream(attempt.stream); }
+  finally {
+    attempt.chunks = [];
+    const unlock = attempt.releaseCamera;
+    attempt.releaseCamera = null;
+    unlock?.();
+  }
 }
 
 export function waitForCameraPreview(attempt, getVideo, timeoutMs = 15000) {

@@ -23,6 +23,11 @@ export const verifyBasicDetailsOtp = async (otp) => {
 };
 
 // Step 2 & 3: Aadhaar / PAN Verification
+export const getVerifiedAadhaarDetails = async (signal) => {
+  const response = await api.get("/kyc/aadhaar/details", { signal });
+  return response.data;
+};
+
 export const initiateAadhaarVerification = async (consent = true, consentVersion) => {
   const response = await api.post("/kyc/digilocker/aadhaar/initiate", {
     consent,

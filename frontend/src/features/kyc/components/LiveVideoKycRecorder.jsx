@@ -24,7 +24,7 @@ function formatDuration(seconds) {
   return `${minutes}:${remainingSeconds}`;
 }
 
-export default function LiveVideoKycRecorder({ uploadState = {}, onUpload, busy = false }) {
+export default function LiveVideoKycRecorder({ uploadState = {}, onUpload, busy = false, acquireCamera }) {
   const [phase, setPhase] = useState(() => uploadState.status === "uploaded" ? "uploaded" : "idle");
   const [previewUrl, setPreviewUrl] = useState("");
   const [recordedFile, setRecordedFile] = useState(null);
@@ -117,7 +117,10 @@ export default function LiveVideoKycRecorder({ uploadState = {}, onUpload, busy 
       setPhase("error");
       return;
     }
+    const unlock = acquireCamera?.("video");
+    if (acquireCamera && !unlock) return;
     const attempt = createRecordingAttempt();
+    attempt.releaseCamera = unlock;
     attemptRef.current = attempt;
     setPhase("requesting");
     const current = () => mountedRef.current && attemptRef.current === attempt;
