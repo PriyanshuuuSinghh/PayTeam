@@ -40,23 +40,18 @@ test("KYC status returns a simplified user projection and step progress", async 
   const calls = [];
 
   const restore = replaceModelMethods({
-    findCasesByUserId: async (userId) => {
-      calls.push(["case", userId]);
-      return [caseRow];
+    findCaseProgressByUserId: async (userId) => {
+      calls.push(["progress", userId]);
+      return { active: true, cases: [caseRow], steps: stepRows };
     },
-    findStepsByCaseId: async (caseId) => {
-      calls.push(["steps", caseId]);
-      return stepRows;
-    },
+    findCasesByUserId: async () => { assert.fail("duplicate case lookup"); },
+    findStepsByCaseId: async () => { assert.fail("duplicate step lookup"); },
   });
 
   try {
     const result = await statusService.getKycStatus("52");
 
-    assert.deepEqual(calls, [
-      ["case", "52"],
-      ["steps", 13],
-    ]);
+    assert.deepEqual(calls, [["progress", "52"]]);
 
     assert.deepEqual(result, {
       hasCase: true,
@@ -79,10 +74,8 @@ test("KYC status returns a simplified user projection and step progress", async 
 
 test("KYC status returns a simplified response when the user has no case", async () => {
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [],
-    findStepsByCaseId: async () => {
-      throw new Error("Step query must not run without a case");
-    },
+    findCaseProgressByUserId: async () => ({ active: true, cases: [], steps: [] }),
+    findStepsByCaseId: async () => { assert.fail("Unexpected separate step lookup"); },
   });
 
   try {
@@ -100,11 +93,11 @@ test("KYC status returns a simplified response when the user has no case", async
 
 test("KYC status rejects duplicate cases instead of selecting an arbitrary case", async () => {
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [
-      caseRow,
-      { ...caseRow, id: 14 },
-    ],
-    findStepsByCaseId: async () => [],
+    findCaseProgressByUserId: async () => ({
+      active: true,
+      cases: [caseRow, { ...caseRow, id: 14 }],
+      steps: [],
+    }),
   });
 
   try {
@@ -121,7 +114,7 @@ test("KYC status rejects duplicate cases instead of selecting an arbitrary case"
 
 test("KYC status hides database errors behind a generic service-unavailable error", async () => {
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => {
+    findCaseProgressByUserId: async () => {
       throw new Error("internal SQL detail");
     },
   });
@@ -225,12 +218,14 @@ test("KYC status model uses parameterized queries and approved schema columns", 
 
 test("KYC status returns only masked Aadhaar last four for a completed verification", async () => {
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [caseRow],
-    findStepsByCaseId: async () => [
-      { step_number: 1, status: "completed", completed_at: null },
-      { step_number: 2, status: "completed", completed_at: null },
-      { step_number: 3, status: "pending", completed_at: null },
-    ],
+    findCaseProgressByUserId: async () => ({
+      active: true, cases: [caseRow],
+      steps: [
+        { step_number: 1, status: "completed", completed_at: null },
+        { step_number: 2, status: "completed", completed_at: null },
+        { step_number: 3, status: "pending", completed_at: null },
+      ],
+    }),
     findVerifiedAadhaarByCaseId: async (caseId) => {
       assert.equal(caseId, 13);
       return [{ masked_identifier: "XXXXXX1234", verified_name: "Verified Example" }];
@@ -252,10 +247,12 @@ test("KYC status returns only masked Aadhaar last four for a completed verificat
 test("KYC status never exposes unmasked or malformed Aadhaar identifiers", async () => {
   let raw = "123456789012";
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [caseRow],
-    findStepsByCaseId: async () => [
-      { step_number: 2, status: "completed", completed_at: null },
-    ],
+    findCaseProgressByUserId: async () => ({
+      active: true, cases: [caseRow],
+      steps: [
+        { step_number: 2, status: "completed", completed_at: null },
+      ],
+    }),
     findVerifiedAadhaarByCaseId: async () => [
       { masked_identifier: raw, verified_name: "Verified Example" },
     ],
@@ -274,8 +271,10 @@ test("KYC status never exposes unmasked or malformed Aadhaar identifiers", async
 
 test("KYC status does not query Aadhaar records until Step 2 is completed", async () => {
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [caseRow],
-    findStepsByCaseId: async () => stepRows,
+    findCaseProgressByUserId: async () => ({
+      active: true, cases: [caseRow],
+      steps: stepRows,
+    }),
     findVerifiedAadhaarByCaseId: async () => {
       throw new Error("Should not retrieve an unverified Aadhaar identifier");
     },
@@ -290,10 +289,12 @@ test("KYC status does not query Aadhaar records until Step 2 is completed", asyn
 
 test("KYC status fails closed for duplicate verified Aadhaar records", async () => {
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [caseRow],
-    findStepsByCaseId: async () => [
-      { step_number: 2, status: "completed", completed_at: null },
-    ],
+    findCaseProgressByUserId: async () => ({
+      active: true, cases: [caseRow],
+      steps: [
+        { step_number: 2, status: "completed", completed_at: null },
+      ],
+    }),
     findVerifiedAadhaarByCaseId: async () => [
       { masked_identifier: "XXXXXX1234" },
       { masked_identifier: "XXXXXX5678" },
@@ -313,10 +314,12 @@ test("KYC status fails closed for duplicate verified Aadhaar records", async () 
 
 test("KYC status masks database failures retrieving verified Aadhaar", async () => {
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [caseRow],
-    findStepsByCaseId: async () => [
-      { step_number: 2, status: "completed", completed_at: null },
-    ],
+    findCaseProgressByUserId: async () => ({
+      active: true, cases: [caseRow],
+      steps: [
+        { step_number: 2, status: "completed", completed_at: null },
+      ],
+    }),
     findVerifiedAadhaarByCaseId: async () => {
       throw new Error("private SQL information");
     },
@@ -356,10 +359,12 @@ test("Aadhaar status model scopes the verified record to a KYC case", async () =
 
 test("KYC status restores a verified PAN mask without exposing the full number", async () => {
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [caseRow],
-    findStepsByCaseId: async () => [
-      { step_number: 3, status: "completed", completed_at: null },
-    ],
+    findCaseProgressByUserId: async () => ({
+      active: true, cases: [caseRow],
+      steps: [
+        { step_number: 3, status: "completed", completed_at: null },
+      ],
+    }),
     findVerifiedPanByCaseId: async (caseId) => {
       assert.equal(caseId, 13);
       return [{ masked_identifier: "XXXXXX234F", verified_name: "PAN Verified" }];
@@ -382,10 +387,12 @@ test("KYC status fails closed for malformed PAN masks and missing Step 3", async
   let completed = true;
   let masked = "ABCDE1234F";
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [caseRow],
-    findStepsByCaseId: async () => completed
-      ? [{ step_number: 3, status: "completed", completed_at: null }]
-      : [{ step_number: 3, status: "pending", completed_at: null }],
+    findCaseProgressByUserId: async () => ({
+      active: true, cases: [caseRow],
+      steps: completed
+        ? [{ step_number: 3, status: "completed", completed_at: null }]
+        : [{ step_number: 3, status: "pending", completed_at: null }],
+    }),
     findVerifiedPanByCaseId: async () => [{ masked_identifier: masked }],
   });
   try {
@@ -400,10 +407,12 @@ test("KYC status fails closed for malformed PAN masks and missing Step 3", async
 
 test("KYC status rejects ambiguous verified PAN rows", async () => {
   const restore = replaceModelMethods({
-    findCasesByUserId: async () => [caseRow],
-    findStepsByCaseId: async () => [
-      { step_number: 3, status: "completed", completed_at: null },
-    ],
+    findCaseProgressByUserId: async () => ({
+      active: true, cases: [caseRow],
+      steps: [
+        { step_number: 3, status: "completed", completed_at: null },
+      ],
+    }),
     findVerifiedPanByCaseId: async () => [
       { masked_identifier: "XXXXXX234F" },
       { masked_identifier: "XXXXXX567P" },

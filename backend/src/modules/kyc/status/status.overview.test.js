@@ -149,3 +149,43 @@ test("status controller opts in explicitly, uses authenticated identity and disa
   assert.deepEqual(legacy.data, { hasCase: false });
   assert.deepEqual(calls, [["52", includeSubmission], ["52"]]);
 });
+
+
+test("standalone status uses the consolidated query and keeps its exact public response", async (t) => {
+  const calls = [];
+  const rows = steps.map(step => ({
+    case_id: caseRow.id, case_status: caseRow.status,
+    steps_completed: caseRow.steps_completed, submitted_at: null,
+    reviewed_at: null, rejection_reason: "internal rejection detail",
+    step_number: step.step_number, step_status: step.status, completed_at: null,
+  }));
+  t.mock.method(pool, "execute", async (sql, params) => {
+    calls.push(sql);
+    if (calls.length === 1) {
+      assert.match(sql, /LEFT JOIN kyc_steps/);
+      assert.deepEqual(params, ["52", "52"]);
+      return [rows];
+    }
+    assert.equal(calls.length, 2);
+    assert.match(sql, /verification_type = 'aadhaar'/);
+    assert.deepEqual(params, [13]);
+    return [[{ masked_identifier: "XXXXXX1234", verified_name: "Synthetic Customer" }]];
+  });
+  const result = await statusService.getKycStatus("52");
+  assert.equal(calls.length, 2);
+  assert.deepEqual(result, {
+    hasCase: true, status: "pending", completedSteps: [1, 2], currentStep: 3,
+    currentStepDetails: { stepNumber: 3, status: "pending", completedAt: null },
+    aadhaar: { maskedIdentifier: "•••• •••• 1234", verifiedName: "Synthetic Customer" },
+  });
+});
+
+test("standalone status rejects inactive accounts and ambiguous cases without identity queries", async (t) => {
+  let progress = { active: false, cases: [], steps: [] };
+  t.mock.method(statusModel, "findCaseProgressByUserId", async () => progress);
+  t.mock.method(statusModel, "findVerifiedAadhaarByCaseId", async () => assert.fail("unexpected identity query"));
+  t.mock.method(statusModel, "findVerifiedPanByCaseId", async () => assert.fail("unexpected identity query"));
+  await assert.rejects(statusService.getKycStatus("52"), { statusCode: 401, code: "UNAUTHORIZED" });
+  progress = { active: true, cases: [caseRow, { ...caseRow, id: 14 }], steps: [] };
+  await assert.rejects(statusService.getKycStatus("52"), { statusCode: 409, code: "KYC_CASE_AMBIGUOUS" });
+});

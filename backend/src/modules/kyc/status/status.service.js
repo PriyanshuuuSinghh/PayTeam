@@ -17,22 +17,18 @@ function serviceUnavailable() {
 }
 
 async function getKycStatus(userId, { includeSubmission = false } = {}) {
-  let cases;
   let progress;
 
   try {
-    if (includeSubmission) {
-      progress = await statusModel.findCaseProgressByUserId(userId);
-      cases = progress.cases;
-    } else {
-      cases = await statusModel.findCasesByUserId(userId);
-    }
+    // Both response modes share the same owner-scoped case and step snapshot.
+    progress = await statusModel.findCaseProgressByUserId(userId);
   } catch (error) {
     logKycReadFailure("kyc.case_lookup", error);
     throw serviceUnavailable();
   }
 
-  if (progress && !progress.active) {
+  const { cases, steps } = progress;
+  if (!progress.active) {
     throw new ApiError(httpStatus.UNAUTHORIZED, "Invalid or inactive user", [], "UNAUTHORIZED");
   }
 
@@ -57,14 +53,6 @@ async function getKycStatus(userId, { includeSubmission = false } = {}) {
   }
 
   const kycCase = cases[0];
-  let steps;
-
-  try {
-    steps = progress ? progress.steps : await statusModel.findStepsByCaseId(kycCase.id);
-  } catch (error) {
-    logKycReadFailure("kyc.step_lookup", error);
-    throw serviceUnavailable();
-  }
 
   const completedSteps = steps
     .filter((step) => step.status === "completed")
