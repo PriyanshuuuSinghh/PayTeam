@@ -3,14 +3,14 @@ import { Link, Navigate, matchPath, useLocation, useSearchParams } from 'react-r
 import { useAdminDashboard } from '../../features/admin/hooks/useAdminDashboard';
 import { TransactionPanel } from '../../components/workspace/DashboardPanels';
 import { AccountSummary, DashboardOverview } from '../../features/admin/components/DashboardOverview';
-import UserSettings from '../user/UserSettings';
 import { getUnavailableAdminModule } from '../../features/admin/adminNavigation';
 import { Card, CardContent } from '../../components/ui/card';
 import { Construction } from 'lucide-react';
 import { loadAdminKycReview, loadAdminSchemeManager, loadAdminUserTable } from '../../features/admin/adminPageLoaders';
 import { schemeQueryId } from '../../features/admin/services/schemeManagerApi';
-import UserProfile from '../user/UserProfile';
 
+const UserProfile = lazy(() => import('../user/UserProfile'));
+const UserSettings = lazy(() => import('../user/UserSettings'));
 const AdminKycReview = lazy(loadAdminKycReview);
 const AdminUserTable = lazy(loadAdminUserTable);
 const AdminSchemeManager = lazy(loadAdminSchemeManager);

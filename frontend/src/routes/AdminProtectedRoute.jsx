@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { isAdminRole } from "../constants/roles";
 import { getCurrentUser } from "../api/auth.api";
 import { toast } from "sonner";
+import RouteSkeleton from "./RouteSkeleton";
 
 /**
  * Route Guard for Admin Routes (/admin/*)
@@ -95,14 +96,7 @@ export function AdminProtectedRoute() {
 
   if (state.status === "verifying") {
     // Block render until auth check completes — prevents content flash
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-100">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-          <span className="text-sm text-slate-500">Verifying admin session…</span>
-        </div>
-      </div>
-    );
+    return <RouteSkeleton fullPage variant="admin" message="Verifying admin session…" />;
   }
 
   if (state.status !== "authorized") {
