@@ -28,10 +28,13 @@ router.get("/:schemeId/versions", controller.listVersions);
 router.post("/:schemeId/versions", controller.createDraft);
 router.get("/:schemeId/versions/:versionId", controller.getVersion);
 router.post("/:schemeId/versions/:versionId/clone", controller.cloneVersion);
-router.post("/:schemeId/versions/:versionId/publish", controller.publishPricing);
+router.post("/:schemeId/versions/:versionId/publish", controller.publishVersion);
 router.get("/:schemeId/versions/:versionId/services", controller.listServices);
 router.put("/:schemeId/versions/:versionId/services/:serviceId", controller.configureService);
 router.get("/:schemeId/versions/:versionId/services/:serviceId/operators", controller.listPricingOperators);
 router.put("/:schemeId/versions/:versionId/services/:serviceId/operators/:operatorId/pricing", controller.configurePricing);
+router.get("/:schemeId/versions/:versionId/add-money/:serviceCode", controller.getAddMoneyConfiguration);
+router.put("/:schemeId/versions/:versionId/add-money/:serviceCode", controller.setAddMoneyConfiguration);
+router.post("/customers/:userId/add-money-calculation", controller.calculateAddMoney);
 
 export default router;

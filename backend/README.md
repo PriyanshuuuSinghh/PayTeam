@@ -19,13 +19,14 @@ npm run migrate
 npm run seed
 ```
 
-The default migration directory contains the user/auth and KYC schema only. Payment/scheme routes are not registered, and their preserved SQL is under `database/future-migrations/` until PayTeam's B2C eligibility and product contracts are approved.
+The default migration directory also contains the reviewed Add Money payment and scheme schema (`008`/`009`). Customer payment and scheme-manager routes are not registered; the only payment-related HTTP route is `POST /api/webhooks/nixasoft`, which fails closed without a real injected provider authenticator. Legacy prototype SQL remains under `database/future-migrations/` until PayTeam's B2C eligibility and product contracts are approved.
 
 ## Commands
 
 - `npm run dev` — development API.
 - `npm start` — API server.
 - `npm test` — Node's built-in test runner.
+- `npm run test:patch4-mysql` — gated real MySQL settlement test; requires `PATCH4_MYSQL_TEST=1`, `APP_ENV=test`, and `DB_NAME=payteam_kyc`.
 - `npm run migrate` — PayTeam database migrations.
 - `npm run seed` — PayTeam role seed.
 

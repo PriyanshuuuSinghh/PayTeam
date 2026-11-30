@@ -5,6 +5,7 @@ import { Wallet, Plus, ArrowDownUp, IndianRupee, Gift, ChartNoAxesColumnIncreasi
 import { services } from "../../components/workspace/catalog";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
+import { resolveAddMoneyAvailability } from "../../features/payments/addMoneyAvailability";
 import "../../components/workspace/customer-dashboard.css";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
@@ -188,13 +189,18 @@ export default function UserDashboard() {
   }, [location.pathname, location.hash]);
   const openAction = (kind, name) => setAction({ kind, name });
   const close = () => setAction(null);
+  const addMoney = action?.kind === "addMoney" ? resolveAddMoneyAvailability(status) : null;
   const title = action?.kind === "addMoney" ? "Add Money" : action?.kind === "services" ? "Payment services" : action?.kind === "transactions" ? "Transaction history" : action?.name;
   return <>
     <DashboardContent kyc={kyc} retryKyc={result.retry} openAction={openAction} />
     {action && <FormDialog title={title} close={close}>
       <div className="ptg-dialog-inner">
         <header><h2>{title}</h2><button className="gw-round" type="button" aria-label="Close dialog" onClick={close}><X size={18}/></button></header>
-        {action.kind === "services" ? <div className="ptg-dialog-list">{services.map(({name, icon: Icon, color}) => <button key={name} type="button" className="ptg-dialog-row" onClick={() => openAction("service", name)}><Icon style={{color:serviceColors[color]}}/><span>{name}</span><small>Unavailable</small></button>)}</div> : <>
+        {action.kind === "addMoney" ? <>
+          <p><strong>{addMoney.title}</strong> {addMoney.message}</p>
+          {addMoney.showKycLink && <Link className="ptg-pill" to="/kyc" onClick={close}>View KYC <ArrowRight/></Link>}
+          <button className="ptg-pill" type="button" onClick={close}>Close</button>
+        </> : action.kind === "services" ? <div className="ptg-dialog-list">{services.map(({name, icon: Icon, color}) => <button key={name} type="button" className="ptg-dialog-row" onClick={() => openAction("service", name)}><Icon style={{color:serviceColors[color]}}/><span>{name}</span><small>Unavailable</small></button>)}</div> : <>
           <p>{action.kind === "transactions" ? "The payment ledger is not connected yet. Transaction history is unavailable." : status === "approved" ? "This payment capability is not enabled yet. No money will be moved." : status === "loading" || status === "error" ? "Your verification status could not be confirmed. Payments remain unavailable." : "Payment services require KYC approval, scheme eligibility and an enabled payment integration."}</p>
           {action.kind !== "transactions" && status !== "approved" && status !== "loading" && status !== "error" && <Link className="ptg-pill" to="/kyc" onClick={close}>View KYC <ArrowRight/></Link>}
           <button className="ptg-pill" type="button" onClick={close}>Close</button>

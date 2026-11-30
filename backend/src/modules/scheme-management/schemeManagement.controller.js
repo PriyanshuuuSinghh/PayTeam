@@ -25,6 +25,7 @@ const listVersions = respond((req) => service.listVersions(req.params.schemeId, 
 const getVersion = respond((req) => service.getVersion(req.params.schemeId, req.params.versionId));
 const createDraft = respond((req) => service.createDraft(req.params.schemeId, req.user.id, req.body), 201);
 const cloneVersion = respond((req) => service.createDraft(req.params.schemeId, req.user.id, req.body, req.params.versionId), 201);
+const publishVersion = respond((req) => service.publishVersion(req.params.schemeId, req.params.versionId, req.user.id, req.body));
 const listServices = respond((req) => service.listServices(req.params.schemeId, req.params.versionId, req.query));
 const configureService = respond((req) =>
   service.configureService(req.params.schemeId, req.params.versionId, req.params.serviceId, req.body, req.user.id));
@@ -40,14 +41,18 @@ const listPricingOperators = respond((req) =>
   service.listPricingOperators(req.params.schemeId, req.params.versionId, req.params.serviceId));
 const configurePricing = respond((req) =>
   service.configurePricing(req.params.schemeId, req.params.versionId, req.params.serviceId, req.params.operatorId, req.body, req.user.id));
-const publishPricing = respond((req) => service.publishPricing(req.params.schemeId, req.params.versionId, req.body, req.user.id));
 const simulatePricing = respond((req) => previewPricing(req.body));
+
+const getAddMoneyConfiguration = respond((req) => service.getAddMoneyConfiguration(req.params.schemeId, req.params.versionId, req.params.serviceCode));
+const setAddMoneyConfiguration = respond((req) => service.setAddMoneyConfiguration(req.params.schemeId, req.params.versionId, req.params.serviceCode, req.body, req.user.id));
+const calculateAddMoney = respond((req) => service.calculateAddMoney(req.params.userId, req.body));
 
 export {
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, cloneVersion, listServices,
   configureService, activateScheme, deactivateScheme, replaceDefault, getCustomerResolution, listAssignedCustomers, listAuditEvents,
   listAssignmentOptions, listAssignmentHistory, assignCustomer, assignCustomers,
-  listPricingOperators, configurePricing, publishPricing,
+  listPricingOperators, configurePricing, publishVersion,
   simulatePricing,
   listServiceIdentities, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
+  getAddMoneyConfiguration, setAddMoneyConfiguration, calculateAddMoney,
 };

@@ -59,7 +59,7 @@ Catalogue names and supplied mappings:
 
 The payer's supplied name, phone, and email are used transiently for the provider request and are not persisted. Authenticated `user_id` and `initiator_user_id` identify the acting account; `customer_user_id` stays nullable because there is no trusted agent-to-customer account resolution contract. Delegated payer ownership still needs a business decision.
 
-`payment_webhook_events` provides unique gateway/fingerprint deduplication and records correlation, authentication, processing state, and a sanitized JSON payload. The callback service strips payer/contact/card fields before persistence. Callback persistence and payment status application run in one database transaction. The HTTP callback route remains disabled. A wallet/commission posting boundary exists but requires payment `SUCCESS`, settlement `SETTLED`, and an explicitly supplied trusted wallet-credit amount because charge collection/credit policy is unresolved.
+`payment_webhook_events` provides unique gateway/fingerprint deduplication and records correlation, authentication, processing state, and a sanitized JSON payload. The callback service strips payer/contact/card fields before persistence. Callback persistence and payment status application run in one database transaction. The HTTP callback route is mounted at `POST /api/webhooks/nixasoft`, but it fails closed until a real provider authenticator is injected; no financial posting occurs without successful authentication. A wallet/commission posting boundary exists but requires payment `SUCCESS`, settlement `SETTLED`, and an explicitly supplied trusted wallet-credit amount because charge collection/credit policy is unresolved.
 
 ### Authorized SQL files
 
@@ -82,7 +82,7 @@ NixaSoft request: `POST https://api.nixasoft.in/api/service/payin/premium-pg-3`,
 
 The idempotency key is scoped by authenticated user and operation, and bound to the normalized customer, amount, currency, service, and operator. Same-key/same-payload replay returns the stored transaction without another provider call; a different valid payload returns HTTP 409. PENDING replays return a checkout URL only when a valid TXN, provider order ID, and HTTPS URL were durably recorded. UNKNOWN or incomplete PENDING results return no URL and require reconciliation. SUCCESS and FAILED replays never return a reusable checkout URL. Redirect configuration is checked after the idempotency lookup so a stored replay does not depend on current configuration.
 
-The callback service is an internal processing boundary only. No callback HTTP route is registered until NixaSoft confirms the callback transport, authentication, acknowledgement, and retry contract.
+The callback service is an internal processing boundary only. A webhook route is mounted at `POST /api/webhooks/nixasoft` for transport testing, but it remains fail-closed because no real provider authenticator is configured. No callback can settle until NixaSoft confirms the callback transport, authentication, acknowledgement, and retry contract.
 
 ## Payout
 
@@ -110,7 +110,7 @@ AquaPay payment status is `PENDING`, `UNKNOWN`, `SUCCESS`, or `FAILED`; initiati
 
 Charges and each configured ancestor-level commission are calculated independently from the original amount. Service and optional instant charge apply to the initiator. Commission calculation does not itself post commission. Ancestors are resolved through `users.parent_id` and each direct role edge is checked against `role_hierarchy`; cycles and invalid edges fail closed. The current implementation treats a configured hierarchy level as eligible; confirm this policy and any role exclusions before enabling posting. The initiator is rejected as an ancestor. Integer-paise arithmetic rejects fractional-paisa results until a rounding rule is approved.
 
-If enabled after NixaSoft confirms its contract, callback processing requires a provider authenticator. Its repository boundary must atomically correlate `requestId`, stored provider `orderId`, and original amount; persist a PII-protected event record with verification/processing metadata; deduplicate events; and apply monotonic transitions. `FAILED` cannot later become `SUCCESS` without an approved correction procedure. The current API has no callback route, and no callback or redirect posts wallet credit or commissions. Reconciliation remains a repository/job boundary; no provider status enquiry is assumed.
+If enabled after NixaSoft confirms its contract, callback processing requires a provider authenticator. Its repository boundary must atomically correlate `requestId`, stored provider `orderId`, and original amount; persist a PII-protected event record with verification/processing metadata; deduplicate events; and apply monotonic transitions. `FAILED` cannot later become `SUCCESS` without an approved correction procedure. The mounted webhook route has no real provider authenticator, so it posts no wallet credit or commissions; unauthenticated callbacks are recorded as `REJECTED_AUTH` and rejected. Reconciliation remains a repository/job boundary; no provider status enquiry is assumed.
 
 ## PDF reference availability and unresolved decisions
 

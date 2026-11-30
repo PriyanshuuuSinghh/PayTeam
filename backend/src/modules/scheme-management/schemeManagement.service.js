@@ -5,6 +5,12 @@ import pricingModel from "./schemePricing.model.js";
 import { parsePricing } from "./schemePricing.validator.js";
 import { requireDefaultScheme, resolveCustomerScheme } from "./schemeResolution.js";
 import { parseId, parsePagination, parseSchemeListQuery, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment } from "./schemeManagement.validator.js";
+import { parseAddMoneyConfiguration } from "./addMoneyConfiguration.validator.js";
+import { createAddMoneyConfigurationRepository } from "./addMoneyConfiguration.repository.js";
+import { createAddMoneyCalculationService } from "./addMoneyCalculation.service.js";
+import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
+
+const addMoneyCalculator = createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository() });
 
 async function database(work) {
   try {
@@ -71,6 +77,7 @@ async function addDraft(connection, schemeId, actor, sourceVersionId = null) {
   const version = await model.insertDraft(connection, schemeId, actor);
   await model.initializeServices(connection, version.id, sourceVersionId);
   if (sourceVersionId) await pricingModel.clonePricing(connection, sourceVersionId, version.id);
+  await model.cloneAddMoneyConfigurations(connection, version.id, sourceVersionId, actor);
   await model.appendAudit(connection, {
     schemeId, versionId: version.id, actor, action: sourceVersionId ? "DRAFT_CLONED" : "DRAFT_CREATED",
     after: { versionNumber: version.versionNumber, status: version.status, sourceVersionId },
@@ -209,6 +216,134 @@ function createDraft(rawId, actor, body, rawSourceVersionId) {
     if (sourceVersionId) await requireVersion(schemeId, sourceVersionId, connection, true);
     return addDraft(connection, schemeId, actor, sourceVersionId);
   });
+}
+
+function validServiceCode(value) {
+  if (typeof value !== "string" || !/^[A-Za-z][A-Za-z0-9 _-]{0,39}$/.test(value) || value.trim() !== value) {
+    throw new ApiError(400, "Invalid service code");
+  }
+  return value;
+}
+
+function getAddMoneyConfiguration(rawId, rawVersionId, rawServiceCode) {
+  const schemeId = parseId(rawId, "scheme");
+  const versionId = parseId(rawVersionId, "version");
+  const serviceCode = validServiceCode(rawServiceCode);
+  return database(async () => {
+    await requireVersion(schemeId, versionId);
+    const configuration = await model.findAddMoneyConfiguration(versionId, serviceCode);
+    return configuration ? publicConfiguration(configuration) : null;
+  });
+}
+
+function setAddMoneyConfiguration(rawId, rawVersionId, rawServiceCode, body, actor) {
+  const schemeId = parseId(rawId, "scheme");
+  const versionId = parseId(rawVersionId, "version");
+  const serviceCode = validServiceCode(rawServiceCode);
+  const configuration = parseAddMoneyConfiguration(body);
+  return write(async (connection) => {
+    const version = await requireVersion(schemeId, versionId, connection, true);
+    if (version.status !== "draft") throw new ApiError(409, "Create a new draft version before changing Add Money pricing", [], "SCHEME_VERSION_IMMUTABLE");
+    const master = await model.findMasterServiceByCode(connection, serviceCode);
+    if (!master) throw new ApiError(404, "Master service not found");
+    const linked = await model.findSchemeServiceByCode(connection, versionId, serviceCode);
+    if (!linked) throw new ApiError(409, "Add Money service must be included in this scheme version first", [], "SCHEME_SERVICE_NOT_CONFIGURED");
+    if (configuration.enabled && (master.status !== 1 || linked.status !== 1)) {
+      throw new ApiError(409, "Enable Add Money in the catalogue and scheme version before enabling its pricing", [], "ADD_MONEY_SERVICE_DISABLED");
+    }
+    for (const gateway of configuration.gateways) {
+      if (!(await model.findPaymentGateway(connection, gateway.code))) {
+        throw new ApiError(400, `Unknown payment gateway ${gateway.code}`, [], "PAYMENT_GATEWAY_UNKNOWN");
+      }
+    }
+    const before = await model.findAddMoneyConfiguration(versionId, serviceCode, connection);
+    const after = await model.saveAddMoneyConfiguration(connection, { schemeVersionId: versionId, serviceCode, configuration, actor });
+    await model.appendAudit(connection, {
+      schemeId, versionId, actor, action: "ADD_MONEY_CONFIGURATION_UPDATED",
+      before: before ? auditConfiguration(before) : null, after: auditConfiguration(after),
+    });
+    return publicConfiguration(after);
+  });
+}
+
+function publishVersion(rawId, rawVersionId, actor, body) {
+  const schemeId = parseId(rawId, "scheme");
+  const versionId = parseId(rawVersionId, "version");
+  validateEmptyAction(body);
+  return write(async (connection) => {
+    await requireScheme(schemeId, connection, true);
+    const version = await requireVersion(schemeId, versionId, connection, true);
+    if (version.status !== "draft") throw new ApiError(409, "Only a draft scheme version can be published");
+    const domains = await model.listPublicationDomains(connection, schemeId, versionId);
+    const draft = domains.find(row => row.status === "draft");
+    const publishedDomains = domains.filter(row => row.status === "published");
+    // Add Money keeps effective-dated publications. Operator pricing retires all older
+    // publications and its quote resolver requires a single current published version.
+    if (draft?.addMoney ? draft.operatorPricing || publishedDomains.some(row => row.operatorPricing) :
+      publishedDomains.some(row => row.addMoney)) {
+      throw new ApiError(409, "Add Money and operator pricing cannot share this publication history",
+        "SCHEME_PUBLICATION_CONFLICT");
+    }
+    if (!draft?.addMoney) return publishPricing(connection, schemeId, versionId, actor);
+
+    const overlap = await model.findPublishedAddMoneyOverlap(connection, schemeId, versionId);
+    if (overlap) throw new ApiError(409, `Add Money effective dates overlap for service ${overlap.serviceCode}`, [], "ADD_MONEY_EFFECTIVE_DATE_CONFLICT");
+    const published = await model.publishVersion(connection, schemeId, versionId, actor);
+    if (!published || published.status !== "published") throw new ApiError(409, "Scheme version could not be published");
+    await model.appendAudit(connection, {
+      schemeId, versionId, actor, action: "SCHEME_VERSION_PUBLISHED",
+      before: { status: "draft" }, after: { status: published.status, publishedAt: published.publishedAt },
+    });
+    return published;
+  });
+}
+
+function calculateAddMoney(rawCustomerId, body) {
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      Object.keys(body).some((key) => !["serviceCode", "requestedAmount", "context"].includes(key)) ||
+      !Object.hasOwn(body, "serviceCode") || !Object.hasOwn(body, "requestedAmount")) {
+    throw new ApiError(400, "Service code and requested amount are required");
+  }
+  const customerId = parseId(rawCustomerId, "customer");
+  return addMoneyCalculator.calculate({ customerId, serviceCode: body.serviceCode,
+    requestedAmount: body.requestedAmount, context: body.context ?? {} });
+}
+
+function auditConfiguration(config) {
+  return {
+    configurationId: config.id, revision: config.revision, serviceCode: config.serviceCode,
+    enabled: Boolean(config.enabled), effectiveFrom: config.effectiveFrom, effectiveTo: config.effectiveTo,
+    currency: config.currency, roundingMode: config.roundingMode, gatewaySelection: config.gatewaySelection,
+    gateways: config.gateways.map(({ code, eligible, priority }) => ({ code, eligible: Boolean(eligible), priority: Number(priority) })),
+    rules: config.rules.map(({ code, name, gatewayCode, sequence, kind, chargeCategory, calculationType, value, calculationBase, baseRuleId, effect }) =>
+      ({ code, name, gatewayCode, sequence: Number(sequence), kind, chargeCategory, calculationType, value, calculationBase, baseRuleId, effect })),
+  };
+}
+
+function publicConfiguration(config) {
+  const codeById = new Map(config.rules.map((rule) => [String(rule.id), rule.code]));
+  return {
+    id: config.id,
+    schemeVersionId: config.schemeVersionId,
+    serviceCode: config.serviceCode,
+    revision: Number(config.revision),
+    enabled: Boolean(config.enabled),
+    effectiveFrom: config.effectiveFrom,
+    effectiveTo: config.effectiveTo,
+    currency: config.currency,
+    roundingMode: config.roundingMode,
+    gatewaySelection: config.gatewaySelection,
+    gateways: config.gateways.map((gateway) => ({
+      code: gateway.code, eligible: Boolean(gateway.eligible), priority: Number(gateway.priority),
+      classification: gateway.classification,
+      operationallyAvailable: paymentGatewayOperationallyAvailable(gateway),
+    })),
+    rules: config.rules.map((rule) => ({
+      code: rule.code, name: rule.name, gatewayCode: rule.gatewayCode, sequence: Number(rule.sequence), kind: rule.kind, chargeCategory: rule.chargeCategory,
+      calculationType: rule.calculationType, value: rule.value, calculationBase: rule.calculationBase,
+      baseRuleCode: rule.baseRuleId == null ? null : codeById.get(String(rule.baseRuleId)), effect: rule.effect,
+    })),
+  };
 }
 
 function listServices(rawId, rawVersionId, query) {
@@ -393,14 +528,7 @@ function configurePricing(rawId, rawVersionId, rawServiceId, rawOperatorId, body
   });
 }
 
-function publishPricing(rawId, rawVersionId, body, actor) {
-  const schemeId = parseId(rawId, "scheme");
-  const versionId = parseId(rawVersionId, "version");
-  validateEmptyAction(body);
-  return write(async (connection) => {
-    await requireScheme(schemeId, connection, true);
-    const version = await requireVersion(schemeId, versionId, connection, true);
-    if (version.status !== "draft") throw new ApiError(409, "Only draft versions can be published");
+async function publishPricing(connection, schemeId, versionId, actor) {
     const rows = await pricingModel.publicationRows(connection, versionId);
     // An existing scheme must be able to withdraw its last active service in a new version.
     if (!rows.length) {
@@ -429,14 +557,14 @@ function publishPricing(rawId, rawVersionId, body, actor) {
       before: { status: "draft" }, after: { status: "published", retiredVersionIds },
     });
     return requireVersion(schemeId, versionId, connection);
-  });
 }
 
 export {
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, listServices, configureService,
+  getAddMoneyConfiguration, setAddMoneyConfiguration, publishVersion, calculateAddMoney,
   setSchemeStatus, replaceDefault, getCustomerResolution,
   listAssignmentOptions, listAssignmentHistory, assignCustomers,
   listAssignedCustomers, listAuditEvents,
   listServiceIdentities, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
-  listPricingOperators, configurePricing, publishPricing,
+  listPricingOperators, configurePricing,
 };

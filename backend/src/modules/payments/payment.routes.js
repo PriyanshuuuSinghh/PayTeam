@@ -4,12 +4,14 @@ import ApiResponse from "../../utils/ApiResponse.js";
 import { requireAuth } from "../../middlewares/auth.middleware.js";
 import { createMysqlPaymentRepository } from "./mysqlPayment.repository.js";
 import { createPremiumPg3Provider } from "./nixasoftPremiumPg3.provider.js";
-import { createAddMoneyService } from "./addMoney.service.js";
+import { createNixasoftPgRegistry } from "./nixasoftPgRegistry.js";
+import { createSchemeManagedAddMoneyService } from "./schemeManagedAddMoney.service.js";
+import { createAddMoneyCalculationService } from "../scheme-management/addMoneyCalculation.service.js";
+import { createAddMoneyConfigurationRepository } from "../scheme-management/addMoneyConfiguration.repository.js";
 import { createProductContracts } from "./productContracts.service.js";
 import { createPaymentStatusService } from "./paymentStatus.service.js";
 import { invalid } from "./payment.errors.js";
 import { isValidEmail, isValidMobile, normalizeMobile, normalizeEmail, normalizeString } from "../../utils/validationHelper.js";
-import { createUnavailableAddMoneyConfigurationResolver } from "./addMoneyConfigurationResolver.js";
 
 function validateAddMoney(req) {
   const body = req.body || {};
@@ -18,16 +20,16 @@ function validateAddMoney(req) {
   if (!isValidMobile(body.customer.phone)) throw invalid("A valid customer phone is required");
   if (!isValidEmail(body.customer.email)) throw invalid("A valid customer email is required");
   if (typeof body.amount !== "string" || !/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(body.amount.trim())) throw invalid("Amount must be a positive INR decimal string");
-  const redirectUrl = process.env.NIXASOFT_PREMIUM_PG3_REDIRECT_URL?.trim();
+  const redirectUrl = (process.env.NIXASOFT_ADD_MONEY_REDIRECT_URL || process.env.NIXASOFT_PREMIUM_PG3_REDIRECT_URL)?.trim();
   // The service validates redirect configuration after idempotency lookup. A
   // stored replay must still work if this configuration changes or is absent.
-  if (typeof body.operator !== "string" || !body.operator || body.operator.trim() !== body.operator || body.operator.length > 32) throw invalid("A valid operator identifier is required", "OPERATOR_INVALID");
+  if (body.gatewayCode !== undefined && (typeof body.gatewayCode !== "string" || !/^(?:SILVER|PREMIUM)_PG_[1-9]$/.test(body.gatewayCode))) throw invalid("A valid payment gateway code is required", "GATEWAY_INVALID");
   return { ...body, redirectUrl, customer: { name: body.customer.name.trim(), phone: normalizeMobile(body.customer.phone), email: normalizeEmail(body.customer.email) } };
 }
 
-function createPaymentRouter({ repository = createMysqlPaymentRepository(), provider = createPremiumPg3Provider(), configurationResolver = createUnavailableAddMoneyConfigurationResolver(), payoutProvider, billProvider } = {}) {
+function createPaymentRouter({ repository = createMysqlPaymentRepository(), provider = createPremiumPg3Provider(), providerResolver = createNixasoftPgRegistry().resolve, calculationService = createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository() }), payoutProvider, billProvider } = {}) {
   const router = Router();
-  const addMoney = createAddMoneyService({ repository, provider, configurationResolver });
+  const addMoney = createSchemeManagedAddMoneyService({ repository, calculationService, providerResolver });
   const products = createProductContracts(repository, { payoutProvider, billProvider });
   const paymentStatus = createPaymentStatusService(repository);
   const send = (fn, status = 200, message = "Success") => asyncHandler(async (req, res) => res.status(status).json(new ApiResponse(status, await fn(req), message)));
@@ -39,7 +41,7 @@ function createPaymentRouter({ repository = createMysqlPaymentRepository(), prov
 
   router.post("/add-money", requireAuth, asyncHandler(async (req, res) => {
     const body = validateAddMoney(req);
-    const result = await addMoney.initiate({ actorId: req.user.id, customer: body.customer, amount: body.amount, redirectUrl: body.redirectUrl, operator: body.operator, idempotencyKey: req.get("Idempotency-Key") });
+    const result = await addMoney.initiate({ actorId: req.user.id, customer: body.customer, amount: body.amount, redirectUrl: body.redirectUrl, gatewayCode: body.gatewayCode, idempotencyKey: req.get("Idempotency-Key") });
     const status = result.replayed ? 200 : 201;
     return res.status(status).json(new ApiResponse(status, result, result.replayed ? "Existing payment transaction" : "Payment initiation accepted"));
   }));
