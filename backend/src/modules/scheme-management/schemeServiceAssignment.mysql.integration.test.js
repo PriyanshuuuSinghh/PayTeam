@@ -102,7 +102,7 @@ test("scheme service catalogue and assignment on isolated MySQL", {
   assert.equal(detail.data.status, 0);
   assert.equal(detail.data.publishedStatus, null);
   assert.equal(detail.data.integration.status, "unavailable");
-  assert.deepEqual(detail.data.operators.map(item => item.code), ["MASTERCARD", "RUPAY", "VISA", "UPI"]);
+  assert.deepEqual(detail.data.operators.filter(item => item.approved).map(item => item.code), ["MASTERCARD", "RUPAY", "VISA", "UPI"]);
   for (const service of [uuid, diamond.id]) {
     const result = await request(`/${scheme.id}/versions/${scheme.initialVersion.id}/services/${service}`,
       { method: "PUT", body: { status: 1 } });

@@ -94,6 +94,19 @@ test("Add Money pricing cannot mutate a published scheme version", async (t) => 
   }, "1"), { statusCode: 409, code: "SCHEME_VERSION_IMMUTABLE" });
 });
 
+test("reviewed B2C publication rejects Add Money drafts without entering the Add Money publish workflow", async (t) => {
+  const version = { id: "4", schemeId: "5", status: "draft" };
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  t.mock.method(model, "findVersion", async () => version);
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", addMoney: 1, operatorPricing: 0 }]);
+  const publish = t.mock.method(model, "publishVersion", () => assert.fail("Separate publication is required"));
+  assert.match((await service.getPublicationReview("5", "4")).blocker, /Add Money/);
+  await assert.rejects(service.publishVersion("5", "4", "1", { reviewToken: "a".repeat(64) }),
+    { statusCode: 409, code: "SCHEME_REVIEW_STALE" });
+  assert.equal(publish.mock.callCount(), 0);
+});
+
 test("publishing a scheme draft rejects overlapping Add Money pricing and audits a successful publication", async (t) => {
   const version = { id: "4", schemeId: "5", versionNumber: 2, status: "draft" };
   const audit = [];
@@ -150,6 +163,8 @@ test("shared publication keeps operator pricing separate and rejects mixed publi
   domains.mock.mockImplementation(async () => [draft]);
   t.mock.method(pricingModel, "publicationRows", async () => [{ serviceId: "6", approved: 1,
     charge: { type: "disabled" }, cashback: { type: "disabled" } }]);
+  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(pricingModel, "versionConfiguration", async () => []);
   assert.deepEqual(await service.publishVersion("5", "4", "1"), published);
   assert.equal(operatorPublish.mock.callCount(), 1);
   assert.equal(addMoneyPublish.mock.callCount(), 0);

@@ -343,7 +343,8 @@ function listEligibleServices(schemeId, { catalogue, search, ...pagination }) {
     ? ", service.code AS serviceCode, service.status AS catalogueStatus, identity_row.uuid AS assignedUuid" : ""}`,
     `FROM services AS service LEFT JOIN scheme_service_identities AS identity_row
       ON identity_row.scheme_id = ${ID} AND identity_row.service_id = service.id
-    ${filters.length ? "WHERE " + filters.join(" AND ") : ""}`, params, "service.display_order, service.id", pagination);
+    ${filters.length ? "WHERE " + filters.join(" AND ") : ""}`, params,
+    catalogue ? "service.status DESC, service.display_order, service.id" : "service.display_order, service.id", pagination);
 }
 
 function findServiceIdentity(schemeId, value, connection = pool, byUuid = true) {
@@ -383,18 +384,27 @@ async function findWorkspaceVersions(schemeId, requestedId, connection = pool) {
   };
 }
 
-async function listLinkedServiceStatuses(versionIds, serviceId) {
+async function listLinkedServiceStatuses(versionIds, serviceId, connection = pool) {
   const ids = [...new Set(versionIds.filter(Boolean))];
   if (!ids.length) return [];
-  const [rows] = await pool.execute(`
+  const [rows] = await connection.execute(`
     SELECT CAST(scheme_version_id AS CHAR) AS versionId, status FROM scheme_services
     WHERE scheme_version_id IN (${ids.map(() => ID).join(", ")}) AND service_id = ${ID}
   `, [...ids, serviceId]);
   return rows;
 }
 
-function findMasterService(connection, serviceId) {
-  return first(connection, `SELECT code, status FROM services WHERE id = ${ID} FOR SHARE`, [serviceId]);
+function findPublicationReceipt(connection, schemeId, versionId, token) {
+  return first(connection, `SELECT 1 FROM scheme_audit_events WHERE scheme_id = ${ID} AND scheme_version_id = ${ID}
+    AND action = 'SCHEME_PRICING_PUBLISHED' AND new_state ->> '$.reviewToken' = ? LIMIT 1`, [schemeId, versionId, token]);
+}
+
+function latestSchemeAudit(connection, schemeId) {
+  return first(connection, `SELECT CAST(MAX(id) AS CHAR) AS revision FROM scheme_audit_events WHERE scheme_id = ${ID}`, [schemeId]);
+}
+
+function findMasterService(connection, serviceId, exclusive = false) {
+  return first(connection, `SELECT code, status FROM services WHERE id = ${ID} FOR ${exclusive ? "UPDATE" : "SHARE"}`, [serviceId]);
 }
 
 function findMasterServiceByCode(connection, serviceCode) {
@@ -469,6 +479,7 @@ async function transaction(work, { consistentSnapshot = false } = {}) {
 }
 
 export default {
+  findPublicationReceipt, latestSchemeAudit,
   listSchemes, listVersions, listServices, findScheme, findVersion, insertScheme, updateScheme, updateSchemeStatus, updateDefault, insertDraft,
   findSchemeCreation, findInitialVersion,
   initializeServices, findMasterService, findMasterServiceByCode, findPaymentGateway, findSchemeServiceByCode, findLinkedService, saveLinkedService, appendAudit, transaction,

@@ -17,7 +17,11 @@ const configured = {
 
 test("only explicit, verified catalogue gateway mappings are accepted", () => {
   assert.equal(verifiedGatewayCode("Diamond 4"), "PREMIUM_PG_3");
-  for (const service of ["Silver 1", "Silver 5", "Diamond 3", "Premium 5", "BBPS", "PREMIUM_PG_3"]) {
+  for (const [service, code] of Object.entries({ "Silver 1": "SILVER_PG_1", "Diamond 3": "SILVER_PG_2",
+    "Silver 3": "SILVER_PG_3", "Silver 4": "SILVER_PG_4", "Silver 5": "SILVER_PG_5", "Premium 5": "PREMIUM_PG_4" })) {
+    assert.equal(verifiedGatewayCode(service), code);
+  }
+  for (const service of ["Platinum 2", "Premium 6", "BBPS", "PREMIUM_PG_3"]) {
     assert.deepEqual(serviceIntegration(service, gateway, configured), { status: "unverified", gatewayCode: null });
   }
   assert.deepEqual(serviceIntegration("ADD_MONEY", gateway, configured), { status: "managed_separately", gatewayCode: null });
@@ -35,6 +39,7 @@ test("registered gateways remain assignable for inactive setup when runtime conf
   assert.ok(candidates.every(integration => integration.status === "unavailable" && hasRegisteredIntegration(integration)));
   assert.equal(serviceIntegration("Diamond 4", gateway, configured).status, "configured");
   assert.equal(hasRegisteredIntegration(serviceIntegration("Silver 1", gateway, configured)), false);
+  assert.equal(serviceIntegration("Silver 5", { ...gateway, code: "SILVER_PG_5", endpoint: null }, configured).status, "unregistered");
 });
 
 test("catalogue searches retain existing bounded pagination and reject invalid filters", () => {

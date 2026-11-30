@@ -20,7 +20,10 @@ const listServiceIdentities = respond((req) => service.listServiceIdentities(req
 const listEligibleServices = respond((req) => service.listEligibleServices(req.params.schemeId, req.query));
 const addSchemeService = respond((req) => service.addSchemeService(req.params.schemeId, req.body, req.user.id));
 const getSchemeService = respond((req) => service.getSchemeService(req.params.schemeId, req.params.uuid, req.query.version));
+const addSchemeServiceOperator = respond((req) => service.addSchemeServiceOperator(req.params.schemeId, req.params.uuid, req.body, req.user.id));
 const prepareServiceDraft = respond((req) => service.prepareServiceDraft(req.params.schemeId, req.params.uuid, req.body, req.user.id));
+const savePricingWorkspace = respond((req) => service.savePricingWorkspace(req.params.schemeId, req.params.uuid, req.body, req.user.id));
+const getPublicationReview = respond((req) => service.getPublicationReview(req.params.schemeId, req.params.versionId));
 const listVersions = respond((req) => service.listVersions(req.params.schemeId, req.query));
 const getVersion = respond((req) => service.getVersion(req.params.schemeId, req.params.versionId));
 const createDraft = respond((req) => service.createDraft(req.params.schemeId, req.user.id, req.body), 201);
@@ -48,6 +51,7 @@ const setAddMoneyConfiguration = respond((req) => service.setAddMoneyConfigurati
 const calculateAddMoney = respond((req) => service.calculateAddMoney(req.params.userId, req.body));
 
 export {
+  addSchemeServiceOperator, savePricingWorkspace, getPublicationReview,
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, cloneVersion, listServices,
   configureService, activateScheme, deactivateScheme, replaceDefault, getCustomerResolution, listAssignedCustomers, listAuditEvents,
   listAssignmentOptions, listAssignmentHistory, assignCustomer, assignCustomers,

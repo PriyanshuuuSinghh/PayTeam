@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Copy, Plus, Search } from "lucide-react";
-import { Link, matchPath, Navigate, useBlocker, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, matchPath, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import ConfirmModal from "../../../components/feedback/ConfirmModal";
 import FormDialog from "../../../components/workspace/FormDialog";
@@ -10,13 +10,11 @@ import { refreshAdminQueries } from "../adminQueryClient";
 import CreateSchemeModal from "../modals/CreateSchemeModal";
 import { readSchemeManager, schemeManagerError, schemeQueryId, writeSchemeManager } from "../services/schemeManagerApi";
 import { affectsSchemeRead, schemeReadKey as resourceKey } from "../services/schemeQueryKeys";
-import { integrationLabel } from "../services/serviceCatalogueOptions";
 import SchemeCustomerPanel from "./SchemeCustomerPanel";
-import SchemePricingEditor from "./SchemePricingEditor";
-import SchemePricingSimulator from "./SchemePricingSimulator";
 import "./schemeManager.css";
 
 const PAGE_SIZE = 10;
+const ServicePricingWorkspace = lazy(() => import("./ServicePricingWorkspace"));
 
 function useSchemePrefetch() {
   const client = useQueryClient();
@@ -35,17 +33,14 @@ function useSchemePrefetch() {
   };
 }
 
-function useResource(path, { editing = false } = {}) {
-  const { data, error, isPending, dataUpdatedAt, isFetching, isStale, isFetchedAfterMount } = useQuery({
+function useResource(path) {
+  const { data, error, isPending } = useQuery({
     queryKey: resourceKey(path),
     queryFn: ({ signal }) => readSchemeManager(path, signal),
     enabled: Boolean(path),
-    refetchOnWindowFocus: !editing,
-    refetchOnReconnect: !editing,
   });
-  // Refresh stale editor data before initializing the form, then leave its local edits alone.
-  if (editing && isStale && isFetching && !isFetchedAfterMount) return { loading: true };
-  return { data, error: error && schemeManagerError(error), loading: isPending, dataUpdatedAt };
+  return { data: [401, 403].includes(error?.response?.status) ? undefined : data,
+    error: error && schemeManagerError(error), loading: isPending };
 }
 
 function useWriteScheme() {
@@ -60,15 +55,6 @@ function useWriteScheme() {
   };
 }
 
-function usePageActive() {
-  const active = useRef(false);
-  useLayoutEffect(() => {
-    active.current = true;
-    return () => { active.current = false; };
-  }, []);
-  return active;
-}
-
 function PageState({ resource, empty, children }) {
   if (!resource || (resource.loading && !resource.data)) return <div className="scheme-manager__surface scheme-loading" role="status">Loading…</div>;
   if (resource.error) return <div className="scheme-feedback scheme-feedback--error" role="alert">{resource.error}</div>;
@@ -81,14 +67,14 @@ function Breadcrumbs({ items }) {
   return <nav className="scheme-breadcrumbs" aria-label="Breadcrumb">
     {items.map((item, index) => <span className="contents" key={item.label}>
       {index > 0 && <ChevronRight size={13} aria-hidden="true" />}
-      {item.to ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}
+      {item.to ? <Link to={item.to} state={item.state}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}
     </span>)}
   </nav>;
 }
 
-function Header({ title, subtitle, breadcrumbs, backTo, action }) {
+function Header({ title, subtitle, breadcrumbs = [], backTo, action }) {
   return <>
-    <Breadcrumbs items={breadcrumbs} />
+    {breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
     <header className="scheme-manager__header">
       <div>
         {backTo && <Link className="scheme-breadcrumbs mb-2" to={backTo}><ArrowLeft size={15} /> Back</Link>}
@@ -118,18 +104,9 @@ function Pager({ pagination, onChange }) {
   </div></div>;
 }
 
-const schemeVersionPath = (schemeId, versionId) => `/${schemeId}/versions/${versionId}`;
-
-function SchemeActions({ schemeId }) {
-  const base = `/admin/schemes/${schemeId}`;
-  return <details className="scheme-actions">
-    <summary className="scheme-button scheme-button--secondary">More actions</summary>
-    <div className="scheme-manager__surface scheme-actions__menu">
-      <Link to={`${base}/default`}>Default scheme</Link>
-      <Link to={`${base}/versions`}>Version history</Link>
-      <Link to={`${base}/audit`}>Audit history</Link>
-    </div>
-  </details>;
+function schemeServicesHref(schemeId, offset) {
+  const path = `/admin/schemes/${schemeId}/services`;
+  return Number.isInteger(offset) && offset > 0 && offset <= 100_000 ? `${path}?offset=${offset}` : path;
 }
 
 function SchemeSearch({ search, params, setParams }) {
@@ -155,6 +132,7 @@ function SchemeSearch({ search, params, setParams }) {
 }
 
 function SchemeListPage() {
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const write = useWriteScheme();
   const prefetch = useSchemePrefetch();
@@ -200,7 +178,7 @@ function SchemeListPage() {
   }
 
   return <div className="space-y-4">
-    <Header title="Scheme Manager" subtitle="Manage schemes and service pricing." breadcrumbs={[{ label: "Scheme Manager" }]}
+    <Header title="Scheme Manager"
       action={<button ref={createButton} type="button" className="scheme-button scheme-button--primary"
         aria-haspopup="dialog" onClick={() => setCreating(true)}><Plus size={16} /> Create Scheme</button>} />
     <Feedback value={feedback} clear={() => setFeedback(null)} />
@@ -211,7 +189,7 @@ function SchemeListPage() {
           <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
       </div>
       <PageState resource={schemes} empty="No schemes match your search and filter.">{({ items, pagination }) => <>
-        <div className="scheme-table-wrap"><table className="scheme-table"><thead><tr><th>Scheme ID</th><th>Scheme Name</th><th>Status</th><th>Action</th></tr></thead>
+        <div className="scheme-table-wrap"><table className="scheme-table"><thead><tr><th>Scheme ID</th><th>Scheme Name</th><th>Status</th><th>Manage</th></tr></thead>
           <tbody>{items.map((item) => {
             const rowStatus = item.status;
             return <tr key={item.id}><td>{item.id}</td>
@@ -221,7 +199,7 @@ function SchemeListPage() {
               title={item.isDefault === 1 && item.status === 1 ? "Replace the default scheme before deactivating it" : undefined}
               onClick={() => setConfirm({ ...item, status: rowStatus })}>{busyId === item.id ? "Updating…" : rowStatus === 1 ? "Active" : "Inactive"}</button></td>
             <td><Link className="scheme-button scheme-button--primary" to={`/admin/schemes/${item.id}/services`}
-              {...prefetch(`/${item.id}/services?limit=${PAGE_SIZE}&offset=0`)}>Manage</Link></td></tr>;
+              state={{ fromList: location.search }} {...prefetch(`/${item.id}/services?limit=${PAGE_SIZE}&offset=0`)}>Manage</Link></td></tr>;
           })}</tbody>
         </table></div><Pager pagination={pagination} onChange={(value) => updateFilter("offset", String(value))} />
       </>}</PageState>
@@ -238,9 +216,9 @@ function SchemeListPage() {
   </div>;
 }
 
-function WorkspaceHeader({ scheme, schemeId, title, subtitle, backTo, children }) {
+function WorkspaceHeader({ scheme, schemeId, title, subtitle, backTo, schemeServicesHref = `/admin/schemes/${schemeId}/services`, children }) {
   return <><Header title={title} subtitle={subtitle}
-    breadcrumbs={[{ label: "Scheme Manager", to: "/admin/schemes" }, { label: scheme?.name || "Scheme", to: `/admin/schemes/${schemeId}/services` }, { label: title }]}
+    breadcrumbs={[{ label: "Scheme Manager", to: "/admin/schemes" }, { label: scheme?.name || "Scheme", to: schemeServicesHref }, { label: title }]}
     backTo={backTo} action={children} />
     {scheme && <div className="flex flex-wrap items-center gap-2 text-sm"><strong>{scheme.name}</strong>
       <span className={`scheme-state ${scheme.status === 1 ? "scheme-state--configured" : "scheme-state--empty"}`}>{scheme.status === 1 ? "Active" : "Inactive"}</span>
@@ -248,22 +226,19 @@ function WorkspaceHeader({ scheme, schemeId, title, subtitle, backTo, children }
   </>;
 }
 
-function Status({ active }) {
-  return <span className={`scheme-status scheme-status--${active ? "active" : "inactive"}`}>
-    {active ? "Active" : "Inactive"}
-  </span>;
-}
-
-function ServiceAvailability({ published, draft, catalogueStatus }) {
+function ServiceAvailability({ published, catalogueStatus, path, state, name }) {
+  const active = published === 1;
   return <div className="scheme-availability">
-    <Status active={published === 1} />
-    {catalogueStatus !== 1 && <small>Catalogue inactive</small>}
-    {draft !== null && draft !== undefined && draft !== published &&
-      <small>Draft: {draft === 1 ? "Active" : "Inactive"}</small>}
+    <Link to={path} state={{ ...state, openAvailability: true }}
+      className={`scheme-status scheme-status--${active ? "active" : "inactive"}`}
+      aria-haspopup="dialog" aria-label={`${name} published status: ${active ? "Active" : "Inactive"}. Change service availability`}>
+      {active ? "Active" : "Inactive"}
+    </Link>
+    {active && catalogueStatus !== 1 && <small>Catalogue inactive</small>}
   </div>;
 }
 
-function CopyUuid({ uuid, short = false }) {
+function CopyUuid({ uuid }) {
   const [message, setMessage] = useState("");
   async function copy() {
     try {
@@ -274,15 +249,16 @@ function CopyUuid({ uuid, short = false }) {
     }
   }
   return <div className="scheme-uuid">
-    <code title={uuid}>{short ? `${uuid.slice(0, 8)}…${uuid.slice(-4)}` : uuid}</code>
+    <code title={uuid}>{`${uuid.slice(0, 8)}…${uuid.slice(-4)}`}</code>
     <button className="scheme-button scheme-button--secondary" type="button" aria-label={`Copy service UUID ${uuid}`} onClick={copy}>
-      <Copy size={15} aria-hidden="true" />{!short && "Copy UUID"}
+      <Copy size={15} aria-hidden="true" />
     </button>
     <span role="status">{message}</span>
   </div>;
 }
 
 function ServicesPage({ schemeId }) {
+  const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const prefetch = useSchemePrefetch();
@@ -308,15 +284,12 @@ function ServicesPage({ schemeId }) {
   }
   const closeAddService = () => setAdding(false);
   return <div className="space-y-4">
-    <Header title={scheme?.name ?? "Scheme services"} breadcrumbs={[
-      { label: "Scheme Manager", to: "/admin/schemes" }, { label: scheme?.name ?? "Scheme" },
-    ]} action={scheme && <div className="scheme-header-actions">
-      <SchemeActions schemeId={schemeId} />
+    <Header title={scheme ? `${scheme.name} (${scheme.id})` : "Manage Scheme"} breadcrumbs={[
+      { label: "Scheme Manager", to: "/admin/schemes" + (state?.fromList ?? "") }, { label: "Manage Scheme" },
+    ]} action={scheme &&
       <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog" onClick={openAddService}>
         <Plus size={16} /> Add Service
-      </button>
-    </div>} />
-    {scheme && <div className="scheme-metadata"><span>Scheme ID: {scheme.id}</span><Status active={scheme.status === 1} /></div>}
+      </button>} />
     {adding && (AddSchemeServiceModal ? <AddSchemeServiceModal schemeId={schemeId} onClose={closeAddService}
       returnFocusRef={addButton} onAdded={() => { closeAddService(); toast.success("Service assignment confirmed."); }} />
       : <FormDialog title="Add Service" close={closeAddService} returnFocusRef={addButton}>
@@ -331,14 +304,18 @@ function ServicesPage({ schemeId }) {
     <PageState resource={services} empty="No services added. Add an available company service to this scheme.">{({ items, pagination }) =>
       <section className="scheme-manager__surface">
         <div className="scheme-table-wrap"><table className="scheme-table scheme-table--services">
-          <thead><tr><th>Service UUID</th><th>Service Name</th><th>Status</th><th>Action</th></tr></thead>
-          <tbody>{items.map((item) => <tr key={item.uuid}>
-            <td><CopyUuid uuid={item.uuid} short /></td>
+          <thead><tr><th>Service UUID</th><th>Service Name</th><th>Status</th><th>Configure</th></tr></thead>
+          <tbody>{items.map(item => {
+            const path = `/admin/schemes/${schemeId}/services/${item.uuid}`;
+            const navigation = { servicesOffset: offset, fromList: state?.fromList };
+            return <tr key={item.uuid}>
+            <td><CopyUuid uuid={item.uuid} /></td>
             <td className="scheme-table__name">{item.name}</td>
-            <td><ServiceAvailability published={item.publishedStatus} draft={item.draftStatus} catalogueStatus={item.catalogueStatus} /></td>
-            <td><Link className="scheme-button scheme-button--primary" to={`/admin/schemes/${schemeId}/services/${item.uuid}`}
+            <td><ServiceAvailability published={item.publishedStatus} catalogueStatus={item.catalogueStatus}
+              path={path} state={navigation} name={item.name} /></td>
+            <td><Link className="scheme-button scheme-button--primary" to={path} state={navigation}
               {...prefetch(serviceApiPath(schemeId, item.uuid))}>Configure</Link></td>
-          </tr>)}</tbody>
+          </tr>; })}</tbody>
         </table></div>
         <Pager pagination={pagination} onChange={setOffset} />
       </section>}
@@ -346,190 +323,46 @@ function ServicesPage({ schemeId }) {
   </div>;
 }
 
-function formatRule(rule) {
-  if (!rule) return "Not configured"; if (rule.type === "disabled") return "None"; if (rule.type === "slab") return `${rule.slabs.length} slabs`;
-  return rule.type === "flat" ? `₹${rule.value}` : `${rule.value}%`;
-}
-
 function serviceApiPath(schemeId, uuid) {
   return `/${schemeId}/services/${uuid}`;
 }
 
-function OperatorsPage({ schemeId, uuid }) {
-  const write = useWriteScheme();
-  const navigate = useNavigate();
-  const activePage = usePageActive();
-  const client = useQueryClient();
-  const path = serviceApiPath(schemeId, uuid);
-  const back = `/admin/schemes/${schemeId}/services`;
-  const [feedback, setFeedback] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const pending = useRef(false);
-  const resource = useResource(path);
-  const service = resource?.data;
-  const version = service?.version;
-
-  async function run(action) {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    setFeedback(null);
-    try {
-      await action();
-    } catch (error) {
-      setFeedback({ error: true, message: schemeManagerError(error) });
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
-  }
-
-  function workingDraft() {
-    if (version?.status === "draft" && service.status !== null) return version;
-    return write("POST", `${path}/draft`);
-  }
-
-  function edit(operatorId) {
-    run(async () => {
-      const draft = await workingDraft();
-      if (!activePage.current) return;
-      if (draft === version && resource.dataUpdatedAt) {
-        const versionKey = resourceKey(`${path}?version=${draft.id}`);
-        const cached = client.getQueryState(versionKey);
-        if (!cached || (!cached.isInvalidated && cached.dataUpdatedAt < resource.dataUpdatedAt)) {
-          const current = client.getQueryState(resourceKey(path));
-          if (!current?.isInvalidated) client.setQueryData(versionKey, service, { updatedAt: resource.dataUpdatedAt });
-        }
-      }
-      navigate(`${back}/${uuid}/operators/${operatorId}/pricing?version=${draft.id}`);
-    });
-  }
-
-  function toggleAvailability() {
-    run(async () => {
-      const draft = await workingDraft();
-      const nextStatus = (service.status ?? service.publishedStatus) === 1 ? 0 : 1;
-      await write("PUT", `${schemeVersionPath(schemeId, draft.id)}/services/${uuid}`, { status: nextStatus });
-      setFeedback({ message: "Draft availability saved. Publish changes to make it effective." });
-    });
-  }
-
-  function publish() {
-    run(async () => {
-      await write("POST", `${schemeVersionPath(schemeId, version.id)}/publish`);
-      setFeedback({ message: "Scheme version published." });
-    });
-  }
-
-  const approved = service?.operators.filter((operator) => operator.approved) ?? [];
-  const gatewayConfigured = service?.integration?.status === "configured";
-  const canEnable = service?.catalogueStatus === 1 && gatewayConfigured && approved.length > 0 &&
-    approved.every((operator) => operator.pricing);
-  const enabled = (service?.status ?? service?.publishedStatus) === 1;
-  return <div className="space-y-4">
-    <Header title={service?.name ?? "Service configuration"} breadcrumbs={[
-      { label: "Scheme Manager", to: "/admin/schemes" },
-      { label: service?.scheme.name ?? "Scheme", to: back },
-      { label: service?.name ?? "Service" },
-    ]} />
-    <Feedback value={feedback} clear={() => setFeedback(null)} />
-    <PageState resource={resource}>{(item) => <>
-      <section className="scheme-manager__surface p-4 space-y-3">
-        <div className="scheme-metadata"><strong>{item.scheme.name}</strong><span>Scheme ID: {item.scheme.id}</span></div>
-        <CopyUuid uuid={item.uuid} />
-        <div className="scheme-metadata"><span>Published availability</span>
-          <ServiceAvailability published={item.publishedStatus} draft={version?.status === "draft" ? item.status : null}
-            catalogueStatus={item.catalogueStatus} />
-        </div>
-        <p className="scheme-manager__muted text-sm">
-          {item.integration?.gatewayCode ? `${item.integration.gatewayCode} · ` : ""}{integrationLabel(item.integration)}
-        </p>
-        {version?.status === "draft" && <p className="scheme-manager__muted text-sm">Unpublished version {version.versionNumber}</p>}
-        <div className="scheme-header-actions">
-          <button type="button" className="scheme-button scheme-button--secondary" disabled={busy || (!enabled && !canEnable)}
-            onClick={toggleAvailability}>{enabled ? "Disable in Draft" : "Enable in Draft"}</button>
-          {version?.status === "draft" && <button type="button" className="scheme-button scheme-button--primary" disabled={busy}
-            onClick={publish}>Publish Changes</button>}
-        </div>
-        {!enabled && !canEnable && item.integration?.status !== "managed_separately" && <p className="scheme-manager__muted text-sm">
-          An active catalogue service, a configured gateway and pricing for every approved operator are required to enable availability.
-        </p>}
-      </section>
-      {item.operators.length ? <section className="scheme-manager__surface scheme-table-wrap">
-        <table className="scheme-table"><thead><tr><th>Operator Name</th><th>Charge Type</th><th>Charge</th><th>Cashback</th><th>Action</th></tr></thead>
-          <tbody>{item.operators.map((operator) => <tr key={operator.id}>
-            <td className="scheme-table__name">{operator.name}</td>
-            <td className="capitalize">{operator.pricing?.charge?.type ?? "—"}</td>
-            <td>{formatRule(operator.pricing?.charge)}</td><td>{formatRule(operator.pricing?.cashback)}</td>
-            <td>{operator.approved ? <button type="button" className="scheme-button scheme-button--primary" disabled={busy}
-              onClick={() => edit(operator.id)}>Edit Pricing</button> : "Inactive mapping"}</td>
-          </tr>)}</tbody>
-        </table>
-      </section> : <div className="scheme-manager__surface scheme-empty" role="status">This service has no catalogue operator mappings.</div>}
-    </>}</PageState>
-  </div>;
-}
-
-function PricingPage({ schemeId, uuid, operatorId }) {
-  const write = useWriteScheme();
+function SchemeServicePage({ schemeId, uuid }) {
+  const { state } = useLocation();
   const [params] = useSearchParams();
-  const [revision, setRevision] = useState(0); const [feedback, setFeedback] = useState(null); const [busy, setBusy] = useState(false); const [dirty, setDirty] = useState(false);
-  const pending = useRef(false);
-  const requestedVersion = schemeQueryId(params.get("version"));
-  const resource = useResource(`${serviceApiPath(schemeId, uuid)}${requestedVersion ? `?version=${requestedVersion}` : ""}`, { editing: true });
-  const service = resource?.data;
-  const version = service?.version;
-  const versionPath = version && schemeVersionPath(schemeId, version.id);
-  const operator = service?.operators.find(({ id }) => id === operatorId);
-  const blocker = useBlocker(dirty);
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const unload = (event) => { event.preventDefault(); event.returnValue = ""; };
-    window.addEventListener("beforeunload", unload);
-    return () => window.removeEventListener("beforeunload", unload);
-  }, [dirty]);
-  async function save(body) {
-    if (pending.current) return false;
-    pending.current = true;
-    setBusy(true); setFeedback(null);
-    try { await write("PUT", `${versionPath}/services/${uuid}/operators/${operatorId}/pricing`, body); setDirty(false); setRevision((v) => v + 1); setFeedback({ message: "Configuration saved to the draft. It has not been published." }); return true; }
-    catch (error) { setFeedback({ error: true, message: schemeManagerError(error) }); return false; }
-    finally { pending.current = false; setBusy(false); }
-  }
-  async function publish() {
-    if (dirty || pending.current) return;
-    pending.current = true;
-    setBusy(true); setFeedback(null);
-    try { await write("POST", `${versionPath}/publish`); setRevision((v) => v + 1); setFeedback({ message: "Pricing version published successfully." }); }
-    catch (error) { setFeedback({ error: true, message: schemeManagerError(error) }); } finally { pending.current = false; setBusy(false); }
-  }
-  const back = `/admin/schemes/${schemeId}/services/${uuid}`;
-  return <div className="space-y-4"><WorkspaceHeader scheme={service?.scheme} schemeId={schemeId} title={operator ? `${operator.name} Pricing` : "Pricing Configuration"}
-    subtitle={version ? `Version ${version.versionNumber} · ${version.status}${version.status === "draft" ? " · Unpublished changes" : ""}` : "Loading pricing version…"} backTo={back} />
-    {blocker.state === "blocked" && <ConfirmModal title="Discard unsaved pricing changes?"
-      description="Leaving this page will discard your edits." confirmLabel="Discard Changes" tone="danger"
-      onCancel={blocker.reset} onConfirm={blocker.proceed} />}
-    <Feedback value={feedback} clear={() => setFeedback(null)} />
-    <PageState resource={resource}>{() => operator ? <div className="scheme-pricing-grid">
-      <SchemePricingEditor key={`${version?.id}:${revision}`} operator={operator} editable={version?.status === "draft" && service.status !== null && operator.approved} busy={busy} onSave={save} onDirtyChange={setDirty} />
-      <div className="space-y-4"><SchemePricingSimulator serviceId={service.serviceId} operatorId={operatorId} />
-        {version?.status === "draft" && <section className="scheme-manager__surface p-4 space-y-3"><h2 className="font-semibold">Publish Changes</h2>
-          <p className="scheme-manager__muted text-sm">Publishing validates and locks the complete scheme version. Saved drafts are never published automatically.</p>
-          <button className="scheme-button scheme-button--primary" disabled={busy || dirty} onClick={publish}>Publish Changes</button>
-          {dirty && <p className="text-xs text-amber-700">Save this configuration before publishing.</p>}</section>}
-      </div></div> : <p role="alert">Operator mapping was not found.</p>}</PageState>
+  const version = schemeQueryId(params.get("version"));
+  const basePath = serviceApiPath(schemeId, uuid);
+  const path = basePath + (version ? `?version=${version}` : "");
+  const resource = useResource(path);
+  const { data: service } = resource;
+  const back = schemeServicesHref(schemeId, state?.servicesOffset);
+  return <div className="space-y-4">
+    <Breadcrumbs items={[
+      { label: "Scheme Manager", to: "/admin/schemes" + (state?.fromList ?? "") },
+      { label: "Manage Scheme", to: back, state: { fromList: state?.fromList } },
+      { label: "Configure Service" },
+    ]} />
+    {!service && <h1 className="text-2xl font-semibold">Configure Service</h1>}
+    {service && resource.error && <p role="alert" className="scheme-feedback scheme-feedback--error">{resource.error}</p>}
+    <PageState resource={service ? { ...resource, error: null } : resource}>{item => <>
+      <Suspense fallback={<p className="scheme-manager__surface scheme-loading" role="status">Loading pricing workspace…</p>}>
+        <ServicePricingWorkspace key={path} service={item} path={basePath} historical={Boolean(version)} />
+      </Suspense>
+    </>}</PageState>
   </div>;
 }
 
 function SecondaryPage({ schemeId, section }) {
   const write = useWriteScheme();
+  const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const offset = Math.max(0, Number(params.get("offset")) || 0);
+  const servicesHref = schemeServicesHref(schemeId, state?.servicesOffset);
   const [feedback, setFeedback] = useState(null);
   function setOffset(value) {
     const next = new URLSearchParams(params);
     if (value) next.set("offset", String(value)); else next.delete("offset");
-    setParams(next);
+    setParams(next, { state });
   }
   const [confirmDefault, setConfirmDefault] = useState(false); const [busy, setBusy] = useState(false);
   const pendingDefault = useRef(false);
@@ -544,7 +377,7 @@ function SecondaryPage({ schemeId, section }) {
     try { await write("PUT", `/${schemeId}/default`); setConfirmDefault(false); setFeedback({ message: "Default scheme updated atomically." }); }
     catch (error) { setConfirmDefault(false); setFeedback({ error: true, message: schemeManagerError(error) }); } finally { pendingDefault.current = false; setBusy(false); }
   }
-  return <div className="space-y-4"><WorkspaceHeader scheme={scheme?.data} schemeId={schemeId} title={titles[section]} backTo={`/admin/schemes/${schemeId}/services`}
+  return <div className="space-y-4"><WorkspaceHeader scheme={scheme?.data} schemeId={schemeId} title={titles[section]} backTo={typeof state?.fromList === "string" ? "/admin/schemes" + state.fromList : servicesHref} schemeServicesHref={servicesHref}
     subtitle={section === "customers" ? "Review assigned and effective schemes or assign additional customers." : undefined} />
     <Feedback value={feedback} clear={() => setFeedback(null)} />
     {section === "default" ? <PageState resource={scheme}>{(item) => <section className="scheme-manager__surface p-5 space-y-3"><h2 className="font-semibold">Default fallback scheme</h2>
@@ -562,7 +395,7 @@ function SecondaryPage({ schemeId, section }) {
 }
 
 export default function AdminSchemeManager() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const pricing = matchPath("/admin/schemes/:schemeId/services/:uuid/operators/:operatorId/pricing", pathname);
   const operators = matchPath("/admin/schemes/:schemeId/services/:uuid", pathname);
   const services = matchPath("/admin/schemes/:schemeId/services", pathname);
@@ -574,8 +407,12 @@ export default function AdminSchemeManager() {
     params.set("create", "1");
     page = <Navigate to={{ pathname: "/admin/schemes", search: `?${params}` }} replace />;
   }
-  else if (pricing) page = <PricingPage key={pathname} {...pricing.params} />;
-  else if (operators) page = <OperatorsPage key={pathname} {...operators.params} />;
+  else if (pricing) {
+    const { schemeId, uuid, operatorId } = pricing.params;
+    page = <Navigate replace state={state} to={{ pathname: `/admin/schemes/${schemeId}/services/${uuid}`,
+      search, hash: `#operator-${schemeQueryId(operatorId) ?? ""}` }} />;
+  }
+  else if (operators) page = <SchemeServicePage key={pathname} {...operators.params} />;
   else if (services) page = <ServicesPage key={pathname} {...services.params} />;
   else if (secondary && ["customers", "default", "versions", "audit"].includes(secondary.params.section)) page = <SecondaryPage key={pathname} {...secondary.params} />;
   else page = <Navigate to="/admin/schemes" replace />;

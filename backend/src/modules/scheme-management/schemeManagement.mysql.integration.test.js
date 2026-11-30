@@ -112,7 +112,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const [[assignment]] = await connection.query("SELECT CAST(scheme_id AS CHAR) AS schemeId FROM users WHERE id = 30002");
     assert.equal(assignment.schemeId, "25");
     assert.deepEqual((await request("/25/versions", 200)).items, []);
-    assert.deepEqual((await request("/1/versions", 200)).items, []);
+    assert.ok((await request("/1/versions", 200)).items.every(version => version.schemeId === "1"));
     const [history] = await connection.query("SELECT migration, sha256 FROM schema_migrations ORDER BY migration");
     assert.deepEqual(history.map(({ migration }) => migration), [
       "001_initial_schema.sql", "002_master_service_operator_catalogue.sql", "003_scheme_versions_and_audit.sql",
@@ -509,24 +509,20 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     await request(`${path}/services/${diamond.uuid}`, 409, { method: "PUT", body: { status: 1 } });
     const servicePath = `${path}/services/${diamond.serviceId}`;
     const opsPath = servicePath + "/operators";
-    const operators = await request(opsPath, 200);
+    const operators = (await request(opsPath, 200)).filter(operator => operator.approved);
     assert.deepEqual(operators.map(({ code }) => code), ["MASTERCARD", "RUPAY", "VISA", "UPI"]);
     assert.ok(operators.every(({ pricing, approved }) => pricing === null && approved));
     await request(path + "/publish", 409, { method: "POST" });
     await request(servicePath, 409, { method: "PUT", body: { status: 1 } });
     await request(path + "/publish", 409, { method: "POST" });
     const pricePath = opsPath + "/" + operators[0].id + "/pricing";
-    const rules = {
-      charge: { type: "flat", value: "1.20" },
-      cashback: { type: "slab", slabs: [
-        { upTo: "500.00", type: "flat", value: "0.25" },
-        { upTo: null, type: "percentage", value: "1.1250" },
-      ] },
-    };
+    const storedPricing = async apiPath => (await request(apiPath, 200)).find(operator => operator.id === operators[0].id)?.pricing;
+    const rules = { charge: { type: "flat", value: "1.20" }, cashback: { type: "disabled" } };
     await request(pricePath, 400, { method: "PUT", body: { charge: rules.charge } });
     await request(pricePath, 403, { method: "PUT", body: rules, subject: customer });
+    await request(pricePath, 409, { method: "PUT", body: { ...rules, cashback: { type: "flat", value: "1" } } });
     assert.deepEqual(await request(pricePath, 200, { method: "PUT", body: rules }), rules);
-    assert.deepEqual((await request(opsPath, 200))[0].pricing, rules);
+    assert.deepEqual(await storedPricing(opsPath), rules);
     await request(path + "/publish", 409, { method: "POST" });
     for (const { id } of operators.slice(1)) {
       await request(opsPath + "/" + id + "/pricing", 200, { method: "PUT", body: {
@@ -565,7 +561,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const clone = await request(path + "/clone", 201, { method: "POST" });
     const clonePath = `/${scheme.id}/versions/${clone.id}`;
     const cloneOperators = `${clonePath}/services/${diamond.serviceId}/operators`;
-    assert.deepEqual((await request(cloneOperators, 200))[0].pricing, rules);
+    assert.deepEqual(await storedPricing(cloneOperators), rules);
     const appendAudit = model.appendAudit;
     const failure = pricingTest.mock.method(model, "appendAudit", (conn, event) => appendAudit(conn, { ...event, actor: "999999" }));
     await request(clonePath + "/publish", 503, { method: "POST" });
@@ -574,7 +570,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     assert.equal((await request(clonePath, 200)).status, "draft");
     await request(clonePath + "/publish", 200, { method: "POST" });
     assert.equal((await request(path, 200)).status, "retired");
-    assert.deepEqual((await request(opsPath, 200))[0].pricing, rules);
+    assert.deepEqual(await storedPricing(opsPath), rules);
     const [[audit]] = await connection.execute(`SELECT new_state AS state FROM scheme_audit_events
       WHERE scheme_id = ? AND scheme_version_id = ? AND action = 'SCHEME_PRICING_PUBLISHED'`, [scheme.id, clone.id]);
     assert.deepEqual(audit.state.retiredVersionIds, [published.id]);
@@ -591,7 +587,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const restored = await request(detailPath, 200);
     assert.equal(restored.uuid, diamond.uuid);
     assert.equal(restored.publishedStatus, 1);
-    assert.deepEqual(restored.operators[0].pricing, rules);
+    assert.deepEqual(restored.operators.find(operator => operator.id === operators[0].id)?.pricing, rules);
     const otherScheme = await request("", 201, { method: "POST",
       body: { code: "OTHER-PRICE-" + suffix, name: "Independent Pricing " + suffix } });
     const otherPath = `/${otherScheme.id}/services`;
@@ -605,7 +601,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const versionPath = `/${scheme.id}/versions/${scheme.initialVersion.id}`;
     const diamond = await request(`/${scheme.id}/services`, 200, { method: "POST", body: { serviceId: diamondId } });
     const servicePath = versionPath + "/services/" + diamond.serviceId;
-    const operators = await request(servicePath + "/operators", 200);
+    const operators = (await request(servicePath + "/operators", 200)).filter(operator => operator.approved);
     const operator = operators[0];
     const inputs = { serviceId: diamond.serviceId, operatorId: operator.id, amount: "100.01" };
     const rules = {
@@ -632,11 +628,20 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       await postQuote(409);
       for (const item of operators) {
         await request(`${servicePath}/operators/${item.id}/pricing`, 200, {
-          method: "PUT", body: item.id === operator.id ? rules : { charge: disabled, cashback: disabled },
+          method: "PUT", body: { charge: item.id === operator.id ? rules.charge : disabled, cashback: disabled },
         });
       }
       await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
-      const published = await request(versionPath + "/publish", 200, { method: "POST" });
+      // Seed historical cashback directly on the isolated fixture. Neither admin write path can introduce it.
+      await connection.execute("UPDATE scheme_operator_pricing SET cashback = ? WHERE scheme_version_id = ? AND service_id = ? AND operator_id = ?",
+        [JSON.stringify({ type: "percentage", value: "0.5000" }), scheme.initialVersion.id, diamond.serviceId, operator.id]);
+      const blocked = await request(versionPath + "/publication-review", 200);
+      assert.equal(blocked.token, undefined);
+      assert.deepEqual(blocked.cashbackTransitions.map(row => row.operatorId), [operator.id]);
+      await request(versionPath + "/publish", 409, { method: "POST" });
+      await connection.execute("UPDATE scheme_versions SET status='published', published_by=?, published_at=NOW() WHERE id=?",
+        [actor, scheme.initialVersion.id]);
+      const published = await request(versionPath, 200);
       await simulate(409, { ...inputs, operatorId: "18446744073709551615" });
       await simulate(409, { ...inputs, serviceId: "18446744073709551615" });
       await connection.execute("UPDATE operators SET status = 0, updated_at = updated_at WHERE id = ?", [operator.id]);
@@ -666,11 +671,15 @@ test("scheme management on the disposable MySQL upgrade fixture", {
 
       const clone = await request(versionPath + "/clone", 201, { method: "POST" });
       const nextVersion = `/${scheme.id}/versions/${clone.id}`;
-      await request(`${nextVersion}/services/${diamond.serviceId}/operators/${operator.id}/pricing`, 200, {
+      await request(`${nextVersion}/services/${diamond.serviceId}/operators/${operator.id}/pricing`, 409, {
         method: "PUT", body: { charge: { type: "flat", value: "2" }, cashback: disabled },
       });
       assert.equal((await simulate(200)).version.id, published.id);
-      await request(nextVersion + "/publish", 200, { method: "POST" });
+      await request(nextVersion + "/publish", 409, { method: "POST" });
+      await connection.execute("UPDATE scheme_operator_pricing SET charge = ?, cashback = ? WHERE scheme_version_id = ? AND service_id = ? AND operator_id = ?",
+        [JSON.stringify({ type: "flat", value: "2.00" }), JSON.stringify(disabled), clone.id, diamond.serviceId, operator.id]);
+      await connection.execute("UPDATE scheme_versions SET status='retired' WHERE id=?", [published.id]);
+      await connection.execute("UPDATE scheme_versions SET status='published', published_by=?, published_at=NOW() WHERE id=?", [actor, clone.id]);
       const newer = await postQuote(201);
       assert.equal(newer.snapshot.version.id, clone.id);
       assert.equal(newer.snapshot.chargePaise, "200");
@@ -705,5 +714,133 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       await changeDefault("1");
       await request(`/${scheme.id}/deactivate`, 200, { method: "POST" });
     }
+  });
+  await t.test("saves B2C drafts atomically and publishes only the reviewed scheme version", async workspaceTest => {
+    const { id } = await request("", 201, { method: "POST", body: { name: "B2C " + suffix } });
+    const identity = await request(`/${id}/services`, 200, { method: "POST", body: { serviceId: diamondId } });
+    const route = `/${id}/services/${identity.uuid}`;
+    const draft = route + "/pricing-draft";
+    const workspace = await request(route, 200);
+    const version = `/${id}/versions/${workspace.version.id}`;
+    const cashback = { type: "disabled" };
+    const rows = workspace.operators.filter(operator => operator.approved).map(({ id: operatorId }, index) => ({
+      operatorId, charge: index === 0 ? { type: "slab", slabs: [
+        { upTo: "100", type: "flat", value: "1" }, { upTo: null, type: "percentage", value: "1" },
+      ] } : { type: "flat", value: "2" }, cashback,
+    }));
+    const save = (revision, rows, expected, options) =>
+      request(draft, expected, { method: "PUT", body: { revision, rows, ...options } });
+    await request(draft, 403, { method: "PUT", subject: customer, body: { revision: workspace.revision, rows } });
+    await request(`/${id}/services/invalid/pricing-draft`, 400, { method: "PUT", body: { revision: workspace.revision, rows } });
+    await save(workspace.revision, [rows[0], rows[0]], 400);
+    await save(workspace.revision, [rows[0], { ...rows[1], charge: { type: "flat", value: "-1" } }], 400);
+
+    const original = model.appendAudit;
+    let count = 0;
+    const audit = workspaceTest.mock.method(model, "appendAudit", async (db, event) => {
+      if (event.action === "DRAFT_OPERATOR_PRICING_CONFIGURED" && ++count === 2) throw new Error("Isolated audit failure");
+      return original(db, event);
+    });
+    try {
+      await save(workspace.revision, rows, 503);
+    } finally { audit.mock.restore(); }
+    assert.ok((await request(route, 200)).operators.every(operator => !operator.pricing));
+
+    const saved = await save(workspace.revision, rows, 200);
+    assert.equal(saved.version.status, "draft");
+    assert.equal(saved.publishedStatus, null);
+    const replayed = await save(workspace.revision, rows, 200);
+    assert.equal(replayed.revision, saved.revision);
+    const alternatives = ["3", "4"].map(value => ({ ...rows[1], charge: { type: "flat", value } }));
+    const contested = await Promise.allSettled(alternatives.map(row => save(saved.revision, [row], 200)));
+    assert.equal(contested.filter(result => result.status === "fulfilled").length, 1);
+    assert.match(contested.find(result => result.status === "rejected").reason.message, /scheme changed/i);
+
+    const ready = await request(route, 200);
+    await save(ready.revision, [], 200, { status: 1 });
+    const [[inactive]] = await connection.query("SELECT CAST(id AS CHAR) AS id FROM services WHERE code = 'DTH'");
+    await request(`${version}/services/${inactive.id}`, 200, { method: "PUT", body: { status: 0 } });
+    const review = await request(version + "/publication-review", 200);
+    assert.deepEqual(new Set(review.changes.map(change => change.serviceName)), new Set(["Diamond 4", "DTH"]));
+    assert.equal(review.changes.find(change => change.serviceName === "Diamond 4").changes.length, rows.length + 1);
+    assert.match(review.token, /^[a-f0-9]{64}$/);
+    const afterReview = await request(route, 200);
+    const different = { ...rows[2], charge: { type: "flat", value: "7" } };
+    await save(afterReview.revision, [different], 200);
+    await request(version + "/publish", 409, { method: "POST", body: { reviewToken: review.token } });
+    const last = await request(version + "/publication-review", 200);
+    const publish = () => request(version + "/publish", 200, { method: "POST", body: { reviewToken: last.token } });
+    const publications = await Promise.all([publish(), publish()]);
+    assert.ok(publications.every(version => version.status === "published"));
+    const [[events]] = await connection.execute("SELECT COUNT(*) AS total FROM scheme_audit_events WHERE scheme_version_id = ? AND action = 'SCHEME_PRICING_PUBLISHED'", [workspace.version.id]);
+    assert.equal(Number(events.total), 1);
+    const published = await request(route, 200);
+    const cloned = await save(published.revision, [{ ...rows[2], charge: { type: "flat", value: "8" } }], 200);
+    assert.equal(cloned.version.status, "draft");
+    const historical = await request(route + "?version=" + workspace.version.id, 200);
+    assert.equal(historical.operators.find(operator => operator.id === rows[2].operatorId).pricing.charge.value, "7.00");
+    const domains = workspaceTest.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", addMoney: 1 }]);
+    try {
+      await save(cloned.revision, [{ ...rows[2], charge: { type: "flat", value: "9" } }], 409);
+    } finally { domains.mock.restore(); }
+    assert.equal((await request(route, 200)).revision, cloned.revision);
+  });
+
+  await t.test("creates and links operators atomically, reuses their identity, and saves inactive pricing without limits", async operatorTest => {
+    const name = "Catalogue Operator " + suffix;
+    const serviceIds = [];
+    for (const label of ["Shared", "Separate"]) {
+      const [fixtureService] = await connection.execute("INSERT INTO services (code, name, status) VALUES (?, ?, 1)",
+        [`OP_${label}_${suffix}`, `Operator Catalogue Test ${label} ${suffix}`]);
+      serviceIds.push(String(fixtureService.insertId));
+    }
+    const [serviceId, secondServiceId] = serviceIds;
+    const workspaces = await Promise.all(["Alpha", "Beta", "Gamma"].map(async (label, index) => {
+      const { id } = await request("", 201, { method: "POST", body: { name: `Operator ${label} ${suffix}` } });
+      const uuid = randomUUID();
+      await connection.execute("INSERT INTO scheme_service_identities (uuid, scheme_id, service_id, created_by) VALUES (?, ?, ?, ?)",
+        [uuid, id, index < 2 ? serviceId : secondServiceId, actor]);
+      return `/${id}/services/${uuid}`;
+    }));
+    const [route] = workspaces;
+    const add = (path, body, expected, subject) =>
+      request(path + "/operators", expected, { method: "POST", body, subject });
+    await add(route, { name }, 401, null);
+    await add(route, { name }, 403, customer);
+    await add(route, { name: " " }, 400);
+    await add(route, { name, operatorType: "PAYMENT_METHOD" }, 400);
+    await add(route, { name: "x".repeat(65) }, 400);
+    const original = model.appendAudit;
+    const audit = operatorTest.mock.method(model, "appendAudit", async (db, event) => {
+      if (event.action === "SERVICE_OPERATOR_LINKED") throw new Error("Isolated operator audit failure");
+      return original(db, event);
+    });
+    try {
+      await add(route, { name }, 503);
+      assert.deepEqual((await request(route, 200)).operators, []);
+      assert.equal((await connection.execute("SELECT id FROM operators WHERE name = ?", [name]))[0].length, 0);
+    } finally { audit.mock.restore(); }
+    const results = await Promise.all(workspaces.map((path, index) => add(path, {
+      name: index === 2 ? name.replace("Operator", "Opérator") : " " + name.toLowerCase().replaceAll(" ", "  "),
+    }, 200)));
+    const { operatorId } = results[0];
+    assert.ok(results.every(result => result.operatorId === operatorId));
+    assert.equal(results.filter(result => result.added).length, 2);
+    assert.equal((await add(route, { name }, 200)).added, false);
+    const workspace = await request(route, 200);
+    const added = workspace.operators.find(operator => operator.id === operatorId);
+    assert.deepEqual([added.approved, added.configurable, added.pricing], [false, true, null]);
+    const row = { operatorId, charge: { type: "flat", value: "0" } };
+    await request(route + "/pricing-draft", 200, { method: "PUT", body: { revision: workspace.revision, rows: [row] } });
+    const refreshed = await request(route, 200);
+    assert.deepEqual(refreshed.operators.find(operator => operator.id === operatorId).pricing.charge, { type: "flat", value: "0.00" });
+    assert.equal((await request(workspaces[1], 200)).operators.find(operator => operator.id === operatorId).pricing, null);
+    const [[mapping]] = await connection.execute("SELECT status FROM service_operators WHERE service_id = ? AND operator_id = ?", [serviceId, operatorId]);
+    assert.equal(mapping.status, 0);
+    const [[operator]] = await connection.execute("SELECT status FROM operators WHERE id = ?", [operatorId]);
+    assert.equal(operator.status, 0);
+    const reused = await add(route, { name: "Mastercard" }, 200);
+    const [[mastercard]] = await connection.execute("SELECT CAST(id AS CHAR) AS id FROM operators WHERE code = 'MASTERCARD'");
+    assert.equal(reused.operatorId, mastercard.id);
   });
 });

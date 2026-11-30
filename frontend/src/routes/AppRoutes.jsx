@@ -3,11 +3,6 @@ import { Routes, Route, Navigate, Link, useParams, useSearchParams } from "react
 import { loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager } from "../features/admin/adminPageLoaders";
 import { adminNavigationGroups } from "../features/admin/adminNavigation";
 
-// Auth Pages
-import LoginPage from "../pages/auth/LoginPage";
-import RegisterPage from "../pages/auth/RegisterPage";
-import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
-
 // Route Guards
 import AdminProtectedRoute from "./AdminProtectedRoute";
 import UserProtectedRoute from "./UserProtectedRoute";
@@ -16,10 +11,6 @@ import UserProtectedRoute from "./UserProtectedRoute";
 import AdminLayout from "../layouts/AdminLayout";
 import UserLayout from "../layouts/UserLayout";
 
-// Normal User Pages
-import UserDashboard from "../pages/user/UserDashboard";
-import UserKyc from "../pages/user/UserKyc";
-
 const AdminOverview = lazy(loadAdminOverview);
 const AdminDirectory = lazy(loadAdminDirectory);
 const AdminKycReview = lazy(loadAdminKycReview);
@@ -27,6 +18,11 @@ const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
+const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
+const UserKyc = lazy(() => import("../pages/user/UserKyc"));
+const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
+const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
+const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage"));
 
 function AdminKycPage() {
   const [params] = useSearchParams();
@@ -49,8 +45,8 @@ export function AppRoutes() {
   return (
     <Routes>
       {/* 1. Public Authentication Entry Points */}
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/login" element={<Suspense fallback={<p role="status">Loading sign in…</p>}><LoginPage /></Suspense>} />
+      <Route path="/register" element={<Suspense fallback={<p role="status">Loading registration…</p>}><RegisterPage /></Suspense>} />
 
       {/* Backward-Compatible Login Aliases */}
       <Route path="/login/admin" element={<Navigate to="/login" replace />} />
@@ -58,16 +54,16 @@ export function AppRoutes() {
       <Route path="/admin/login" element={<Navigate to="/login" replace />} />
 
       {/* Password Recovery Routes */}
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ForgotPasswordPage />} />
+      <Route path="/forgot-password" element={<Suspense fallback={<p role="status">Loading password recovery…</p>}><ForgotPasswordPage /></Suspense>} />
+      <Route path="/reset-password" element={<Suspense fallback={<p role="status">Loading password recovery…</p>}><ForgotPasswordPage /></Suspense>} />
 
       <Route element={<UserProtectedRoute />}>
         <Route element={<UserLayout />}>
-          <Route path="/kyc" element={<UserKyc />} />
-          <Route path="/user/kyc/*" element={<UserKyc />} />
+          <Route path="/kyc" element={<Suspense fallback={<p role="status">Loading verification…</p>}><UserKyc /></Suspense>} />
+          <Route path="/user/kyc/*" element={<Suspense fallback={<p role="status">Loading verification…</p>}><UserKyc /></Suspense>} />
           <Route path="/user/profile" element={<Suspense fallback={<p role="status">Loading profile…</p>}><UserProfile /></Suspense>} />
           <Route path="/user/settings" element={<Suspense fallback={<p role="status">Loading settings…</p>}><UserSettings /></Suspense>} />
-          <Route path="/user/dashboard" element={<UserDashboard />} />
+          <Route path="/user/dashboard" element={<Suspense fallback={<p role="status">Loading dashboard…</p>}><UserDashboard /></Suspense>} />
           <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
         </Route>
         <Route path="/dashboard" element={<Navigate to="/user/dashboard" replace />} />

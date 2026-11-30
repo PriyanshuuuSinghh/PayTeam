@@ -6,7 +6,8 @@ function inr(paise) {
   return `₹${digits.slice(0, -2)}.${digits.slice(-2)}`;
 }
 
-export default function SchemePricingSimulator({ serviceId, operatorId }) {
+export default function SchemePricingSimulator({ serviceId, operators }) {
+  const [operatorId, setOperatorId] = useState(operators[0]?.id ?? "");
   const [customerId, setCustomerId] = useState(""); const [amount, setAmount] = useState("");
   const [result, setResult] = useState(null); const [error, setError] = useState(null); const [busy, setBusy] = useState(false);
   async function simulate(event) {
@@ -20,6 +21,9 @@ export default function SchemePricingSimulator({ serviceId, operatorId }) {
     <form className="grid gap-3" onSubmit={simulate}>
       <label className="scheme-field">Customer ID<input inputMode="numeric" required pattern="[1-9][0-9]{0,19}" value={customerId} disabled={busy}
         onChange={(event) => { setCustomerId(event.target.value); setResult(null); setError(null); }} /></label>
+      <label className="scheme-field">Operator<select value={operatorId} disabled={busy} onChange={event => {
+        setOperatorId(event.target.value); setResult(null); setError(null);
+      }}>{operators.map(operator => <option key={operator.id} value={operator.id}>{operator.name}</option>)}</select></label>
       <label className="scheme-field">Transaction amount (₹)<input inputMode="decimal" required value={amount} disabled={busy}
         onChange={(event) => { setAmount(event.target.value); setResult(null); setError(null); }} /></label>
       <button className="scheme-button scheme-button--secondary" type="submit" disabled={busy}>{busy ? "Calculating…" : "Calculate Pricing"}</button>
@@ -27,6 +31,7 @@ export default function SchemePricingSimulator({ serviceId, operatorId }) {
     {error && <div className="scheme-feedback scheme-feedback--error" role="alert">{error}</div>}
     {result && <div role="status" className="space-y-2"><p className="scheme-manager__muted text-xs">{result.scheme.name} · Version {result.version.number}{result.source === "default" ? " · Default fallback" : ""}</p>
       <dl className="scheme-summary-grid"><div><dt>Transaction amount</dt><dd>{inr(result.amountPaise)}</dd></div><div><dt>Service charge</dt><dd>{inr(result.chargePaise)}</dd></div>
-        <div><dt>Total payable</dt><dd>{inr(result.payablePaise)}</dd></div><div><dt>Cashback earned</dt><dd>{inr(result.cashbackPaise)}</dd></div></dl></div>}
+        <div><dt>Total payable</dt><dd>{inr(result.payablePaise)}</dd></div><div><dt>Reward coins</dt><dd>Not configured</dd></div></dl>
+      {result.cashbackPaise !== "0" && <p className="text-sm">Historical cashback: {inr(result.cashbackPaise)}</p>}</div>}
   </section>;
 }
