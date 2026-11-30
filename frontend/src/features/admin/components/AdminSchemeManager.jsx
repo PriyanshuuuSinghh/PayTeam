@@ -1,276 +1,420 @@
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ChevronRight, Copy, Plus, Search } from "lucide-react";
+import { Link, matchPath, Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import ConfirmModal from "../../../components/feedback/ConfirmModal";
 import FormDialog from "../../../components/workspace/FormDialog";
+import { loadAddSchemeServiceModal } from "../adminPageLoaders";
+import { refreshAdminQueries } from "../adminQueryClient";
+import CreateSchemeModal from "../modals/CreateSchemeModal";
 import { readSchemeManager, schemeManagerError, schemeQueryId, writeSchemeManager } from "../services/schemeManagerApi";
-import SchemePricingEditor from "./SchemePricingEditor";
-import SchemePricingSimulator from "./SchemePricingSimulator";
+import { affectsSchemeRead, schemeReadKey as resourceKey } from "../services/schemeQueryKeys";
 import SchemeCustomerPanel from "./SchemeCustomerPanel";
+import "./schemeManager.css";
 
-const control = "admin-glass-control rounded-xl border px-3 py-2";
+const PAGE_SIZE = 10;
+const ServicePricingWorkspace = lazy(() => import("./ServicePricingWorkspace"));
 
-function useSchemeData(path, revision, keepPrevious = false) {
-  const [result, setResult] = useState(null);
-  useEffect(() => {
-    if (!path) return;
-    const controller = new AbortController();
-    readSchemeManager(path, controller.signal).then((data) => setResult({ path, revision, data })).catch((error) => {
-      if (!controller.signal.aborted) setResult({ path, revision, error: schemeManagerError(error) });
+function useSchemePrefetch() {
+  const client = useQueryClient();
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return path => {
+    const cancel = () => clearTimeout(timer.current);
+    const schedule = () => {
+      cancel();
+      if (!navigator.onLine || navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType ?? "")) return;
+      timer.current = setTimeout(() => {
+        void client.prefetchQuery({ queryKey: resourceKey(path), queryFn: ({ signal }) => readSchemeManager(path, signal) });
+      }, 120);
+    };
+    return { onPointerEnter: schedule, onFocus: schedule, onPointerLeave: cancel, onBlur: cancel };
+  };
+}
+
+function useResource(path) {
+  const { data, error, isPending } = useQuery({
+    queryKey: resourceKey(path),
+    queryFn: ({ signal }) => readSchemeManager(path, signal),
+    enabled: Boolean(path),
+  });
+  return { data: [401, 403].includes(error?.response?.status) ? undefined : data,
+    error: error && schemeManagerError(error), loading: isPending };
+}
+
+function useWriteScheme() {
+  const client = useQueryClient();
+  return async (method, path, body) => {
+    const result = await writeSchemeManager(method, path, body);
+    await refreshAdminQueries(client, {
+      predicate: ({ queryKey }) => affectsSchemeRead(path, queryKey),
+      refetchType: path.endsWith("/draft") ? "none" : "active",
     });
-    return () => controller.abort();
-  }, [path, revision]);
-  if (result?.path !== path) return null;
-  if (result.revision === revision) return result;
-  return keepPrevious && result.data ? { ...result, refreshing: true } : null;
+    return result;
+  };
 }
 
-function Results({ result, empty, retry, children }) {
-  if (!result) return <p role="status">Loading…</p>;
-  if (result.error) return <div className="grid gap-2">
-    <p role="alert">{result.error}</p>
-    {retry && <button className="gw-chip justify-self-start" type="button" onClick={retry}>Retry</button>}
-  </div>;
-  if (empty && !(Array.isArray(result.data) ? result.data : result.data.items).length) return <p role="status">{empty}</p>;
-  return children(result.data);
+function PageState({ resource, empty, children }) {
+  if (!resource || (resource.loading && !resource.data)) return <div className="scheme-manager__surface scheme-loading" role="status">Loading…</div>;
+  if (resource.error) return <div className="scheme-feedback scheme-feedback--error" role="alert">{resource.error}</div>;
+  const items = Array.isArray(resource.data) ? resource.data : resource.data?.items;
+  if (empty && items?.length === 0) return <div className="scheme-manager__surface scheme-empty" role="status">{empty}</div>;
+  return children(resource.data);
 }
 
-function Pager({ pagination, onChange, label }) {
-  if (!pagination || (!pagination.offset && pagination.total <= pagination.limit)) return null;
-  const { offset, limit, total } = pagination;
-  return <div className="flex flex-wrap gap-2">
-    <button type="button" className="gw-chip" disabled={!offset} onClick={() => onChange(Math.max(0, offset - limit))}>Previous {label}</button>
-    <button type="button" className="gw-chip" disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>Next {label}</button>
-  </div>;
+function Breadcrumbs({ items }) {
+  return <nav className="scheme-breadcrumbs" aria-label="Breadcrumb">
+    {items.map((item, index) => <span className="contents" key={item.label}>
+      {index > 0 && <ChevronRight size={13} aria-hidden="true" />}
+      {item.to ? <Link to={item.to} state={item.state}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}
+    </span>)}
+  </nav>;
 }
 
-function SchemeForm({ scheme, busy, onSave, onClose, error }) {
-  return <FormDialog title={scheme ? "Edit scheme" : "Create scheme"} close={() => { if (!busy) onClose(); }}>
-    <form className="admin-glass-menu admin-glass-modal grid gap-3 rounded-xl border p-6" onSubmit={(event) => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      onSave({ ...(scheme ? {} : { code: fields.get("code") }), name: fields.get("name"), description: fields.get("description") });
-    }}>
-      <h2 className="font-semibold">{scheme ? "Edit scheme" : "Create scheme"}</h2>
-      {!scheme && <label className="grid gap-1">Scheme code
-        <input name="code" className={control} required pattern="[A-Z][A-Z0-9_\-]{0,39}" maxLength={40} />
-      </label>}
-      <label className="grid gap-1">Name <input name="name" className={control} required maxLength={150} defaultValue={scheme?.name} /></label>
-      <label className="grid gap-1">Description <textarea name="description" className={control} maxLength={500} defaultValue={scheme?.description} /></label>
-      {error && <p role="alert">{error}</p>}
-      <div className="flex flex-wrap justify-end gap-2">
-        <button className="gw-chip" type="button" disabled={busy} onClick={onClose}>Cancel</button>
-        <button className="gw-chip" type="submit" disabled={busy}>{scheme ? "Save scheme" : "Create scheme"}</button>
+function Header({ title, subtitle, breadcrumbs = [], backTo, action }) {
+  return <>
+    {breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
+    <header className="scheme-manager__header">
+      <div>
+        {backTo && <Link className="scheme-breadcrumbs mb-2" to={backTo}><ArrowLeft size={15} /> Back</Link>}
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        {subtitle && <p className="scheme-manager__subtitle mt-1 text-sm">{subtitle}</p>}
       </div>
-    </form>
-  </FormDialog>;
+      {action}
+    </header>
+  </>;
 }
 
-function SchemeVersion({ path, revision, busy, mutate, version, refreshing, retry }) {
-  const [serviceOffset, setServiceOffset] = useState(0);
-  const [serviceId, setServiceId] = useState(null);
-  const [operatorId, setOperatorId] = useState(null);
-  const services = useSchemeData(`${path}/services?offset=${serviceOffset}`, revision);
-  const service = services?.data?.items.find(({ serviceId: id }) => id === serviceId);
-  const operatorsPath = serviceId && `${path}/services/${serviceId}/operators`;
-  const operators = useSchemeData(operatorsPath, revision);
-  const operator = operators?.data?.find(({ id }) => id === operatorId);
-  const editable = !refreshing && version.status === "draft";
-  return <div className="grid gap-4">
-    <section className="gw-panel space-y-3">
-      <h3 className="font-semibold">Version {version.versionNumber} · {version.status}</h3>
-      <h3 className="font-semibold">Services</h3>
-      <Results result={services} retry={retry} empty="No catalogue services are linked to this version.">{({ items, pagination }) => <>
-        <ul className="grid gap-2">
-          {items.map((item) => <li key={item.serviceId} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2">
-            <button type="button" className="gw-chip" disabled={busy} aria-pressed={serviceId === item.serviceId} onClick={() => {
-              setServiceId(item.serviceId); setOperatorId(null);
-            }}>{item.name}</button>
-            <span className="text-sm">{item.catalogueStatus !== 1 ? "Catalogue inactive" : item.status === 1 ? "Enabled in version" : "Disabled in version"}</span>
-            {editable && item.catalogueStatus === 1 && <button type="button" className="gw-chip" disabled={busy}
-              onClick={() => mutate("PUT", `${path}/services/${item.serviceId}`, { status: item.status === 1 ? 0 : 1 }, "Service configuration saved.")}>
-              {item.status === 1 ? "Disable service" : "Enable service"}
-            </button>}
-          </li>)}
-        </ul>
-        <Pager pagination={pagination} label="services" onChange={(offset) => {
-          setServiceOffset(offset); setServiceId(null); setOperatorId(null);
-        }} />
-      </>}</Results>
-    </section>
-    {serviceId && <section className="gw-panel space-y-3">
-      <h3 className="font-semibold">{service?.name ?? "Service"} operators</h3>
-      <Results result={operators} retry={retry} empty="No operator mappings for this service.">{(items) => <ul className="grid gap-2">
-        {items.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2">
-          <button type="button" className="gw-chip" disabled={busy} aria-pressed={operatorId === item.id}
-            onClick={() => setOperatorId(item.id)}>{item.name}</button>
-          <span className="text-sm">{!item.approved ? "Inactive mapping" : item.pricing ? "Configured" : "Pricing missing"}</span>
-        </li>)}
-      </ul>}</Results>
-    </section>}
-    {operator && <SchemePricingEditor key={`${revision}:${serviceId}:${operatorId}`} operator={operator}
-      editable={editable && operator.approved} busy={busy} onSave={(body) =>
-        mutate("PUT", `${operatorsPath}/${operatorId}/pricing`, body, "Pricing saved.")} />}
-    {operator?.approved && <SchemePricingSimulator key={`${serviceId}:${operatorId}`} serviceId={serviceId} operatorId={operatorId} />}
-  </div>;
+function Feedback({ value, clear }) {
+  if (!value) return null;
+  return <div className={`scheme-feedback ${value.error ? "scheme-feedback--error" : "scheme-feedback--success"}`}
+    role={value.error ? "alert" : "status"} onClick={clear}>{value.message}</div>;
 }
 
-function SchemeDetails({ schemeId, revision, busy, mutate, versionId, setVersionId, openEdit, retry }) {
-  const [versionOffset, setVersionOffset] = useState(0);
-  const [publishVersionId, setPublishVersionId] = useState(null);
-  const [confirmLifecycle, setConfirmLifecycle] = useState(null);
-  const path = `/${schemeId}`;
-  const scheme = useSchemeData(path, revision);
-  const versions = useSchemeData(`${path}/versions?offset=${versionOffset}`, revision);
-  const versionPath = versionId && `${path}/versions/${versionId}`;
-  const version = useSchemeData(versionPath, revision, true);
-  const selectedVersion = version?.refreshing ? null : version?.data;
-  const confirmPublish = publishVersionId === versionId;
+function Pager({ pagination, onChange }) {
+  if (!pagination || (!pagination.offset && pagination.total <= pagination.limit)) return null;
+  const first = pagination.total ? pagination.offset + 1 : 0;
+  const last = Math.min(pagination.offset + pagination.limit, pagination.total);
+  return <div className="scheme-manager__pager"><span>Showing {first}–{last} of {pagination.total}</span><div className="flex gap-2">
+    <button className="scheme-button scheme-button--secondary" type="button" disabled={pagination.offset === 0}
+      onClick={() => onChange(Math.max(0, pagination.offset - pagination.limit))}>Previous</button>
+    <button className="scheme-button scheme-button--secondary" type="button" disabled={pagination.offset + pagination.limit >= pagination.total}
+      onClick={() => onChange(pagination.offset + pagination.limit)}>Next</button>
+  </div></div>;
+}
 
-  function selectNew(item) {
-    setVersionOffset(0);
-    setVersionId(item.id);
+function schemeServicesHref(schemeId, offset) {
+  const path = `/admin/schemes/${schemeId}/services`;
+  return Number.isInteger(offset) && offset > 0 && offset <= 100_000 ? `${path}?offset=${offset}` : path;
+}
+
+function SchemeSearch({ search, params, setParams }) {
+  const [value, setValue] = useState(search);
+  const [previousSearch, setPreviousSearch] = useState(search);
+  if (search !== previousSearch) {
+    setPreviousSearch(search);
+    setValue(search);
+  }
+  useEffect(() => {
+    const normalized = value.trim();
+    if (normalized === search) return;
+    const timer = setTimeout(() => {
+      const next = new URLSearchParams(params);
+      if (normalized) next.set("search", normalized); else next.delete("search");
+      next.delete("offset"); setParams(next, { replace: true });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [params, search, setParams, value]);
+  return <label className="scheme-field scheme-field--grow">Search by Scheme ID or name<span className="scheme-search">
+    <Search aria-hidden="true" className="scheme-search__icon" size={16} />
+    <input maxLength={150} value={value} onChange={(event) => setValue(event.target.value)} placeholder="Search schemes" /></span></label>;
+}
+
+function SchemeListPage() {
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const write = useWriteScheme();
+  const prefetch = useSchemePrefetch();
+  const [feedback, setFeedback] = useState(null);
+  const [confirm, setConfirm] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [creating, setCreating] = useState(false);
+  const createButton = useRef(null);
+  const createFromUrl = params.get("create") === "1";
+  const pendingStatus = useRef(false);
+  const offset = Math.max(0, Number(params.get("offset")) || 0);
+  const search = params.get("search") || "";
+  const status = ["active", "inactive"].includes(params.get("status")) ? params.get("status") : "all";
+  const schemes = useResource(`?limit=${PAGE_SIZE}&offset=${offset}&status=${status}&search=${encodeURIComponent(search)}`);
+
+  function updateFilter(key, value) {
+    const next = new URLSearchParams(params);
+    if (value && value !== "all" && value !== "0") next.set(key, value); else next.delete(key);
+    if (key !== "offset") next.delete("offset");
+    setParams(next);
   }
 
-  return <div className="grid gap-4">
-    <section className="gw-panel space-y-3">
-      <Results result={scheme} retry={retry}>{(item) => <>
-        <div>
-          <h2 className="text-lg font-semibold">{item.name}</h2>
-          <p>{item.code} · {item.status === 1 ? "Active" : "Inactive"}{item.isDefault === 1 ? " · Default" : ""}</p>
-          {item.description && <p className="mt-1 text-sm">{item.description}</p>}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button className="gw-chip" type="button" disabled={busy} onClick={() => openEdit(item)}>Edit scheme</button>
-          <button className="gw-chip" type="button" disabled={busy || item.isDefault === 1}
-            onClick={() => item.status === 1 ? setConfirmLifecycle("deactivate") :
-              mutate("POST", `${path}/activate`, undefined, "Scheme status updated.")}>
-            {item.status === 1 ? "Deactivate" : "Activate"}
-          </button>
-          <button className="gw-chip" type="button" disabled={busy || item.isDefault === 1 || item.status !== 1}
-            onClick={() => setConfirmLifecycle("default")}>Make default</button>
-        </div>
-        {confirmLifecycle && <div className="grid gap-2">
-          <p>{confirmLifecycle === "default" ? "This scheme will be used for new customers and default fallback." :
-            "Customers will keep this assignment and use the default scheme until reactivation."}</p>
-          <div className="flex flex-wrap gap-2">
-            <button className="gw-chip" type="button" disabled={busy} onClick={() =>
-              mutate(confirmLifecycle === "default" ? "PUT" : "POST", `${path}/${confirmLifecycle}`, undefined,
-                confirmLifecycle === "default" ? "Default scheme updated." : "Scheme status updated.", () => setConfirmLifecycle(null))}>
-              {confirmLifecycle === "default" ? "Confirm default" : "Confirm deactivation"}
-            </button>
-            <button className="gw-chip" type="button" disabled={busy} onClick={() => setConfirmLifecycle(null)}>Cancel</button>
-          </div>
-        </div>}
-      </>}</Results>
-    </section>
-    <SchemeCustomerPanel scheme={scheme?.data} revision={revision} versionId={versionId} />
-    <section className="gw-panel space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">Versions</h3>
-        <button className="gw-chip" type="button" disabled={busy || !scheme?.data}
-          onClick={() => mutate("POST", `${path}/versions`, undefined, "Draft created.", selectNew)}>New draft</button>
+  function closeCreate({ navigating = false } = {}) {
+    setCreating(false);
+    if (createFromUrl && !navigating) {
+      const next = new URLSearchParams(params);
+      next.delete("create");
+      setParams(next, { replace: true });
+    }
+  }
+
+  async function toggleStatus() {
+    if (!confirm || pendingStatus.current) return;
+    pendingStatus.current = true;
+    const nextActive = confirm.status !== 1;
+    setBusyId(confirm.id); setFeedback(null);
+    try {
+      await write("POST", `/${confirm.id}/${nextActive ? "activate" : "deactivate"}`);
+      setConfirm(null);
+      setFeedback({ message: `${confirm.name} is now ${nextActive ? "active" : "inactive"}.` });
+    } catch (error) { setConfirm(null); setFeedback({ error: true, message: schemeManagerError(error) }); }
+    finally { pendingStatus.current = false; setBusyId(null); }
+  }
+
+  return <div className="space-y-4">
+    <Header title="Scheme Manager"
+      action={<button ref={createButton} type="button" className="scheme-button scheme-button--primary"
+        aria-haspopup="dialog" onClick={() => setCreating(true)}><Plus size={16} /> Create Scheme</button>} />
+    <Feedback value={feedback} clear={() => setFeedback(null)} />
+    <section className="scheme-manager__surface">
+      <div className="scheme-manager__toolbar">
+        <SchemeSearch search={search} params={params} setParams={setParams} />
+        <label className="scheme-field">Status<select value={status} onChange={(event) => updateFilter("status", event.target.value)}>
+          <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
       </div>
-      <Results result={versions} retry={retry} empty="This scheme has no versions.">{({ items, pagination }) => <>
-        <div className="flex flex-wrap gap-2">
-          {items.map((item) => <button type="button" key={item.id} className="gw-chip" disabled={busy} aria-pressed={versionId === item.id}
-            onClick={() => { setVersionId(item.id); setPublishVersionId(null); }}>Version {item.versionNumber} · {item.status}</button>)}
-        </div>
-        <Pager pagination={pagination} label="versions" onChange={(offset) => {
-          setVersionOffset(offset); setVersionId(null); setPublishVersionId(null);
-        }} />
-      </>}</Results>
-      {selectedVersion && <div className="flex flex-wrap gap-2">
-        <button className="gw-chip" type="button" disabled={busy} onClick={() =>
-          mutate("POST", versionPath + "/clone", undefined, "Version cloned to a draft.", selectNew)}>Clone as draft</button>
-        {selectedVersion.status === "draft" && !confirmPublish && <button className="gw-chip" type="button" disabled={busy}
-          onClick={() => setPublishVersionId(versionId)}>Publish version</button>}
-        {selectedVersion.status === "draft" && confirmPublish && <div className="grid gap-2">
-          <p>Publishing locks this version and retires the previous published version.</p>
-          <div className="flex flex-wrap gap-2">
-            <button className="gw-chip" type="button" disabled={busy} onClick={() =>
-              mutate("POST", versionPath + "/publish", undefined, "Version published.", () => setPublishVersionId(null))}>Confirm publish</button>
-            <button className="gw-chip" type="button" disabled={busy} onClick={() => setPublishVersionId(null)}>Cancel</button>
-          </div>
-        </div>}
-      </div>}
+      <PageState resource={schemes} empty="No schemes match your search and filter.">{({ items, pagination }) => <>
+        <div className="scheme-table-wrap"><table className="scheme-table"><thead><tr><th>Scheme ID</th><th>Scheme Name</th><th>Status</th><th>Manage</th></tr></thead>
+          <tbody>{items.map((item) => {
+            const rowStatus = item.status;
+            return <tr key={item.id}><td>{item.id}</td>
+            <td><span className="scheme-table__name">{item.name}</span>{item.isDefault === 1 && <span className="scheme-default">Default scheme</span>}</td>
+            <td><button type="button" className={`scheme-status scheme-status--${rowStatus === 1 ? "active" : "inactive"}`}
+              disabled={busyId === item.id}
+              title={item.isDefault === 1 && item.status === 1 ? "Replace the default scheme before deactivating it" : undefined}
+              onClick={() => setConfirm({ ...item, status: rowStatus })}>{busyId === item.id ? "Updating…" : rowStatus === 1 ? "Active" : "Inactive"}</button></td>
+            <td><Link className="scheme-button scheme-button--primary" to={`/admin/schemes/${item.id}/services`}
+              state={{ fromList: location.search }} {...prefetch(`/${item.id}/services?limit=${PAGE_SIZE}&offset=0`)}>Manage</Link></td></tr>;
+          })}</tbody>
+        </table></div><Pager pagination={pagination} onChange={(value) => updateFilter("offset", String(value))} />
+      </>}</PageState>
     </section>
-    {versionPath && <Results result={version} retry={retry}>{(item) => <SchemeVersion key={versionPath} path={versionPath}
-      revision={revision} busy={busy || version.refreshing} mutate={mutate} version={item}
-      refreshing={version.refreshing} retry={retry} />}</Results>}
+    {confirm && <ConfirmModal busy={busyId === confirm.id} tone={confirm.status === 1 ? "danger" : "primary"}
+      title={`${confirm.status === 1 ? "Deactivate" : "Activate"} ${confirm.name}?`}
+      description={confirm.status === 1 ? "Assigned customers will use the active default scheme until this scheme is reactivated." : "Its original customer assignments will become effective again."}
+      confirmLabel={confirm.status === 1 ? "Deactivate Scheme" : "Activate Scheme"} onCancel={() => setConfirm(null)} onConfirm={toggleStatus} />}
+    {(creating || createFromUrl) && <CreateSchemeModal returnFocusRef={createButton} onClose={closeCreate}
+      onCreated={(created) => {
+        closeCreate();
+        toast.success(created.status === 0 ? "Inactive scheme created." : "Scheme creation confirmed.");
+      }} />}
+  </div>;
+}
+
+function WorkspaceHeader({ scheme, schemeId, title, subtitle, backTo, schemeServicesHref = `/admin/schemes/${schemeId}/services`, children }) {
+  return <><Header title={title} subtitle={subtitle}
+    breadcrumbs={[{ label: "Scheme Manager", to: "/admin/schemes" }, { label: scheme?.name || "Scheme", to: schemeServicesHref }, { label: title }]}
+    backTo={backTo} action={children} />
+    {scheme && <div className="flex flex-wrap items-center gap-2 text-sm"><strong>{scheme.name}</strong>
+      <span className={`scheme-state ${scheme.status === 1 ? "scheme-state--configured" : "scheme-state--empty"}`}>{scheme.status === 1 ? "Active" : "Inactive"}</span>
+      {scheme.isDefault === 1 && <span className="scheme-default mt-0">Default scheme</span>}</div>}
+  </>;
+}
+
+function ServiceAvailability({ published, catalogueStatus, path, state, name }) {
+  const active = published === 1;
+  return <div className="scheme-availability">
+    <Link to={path} state={{ ...state, openAvailability: true }}
+      className={`scheme-status scheme-status--${active ? "active" : "inactive"}`}
+      aria-haspopup="dialog" aria-label={`${name} published status: ${active ? "Active" : "Inactive"}. Change service availability`}>
+      {active ? "Active" : "Inactive"}
+    </Link>
+    {active && catalogueStatus !== 1 && <small>Catalogue inactive</small>}
+  </div>;
+}
+
+function CopyUuid({ uuid }) {
+  const [message, setMessage] = useState("");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(uuid);
+      setMessage("Copied");
+    } catch {
+      setMessage("Copy unavailable");
+    }
+  }
+  return <div className="scheme-uuid">
+    <code title={uuid}>{`${uuid.slice(0, 8)}…${uuid.slice(-4)}`}</code>
+    <button className="scheme-button scheme-button--secondary" type="button" aria-label={`Copy service UUID ${uuid}`} onClick={copy}>
+      <Copy size={15} aria-hidden="true" />
+    </button>
+    <span role="status">{message}</span>
+  </div>;
+}
+
+function ServicesPage({ schemeId }) {
+  const { state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const offset = Math.max(0, Number(params.get("offset")) || 0);
+  const prefetch = useSchemePrefetch();
+  function setOffset(value) {
+    const next = new URLSearchParams(params);
+    if (value) next.set("offset", String(value)); else next.delete("offset");
+    setParams(next);
+  }
+  const [adding, setAdding] = useState(false);
+  const [AddSchemeServiceModal, setModal] = useState(null);
+  const [modalError, setModalError] = useState(false);
+  const addButton = useRef(null);
+  const services = useResource(`/${schemeId}/services?limit=${PAGE_SIZE}&offset=${offset}`);
+  const scheme = services?.data?.scheme;
+  function openAddService() {
+    setAdding(true);
+    if (AddSchemeServiceModal) return;
+    setModalError(false);
+    void loadAddSchemeServiceModal().then(
+      module => setModal(() => module.default),
+      () => setModalError(true),
+    );
+  }
+  const closeAddService = () => setAdding(false);
+  return <div className="space-y-4">
+    <Header title={scheme ? `${scheme.name} (${scheme.id})` : "Manage Scheme"} breadcrumbs={[
+      { label: "Scheme Manager", to: "/admin/schemes" + (state?.fromList ?? "") }, { label: "Manage Scheme" },
+    ]} action={scheme &&
+      <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog" onClick={openAddService}>
+        <Plus size={16} /> Add Service
+      </button>} />
+    {adding && (AddSchemeServiceModal ? <AddSchemeServiceModal schemeId={schemeId} onClose={closeAddService}
+      returnFocusRef={addButton} onAdded={() => { closeAddService(); toast.success("Service assignment confirmed."); }} />
+      : <FormDialog title="Add Service" close={closeAddService} returnFocusRef={addButton}>
+        <div className="scheme-manager__surface scheme-service-modal">
+          <h2 className="text-lg font-semibold">Add Service</h2>
+          {modalError ? <p role="alert">The service picker could not load. Reload the page and try again.</p>
+            : <p role="status">Loading service picker…</p>}
+          <div className="scheme-form__actions"><button type="button" autoFocus className="scheme-button scheme-button--secondary"
+            onClick={closeAddService}>Close</button></div>
+        </div>
+      </FormDialog>)}
+    <PageState resource={services} empty="No services added. Add an available company service to this scheme.">{({ items, pagination }) =>
+      <section className="scheme-manager__surface">
+        <div className="scheme-table-wrap"><table className="scheme-table scheme-table--services">
+          <thead><tr><th>Service UUID</th><th>Service Name</th><th>Status</th><th>Configure</th></tr></thead>
+          <tbody>{items.map(item => {
+            const path = `/admin/schemes/${schemeId}/services/${item.uuid}`;
+            const navigation = { servicesOffset: offset, fromList: state?.fromList };
+            return <tr key={item.uuid}>
+            <td><CopyUuid uuid={item.uuid} /></td>
+            <td className="scheme-table__name">{item.name}</td>
+            <td><ServiceAvailability published={item.publishedStatus} catalogueStatus={item.catalogueStatus}
+              path={path} state={navigation} name={item.name} /></td>
+            <td><Link className="scheme-button scheme-button--primary" to={path} state={navigation}
+              {...prefetch(serviceApiPath(schemeId, item.uuid))}>Configure</Link></td>
+          </tr>; })}</tbody>
+        </table></div>
+        <Pager pagination={pagination} onChange={setOffset} />
+      </section>}
+    </PageState>
+  </div>;
+}
+
+function serviceApiPath(schemeId, uuid) {
+  return `/${schemeId}/services/${uuid}`;
+}
+
+function SchemeServicePage({ schemeId, uuid }) {
+  const { state } = useLocation();
+  const [params] = useSearchParams();
+  const version = schemeQueryId(params.get("version"));
+  const basePath = serviceApiPath(schemeId, uuid);
+  const path = basePath + (version ? `?version=${version}` : "");
+  const resource = useResource(path);
+  const { data: service } = resource;
+  const back = schemeServicesHref(schemeId, state?.servicesOffset);
+  return <div className="space-y-4">
+    <Breadcrumbs items={[
+      { label: "Scheme Manager", to: "/admin/schemes" + (state?.fromList ?? "") },
+      { label: "Manage Scheme", to: back, state: { fromList: state?.fromList } },
+      { label: "Configure Service" },
+    ]} />
+    {!service && <h1 className="text-2xl font-semibold">Configure Service</h1>}
+    {service && resource.error && <p role="alert" className="scheme-feedback scheme-feedback--error">{resource.error}</p>}
+    <PageState resource={service ? { ...resource, error: null } : resource}>{item => <>
+      <Suspense fallback={<p className="scheme-manager__surface scheme-loading" role="status">Loading pricing workspace…</p>}>
+        <ServicePricingWorkspace key={path} service={item} path={basePath} historical={Boolean(version)} />
+      </Suspense>
+    </>}</PageState>
+  </div>;
+}
+
+function SecondaryPage({ schemeId, section }) {
+  const write = useWriteScheme();
+  const { state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const offset = Math.max(0, Number(params.get("offset")) || 0);
+  const servicesHref = schemeServicesHref(schemeId, state?.servicesOffset);
+  const [feedback, setFeedback] = useState(null);
+  function setOffset(value) {
+    const next = new URLSearchParams(params);
+    if (value) next.set("offset", String(value)); else next.delete("offset");
+    setParams(next, { state });
+  }
+  const [confirmDefault, setConfirmDefault] = useState(false); const [busy, setBusy] = useState(false);
+  const pendingDefault = useRef(false);
+  const scheme = useResource(`/${schemeId}`);
+  const path = section === "customers" ? `/${schemeId}/customers?limit=${PAGE_SIZE}&offset=${offset}` : section === "versions" ? `/${schemeId}/versions?limit=${PAGE_SIZE}&offset=${offset}` : section === "audit" ? `/${schemeId}/audit?limit=${PAGE_SIZE}&offset=${offset}` : null;
+  const resource = useResource(path);
+  const titles = { customers: "Assigned Customers", default: "Default Scheme Management", versions: "Version History", audit: "Audit History" };
+  async function makeDefault() {
+    if (pendingDefault.current) return;
+    pendingDefault.current = true;
+    setBusy(true);
+    try { await write("PUT", `/${schemeId}/default`); setConfirmDefault(false); setFeedback({ message: "Default scheme updated atomically." }); }
+    catch (error) { setConfirmDefault(false); setFeedback({ error: true, message: schemeManagerError(error) }); } finally { pendingDefault.current = false; setBusy(false); }
+  }
+  return <div className="space-y-4"><WorkspaceHeader scheme={scheme?.data} schemeId={schemeId} title={titles[section]} backTo={typeof state?.fromList === "string" ? "/admin/schemes" + state.fromList : servicesHref} schemeServicesHref={servicesHref}
+    subtitle={section === "customers" ? "Review assigned and effective schemes or assign additional customers." : undefined} />
+    <Feedback value={feedback} clear={() => setFeedback(null)} />
+    {section === "default" ? <PageState resource={scheme}>{(item) => <section className="scheme-manager__surface p-5 space-y-3"><h2 className="font-semibold">Default fallback scheme</h2>
+      <p className="scheme-manager__muted text-sm">The active default is used for new registrations and whenever an assigned scheme is inactive.</p>
+      {item.isDefault === 1 ? <span className="scheme-state scheme-state--configured">Current default</span> : <button className="scheme-button scheme-button--primary" disabled={item.status !== 1} onClick={() => setConfirmDefault(true)}>Make Default Scheme</button>}
+      {item.status !== 1 && <p className="scheme-feedback scheme-feedback--error">Activate this scheme before making it the default.</p>}</section>}</PageState> :
+      <PageState resource={resource} empty={section === "customers" ? "No customers are directly assigned to this scheme." : `No ${titles[section].toLowerCase()} is available.`}>{({ items, pagination }) => <>
+        <section className="scheme-manager__surface scheme-table-wrap"><table className="scheme-table"><thead><tr>{section === "customers" ? <><th>Customer</th><th>Status</th><th>Effective Scheme</th></> : section === "versions" ? <><th>Version</th><th>Status</th><th>Published</th></> : <><th>Event</th><th>Administrator</th><th>Date</th></>}</tr></thead>
+          <tbody>{items.map((item) => <tr key={item.id}>{section === "customers" ? <><td><span className="scheme-table__name">{item.name}</span><span className="scheme-manager__muted block text-xs">{item.email}</span></td><td>{item.status}</td><td>{item.effectiveSchemeName}{item.resolutionSource === "default" && <span className="block text-xs text-amber-700">Default fallback</span>}</td></> : section === "versions" ? <><td>Version {item.versionNumber}</td><td><span className={`scheme-state scheme-state--${item.status === "published" ? "configured" : item.status === "draft" ? "partial" : "empty"}`}>{item.status}</span></td><td>{item.publishedAt ? new Date(item.publishedAt).toLocaleString() : "—"}</td></> : <><td>{item.action.replaceAll("_", " ").toLowerCase()}</td><td>{item.administratorName}</td><td>{new Date(Number(item.createdAt) * 1000).toLocaleString()}</td></>}</tr>)}</tbody></table></section>
+        <Pager pagination={pagination} onChange={setOffset} /></>}</PageState>}
+    {section === "customers" && <SchemeCustomerPanel scheme={scheme?.data} />}
+    {confirmDefault && <ConfirmModal title="Replace the default scheme?" description="This change is atomic. New registrations and inactive-scheme fallback will immediately use this scheme."
+      confirmLabel="Make Default" busy={busy} onCancel={() => setConfirmDefault(false)} onConfirm={makeDefault} />}
   </div>;
 }
 
 export default function AdminSchemeManager() {
-  const [offset, setOffset] = useState(0);
-  const [revision, setRevision] = useState(0);
-  const [params, setParams] = useSearchParams();
-  const schemeId = schemeQueryId(params.get("scheme"));
-  const versionId = schemeId ? schemeQueryId(params.get("version")) : null;
-  const [form, setForm] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState(null);
-  const schemes = useSchemeData(schemeId ? null : `?offset=${offset}`, revision);
-
-  async function mutate(method, path, body, message, onSuccess) {
-    if (busy) return;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await writeSchemeManager(method, path, body);
-      onSuccess?.(result);
-      setRevision((value) => value + 1);
-      setNotice({ message });
-    } catch (error) {
-      setNotice({ message: schemeManagerError(error), error: true });
-    } finally {
-      setBusy(false);
-    }
+  const { pathname, search, state } = useLocation();
+  const pricing = matchPath("/admin/schemes/:schemeId/services/:uuid/operators/:operatorId/pricing", pathname);
+  const operators = matchPath("/admin/schemes/:schemeId/services/:uuid", pathname);
+  const services = matchPath("/admin/schemes/:schemeId/services", pathname);
+  const secondary = matchPath("/admin/schemes/:schemeId/:section", pathname);
+  let page;
+  if (pathname === "/admin/schemes") page = <SchemeListPage />;
+  else if (matchPath("/admin/schemes/create", pathname)) {
+    const params = new URLSearchParams(search);
+    params.set("create", "1");
+    page = <Navigate to={{ pathname: "/admin/schemes", search: `?${params}` }} replace />;
   }
-
-  function selectScheme(id, version = null) {
-    const next = new URLSearchParams();
-    if (id) next.set("scheme", id);
-    if (id && version) next.set("version", version);
-    setParams(next);
-    setNotice(null);
+  else if (pricing) {
+    const { schemeId, uuid, operatorId } = pricing.params;
+    page = <Navigate replace state={state} to={{ pathname: `/admin/schemes/${schemeId}/services/${uuid}`,
+      search, hash: `#operator-${schemeQueryId(operatorId) ?? ""}` }} />;
   }
-
-  function selectVersion(id) {
-    const next = new URLSearchParams(params);
-    if (id) next.set("version", id);
-    else next.delete("version");
-    setNotice(null);
-    setParams(next);
-  }
-
-  const retry = () => setRevision((value) => value + 1);
-
-  return <div className="admin-glass-workview mx-auto max-w-7xl space-y-4 pb-8">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-xl font-semibold">Scheme Manager</h1><p className="text-sm">Manage versioned charge and cashback configurations.</p></div>
-      {schemeId ? <button type="button" className="gw-chip" disabled={busy} onClick={() => selectScheme(null)}>Back to schemes</button> :
-        <button type="button" className="gw-chip" disabled={!schemes?.data || busy} onClick={() => { setNotice(null); setForm({}); }}>Create scheme</button>}
-    </div>
-    {notice && !form && <p className="gw-panel" role={notice.error ? "alert" : "status"}>{notice.message}</p>}
-    {schemeId ? <SchemeDetails key={schemeId} schemeId={schemeId} revision={revision} busy={busy} mutate={mutate}
-      versionId={versionId} setVersionId={selectVersion} retry={retry} openEdit={(item) => { setNotice(null); setForm({ scheme: item }); }} /> :
-      <section className="gw-panel space-y-3">
-        <h2 className="font-semibold">Schemes</h2>
-        <Results result={schemes} retry={retry} empty="No schemes found.">{({ items, pagination }) => <>
-          <ul className="grid gap-2">
-            {items.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2">
-              <button type="button" className="gw-chip" onClick={() => selectScheme(item.id)}>{item.name}</button>
-              <span className="text-sm">{item.code} · {item.status === 1 ? "Active" : "Inactive"}{item.isDefault === 1 ? " · Default" : ""}</span>
-            </li>)}
-          </ul>
-          <Pager pagination={pagination} label="schemes" onChange={setOffset} />
-        </>}</Results>
-      </section>}
-    {form && <SchemeForm scheme={form.scheme} busy={busy} error={notice?.error ? notice.message : null}
-      onClose={() => { setForm(null); setNotice(null); }} onSave={(body) => {
-        if (form.scheme) mutate("PATCH", `/${form.scheme.id}`, body, "Scheme updated.", () => setForm(null));
-        else mutate("POST", "", body, "Scheme created.", (item) => {
-          setForm(null); selectScheme(item.id, item.initialVersion.id);
-        });
-      }} />}
-  </div>;
+  else if (operators) page = <SchemeServicePage key={pathname} {...operators.params} />;
+  else if (services) page = <ServicesPage key={pathname} {...services.params} />;
+  else if (secondary && ["customers", "default", "versions", "audit"].includes(secondary.params.section)) page = <SecondaryPage key={pathname} {...secondary.params} />;
+  else page = <Navigate to="/admin/schemes" replace />;
+  return <main className="scheme-manager admin-glass-workview mx-auto max-w-7xl space-y-4 pb-8">{page}</main>;
 }

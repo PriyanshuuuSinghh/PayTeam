@@ -2,7 +2,7 @@ import React from "react";
 import { Clock3, CreditCard, TriangleAlert, Webhook, Zap } from "lucide-react";
 import { Card, CardContent } from "../../../components/ui/card";
 import { fetchPlatformHealth } from "../services/adminApi";
-import { useDashboardMetric } from "../hooks/useDashboardMetric";
+import { useAdminMetric } from "../hooks/useAdminMetric";
 import { MetricFreshness } from "./MetricFreshness";
 
 const refreshInterval = 15_000;
@@ -73,7 +73,7 @@ function ErrorRateCard({ title, sample, status, detail, freshness }) {
 }
 
 export function PlatformHealth() {
-  const metric = useDashboardMetric(fetchPlatformHealth, refreshInterval);
+  const metric = useAdminMetric("platform-health", fetchPlatformHealth, refreshInterval);
   const { data, failed } = metric;
   const snapshot = data?.apiLatency;
   let status = "Loading…";

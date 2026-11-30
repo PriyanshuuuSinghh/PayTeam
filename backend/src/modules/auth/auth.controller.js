@@ -23,7 +23,7 @@ const login = asyncHandler(async (req, res) => {
 
 const getCurrentUser = asyncHandler(async (req, res) => {
   const data = await authService.getCurrentUser(req.user.id);
-  res.status(200).json({ success: true, message: "User retrieved successfully", data });
+  res.set("Cache-Control", "no-store").status(200).json({ success: true, message: "User retrieved successfully", data });
 });
 
 const forgotPassword = asyncHandler(async (req, res) => {

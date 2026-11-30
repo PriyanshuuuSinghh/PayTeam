@@ -1,0 +1,329 @@
+import { lazy, useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { Link, useBlocker, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import FormDialog from "../../../components/workspace/FormDialog";
+import ConfirmModal from "../../../components/feedback/ConfirmModal";
+import AdminPageBoundary from "../AdminPageBoundary";
+import { refreshAdminQueries } from "../adminQueryClient";
+import { readSchemeManager, schemeManagerError, writeSchemeManager } from "../services/schemeManagerApi";
+import { affectsSchemeRead, schemeReadKey } from "../services/schemeQueryKeys";
+import { describePricing, newRule, pricingPayload } from "../services/pricingWorkspace";
+
+const AdvancedPricing = lazy(() => import("./SchemePricingEditor"));
+const AddOperator = lazy(() => import("../modals/AddSchemeOperatorModal"));
+const hasLegacyCashback = ({ pricing }) => Boolean(pricing?.cashback && pricing.cashback.type !== "disabled");
+
+function PricingFields({ label, rule, setRule, disabled, advanced }) {
+  return <>
+    <td><select aria-label={`${label} type`} value={rule.type} disabled={disabled} onChange={event => setRule(newRule(event.target.value))}>
+      <option value="" disabled>Not set</option>
+      <option value="disabled">No charge</option>
+      <option value="flat">Flat</option><option value="percentage">Percentage</option><option value="slab">Slab</option>
+    </select></td>
+    <td><div className="scheme-charge-cell">{["flat", "percentage"].includes(rule.type) ?
+      <input aria-label={`${label} value (${rule.type === "flat" ? "INR" : "%"})`} inputMode="decimal"
+        value={rule.value} disabled={disabled} onChange={event => setRule({ ...rule, value: event.target.value })} /> :
+      <input aria-label={`${label} value`} disabled value={rule.type === "disabled" ? "0" : ""}
+        placeholder={rule.type === "slab" ? `${rule.slabs.length} ranges` : "Not set"} />}
+      {rule.type && rule.type !== "disabled" && <button type="button" className="scheme-text-action" aria-label={`Advanced settings for ${label.replace(/ charge$/, "")}`}
+        disabled={disabled} onClick={advanced}>{rule.type === "slab" ? "Edit ranges" : "Limits"}</button>}</div></td>
+  </>;
+}
+
+function UnstoredField({ operator, field, type }) {
+  const label = `${operator} ${field}`;
+  const reason = `${field} has no draft storage for this service.`;
+  return <td>{type ? <select disabled aria-label={label} aria-description={reason} title={reason}><option value="" /></select>
+    : <input readOnly value="" aria-label={label} aria-description={reason} title={reason} />}</td>;
+}
+
+function VersionChanges({ review }) {
+  const value = status => status === null ? "Not linked" : status === 1 ? "Active" : "Inactive";
+  return <>
+    <p className="text-sm">Publishing records the changes below for the entire scheme. Only approved operators can be used by customers.</p>
+    {review.changes.length ? <ul className="space-y-3">{review.changes.map(service => <li key={service.serviceId} className="scheme-rule text-sm">
+      <strong>{service.serviceName}</strong>
+      <ul className="mt-2 space-y-2">{service.changes.map(change => <li key={change.operatorId ?? "status"}>
+        {change.operatorId ? <><strong>{change.operatorName}</strong>
+          <div>Charge: {describePricing(change.from?.charge)} → {describePricing(change.to?.charge)}</div>
+          </> :
+          <>Availability: {value(change.from)} → {value(change.to)}</>}
+      </li>)}</ul>
+    </li>)}</ul> : !review.blocker && <p className="scheme-manager__muted text-sm">No differences in service availability or operator pricing.</p>}
+  </>;
+}
+
+export default function ServicePricingWorkspace({ service, path, historical }) {
+  const client = useQueryClient();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const schemeId = service.scheme.id;
+  const [editing, setEditing] = useState(null);
+  const [dialog, setDialog] = useState(() => location.state?.openAvailability && !historical ? { type: "status" } : null);
+  const [advancedDirty, setAdvancedDirty] = useState(false);
+  const [error, setError] = useState(null);
+  const [retry, setRetry] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [credential] = useState(() => localStorage.getItem("accessToken"));
+  const pending = useRef(false);
+  const operatorPending = useRef(false);
+  const focusOperator = useRef(null);
+  const addButton = useRef(null);
+  const approved = service.operators.filter(operator => operator.approved);
+  const operators = historical ? service.operators.filter(operator => operator.approved || operator.pricing) : service.operators;
+  const dirty = Boolean(editing) || advancedDirty;
+  const separate = service.integration?.status === "managed_separately";
+  const editable = !historical && !separate;
+  const versionPath = service.version && `/${schemeId}/versions/${service.version.id}`;
+  const queryPath = versionPath && `${versionPath}/publication-review`;
+  const review = useQuery({
+    queryKey: schemeReadKey(queryPath),
+    queryFn: ({ signal }) => readSchemeManager(queryPath, signal),
+    enabled: dialog?.type === "publish" && Boolean(versionPath) && !retry,
+    staleTime: 0, refetchOnWindowFocus: false,
+  });
+  const write = useMutation({ mutationFn: ({ method, url, body }) => writeSchemeManager(method, url, body), networkMode: "always" });
+  const blocker = useBlocker(() => localStorage.getItem("accessToken") === credential && (dirty || pending.current || operatorPending.current));
+  useEffect(() => {
+    if (!location.state?.openAvailability || historical) return;
+    const { pathname, search, hash, state } = location;
+    void navigate(pathname + search + hash, { replace: true, preventScrollReset: true, state: { ...state, openAvailability: false } });
+  }, [historical, location, navigate]);
+  useEffect(() => {
+    if (dialog || !focusOperator.current) return;
+    const row = document.getElementById(`operator-${focusOperator.current}`);
+    if (!row) return;
+    focusOperator.current = null;
+    row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    row.querySelector("select:enabled")?.focus();
+  }, [dialog, service.operators]);
+  useEffect(() => {
+    if (blocker.state === "blocked" && (pending.current || operatorPending.current)) blocker.reset();
+  }, [blocker]);
+  useEffect(() => {
+    if (!dirty && !busy) return;
+    const unload = event => {
+      if (localStorage.getItem("accessToken") !== credential) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", unload);
+    return () => window.removeEventListener("beforeunload", unload);
+  }, [dirty, busy, credential]);
+
+  function change(operator, row) {
+    setError(null);
+    setEditing(previous => {
+      const next = previous ?? { revision: service.revision, rows: {}, baselines: {} };
+      const baselines = Object.hasOwn(next.baselines, operator.id) ? next.baselines :
+        { ...next.baselines, [operator.id]: JSON.stringify(operator.pricing) };
+      return { ...next, baselines, rows: { ...next.rows, [operator.id]: row } };
+    });
+  }
+  function reloadConfiguration() {
+    setEditing(null);
+    setError(null);
+    setRetry(null);
+    setDialog(null);
+    void client.invalidateQueries({ queryKey: schemeReadKey(path), exact: true });
+  }
+  const chargeFor = operator => editing?.rows[operator.id] ?? operator.pricing?.charge ?? newRule("");
+
+  async function submit(request) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await write.mutateAsync(request);
+      const workspace = request.method === "PUT";
+      if (workspace ? typeof result?.revision !== "string" || result.uuid !== service.uuid :
+        !["published", "retired"].includes(result?.status)) throw new Error("The write could not be confirmed.");
+      if (localStorage.getItem("accessToken") !== credential) return;
+      if (workspace) {
+        await client.cancelQueries({ queryKey: schemeReadKey(path), exact: true });
+        if (localStorage.getItem("accessToken") !== credential) return;
+        client.setQueryData(schemeReadKey(path), result);
+      }
+      setRetry(null);
+      const savedIds = new Set(request.body.rows?.map(row => row.operatorId));
+      setEditing(previous => {
+        if (!previous || !workspace) return null;
+        const remaining = Object.entries(previous.rows).filter(([id]) => !savedIds.has(id));
+        if (!remaining.length) return null;
+        const unchanged = remaining.every(([id]) => {
+          const operator = result.operators.find(item => item.id === id);
+          return operator?.configurable && JSON.stringify(operator.pricing) === previous.baselines[id];
+        });
+        return { revision: unchanged ? result.revision : previous.revision, rows: Object.fromEntries(remaining),
+          baselines: Object.fromEntries(remaining.map(([id]) => [id, previous.baselines[id]])) };
+      });
+      setDialog(null);
+      await refreshAdminQueries(client, { predicate: ({ queryKey }) => {
+        if (!affectsSchemeRead(request.url, queryKey)) return false;
+        if (!workspace) return true;
+        const [route, query] = queryKey[2].split("?");
+        if (route === path) return Boolean(query) && new URLSearchParams(query).get("version") === result.version?.id;
+        if (route.startsWith(`/${schemeId}/services/`)) return !query && result.version?.id !== service.version?.id;
+        return !route.endsWith("/service-options");
+      } });
+      if (localStorage.getItem("accessToken") === credential) toast.success(workspace ? "Changes saved." : "Publication confirmed.");
+    } catch (failure) {
+      const status = failure.response?.status;
+      const uncertain = !status || status === 408 || status >= 500;
+      const operatorId = failure.response?.data?.errors?.[0]?.operatorId;
+      const operator = operators.find(item => item.id === operatorId);
+      if (uncertain) void client.invalidateQueries({
+        predicate: ({ queryKey }) => affectsSchemeRead(request.url, queryKey), refetchType: "none",
+      });
+      setRetry(uncertain ? request : null);
+      setError({
+        message: uncertain ? "The result could not be confirmed. Retry the same request or reload the saved configuration." :
+          [operator?.name, schemeManagerError(failure)].filter(Boolean).join(": "),
+        stale: ["SCHEME_WORKSPACE_STALE", "SCHEME_REVIEW_STALE"].includes(failure.response?.data?.code),
+      });
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  function save({ status, operatorId } = {}) {
+    const rows = Object.entries(editing?.rows ?? {}).filter(([id]) => !operatorId || id === operatorId);
+    if (rows.some(([, charge]) => !charge.type)) {
+      setError({ message: "Choose a charge type for each edited operator." });
+      return;
+    }
+    void submit({ method: "PUT", url: `${path}/pricing-draft`, body: {
+      revision: editing?.revision ?? service.revision,
+      rows: rows.map(([id, charge]) => ({ operatorId: id, charge: pricingPayload(charge) })),
+      ...(status === undefined ? {} : { status }),
+    } });
+  }
+
+  async function operatorAdded(result) {
+    if (localStorage.getItem("accessToken") !== credential) return;
+    await refreshAdminQueries(client, {
+      predicate: ({ queryKey, state }) => queryKey[0] === "schemes" &&
+        (state.data?.serviceId === result.serviceId || queryKey[2] === path ||
+          (queryKey[1] === schemeId && /^\/\d+\/audit\?/.test(queryKey[2] ?? ""))),
+    });
+    focusOperator.current = result.operatorId;
+    setDialog(null);
+    if (localStorage.getItem("accessToken") === credential) toast.success(result.added ?
+      "Operator linked for configuration. Customer availability requires gateway approval." : "Operator is already linked to this service.");
+  }
+
+  const enabled = service.status === 1;
+  const activationBlockers = !enabled ? [
+    service.catalogueStatus !== 1 && "The master catalogue service is inactive.",
+    service.integration?.status !== "configured" && "The gateway configuration is unavailable.",
+    (!approved.length || approved.some(operator => !operator.pricing)) && "Save pricing for every approved operator before enabling this service.",
+  ].filter(Boolean) : [];
+  if (separate) activationBlockers.push("Add Money availability is managed separately.");
+  const disabled = busy || Boolean(retry);
+  const advanced = dialog?.type === "advanced" ? operators.find(operator => operator.id === dialog.operatorId) : null;
+  const errorNotice = error && <div className="scheme-feedback scheme-feedback--error" role="alert">
+    <p>{error.message}</p>
+    {retry && <button type="button" className="mt-2 underline" disabled={busy} onClick={() => submit(retry)}>Retry request</button>}
+    {(retry || error.stale) && <button type="button" className="mt-2 ml-3 underline" disabled={busy}
+      onClick={() => setDialog({ type: "reload" })}>Reload configuration</button>}
+  </div>;
+
+  return <section className="space-y-3">
+    <header className="scheme-manager__header">
+      <h1 className="text-2xl font-semibold">{service.scheme.name} ({schemeId}) / {service.name}</h1>
+      {editable && <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
+        disabled={dirty || disabled || service.catalogueStatus !== 1} onClick={() => setDialog({ type: "operator" })}>
+        <Plus size={16} aria-hidden="true" /> Add Operator
+      </button>}
+    </header>
+    {!dialog && errorNotice}
+    <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
+      <table className="scheme-table scheme-pricing-table">
+      <thead><tr><th scope="col">Operator</th><th scope="col">Commission Type</th><th scope="col">Retailer</th>
+        <th scope="col">Service Type</th><th scope="col">Service Charge</th><th scope="col">Instant Charge</th>
+        <th scope="col">Instant Charge Type</th><th scope="col">Coins</th><th scope="col">Action</th></tr></thead>
+      <tbody>{operators.map(operator => {
+        const charge = chargeFor(operator);
+        const canEdit = editable && operator.configurable && !hasLegacyCashback(operator);
+        return <tr key={operator.id} id={`operator-${operator.id}`}>
+          <th scope="row">{operator.name}
+            {!operator.approved && <small className="scheme-manager__muted block">Unavailable to customers</small>}
+          </th>
+          <UnstoredField operator={operator.name} field="Commission Type" type />
+          <UnstoredField operator={operator.name} field="Retailer" />
+          <PricingFields label={`${operator.name} charge`} rule={charge}
+            setRule={rule => change(operator, rule)} disabled={!canEdit || disabled}
+            advanced={() => setDialog({ type: "advanced", operatorId: operator.id })} />
+          <UnstoredField operator={operator.name} field="Instant Charge" />
+          <UnstoredField operator={operator.name} field="Instant Charge Type" type />
+          <UnstoredField operator={operator.name} field="Coins" />
+          <td>{editable && <button type="button" className="scheme-button scheme-button--primary"
+            aria-label={`Submit ${operator.name}`} disabled={!canEdit || disabled || !editing?.rows[operator.id]}
+            onClick={() => save({ operatorId: operator.id })}>Submit</button>}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {!operators.length && <p className="scheme-empty" role="status">This service has no linked operators.</p>}
+    </div>
+    <div className="scheme-workspace-toolbar">
+      <div className="scheme-header-actions ml-auto">
+        {dirty && <span className="scheme-manager__muted text-sm" role="status">Unsaved changes</span>}
+        {historical && <Link className="scheme-button scheme-button--secondary" to={location.pathname}
+          state={{ ...location.state, openAvailability: false }}>Current configuration</Link>}
+        {editable && <button className="scheme-button scheme-button--secondary" type="button" disabled={!dirty || disabled}
+          onClick={() => save()}>Save</button>}
+        {editable && <button className="scheme-button scheme-button--primary" type="button" disabled={dirty || disabled || service.version?.status !== "draft"}
+          onClick={() => { setError(null); setDialog({ type: "publish" }); }}>Publish</button>}
+      </div>
+    </div>
+    {advanced && <AdminPageBoundary><AdvancedPricing operator={advanced} charge={chargeFor(advanced)}
+      onDirty={() => setAdvancedDirty(true)} onClose={() => { setAdvancedDirty(false); setDialog(null); }}
+      onApply={row => { change(advanced, row); setAdvancedDirty(false); setDialog(null); }} /></AdminPageBoundary>}
+    {dialog?.type === "operator" && <AdminPageBoundary><AddOperator path={path} uuid={service.uuid}
+      onPendingChange={value => { operatorPending.current = value; }}
+      close={() => setDialog(null)} onAdded={operatorAdded} returnFocusRef={addButton} /></AdminPageBoundary>}
+    {dialog?.type === "status" && <FormDialog title="Service availability" close={() => { if (!pending.current) setDialog(null); }}>
+      <div className="scheme-manager__surface scheme-service-modal">
+        <h2 className="text-lg font-semibold">{enabled ? "Disable service?" : "Enable service?"}</h2>
+        <p className="text-sm">Publishing applies this change to customers.</p>
+        {activationBlockers.length > 0 && <ul className="list-disc pl-5 text-sm">{activationBlockers.map(reason => <li key={reason}>{reason}</li>)}</ul>}
+        {errorNotice}
+        <div className="scheme-form__actions">
+          <button className="scheme-button scheme-button--secondary" type="button" disabled={busy} onClick={() => setDialog(null)}>Close</button>
+          <button className="scheme-button scheme-button--primary" type="button" disabled={disabled || activationBlockers.length > 0}
+            onClick={() => save({ status: enabled ? 0 : 1 })}>{enabled ? "Disable" : "Enable"}</button>
+        </div>
+      </div>
+    </FormDialog>}
+    {dialog?.type === "publish" && <FormDialog title="Review scheme publication" wide close={() => { if (!pending.current) setDialog(null); }}>
+      <div className="scheme-manager__surface scheme-service-modal">
+        <h2 className="text-lg font-semibold">Review scheme publication</h2>
+        {review.isFetching && !review.data && <p role="status">Loading publication review…</p>}
+        {review.isError && <div role="alert">{schemeManagerError(review.error)}{" "}
+          {!retry && <button className="underline" type="button" onClick={() => review.refetch()}>Retry review</button>}</div>}
+        {review.data && <><VersionChanges review={review.data} />
+          {review.data.cashbackTransitions?.length > 0 && <ul className="list-disc pl-5 text-sm">
+            {review.data.cashbackTransitions.map(row => <li key={`${row.serviceId}:${row.operatorId}`}>
+              {row.serviceName} / {row.operatorName} ({row.versions.map(version => version === "draft" ? "saved changes" : version).join(", ")})
+            </li>)}
+          </ul>}
+          {review.data.blocker && <p role="alert" className="scheme-feedback scheme-feedback--error">{review.data.blocker}</p>}</>}
+        {errorNotice}
+        <div className="scheme-form__actions">
+          <button className="scheme-button scheme-button--secondary" type="button" disabled={busy} onClick={() => setDialog(null)}>Close</button>
+          <button className="scheme-button scheme-button--primary" type="button" disabled={disabled || error?.stale || review.isError || review.isFetching || !review.data?.token}
+            onClick={() => submit({ method: "POST", url: `${versionPath}/publish`, body: { reviewToken: review.data.token } })}>Confirm publication</button>
+        </div>
+      </div>
+    </FormDialog>}
+    {dialog?.type === "reload" && <ConfirmModal title="Reload saved configuration?" description="Any unsaved edits will be discarded."
+      confirmLabel="Reload configuration" onCancel={() => setDialog(null)} onConfirm={reloadConfiguration} />}
+    {blocker.state === "blocked" && !busy && <ConfirmModal title="Discard unsaved pricing changes?"
+      description="Leaving this page will discard your edits." confirmLabel="Discard changes" tone="danger"
+      onCancel={blocker.reset} onConfirm={blocker.proceed} />}
+  </section>;
+}

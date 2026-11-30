@@ -1,0 +1,20 @@
+const labels = {
+  configured: "Gateway configured",
+  unavailable: "Gateway unavailable",
+  unregistered: "Gateway registration incomplete",
+  unverified: "Gateway mapping unverified",
+  managed_separately: "Uses separate Add Money configuration",
+};
+
+export function integrationLabel(integration) {
+  return labels[integration?.status] ?? labels.unverified;
+}
+
+export function serviceOptionsPath(schemeId, { offset, search }) {
+  return `/${schemeId}/service-options?${new URLSearchParams({ view: "catalogue", limit: 8, offset, search: search.trim() })}`;
+}
+
+export function assignmentOutcomeUnknown(error) {
+  const status = error.response?.status;
+  return !status || status === 408 || status >= 500;
+}

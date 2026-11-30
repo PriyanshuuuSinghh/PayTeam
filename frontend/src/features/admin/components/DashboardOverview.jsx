@@ -1,6 +1,6 @@
 import { PanelHeading } from "../../../components/workspace/DashboardPanels";
 import { count, metricState } from "../../../components/workspace/format";
-import { useDashboardMetric } from "../hooks/useDashboardMetric";
+import { useAdminMetric } from "../hooks/useAdminMetric";
 import { fetchAccountSummary } from "../services/adminApi";
 import { BusinessPerformance } from "./BusinessPerformance";
 import { OperationalQueues } from "./OperationalQueues";
@@ -17,7 +17,7 @@ export function DashboardOverview() {
 }
 
 export function AccountSummary() {
-  const result = useDashboardMetric(fetchAccountSummary, 60000, { invalidateOn: "payteam:kyc-reviewed" });
+  const result = useAdminMetric("accounts", fetchAccountSummary, 60000);
   const accounts = result.data;
   return <section className="gw-panel"><PanelHeading title="Account summary" detail="Current snapshot across all account roles"/>
     <dl className="gw-account-details">{[["Total accounts", accounts?.total], ["Active accounts", accounts?.active],

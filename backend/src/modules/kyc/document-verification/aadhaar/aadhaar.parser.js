@@ -18,7 +18,9 @@ const ADDRESS_ATTRIBUTE_MAP = Object.freeze({
   state: "state",
   country: "country",
 });
-const REQUIRED_ADDRESS_FIELDS = Object.freeze(["line1", "vtc", "state"]);
+// UIDAI POA house/street are conditional; retain the supplied geographic fields.
+// Do not invent a street or house number when neither exists.
+const REQUIRED_ADDRESS_FIELDS = Object.freeze(["vtc", "state"]);
 const MAX_XML_FIELD_LENGTH = 500;
 
 function report(onValidationDiagnostic, metadata) {
@@ -162,7 +164,6 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
     aadhaarNumber: Boolean(uidData?.hasAttribute("uid")),
     name: Boolean(poi?.hasAttribute("name")),
     dateOfBirth: Boolean(poi?.hasAttribute("dob")),
-    addressLine1: Boolean(getAttribute(poa, "street") || getAttribute(poa, "house")),
     addressVtc: Boolean(getAttribute(poa, "vtc")),
     addressState: Boolean(getAttribute(poa, "state")),
     kycTimestamp: Boolean(kycRes?.hasAttribute("ts") && isValidTimestamp(timestamp)),
@@ -213,6 +214,10 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
     expectedIssuerPresent: issuerPresent ? issuerValid : "not_in_xml",
     requiredFieldPresence: fieldPresence,
     optionalFieldPresence: {
+      addressLine1: Boolean(getAttribute(poa, "street") || getAttribute(poa, "house")),
+      addressLocality: Boolean(getAttribute(poa, "loc")),
+      addressDistrict: Boolean(getAttribute(poa, "dist")),
+      addressPin: Boolean(getAttribute(poa, "pc")),
       country: Boolean(poa?.hasAttribute("country")),
       gender: Boolean(poi?.hasAttribute("gender")),
       photo: found.pht.length === 1,

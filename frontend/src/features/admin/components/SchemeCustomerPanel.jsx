@@ -1,29 +1,27 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import SchemeAssignmentModal from "../modals/SchemeAssignmentModal";
 import { fetchBackendUserById, fetchCustomerSchemeResolution } from "../services/adminApi";
 import { schemeManagerError, schemeQueryId } from "../services/schemeManagerApi";
 
-export default function SchemeCustomerPanel({ scheme, versionId, revision }) {
-  const [lookup, setLookup] = useState(null);
-  const [result, setResult] = useState(null);
+export default function SchemeCustomerPanel({ scheme, versionId }) {
+  const [customerId, setCustomerId] = useState(null);
   const [validation, setValidation] = useState("");
   const [assigning, setAssigning] = useState(false);
-  const customer = result?.lookup === lookup && result?.revision === revision ? result : null;
-
-  useEffect(() => {
-    if (!lookup) return;
-    const controller = new AbortController();
-    Promise.all([
-      fetchCustomerSchemeResolution(lookup.id, controller.signal),
-      fetchBackendUserById(lookup.id, { signal: controller.signal }),
-    ]).then(([resolution, profile]) => {
-      if (!controller.signal.aborted) setResult({ lookup, revision, resolution, member: profile.data });
-    }).catch((error) => {
-      if (!controller.signal.aborted) setResult({ lookup, revision, error: schemeManagerError(error) });
-    });
-    return () => controller.abort();
-  }, [lookup, revision]);
+  const assignment = useQuery({
+    queryKey: ["scheme-assignment-resolution", customerId],
+    queryFn: ({ signal }) => fetchCustomerSchemeResolution(customerId, signal),
+    enabled: Boolean(customerId),
+  });
+  const profile = useQuery({
+    queryKey: ["admin-directory", "profile", customerId],
+    queryFn: async ({ signal }) => (await fetchBackendUserById(customerId, { signal })).data,
+    enabled: Boolean(customerId),
+  });
+  const error = assignment.error ?? profile.error;
+  const resolution = error ? null : assignment.data;
+  const member = error ? null : profile.data;
 
   if (!scheme) return null;
   const active = scheme.status === 1;
@@ -39,7 +37,10 @@ export default function SchemeCustomerPanel({ scheme, versionId, revision }) {
       event.preventDefault();
       const id = schemeQueryId(new FormData(event.currentTarget).get("customerId").trim());
       setValidation(id ? "" : "Enter a valid customer ID.");
-      setLookup(id ? { id } : null);
+      if (id && customerId === id) {
+        void assignment.refetch({ cancelRefetch: false });
+        void profile.refetch({ cancelRefetch: false });
+      } else setCustomerId(id);
     }}>
       <label className="grid min-w-0 gap-1">Customer ID
         <input name="customerId" inputMode="numeric" required maxLength={20}
@@ -48,23 +49,20 @@ export default function SchemeCustomerPanel({ scheme, versionId, revision }) {
       <button className="gw-chip" type="submit">Look up customer</button>
     </form>
     {validation && <p role="alert">{validation}</p>}
-    {lookup && !customer && <p role="status">Loading customer assignment…</p>}
-    {customer?.error && <p role="alert">{customer.error}</p>}
-    {customer?.resolution && <div className="space-y-2">
-      <p className="font-semibold">{customer.member.name} (#{lookup.id})</p>
+    {customerId && !error && (assignment.isPending || profile.isPending) && <p role="status">Loading customer assignment…</p>}
+    {error && <p role="alert">{schemeManagerError(error)}</p>}
+    {resolution && member && <div className="space-y-2">
+      <p className="font-semibold">{member.name} (#{customerId})</p>
       <dl className="grid gap-2 text-sm sm:grid-cols-2">
-        <div><dt>Assigned scheme</dt><dd>{customer.resolution.assignedScheme?.name ?? "Unassigned"}</dd></div>
-        <div><dt>Effective scheme</dt><dd>{customer.resolution.effectiveScheme.name}
-          {customer.resolution.source === "default" && " (default fallback)"}</dd></div>
+        <div><dt>Assigned scheme</dt><dd>{resolution.assignedScheme?.name ?? "Unassigned"}</dd></div>
+        <div><dt>Effective scheme</dt><dd>{resolution.effectiveScheme.name}
+          {resolution.source === "default" && " (default fallback)"}</dd></div>
       </dl>
-      {active && customer.member.status === "active" && <button className="gw-chip" type="button"
+      {active && member.status === "active" && <button className="gw-chip" type="button"
         onClick={() => setAssigning(true)}>Assign to this scheme</button>}
       {!active && <p className="text-sm">Activate this scheme to assign customers to it.</p>}
     </div>}
-    {assigning && customer?.member && <SchemeAssignmentModal customers={[{ ...customer.member, id: lookup.id }]}
-      preferredSchemeId={scheme.id} onClose={() => setAssigning(false)} onAssigned={() => {
-        setAssigning(false);
-        setLookup({ id: lookup.id });
-      }} />}
+    {assigning && member && <SchemeAssignmentModal customers={[{ ...member, id: customerId }]}
+      preferredSchemeId={scheme.id} onClose={() => setAssigning(false)} onAssigned={() => setAssigning(false)} />}
   </section>;
 }

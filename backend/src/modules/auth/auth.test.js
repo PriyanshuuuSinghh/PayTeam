@@ -602,6 +602,7 @@ test("health and auth endpoints respond with the documented authorization and sa
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.data.name, "Example User");
+    assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(JSON.stringify(body).includes("password_hash"), false);
     const healthPath = `${base}/api/admin/platform-health`;
     const headers = { authorization: `Bearer ${verifiedBody.data.accessToken}` };

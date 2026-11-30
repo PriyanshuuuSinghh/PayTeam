@@ -5,6 +5,9 @@ import { validateBankDetails } from "./bankDetails.validator.js";
 
 const router = Router();
 
+router.post("/bank-details/verify", requireAuth, validateBankDetails, controller.previewBankDetails);
+router.post("/bank-details/confirm", requireAuth, controller.confirmBankDetails);
+
 router.put(
   "/bank-details",
   requireAuth,

@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { isNormalUserRole, isAdminRole } from "../constants/roles";
 import { getCurrentUser } from "../api/auth.api";
 import { toast } from "sonner";
+import { canOpenCustomerDashboard, isCustomerKycPath } from "../features/kyc/utils/kycAccess";
 
 /**
  * Route Guard for Normal User Routes (/user/*, /kyc)
@@ -17,21 +18,26 @@ import { toast } from "sonner";
  */
 export function UserProtectedRoute({ requireKyc = true }) {
   const location = useLocation();
+  const needsKyc = requireKyc && !isCustomerKycPath(location.pathname);
+  const scope = needsKyc ? "dashboard" : "kyc";
+  const [retry, setRetry] = useState(0);
 
   const [state, setState] = useState({
     status: "verifying", // "verifying" | "authorized" | "unauthorized" | "redirect_admin" | "redirect_kyc"
     redirectTo: null,
+    scope: null,
   });
 
   useEffect(() => {
     let cancelled = false;
+    const publish = (next) => { if (!cancelled) setState({ ...next, scope }); };
 
     async function verify() {
       const token = localStorage.getItem("accessToken");
 
       if (!token) {
         if (!cancelled) {
-          setState({ status: "unauthorized", redirectTo: "/login" });
+          publish({ status: "unauthorized", redirectTo: "/login" });
         }
         return;
       }
@@ -40,6 +46,7 @@ export function UserProtectedRoute({ requireKyc = true }) {
         const res = await getCurrentUser();
         const verifiedUser = res?.data || res;
 
+        if (cancelled || localStorage.getItem("accessToken") !== token) return;
         if (!verifiedUser || !verifiedUser.id) {
           throw new Error("Invalid user response");
         }
@@ -55,7 +62,7 @@ export function UserProtectedRoute({ requireKyc = true }) {
         if (isAdminRole(verifiedUser)) {
           localStorage.setItem("adminUser", JSON.stringify(merged));
           if (!cancelled) {
-            setState({ status: "redirect_admin", redirectTo: "/admin/dashboard" });
+            publish({ status: "redirect_admin", redirectTo: "/admin/dashboard" });
           }
           return;
         }
@@ -67,55 +74,30 @@ export function UserProtectedRoute({ requireKyc = true }) {
         if (!isNormalUserRole(verifiedUser)) {
           if (!cancelled) {
             toast.error("Access Denied: Unrecognized account role.");
-            setState({ status: "unauthorized", redirectTo: "/login" });
+            publish({ status: "unauthorized", redirectTo: "/login" });
           }
           return;
         }
 
-        // KYC enforcement
-        if (requireKyc) {
-          const kycStatus = String(verifiedUser?.kyc?.status || "").toLowerCase();
-          const isKycComplete = ["approved", "completed", "verified", "submitted"].includes(kycStatus);
-
-          if (!isKycComplete) {
-            if (!cancelled) {
-              setState({ status: "redirect_kyc", redirectTo: "/kyc" });
-            }
-            return;
-          }
+        // Use the server-confirmed KYC status, including under-review access.
+        window.dispatchEvent(new CustomEvent("payteam:user_updated", { detail: verifiedUser }));
+        if (needsKyc && !canOpenCustomerDashboard(verifiedUser)) {
+          publish({ status: "redirect_kyc", redirectTo: "/kyc" });
+          return;
         }
 
-        if (!cancelled) setState({ status: "authorized", redirectTo: null });
+        if (!cancelled) publish({ status: "authorized", redirectTo: null });
       } catch (err) {
         const status = err?.response?.status;
-        if (!cancelled) {
+        if (!cancelled && localStorage.getItem("accessToken") === token) {
           if (status === 401 || status === 403) {
             localStorage.removeItem("accessToken");
             localStorage.removeItem("user");
             localStorage.removeItem("adminUser");
-            setState({ status: "unauthorized", redirectTo: "/login?session=expired" });
+            publish({ status: "unauthorized", redirectTo: "/login?session=expired" });
           } else {
-            // Network error — fall back to cached data (best effort)
-            const cached = (() => {
-              try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; }
-            })();
-            const cachedToken = localStorage.getItem("accessToken");
-
-            if (cached && cachedToken && isNormalUserRole(cached)) {
-              if (requireKyc) {
-                const kycStatus = String(cached?.kyc?.status || "").toLowerCase();
-                const isKycComplete = ["approved", "completed", "verified", "submitted"].includes(kycStatus);
-                if (!isKycComplete) {
-                  setState({ status: "redirect_kyc", redirectTo: "/kyc" });
-                  return;
-                }
-              }
-              setState({ status: "authorized", redirectTo: null });
-            } else if (cached && cachedToken && isAdminRole(cached)) {
-              setState({ status: "redirect_admin", redirectTo: "/admin/dashboard" });
-            } else {
-              setState({ status: "unauthorized", redirectTo: "/login" });
-            }
+            // A cached profile cannot establish current dashboard eligibility.
+            publish({ status: "retry", redirectTo: null });
           }
         }
       }
@@ -123,15 +105,25 @@ export function UserProtectedRoute({ requireKyc = true }) {
 
     verify();
     return () => { cancelled = true; };
-  }, [location.pathname, requireKyc]);
+  }, [location.pathname, needsKyc, scope, retry]);
 
-  if (state.status === "verifying") {
+  if (state.scope !== scope || state.status === "verifying") {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
           <span className="text-sm text-slate-500">Verifying session…</span>
         </div>
+      </div>
+    );
+  }
+
+  if (state.status === "retry") {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 bg-slate-50 text-slate-700">
+        <p role="alert">Unable to confirm your account status. Please try again.</p>
+        <button type="button" className="rounded-xl bg-blue-600 px-5 py-2.5 text-white" onClick={() => { setState({ status: "verifying", redirectTo: null, scope }); setRetry(value => value + 1); }}>Retry</button>
+        <button type="button" onClick={() => { localStorage.removeItem("accessToken"); localStorage.removeItem("user"); localStorage.removeItem("adminUser"); window.location.replace("/login"); }}>Sign out</button>
       </div>
     );
   }

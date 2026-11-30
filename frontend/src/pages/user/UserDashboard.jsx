@@ -1,13 +1,11 @@
 import React, { useEffect, useId, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { Wallet, Plus, ArrowDownUp, IndianRupee, Gift, ChartNoAxesColumnIncreasing, LayoutGrid, History, ArrowRight, ArrowUpRight, ShieldAlert, Clock, RefreshCw, Check, X } from "lucide-react";
 import { services } from "../../components/workspace/catalog";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
-import { getKycStatus } from "../../api/kyc.api";
-import { interpretKycStatus } from "../../features/kyc/utils/kycFlow";
-import { useDashboardMetric } from "../../features/admin/hooks/useDashboardMetric";
+import { resolveAddMoneyAvailability } from "../../features/payments/addMoneyAvailability";
 import "../../components/workspace/customer-dashboard.css";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
@@ -27,9 +25,9 @@ const unavailableFinancials = Object.freeze({ balance: null, transactionCount: n
 const formatAmount = (value) => value == null ? "—" : money.format(value);
 const formatCount = (value) => value == null ? "—" : count.format(Math.round(value));
 const enter = (reduced, order) => ({
-  initial: reduced ? false : { opacity: 0, y: 10 },
+  initial: reduced ? false : { opacity: 0, y: 4 },
   animate: { opacity: 1, y: 0 },
-  transition: { duration: reduced ? 0 : .5, delay: reduced ? 0 : order * .045, ease: [0.22, 1, 0.36, 1] },
+  transition: { duration: reduced ? 0 : .24, delay: reduced ? 0 : Math.min(order, 3) * .015, ease: [0.22, 1, 0.36, 1] },
 });
 
 function Panel({ className = "", order = 0, reduced, children, ...props }) {
@@ -172,13 +170,8 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
   </div>;
 }
 
-async function loadKyc(signal) {
-  const { data } = await getKycStatus(signal);
-  return interpretKycStatus(data);
-}
-
 export default function UserDashboard() {
-  const result = useDashboardMetric(loadKyc, 60000);
+  const result = useOutletContext();
   const status = result.failed || result.stale ? "error" : result.loading ? "loading" : result.data?.view === "approved" ? "approved" : result.data?.status || "error";
   const kyc = { status };
   const [action, setAction] = useState(null);
@@ -196,13 +189,18 @@ export default function UserDashboard() {
   }, [location.pathname, location.hash]);
   const openAction = (kind, name) => setAction({ kind, name });
   const close = () => setAction(null);
+  const addMoney = action?.kind === "addMoney" ? resolveAddMoneyAvailability(status) : null;
   const title = action?.kind === "addMoney" ? "Add Money" : action?.kind === "services" ? "Payment services" : action?.kind === "transactions" ? "Transaction history" : action?.name;
   return <>
     <DashboardContent kyc={kyc} retryKyc={result.retry} openAction={openAction} />
     {action && <FormDialog title={title} close={close}>
       <div className="ptg-dialog-inner">
         <header><h2>{title}</h2><button className="gw-round" type="button" aria-label="Close dialog" onClick={close}><X size={18}/></button></header>
-        {action.kind === "services" ? <div className="ptg-dialog-list">{services.map(({name, icon: Icon, color}) => <button key={name} type="button" className="ptg-dialog-row" onClick={() => openAction("service", name)}><Icon style={{color:serviceColors[color]}}/><span>{name}</span><small>Unavailable</small></button>)}</div> : <>
+        {action.kind === "addMoney" ? <>
+          <p><strong>{addMoney.title}</strong> {addMoney.message}</p>
+          {addMoney.showKycLink && <Link className="ptg-pill" to="/kyc" onClick={close}>View KYC <ArrowRight/></Link>}
+          <button className="ptg-pill" type="button" onClick={close}>Close</button>
+        </> : action.kind === "services" ? <div className="ptg-dialog-list">{services.map(({name, icon: Icon, color}) => <button key={name} type="button" className="ptg-dialog-row" onClick={() => openAction("service", name)}><Icon style={{color:serviceColors[color]}}/><span>{name}</span><small>Unavailable</small></button>)}</div> : <>
           <p>{action.kind === "transactions" ? "The payment ledger is not connected yet. Transaction history is unavailable." : status === "approved" ? "This payment capability is not enabled yet. No money will be moved." : status === "loading" || status === "error" ? "Your verification status could not be confirmed. Payments remain unavailable." : "Payment services require KYC approval, scheme eligibility and an enabled payment integration."}</p>
           {action.kind !== "transactions" && status !== "approved" && status !== "loading" && status !== "error" && <Link className="ptg-pill" to="/kyc" onClick={close}>View KYC <ArrowRight/></Link>}
           <button className="ptg-pill" type="button" onClick={close}>Close</button>

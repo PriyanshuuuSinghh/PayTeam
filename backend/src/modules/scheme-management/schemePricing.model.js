@@ -11,18 +11,61 @@ const JOIN_OPERATORS = `
     AND pricing.service_id = link.service_id AND pricing.operator_id = mapping.operator_id
 `;
 const APPROVED = "(service.status = 1 AND mapping.status = 1 AND op.status = 1)";
+// CFG_ codes belong to configuration-only payment method records created from this workspace.
+const CONFIGURATION_OPERATOR_PREFIX = "CFG_";
+const CONFIGURABLE = `(service.status = 1 AND (op.status = 1 OR
+  (mapping.status = 0 AND LEFT(op.code, ${CONFIGURATION_OPERATOR_PREFIX.length}) = '${CONFIGURATION_OPERATOR_PREFIX}')))`;
 
-async function listOperators(versionId, serviceId) {
-  const [rows] = await pool.execute(`
+async function listOperators(versionId, serviceId, { connection = pool, catalogueOnly = false } = {}) {
+  const from = catalogueOnly ? `
+    FROM services AS service
+    JOIN service_operators AS mapping ON mapping.service_id = service.id
+    JOIN operators AS op ON op.id = mapping.operator_id
+    LEFT JOIN scheme_operator_pricing AS pricing ON pricing.scheme_version_id = ${ID}
+      AND pricing.service_id = service.id AND pricing.operator_id = op.id
+    WHERE service.id = ${ID}
+  ` : `${JOIN_OPERATORS}
+    WHERE link.scheme_version_id = ${ID} AND link.service_id = ${ID} AND op.id IS NOT NULL`;
+  const [rows] = await connection.execute(`
     SELECT CAST(op.id AS CHAR) AS id, op.code, op.name, ${APPROVED} AS approved,
+           ${CONFIGURABLE} AS configurable,
            pricing.charge, pricing.cashback
-    ${JOIN_OPERATORS}
-    WHERE link.scheme_version_id = ${ID} AND link.service_id = ${ID} AND op.id IS NOT NULL
-    ORDER BY mapping.display_order, mapping.id
+    ${from}
+    ORDER BY ${catalogueOnly ? "approved DESC," : ""} mapping.display_order, mapping.id
   `, [versionId, serviceId]);
-  return rows.map(({ charge, cashback, ...row }) => ({
-    ...row, approved: row.approved === 1, pricing: charge === null ? null : { charge, cashback },
+  return rows.map(({ charge, cashback, configurable, ...row }) => ({
+    ...row, approved: row.approved === 1,
+    ...(catalogueOnly ? { configurable: configurable === 1 } : {}),
+    pricing: charge === null ? null : { charge, cashback },
   }));
+}
+
+async function findOperatorsByName(connection, name) {
+  const [rows] = await connection.execute(`SELECT CAST(id AS CHAR) AS id, code, status FROM operators
+    WHERE TRIM(REGEXP_REPLACE(name, '[[:space:]]+', ' ')) = ? LIMIT 2`, [name]);
+  return rows;
+}
+
+async function ensureConfigurationOperator(connection, name) {
+  // Derive the unique code using the same collation as operators.name so concurrent variants
+  // in different services resolve to the same catalogue identity.
+  const [[{ code }]] = await connection.execute(`SELECT CONCAT(?, LEFT(SHA2(
+    WEIGHT_STRING(CAST(? AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_0900_ai_ci), 256), 28)) AS code`,
+  [CONFIGURATION_OPERATOR_PREFIX, name]);
+  await connection.execute(`INSERT INTO operators (code, name, operator_type, status)
+    VALUES (?, ?, 'PAYMENT_METHOD', 0) ON DUPLICATE KEY UPDATE id = id`, [code, name]);
+  const [[operator]] = await connection.execute(`SELECT CAST(id AS CHAR) AS id, code, status FROM operators
+    WHERE code = ? AND name = ? FOR UPDATE`, [code, name]);
+  return operator;
+}
+
+async function addInactiveMapping(connection, serviceId, operatorId) {
+  const [[existing]] = await connection.execute(`SELECT id FROM service_operators
+    WHERE service_id = ${ID} AND operator_id = ${ID} FOR UPDATE`, [serviceId, operatorId]);
+  if (existing) return false;
+  await connection.execute(`INSERT INTO service_operators (service_id, operator_id, status)
+    VALUES (${ID}, ${ID}, 0)`, [serviceId, operatorId]);
+  return true;
 }
 
 async function findOperator(connection, versionId, serviceId, operatorId) {
@@ -67,6 +110,17 @@ async function publicationRows(connection, versionId) {
   return rows;
 }
 
+async function versionConfiguration(connection, versionId) {
+  if (!versionId) return [];
+  const [rows] = await connection.execute(`SELECT CAST(link.service_id AS CHAR) AS serviceId, service.name AS serviceName, link.status,
+      CAST(price.operator_id AS CHAR) AS operatorId, op.name AS operatorName, price.charge, price.cashback
+    FROM scheme_services AS link JOIN services AS service ON service.id = link.service_id
+    LEFT JOIN scheme_operator_pricing AS price ON price.scheme_version_id = link.scheme_version_id AND price.service_id = link.service_id
+    LEFT JOIN operators AS op ON op.id = price.operator_id
+    WHERE link.scheme_version_id = ${ID} ORDER BY link.service_id, price.operator_id`, [versionId]);
+  return rows;
+}
+
 async function publishVersion(connection, schemeId, versionId, actor) {
   const [previous] = await connection.execute(`
     SELECT CAST(id AS CHAR) AS id FROM scheme_versions WHERE scheme_id = ${ID} AND status = 'published' FOR UPDATE
@@ -81,4 +135,6 @@ async function publishVersion(connection, schemeId, versionId, actor) {
   return previous.map(({ id }) => id);
 }
 
-export default { listOperators, findOperator, savePricing, clonePricing, publicationRows, publishVersion };
+export { CONFIGURATION_OPERATOR_PREFIX };
+export default { listOperators, findOperatorsByName, ensureConfigurationOperator, addInactiveMapping, findOperator, savePricing, clonePricing,
+  publicationRows, versionConfiguration, publishVersion };

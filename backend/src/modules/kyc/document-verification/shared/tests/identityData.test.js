@@ -72,6 +72,20 @@ test("Aadhaar encryption accepts documented POA without optional country", () =>
   assert.deepEqual(crypto.decryptIdentityPayload("aadhaar", encrypted, CONTEXT), payload);
 });
 
+test("Limited KYC POA without house/street round-trips without inventing a line1", () => {
+  const crypto = createIdentityDataCrypto({ env: TEST_ENV });
+  const payload = {
+    aadhaarMaskedIdentifier: "XXXXXX9012",
+    address: [{ vtc: "Example Town", state: "Example State", district: "Example District", pin: "000001" }],
+    dateOfBirth: "1990-01-01",
+  };
+  const encrypted = crypto.encryptIdentityPayload("aadhaar", payload, CONTEXT);
+  assert.deepEqual(crypto.decryptIdentityPayload("aadhaar", encrypted, CONTEXT), payload);
+  for (const entry of [{ state: "Example State" }, { vtc: "Example Town" }, { vtc: " ", state: "Example State" }, { vtc: "Example Town", state: "Example State", line1: 123 }]) {
+    assert.throws(() => crypto.encryptIdentityPayload("aadhaar", { ...payload, address: [entry] }, CONTEXT), { code: "INVALID_IDENTITY_DATA" });
+  }
+});
+
 test("Limited KYC masked Aadhaar identifier is encrypted distinctly and round-trips without a full number", () => {
   const crypto = createIdentityDataCrypto({ env: TEST_ENV });
   const payload = {

@@ -1,5 +1,7 @@
 import FormDialog from "../../../components/workspace/FormDialog";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { refreshAdminQueries } from "../adminQueryClient";
 import {
   AlertCircle,
   ArrowLeft,
@@ -104,83 +106,52 @@ export default function AdminKycReview() {
   const to = searchParams.get("to");
   const step = searchParams.get("step");
   const isCohort = Boolean(from && to);
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [applications, setApplications] = useState([]);
-  const [pagination, setPagination] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [listError, setListError] = useState("");
+  const client = useQueryClient();
+  const page = Math.max(1, Number(searchParams.get("page")) || 1);
+  const search = searchParams.get("q") ?? "";
   const [selectedId, setSelectedId] = useState(null);
-  const [details, setDetails] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(false);
   const [reason, setReason] = useState("");
   const [decision, setDecision] = useState(null);
   const [busy, setBusy] = useState(false);
-  const listRequestRef = useRef(0);
-  const listAbortRef = useRef(null);
-  const detailRequestRef = useRef(0);
+  const submitting = useRef(false);
 
-  const loadList = useCallback(async () => {
-    const requestId = ++listRequestRef.current;
-    listAbortRef.current?.abort();
-    const controller = new AbortController();
-    listAbortRef.current = controller;
-    setLoading(true);
-    setListError("");
-    try {
-      const result = await listAdminKycApplications({
-        ...(status ? { status } : {}),
-        ...(isCohort ? { from, to, ...(step ? { step } : {}) } : {}),
-        page, limit: 10,
-      }, controller.signal);
-      if (requestId !== listRequestRef.current) return;
-      setApplications(Array.isArray(result?.applications) ? result.applications : []);
-      setPagination(result?.pagination || {});
-    } catch (error) {
-      if (requestId !== listRequestRef.current) return;
-      setListError(errorText(error));
-      setApplications([]);
-    } finally {
-      if (requestId === listRequestRef.current) setLoading(false);
-    }
-  }, [page, status, isCohort, from, to, step]);
-
-  useEffect(() => {
-    loadList();
-    return () => {
-      listRequestRef.current += 1;
-      listAbortRef.current?.abort();
-    };
-  }, [loadList]);
+  const list = useQuery({
+    queryKey: ["admin-kyc", "list", status, from, to, step, page],
+    queryFn: ({ signal }) => listAdminKycApplications({
+      ...(status ? { status } : {}),
+      ...(isCohort ? { from, to, ...(step ? { step } : {}) } : {}),
+      page, limit: 10,
+    }, signal),
+  });
+  const detail = useQuery({
+    queryKey: ["admin-kyc", "case", selectedId],
+    enabled: selectedId != null,
+    queryFn: ({ signal }) => getAdminKycDetails(selectedId, signal),
+  });
+  const applications = Array.isArray(list.data?.applications) ? list.data.applications : [];
+  const pagination = list.data?.pagination ?? {};
+  const loading = list.isPending;
+  const listError = list.error ? errorText(list.error) : "";
+  const details = detail.isError ? null : detail.data;
+  const detailLoading = detail.isPending;
+  const loadList = () => list.refetch({ cancelRefetch: false });
 
   const closeCase = () => {
-    if (busy) return;
-    detailRequestRef.current += 1;
-    setSelectedId(null);
-    setDetails(null);
+    if (submitting.current) return;
+    closeCaseAfterDecision();
+  };
+  const openCase = (caseId) => {
+    setSelectedId(caseId);
     setDecision(null);
     setReason("");
   };
 
-  const openCase = async (caseId) => {
-    const requestId = ++detailRequestRef.current;
-    setSelectedId(caseId);
-    setDetails(null);
-    setDecision(null);
-    setReason("");
-    setDetailLoading(true);
-    try {
-      const result = await getAdminKycDetails(caseId);
-      if (requestId === detailRequestRef.current) setDetails(result);
-    } catch (error) {
-      if (requestId === detailRequestRef.current) {
-        toast.error(errorText(error));
-        setSelectedId(null);
-      }
-    } finally {
-      if (requestId === detailRequestRef.current) setDetailLoading(false);
-    }
-  };
+  function setPage(update) {
+    const value = update(page);
+    const next = new URLSearchParams(searchParams);
+    if (value > 1) next.set("page", String(value)); else next.delete("page");
+    setSearchParams(next);
+  }
 
   const viewDocument = async (assetId) => {
     // Open the tab from the click event to avoid popup blocking after the API response.
@@ -200,12 +171,13 @@ export default function AdminKycReview() {
   };
 
   const submitDecision = async () => {
-    if (!decision || busy || !selectedId) return;
+    if (!decision || submitting.current || !selectedId) return;
     const trimmedReason = reason.trim();
     if (decision === "reject" && (trimmedReason.length < 1 || trimmedReason.length > 500)) {
       toast.error("Please enter a rejection reason of 1–500 characters.");
       return;
     }
+    submitting.current = true;
     setBusy(true);
     try {
       if (decision === "approve") await approveAdminKyc(selectedId);
@@ -213,18 +185,22 @@ export default function AdminKycReview() {
       window.dispatchEvent(new Event("payteam:kyc-reviewed"));
       toast.success(decision === "approve" ? "KYC application approved." : "KYC application rejected.");
       closeCaseAfterDecision();
-      await loadList();
+      await Promise.all([
+        refreshAdminQueries(client, { queryKey: ["admin-kyc", "list"] }),
+        refreshAdminQueries(client, { queryKey: ["admin-kyc", "case", selectedId], refetchType: "none" }),
+        ...["accounts", "kyc-queue", "insights"].map(name =>
+          refreshAdminQueries(client, { queryKey: ["admin-metric", name] })),
+      ]);
     } catch (error) {
-      toast.error(errorText(error));
+      if (error.code !== "ERR_CANCELED") toast.error(errorText(error));
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
 
   const closeCaseAfterDecision = () => {
-    detailRequestRef.current += 1;
     setSelectedId(null);
-    setDetails(null);
     setDecision(null);
     setReason("");
   };
@@ -288,7 +264,7 @@ export default function AdminKycReview() {
         <div className="admin-glass-workview-toolbar flex flex-col justify-between gap-3 border-b p-3 sm:flex-row sm:items-center sm:px-5">
           <div className="relative max-w-md flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} type="search"
+            <input value={search} onChange={(event) => { const next = new URLSearchParams(searchParams); if (event.target.value) next.set("q", event.target.value); else next.delete("q"); setSearchParams(next, { replace: true }); }} type="search"
               aria-label="Search applications on this page" placeholder="Search name, email, mobile or ID on this page..."
               className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:border-blue-500" />
           </div>
@@ -299,9 +275,9 @@ export default function AdminKycReview() {
               const next = new URLSearchParams(searchParams);
               if (event.target.value) next.set("status", event.target.value);
               else next.delete("status");
+              next.delete("page");
+              next.delete("q");
               setSearchParams(next);
-              setPage(1);
-              setSearch("");
             }}
               className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-blue-500">
               {FILTERS.map((filter) => <option key={filter.value} value={filter.value}>{isCohort && !filter.value ? "All cohort cases" : filter.label}</option>)}
@@ -379,6 +355,7 @@ export default function AdminKycReview() {
                 className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"><X className="h-5 w-5" /></button>
             </div>
             <div className="max-h-[calc(100vh-12rem)] space-y-5 overflow-y-auto p-5 sm:p-6">
+              {detail.isError && <p role="alert">{errorText(detail.error)}</p>}
               {detailLoading && <div className="flex justify-center gap-2 py-16 text-xs text-slate-500"><Loader2 className="h-4 w-4 animate-spin text-blue-600" /> Loading application details...</div>}
               {application && (
                 <>

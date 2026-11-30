@@ -4,7 +4,7 @@ import { Tooltip } from "@base-ui/react/tooltip";
 import { ChartNoAxesCombined, Gift, Info, Lightbulb, Users } from "lucide-react";
 import { Card, CardContent } from "../../../components/ui/card";
 import { fetchBusinessInsights } from "../services/adminApi";
-import { useDashboardMetric } from "../hooks/useDashboardMetric";
+import { useAdminMetric } from "../hooks/useAdminMetric";
 import { MetricFreshness } from "./MetricFreshness";
 
 const number = new Intl.NumberFormat("en-IN");
@@ -102,8 +102,8 @@ function Insight({ icon: Icon, color, title, value, detail, to, freshness }) {
 }
 
 export const BusinessInsights = memo(function BusinessInsights({ filter, refreshVersion }) {
-  const current = useDashboardMetric(loadInsights, 60_000, {
-    params: filter, refreshVersion, invalidateOn: "payteam:kyc-reviewed",
+  const current = useAdminMetric("insights", loadInsights, 60_000, {
+    params: filter, refreshVersion,
   });
   const status = current?.failed ? "Could not load" : "Loading…";
   const data = current?.data;

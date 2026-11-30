@@ -1,6 +1,9 @@
-import { useState } from "react";
-import AdminDashboardPage from "../pages/dashboard/AdminDashboardPage";
+import { useEffect, useMemo, useState } from "react";
+import { Outlet } from "react-router-dom";
+import { QueryClientProvider } from "@tanstack/react-query";
 import GlassWorkspace from "../components/workspace/GlassWorkspace";
+import AdminPageBoundary from "../features/admin/AdminPageBoundary";
+import { createAdminQueryClient } from "../features/admin/adminQueryClient";
 import "../features/admin/components/adminDashboardGlass.css";
 
 /**
@@ -9,10 +12,15 @@ import "../features/admin/components/adminDashboardGlass.css";
  */
 export function AdminLayout() {
   const [permittedRoles, setPermittedRoles] = useState([]);
+  const [queryClient] = useState(createAdminQueryClient);
+  const outletContext = useMemo(() => ({ setPermittedRoles }), []);
+  useEffect(() => () => queryClient.clear(), [queryClient]);
   return (
-    <GlassWorkspace admin permittedRoles={permittedRoles}>
-      <AdminDashboardPage onPermittedRolesChange={setPermittedRoles} />
-    </GlassWorkspace>
+    <QueryClientProvider client={queryClient}>
+      <GlassWorkspace admin permittedRoles={permittedRoles}>
+        <AdminPageBoundary><Outlet context={outletContext} /></AdminPageBoundary>
+      </GlassWorkspace>
+    </QueryClientProvider>
   );
 }
 

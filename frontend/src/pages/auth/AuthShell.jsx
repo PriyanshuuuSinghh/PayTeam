@@ -1,5 +1,5 @@
 import React, { useId, useState } from "react";
-import { ArrowRight, Check, Eye, EyeOff, LockKeyhole, ShieldCheck, Wallet, Zap, ChartNoAxesCombined, Pause, Play } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, LockKeyhole, ShieldCheck, Wallet, Zap, ChartNoAxesCombined } from "lucide-react";
 import "./authExperience.css";
 
 function Brand({ mobile = false }) {
@@ -30,8 +30,7 @@ function InsightArtwork() {
 }
 
 export function AuthShell({ mode, children }) {
-  const [paused, setPaused] = useState(false);
-  return <main className={`pt-auth ${paused ? "pt-paused" : ""}`}>
+  return <main className="pt-auth">
     <div className="pt-shell">
       <section className="pt-visual" aria-label="About PayTeam">
         <Brand/>
@@ -44,7 +43,7 @@ export function AuthShell({ mode, children }) {
           <article className="pt-benefit"><span className="pt-benefit-icon pt-violet"><Zap size={39} strokeWidth={1.8}/></span><div><h3>Recharge &amp; BBPS</h3><p>Mobile, DTH and bill payments, subject to service availability.</p></div></article>
           <article className="pt-benefit pt-benefit-wide"><InsightArtwork/><span className="pt-benefit-icon"><ChartNoAxesCombined size={39} strokeWidth={1.8}/></span><div><h3>Wallet &amp; transaction insights</h3><p>Manage your wallet and track payments when available.</p></div></article>
         </div>
-        <div className="pt-visual-bottom"><span>Payment services require KYC approval and eligibility.</span><button type="button" onClick={() => setPaused(v => !v)} aria-label={paused ? "Resume decorative animation" : "Pause decorative animation"} title={paused ? "Resume animation" : "Pause animation"}>{paused ? <Play size={15}/> : <Pause size={15}/>}</button></div>
+        <div className="pt-visual-bottom"><span>Payment services require KYC approval and eligibility.</span></div>
       </section>
       <section className={`pt-form-side ${mode === "register" ? "pt-register" : ""}`}>
         <Brand mobile/>

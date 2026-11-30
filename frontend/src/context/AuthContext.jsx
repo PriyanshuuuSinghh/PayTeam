@@ -17,12 +17,13 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const verifyingRef = useRef(false);
+  const verifyingRef = useRef(null);
 
   /**
    * Clear all auth session data and reset state.
    */
   const clearSession = useCallback(() => {
+    verifyingRef.current = null;
     localStorage.removeItem("accessToken");
     localStorage.removeItem("user");
     localStorage.removeItem("adminUser");
@@ -35,27 +36,28 @@ export function AuthProvider({ children }) {
    * Verify the current JWT via GET /api/auth/me and update auth state.
    */
   const verifySession = useCallback(async () => {
-    if (verifyingRef.current) return null;
-    verifyingRef.current = true;
-
     const token = localStorage.getItem("accessToken");
+    if (token && verifyingRef.current?.token === token) return null;
     if (!token) {
       setUser(null);
       setIsAuthenticated(false);
       setIsLoading(false);
-      verifyingRef.current = false;
+      verifyingRef.current = null;
       return null;
     }
+    const request = { token };
+    verifyingRef.current = request;
 
     try {
-      const res = await getCurrentUser();
+      const res = await getCurrentUser(token);
+      if (verifyingRef.current !== request || localStorage.getItem("accessToken") !== token) return null;
       const verifiedUser = res?.data || res;
 
       if (verifiedUser && verifiedUser.id) {
         const existing = (() => {
           try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; }
         })();
-        const merged = { ...existing, ...verifiedUser };
+        const merged = String(existing?.id) === String(verifiedUser.id) ? { ...existing, ...verifiedUser } : verifiedUser;
         localStorage.setItem("user", JSON.stringify(merged));
 
         if (isAdminRole(verifiedUser)) {
@@ -68,16 +70,20 @@ export function AuthProvider({ children }) {
         setUser(merged);
         setIsAuthenticated(true);
         setIsLoading(false);
-        verifyingRef.current = false;
         return merged;
       } else {
         clearSession();
-        verifyingRef.current = false;
         return null;
       }
     } catch (err) {
+      const currentToken = localStorage.getItem("accessToken");
+      if (verifyingRef.current !== request || (currentToken && currentToken !== token)) return null;
       if (err?.response?.status === 401 || err?.response?.status === 403) {
         clearSession();
+      } else if (window.location.pathname.startsWith("/admin")) {
+        // The admin guard owns verification and retry. A network error does not invalidate the credential.
+        setUser(null);
+        setIsAuthenticated(false);
       } else {
         // Network error: use cached data temporarily
         const cached = (() => {
@@ -91,8 +97,9 @@ export function AuthProvider({ children }) {
         }
       }
       setIsLoading(false);
-      verifyingRef.current = false;
       return null;
+    } finally {
+      if (verifyingRef.current === request) verifyingRef.current = null;
     }
   }, [clearSession]);
 
@@ -154,11 +161,14 @@ export function AuthProvider({ children }) {
     };
 
     window.addEventListener("focus", handleFocus);
+    const handleStorage = (event) => { if (!event.key || event.key === "accessToken") handleFocus(); };
+    window.addEventListener("storage", handleStorage);
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("payteam:user_updated", handleUserUpdate);
 
     return () => {
       window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("storage", handleStorage);
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("payteam:user_updated", handleUserUpdate);
     };

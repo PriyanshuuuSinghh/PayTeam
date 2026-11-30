@@ -8,7 +8,7 @@ PayTeam is an independent B2C customer onboarding and KYC foundation. AquaPay is
 
 - `backend/` — Node.js 20+, Express API, MySQL persistence, Redis OTP state, IDTO/DigiLocker, Cloudinary KYC media, and admin review routes.
 - `frontend/` — React and Vite customer/admin SPA.
-- `backend/database/migrations/` — default PayTeam identity and KYC migrations (001–008).
+- `backend/database/migrations/` — default PayTeam identity, KYC, and Add Money migrations (001–009).
 - `backend/database/future-migrations/` — preserved payment/scheme reference SQL; excluded from the default migration runner.
 
 ## Local setup
@@ -24,6 +24,8 @@ The checked-in environment examples contain placeholders only. The local `.env` 
 The Aadhaar, PAN, bank, KYC media, and agreement screens are blocked until PayTeam approves customer consent and disclosure text. Their provider/media HTTP routes are also unmounted. Do not enable customer onboarding until those product/legal decisions and provider credentials are complete.
 
 ## Checks
+
+All contributors and coding sessions must follow the permanent `AGENTS.md` rule: never bluff-code.
 
 - Backend tests: `npm test` from `backend/`.
 - Frontend production build: `npm run build` from `frontend/`.
