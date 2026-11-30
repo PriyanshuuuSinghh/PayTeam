@@ -1,14 +1,16 @@
 import { isDeepStrictEqual } from "node:util";
+import { createHash, randomUUID } from "node:crypto";
 import ApiError from "../../utils/ApiError.js";
 import model from "./schemeManagement.model.js";
 import pricingModel from "./schemePricing.model.js";
 import { parsePricing } from "./schemePricing.validator.js";
 import { requireDefaultScheme, resolveCustomerScheme } from "./schemeResolution.js";
-import { parseId, parsePagination, parseSchemeListQuery, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment } from "./schemeManagement.validator.js";
+import { parseId, parsePagination, parseSchemeListQuery, parseServiceOptions, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment } from "./schemeManagement.validator.js";
 import { parseAddMoneyConfiguration } from "./addMoneyConfiguration.validator.js";
 import { createAddMoneyConfigurationRepository } from "./addMoneyConfiguration.repository.js";
 import { createAddMoneyCalculationService } from "./addMoneyCalculation.service.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
+import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 
 const addMoneyCalculator = createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository() });
 
@@ -85,13 +87,53 @@ async function addDraft(connection, schemeId, actor, sourceVersionId = null) {
   return version;
 }
 
-function createScheme(body, actor) {
+const creationHash = (...fields) => createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+
+function createScheme(body, actor, key) {
   const input = parseCreate(body);
-  return write(async (connection) => {
-    const scheme = await model.insertScheme(connection, input, actor);
-    await model.appendAudit(connection, { schemeId: scheme.id, actor, action: "SCHEME_CREATED", after: schemeState(scheme) });
-    const initialVersion = await addDraft(connection, scheme.id, actor);
-    return { ...scheme, initialVersion };
+  if (key !== undefined && (!/^[a-zA-Z0-9_-]{8,128}$/.test(key) || input.code !== undefined)) {
+    throw new ApiError(400, "Use a valid Idempotency-Key with automatic scheme codes.", "SCHEME_CREATION_KEY_INVALID");
+  }
+  const fingerprint = key === undefined ? null : creationHash(String(actor), key, input.name, input.description);
+  // LEGACY- is already reserved from caller-supplied codes. The hash scopes a retry to its administrator.
+  const keyedCode = fingerprint && `LEGACY-C${creationHash(String(actor), key).slice(0, 32).toUpperCase()}`;
+  return database(async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const code = input.code ?? (keyedCode || `LEGACY-C${randomUUID().replaceAll("-", "").toUpperCase()}`);
+      try {
+        return await model.transaction(async (connection) => {
+          const scheme = await model.insertScheme(connection, { ...input, code }, actor);
+          const after = schemeState(scheme);
+          if (fingerprint) after.creationFingerprint = fingerprint;
+          await model.appendAudit(connection, { schemeId: scheme.id, actor, action: "SCHEME_CREATED", after });
+          const initialVersion = await addDraft(connection, scheme.id, actor);
+          return { ...scheme, initialVersion };
+        });
+      } catch (error) {
+        const unique = error.code === "ER_DUP_ENTRY" &&
+          /(?:^|[.'\x60])uq_schemes_(name|code)['\x60]$/i.exec(error.sqlMessage ?? error.message)?.[1];
+        if (!unique) throw error;
+        if (keyedCode) {
+          // A duplicate INSERT waited for the winning transaction. Read its committed audit after rollback.
+          const existing = await model.findSchemeCreation(code);
+          if (existing) {
+            const { creationFingerprint, ...scheme } = existing;
+            if (creationFingerprint !== fingerprint || String(scheme.createdBy) !== String(actor)) {
+              throw new ApiError(409, "This creation request is already associated with a different scheme or form.", "SCHEME_CREATION_KEY_CONFLICT");
+            }
+            const initialVersion = await model.findInitialVersion(scheme.id);
+            if (!initialVersion) throw new ApiError(503, "The scheme exists but its initial version could not be verified.", "SERVICE_UNAVAILABLE");
+            return { ...scheme, initialVersion };
+          }
+        }
+        if (unique === "name" && !input.code) {
+          const message = "A scheme with this name already exists.";
+          throw new ApiError(409, message, [{ field: "name", message }], "SCHEME_NAME_EXISTS");
+        }
+        if (input.code || keyedCode) throw error;
+      }
+    }
+    throw new ApiError(503, "A unique scheme code could not be allocated. Try again.", "SERVICE_UNAVAILABLE");
   });
 }
 
@@ -366,10 +408,7 @@ async function requireIdentity(schemeId, uuid, connection) {
 }
 
 async function getCurrentVersions(schemeId, connection) {
-  const [draft, published] = await Promise.all([
-    model.findLatestVersion(schemeId, "draft", connection),
-    model.findLatestVersion(schemeId, "published", connection),
-  ]);
+  const { selected: draft, published } = await model.findWorkspaceVersions(schemeId, null, connection);
   return { draft: draft && (!published || draft.versionNumber > published.versionNumber) ? draft : null, published };
 }
 
@@ -386,11 +425,27 @@ function listServiceIdentities(rawId, query) {
 
 function listEligibleServices(rawId, query) {
   const schemeId = parseId(rawId, "scheme");
-  const pagination = parsePagination(query);
+  const options = parseServiceOptions(query);
   return database(async () => {
     await requireScheme(schemeId);
-    return model.listEligibleServices(schemeId, pagination);
+    const page = await model.listEligibleServices(schemeId, options);
+    if (!options.catalogue) return page;
+    const codes = [...new Set(page.items.map(({ serviceCode }) => verifiedGatewayCode(serviceCode)).filter(Boolean))];
+    const gateways = new Map((await model.listPaymentGateways(codes)).map(gateway => [gateway.code, gateway]));
+    return { ...page, items: page.items.map(item => {
+      const integration = serviceIntegration(item.serviceCode, gateways.get(verifiedGatewayCode(item.serviceCode)));
+      const canAssign = !item.assignedUuid && item.catalogueStatus === 1 && hasRegisteredIntegration(integration);
+      return { ...item, integration, canAssign };
+    }) };
   });
+}
+
+async function readServiceIntegration(serviceCode, connection) {
+  const code = verifiedGatewayCode(serviceCode);
+  const gateway = code && (connection
+    ? await model.findPaymentGateway(connection, code)
+    : (await model.listPaymentGateways([code]))[0]);
+  return serviceIntegration(serviceCode, gateway);
 }
 
 async function ensureWorkingDraft(connection, schemeId, actor) {
@@ -408,7 +463,10 @@ async function linkInactive(connection, schemeId, identity, version, actor, acti
 
 function addSchemeService(rawId, body, actor) {
   const schemeId = parseId(rawId, "scheme");
-  if (!body || Object.keys(body).length !== 1) throw new ApiError(400, "Select a catalogue service");
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      !Object.hasOwn(body, "serviceId") || Object.keys(body).length !== 1) {
+    throw new ApiError(400, "Select a catalogue service");
+  }
   const serviceId = parseId(body.serviceId, "service");
   return write(async (connection) => {
     await requireScheme(schemeId, connection, true);
@@ -417,6 +475,9 @@ function addSchemeService(rawId, body, actor) {
     const master = await model.findMasterService(connection, serviceId);
     if (!master) throw new ApiError(404, "Master service not found");
     if (master.status !== 1) throw new ApiError(409, "Master service is inactive");
+    if (!hasRegisteredIntegration(await readServiceIntegration(master.code, connection))) {
+      throw new ApiError(409, "This service has no verified registered integration", "SERVICE_INTEGRATION_UNVERIFIED");
+    }
     const identity = await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
     const version = await ensureWorkingDraft(connection, schemeId, actor);
     await linkInactive(connection, schemeId, identity, version, actor, "SCHEME_SERVICE_ADDED");
@@ -430,15 +491,18 @@ function getSchemeService(rawId, uuid, rawVersionId) {
   return database(async () => {
     const scheme = await requireScheme(schemeId);
     const identity = await requireIdentity(schemeId, uuid);
-    const { draft, published } = await getCurrentVersions(schemeId);
-    const version = versionId ? await requireVersion(schemeId, versionId) : draft ?? published;
-    const [link, publishedLink, operators] = await Promise.all([
-      version && model.findLinkedService(version.id, identity.serviceId),
-      published && model.findLinkedService(published.id, identity.serviceId),
+    const { selected, published } = await model.findWorkspaceVersions(schemeId, versionId);
+    if (versionId && !selected) throw new ApiError(404, "Scheme version not found");
+    const version = versionId || (selected && (!published || selected.versionNumber > published.versionNumber))
+      ? selected : published;
+    const [links, operators, integration] = await Promise.all([
+      model.listLinkedServiceStatuses([version?.id, published?.id], identity.serviceId),
       pricingModel.listOperators(version?.id ?? null, identity.serviceId, { catalogueOnly: true }),
+      readServiceIntegration(identity.serviceCode),
     ]);
-    return { scheme, ...identity, version, status: link?.status ?? null,
-      publishedStatus: publishedLink?.status ?? null, operators };
+    const statusFor = (id) => links.find(link => link.versionId === id)?.status ?? null;
+    return { scheme, ...identity, integration, version, status: statusFor(version?.id),
+      publishedStatus: statusFor(published?.id), operators };
   });
 }
 
@@ -473,13 +537,20 @@ function configureService(rawId, rawVersionId, rawServiceId, body, actor) {
     if (status === 1 && master.status !== 1) throw new ApiError(409, "Master service is inactive");
     const current = await model.findLinkedService(versionId, serviceId, connection);
     if (current?.status === status) return current;
-    if (status === 1 && UUID.test(rawServiceId)) {
-      const operators = await pricingModel.listOperators(versionId, serviceId, { connection, catalogueOnly: true });
-      const approved = operators.filter(({ approved: mapped }) => mapped);
-      if (!approved.length || approved.some(({ pricing }) => !pricing)) {
-        throw new ApiError(409, "Configure pricing for every approved operator before enabling this service");
+    if (status === 1) {
+      const integration = await readServiceIntegration(master.code, connection);
+      const legacyAddMoney = integration.status === "managed_separately" && !UUID.test(rawServiceId);
+      if (!legacyAddMoney) {
+        if (integration.status !== "configured") {
+          throw new ApiError(409, "The service gateway configuration is unavailable", "SERVICE_INTEGRATION_UNAVAILABLE");
+        }
+        const operators = await pricingModel.listOperators(versionId, serviceId, { connection, catalogueOnly: true });
+        const approved = operators.filter(({ approved: mapped }) => mapped);
+        if (!approved.length || approved.some(({ pricing }) => !pricing)) {
+          throw new ApiError(409, "Configure pricing for every approved operator before enabling this service");
+        }
+        approved.forEach(({ pricing }) => parsePricing(pricing));
       }
-      approved.forEach(({ pricing }) => parsePricing(pricing));
     }
     await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
     const updated = await model.saveLinkedService(connection, versionId, serviceId, status, Boolean(current));

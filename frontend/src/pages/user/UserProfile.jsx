@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { User, Mail, Phone, Store, MapPin, ShieldCheck, Building, KeyRound } from "lucide-react";
 import { getCurrentUser } from "../../api/auth.api";
@@ -19,15 +20,29 @@ function responseData(response) {
   return response?.data?.data || response?.data || response;
 }
 
-export default function UserProfile({ targetUserId }) {
+export function AdminProfile({ targetUserId }) {
+  const resource = useQuery({
+    queryKey: ["admin-directory", "profile", targetUserId ?? "me"],
+    queryFn: async ({ signal }) => responseData(targetUserId
+      ? await fetchBackendUserById(targetUserId, { signal })
+      : await getCurrentUser()),
+  });
+  return <UserProfile targetUserId={targetUserId} resource={resource} />;
+}
+
+export default function UserProfile({ targetUserId, resource }) {
   const params = useParams();
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const id = targetUserId || params.id;
   const { user: authenticatedUser } = useAuth();
-  const [profile, setProfile] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [localProfile, setProfile] = useState(null);
+  const [localLoading, setLoading] = useState(true);
+  const [localError, setError] = useState("");
+  const usingCache = Boolean(resource);
+  const profile = usingCache ? resource.data : localProfile;
+  const loading = usingCache ? resource.isPending : localLoading;
+  const error = usingCache ? resource.error && (resource.error.response?.data?.message || "Could not load this profile.") : localError;
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
 
   const loadProfile = useCallback(async () => {
@@ -43,7 +58,7 @@ export default function UserProfile({ targetUserId }) {
     }
   }, [id]);
 
-  useEffect(() => { loadProfile(); }, [loadProfile]);
+  useEffect(() => { if (!usingCache) loadProfile(); }, [loadProfile, usingCache]);
 
   if (loading) return <div className="max-w-4xl mx-auto bg-white rounded-2xl p-6 border border-slate-200 text-sm text-slate-500">Loading profile…</div>;
   if (error || !profile) return <div role="alert" className="max-w-4xl mx-auto bg-white rounded-2xl p-6 border border-rose-200 text-sm text-rose-700">{error || "Profile not found."}</div>;

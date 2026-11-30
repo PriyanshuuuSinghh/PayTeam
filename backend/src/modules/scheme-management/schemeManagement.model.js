@@ -262,6 +262,18 @@ function findScheme(id, connection = pool, lock = false) {
   return first(connection, `SELECT ${SCHEME_FIELDS} FROM schemes WHERE id = ${ID}${lock ? " FOR UPDATE" : ""}`, [id]);
 }
 
+function findSchemeCreation(code, connection = pool) {
+  return first(connection, `SELECT ${SCHEME_FIELDS},
+    (SELECT event.new_state ->> '$.creationFingerprint' FROM scheme_audit_events AS event
+      WHERE event.scheme_id = schemes.id AND event.action = 'SCHEME_CREATED' ORDER BY event.id LIMIT 1) AS creationFingerprint
+    FROM schemes WHERE code = ?`, [code]);
+}
+
+function findInitialVersion(schemeId, connection = pool) {
+  return first(connection, `SELECT ${VERSION_FIELDS} FROM scheme_versions
+    WHERE scheme_id = ${ID} AND version_number = 1`, [schemeId]);
+}
+
 function findVersion(schemeId, versionId, connection = pool, lock = false) {
   return first(connection, `SELECT ${VERSION_FIELDS} FROM scheme_versions
     WHERE scheme_id = ${ID} AND id = ${ID}${lock ? " FOR UPDATE" : ""}`, [schemeId, versionId]);
@@ -308,7 +320,7 @@ async function initializeServices(connection, versionId, sourceVersionId) {
 }
 
 const IDENTITY_FIELDS = `identity_row.uuid, CAST(identity_row.service_id AS CHAR) AS serviceId,
-  service.name, service.status AS catalogueStatus`;
+  service.code AS serviceCode, service.name, service.status AS catalogueStatus`;
 const IDENTITY_FROM = `FROM scheme_service_identities AS identity_row
   JOIN services AS service ON service.id = identity_row.service_id`;
 
@@ -320,11 +332,18 @@ function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
     WHERE identity_row.scheme_id = ${ID}`, [draftId, publishedId, schemeId], "service.display_order, service.id", pagination);
 }
 
-function listEligibleServices(schemeId, pagination) {
-  return list("CAST(service.id AS CHAR) AS id, service.name",
-    `FROM services AS service WHERE service.status = 1 AND NOT EXISTS (
-      SELECT 1 FROM scheme_service_identities WHERE scheme_id = ${ID} AND service_id = service.id
-    )`, [schemeId], "service.display_order, service.id", pagination);
+function listEligibleServices(schemeId, { catalogue, search, ...pagination }) {
+  const filters = catalogue ? [] : ["service.status = 1", "identity_row.uuid IS NULL"];
+  const params = [schemeId];
+  if (search) {
+    filters.push("(LOCATE(?, service.name) > 0 OR LOCATE(?, CONVERT(service.code USING utf8mb4) COLLATE utf8mb4_0900_ai_ci) > 0)");
+    params.push(search, search);
+  }
+  return list(`CAST(service.id AS CHAR) AS id, service.name${catalogue
+    ? ", service.code AS serviceCode, service.status AS catalogueStatus, identity_row.uuid AS assignedUuid" : ""}`,
+    `FROM services AS service LEFT JOIN scheme_service_identities AS identity_row
+      ON identity_row.scheme_id = ${ID} AND identity_row.service_id = service.id
+    ${filters.length ? "WHERE " + filters.join(" AND ") : ""}`, params, "service.display_order, service.id", pagination);
 }
 
 function findServiceIdentity(schemeId, value, connection = pool, byUuid = true) {
@@ -348,8 +367,34 @@ function findLatestVersion(schemeId, status, connection = pool) {
     WHERE scheme_id = ${ID} AND status = ? ORDER BY version_number DESC LIMIT 1`, [schemeId, status]);
 }
 
+async function findWorkspaceVersions(schemeId, requestedId, connection = pool) {
+  const selected = requestedId ? `id = ${ID}` : "status = 'draft'";
+  const [rows] = await connection.execute(`
+    (SELECT ${VERSION_FIELDS} FROM scheme_versions
+     WHERE scheme_id = ${ID} AND ${selected} ORDER BY version_number DESC LIMIT 1)
+    UNION ALL
+    (SELECT ${VERSION_FIELDS} FROM scheme_versions
+     WHERE scheme_id = ${ID} AND status = 'published' ORDER BY version_number DESC LIMIT 1)
+  `, requestedId ? [schemeId, requestedId, schemeId] : [schemeId, schemeId]);
+  return {
+    selected: rows.find(row => requestedId ? row.id === requestedId : row.status === "draft") ?? null,
+    published: rows.filter(row => row.status === "published").reduce((latest, row) =>
+      !latest || row.versionNumber > latest.versionNumber ? row : latest, null),
+  };
+}
+
+async function listLinkedServiceStatuses(versionIds, serviceId) {
+  const ids = [...new Set(versionIds.filter(Boolean))];
+  if (!ids.length) return [];
+  const [rows] = await pool.execute(`
+    SELECT CAST(scheme_version_id AS CHAR) AS versionId, status FROM scheme_services
+    WHERE scheme_version_id IN (${ids.map(() => ID).join(", ")}) AND service_id = ${ID}
+  `, [...ids, serviceId]);
+  return rows;
+}
+
 function findMasterService(connection, serviceId) {
-  return first(connection, `SELECT status FROM services WHERE id = ${ID} FOR SHARE`, [serviceId]);
+  return first(connection, `SELECT code, status FROM services WHERE id = ${ID} FOR SHARE`, [serviceId]);
 }
 
 function findMasterServiceByCode(connection, serviceCode) {
@@ -360,6 +405,14 @@ function findPaymentGateway(connection, gatewayCode) {
   return first(connection, `SELECT gateway_code AS code, classification, endpoint_suffix AS endpoint,
       enabled, callback_auth_confirmed AS callbackAuthConfirmed
     FROM payment_gateway_configs WHERE gateway_code = ? FOR SHARE`, [gatewayCode]);
+}
+
+async function listPaymentGateways(codes) {
+  if (!codes.length) return [];
+  const [rows] = await pool.execute(`SELECT gateway_code AS code, endpoint_suffix AS endpoint, enabled,
+      callback_auth_confirmed AS callbackAuthConfirmed
+    FROM payment_gateway_configs WHERE gateway_code IN (${codes.map(() => "?").join(", ")})`, codes);
+  return rows;
 }
 
 function findSchemeServiceByCode(connection, versionId, serviceCode) {
@@ -417,10 +470,12 @@ async function transaction(work, { consistentSnapshot = false } = {}) {
 
 export default {
   listSchemes, listVersions, listServices, findScheme, findVersion, insertScheme, updateScheme, updateSchemeStatus, updateDefault, insertDraft,
+  findSchemeCreation, findInitialVersion,
   initializeServices, findMasterService, findMasterServiceByCode, findPaymentGateway, findSchemeServiceByCode, findLinkedService, saveLinkedService, appendAudit, transaction,
   listAssignmentOptions, findAssignmentTarget, findCustomer, lockCustomers, saveAssignments, listAssignmentHistory,
   listAssignedCustomers, listAuditEvents,
   listServiceIdentities, listEligibleServices, findServiceIdentity, ensureServiceIdentity, findLatestVersion, hasLinkedServices,
+  listPaymentGateways,
   findAddMoneyConfiguration, saveAddMoneyConfiguration, findPublishedAddMoneyOverlap, publishVersion, cloneAddMoneyConfigurations,
-  listPublicationDomains,
+  listPublicationDomains, findWorkspaceVersions, listLinkedServiceStatuses,
 };

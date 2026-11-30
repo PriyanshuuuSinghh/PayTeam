@@ -16,8 +16,8 @@ export async function listAdminKycApplications(params = {}, signal) {
   return data.data;
 }
 
-export async function getAdminKycDetails(caseId) {
-  const { data } = await api.get(`${root}/${caseId}`);
+export async function getAdminKycDetails(caseId, signal) {
+  const { data } = await api.get(`${root}/${caseId}`, { signal });
   return data.data;
 }
 

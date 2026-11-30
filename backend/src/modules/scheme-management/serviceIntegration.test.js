@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
+import { parseServiceOptions } from "./schemeManagement.validator.js";
+
+const gateway = {
+  code: "PREMIUM_PG_3",
+  endpoint: "premium-pg-3",
+  enabled: 1,
+  callbackAuthConfirmed: 1,
+};
+const configured = {
+  NIXASOFT_PREMIUM_PG3_ENABLED: "true",
+  NIXASOFT_PREMIUM_PG3_API_TOKEN: "unit-test-token",
+  NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
+};
+
+test("only explicit, verified catalogue gateway mappings are accepted", () => {
+  assert.equal(verifiedGatewayCode("Diamond 4"), "PREMIUM_PG_3");
+  for (const service of ["Silver 1", "Silver 5", "Diamond 3", "Premium 5", "BBPS", "PREMIUM_PG_3"]) {
+    assert.deepEqual(serviceIntegration(service, gateway, configured), { status: "unverified", gatewayCode: null });
+  }
+  assert.deepEqual(serviceIntegration("ADD_MONEY", gateway, configured), { status: "managed_separately", gatewayCode: null });
+  assert.equal(serviceIntegration("Diamond 4", null, configured).status, "unregistered");
+  assert.equal(serviceIntegration("Diamond 4", { ...gateway, endpoint: "nixa-silver-1" }, configured).status, "unregistered");
+});
+
+test("registered gateways remain assignable for inactive setup when runtime configuration is unavailable", () => {
+  const candidates = [
+    serviceIntegration("Diamond 4", { ...gateway, enabled: 0 }, configured),
+    serviceIntegration("Diamond 4", { ...gateway, callbackAuthConfirmed: 0 }, configured),
+    serviceIntegration("Diamond 4", gateway, {}),
+    serviceIntegration("Diamond 4", gateway, { ...configured, NIXASOFT_TIMEOUT_MS: "999" }),
+  ];
+  assert.ok(candidates.every(integration => integration.status === "unavailable" && hasRegisteredIntegration(integration)));
+  assert.equal(serviceIntegration("Diamond 4", gateway, configured).status, "configured");
+  assert.equal(hasRegisteredIntegration(serviceIntegration("Silver 1", gateway, configured)), false);
+});
+
+test("catalogue searches retain existing bounded pagination and reject invalid filters", () => {
+  assert.deepEqual(parseServiceOptions({ view: "catalogue", search: " Diamond ", limit: "8", offset: "0" }),
+    { catalogue: true, search: "Diamond", limit: 8, offset: 0 });
+  assert.equal(parseServiceOptions({}).catalogue, false);
+  for (const query of [{ view: "unknown" }, { search: ["one", "two"] }, { search: "x".repeat(81) }, { offset: "-1" }]) {
+    assert.throws(() => parseServiceOptions(query), { statusCode: 400 });
+  }
+});

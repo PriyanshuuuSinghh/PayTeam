@@ -4,6 +4,11 @@ import { requireAuth } from "../../../middlewares/auth.middleware.js";
 
 const router = Router();
 
+router.get(["/roles/descendants", "/", "/:id"], (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+
 router.get("/roles/descendants", requireAuth, controller.getDescendantRoles);
 router.get("/", requireAuth, controller.getUsers);
 router.get("/:id", requireAuth, controller.getUserById);

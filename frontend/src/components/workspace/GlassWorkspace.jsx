@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, ChartNoAxesCombined, ChevronLeft, LogOut, Menu, Moon, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -40,8 +40,11 @@ function WorkspaceDialog({ title, close, drawer, children }) {
 export default function GlassWorkspace({ admin = false, permittedRoles = [], customerKycApproved = false, children }) {
   const { user, logout, adminLogout } = useAuth();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const reduced = useReducedMotion();
   const mainRef = useRef(null);
+  const positions = useRef(new Map());
+  const previousPath = useRef("");
   const [theme, setTheme] = useState(preferredTheme);
   const [collapsed, setCollapsed] = useState(false);
   const [dialog, setDialog] = useState("");
@@ -89,13 +92,46 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
     }, 220);
     return () => clearTimeout(timer);
   }, [location.key, location.hash, reduced]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!admin || location.hash) return;
-    mainRef.current?.scrollTo({ top: 0 });
-  }, [admin, location.pathname, location.hash]);
+    const panel = mainRef.current;
+    if (!panel) return;
+    const target = navigationType === "POP" ? positions.current.get(location.key) ?? 0 :
+      previousPath.current === location.pathname ? panel.scrollTop : 0;
+    previousPath.current = location.pathname;
+    let observer;
+    const stopRestoring = () => {
+      observer?.disconnect();
+      observer = undefined;
+    };
+    const restore = () => {
+      panel.scrollTop = target;
+      if (panel.scrollTop >= target) stopRestoring();
+    };
+    if (target > 0 && panel.firstElementChild) {
+      observer = new ResizeObserver(restore);
+      observer.observe(panel.firstElementChild);
+    }
+    restore();
+    const remember = () => {
+      // Retain the desired position while a route is still showing a shorter loading state.
+      if (observer && panel.scrollHeight - panel.clientHeight < target) return;
+      positions.current.set(location.key, panel.scrollTop);
+      if (positions.current.size > 40) positions.current.delete(positions.current.keys().next().value);
+    };
+    panel.addEventListener("scroll", remember);
+    panel.addEventListener("wheel", stopRestoring, { passive: true });
+    panel.addEventListener("pointerdown", stopRestoring);
+    return () => {
+      stopRestoring();
+      panel.removeEventListener("scroll", remember);
+      panel.removeEventListener("wheel", stopRestoring);
+      panel.removeEventListener("pointerdown", stopRestoring);
+    };
+  }, [admin, location.key, location.pathname, location.hash, navigationType]);
   function nav(drawer) {
     function renderLink({ label, to, icon: Icon, active }) {
-      const preload = admin && (to === "/admin/users" || to === "/admin/kyc") ? () => preloadAdminPage(to) : undefined;
+      const preload = admin ? () => preloadAdminPage(to) : undefined;
       return <Link key={to} to={to} title={label} aria-label={label} aria-current={active ? "page" : undefined}
         onPointerEnter={preload} onFocus={preload} onClick={() => setDialog("")}>
         {active && (admin ? <span className="gw-active-pill" /> :
@@ -111,7 +147,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
           {label && <h2 className="gw-admin-nav-heading">{label}</h2>}
           {items.map(({ label: itemLabel, path, icon }) => renderLink({
             label: itemLabel, to: path, icon,
-            active: path === "/admin/users" ? inUsers && !activeRole : adminPath === path,
+            active: path === "/admin/users" ? inUsers && !activeRole : adminPath === path || adminPath.startsWith(path + "/"),
           }))}
           {label === "Customer Management" && inUsers && permittedRoles.length > 0 && (
             <div className="gw-admin-role-links" role="group" aria-label="Permitted role directories">

@@ -1,12 +1,15 @@
 import { useEffect, useRef } from "react";
 
-export default function FormDialog({ title, close, wide, children }) {
+export default function FormDialog({ title, close, wide, children, returnFocusRef }) {
   const ref = useRef(null);
   useEffect(() => {
     const element = ref.current;
     element.showModal();
-    return () => element.close();
-  }, []);
+    return () => {
+      element.close();
+      if (returnFocusRef?.current?.isConnected) returnFocusRef.current.focus({ preventScroll: true });
+    };
+  }, [returnFocusRef]);
   return <dialog ref={ref} aria-label={title} className={"gw-form-dialog" + (wide ? " gw-wide" : "")}
     onCancel={event => { event.preventDefault(); close(); }}
     onClick={event => {

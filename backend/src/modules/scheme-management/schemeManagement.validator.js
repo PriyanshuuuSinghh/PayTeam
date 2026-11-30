@@ -29,6 +29,15 @@ function parseSchemeListQuery(query) {
   return { ...parsePagination(paginationQuery), search: search.trim(), status };
 }
 
+function parseServiceOptions(query) {
+  const { view, search = "", ...page } = query;
+  if ((view !== undefined && view !== "catalogue") ||
+      typeof search !== "string" || [...search.trim()].length > 80) {
+    throw new ApiError(400, "Invalid service catalogue filters");
+  }
+  return { ...parsePagination(page), search: search.trim(), catalogue: view === "catalogue" };
+}
+
 function requireFields(body, allowed) {
   if (!body || typeof body !== "object" || Array.isArray(body) || !Object.keys(body).length ||
       Object.keys(body).some((key) => !allowed.includes(key))) {
@@ -39,27 +48,35 @@ function requireFields(body, allowed) {
 function parseMetadata(body) {
   const metadata = {};
   if (Object.hasOwn(body, "name")) {
-    if (typeof body.name !== "string" || !body.name.trim() || [...body.name.trim()].length > 150) {
-      throw new ApiError(400, "Name must contain 1 to 150 characters");
+    const name = typeof body.name === "string" ? body.name.trim().normalize("NFC") : "";
+    if (!/[^\s\p{Cf}]/u.test(name) || /[\p{Cc}\p{Cs}]/u.test(name) || [...name].length > 150) {
+      throw metadataError("name", "Enter a scheme name of 1 to 150 characters without control characters.");
     }
-    metadata.name = body.name.trim();
+    metadata.name = name;
   }
   if (Object.hasOwn(body, "description")) {
-    if (body.description !== null && (typeof body.description !== "string" || [...body.description.trim()].length > 500)) {
-      throw new ApiError(400, "Description must be null or up to 500 characters");
+    if (body.description !== null && (typeof body.description !== "string" ||
+        /[\p{Cs}\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/u.test(body.description) ||
+        [...body.description.trim()].length > 500)) {
+      throw metadataError("description", "Enter a description of up to 500 characters.");
     }
     metadata.description = body.description?.trim() || null;
   }
   return metadata;
 }
 
+function metadataError(field, message) {
+  return new ApiError(400, message, [{ field, message }]);
+}
+
 function parseCreate(body) {
   requireFields(body, ["code", "name", "description"]);
-  if (typeof body.code !== "string" || !/^[A-Z][A-Z0-9_-]{0,39}$/.test(body.code) || body.code.startsWith("LEGACY-")) {
+  if (Object.hasOwn(body, "code") && (typeof body.code !== "string" ||
+      !/^[A-Z][A-Z0-9_-]{0,39}$/.test(body.code) || body.code.startsWith("LEGACY-"))) {
     throw new ApiError(400, "Enter a valid uppercase scheme code outside the LEGACY- namespace");
   }
   const metadata = parseMetadata(body);
-  if (!metadata.name) throw new ApiError(400, "Name is required");
+  if (!metadata.name) throw metadataError("name", "Scheme name is required.");
   return { code: body.code, name: metadata.name, description: metadata.description ?? null };
 }
 
@@ -92,4 +109,4 @@ function parseAssignment(body, customerId) {
   return { schemeId, customerIds };
 }
 
-export { parseId, parsePagination, parseSchemeListQuery, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment };
+export { parseId, parsePagination, parseSchemeListQuery, parseServiceOptions, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment };

@@ -1,10 +1,11 @@
-import React, { useCallback, useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
 import { ArrowDownToLine, BarChart3, CalendarDays, Plus, Users, Wallet } from "lucide-react";
 import { Card, CardContent } from "../../../components/ui/card";
 import { BusinessInsights } from "./BusinessInsights";
 import { MetricFreshness } from "./MetricFreshness";
-import { useDashboardMetric } from "../hooks/useDashboardMetric";
+import { useAdminMetric } from "../hooks/useAdminMetric";
 import { fetchBusinessPerformance } from "../services/adminApi";
 
 import { formatMoney } from "../../../components/workspace/format";
@@ -51,14 +52,31 @@ function BusinessMetric({ title, icon: Icon, accent, value, detail, change, fres
 const loadPerformance = (signal, filter) => fetchBusinessPerformance(filter, signal);
 
 export function BusinessPerformance() {
-  const [filter, setFilter] = useState({ period: "24h" });
+  const [params, setParams] = useSearchParams();
+  const period = params.get("period");
+  const appliedStart = params.get("startDate");
+  const appliedEnd = params.get("endDate");
+  const filter = useMemo(() => {
+    if (period === "custom" && /^\d{4}-\d{2}-\d{2}$/.test(appliedStart) && /^\d{4}-\d{2}-\d{2}$/.test(appliedEnd)) {
+      return { period, startDate: appliedStart, endDate: appliedEnd };
+    }
+    return { period: periods.some(item => item.value === period) ? period : "24h" };
+  }, [period, appliedStart, appliedEnd]);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const [completedVersion, setCompletedVersion] = useState(null);
   const [customOpen, setCustomOpen] = useState(false);
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const onComplete = useCallback((_at, version) => setCompletedVersion(version), []);
-  const currentResult = useDashboardMetric(loadPerformance, 60_000, { params: filter, refreshVersion, onComplete });
+  const [startDate, setStartDate] = useState(appliedStart ?? "");
+  const [endDate, setEndDate] = useState(appliedEnd ?? "");
+  function setFilter(next) {
+    setParams(current => {
+      const nextParams = new URLSearchParams(current);
+      if (next.period === "24h") nextParams.delete("period"); else nextParams.set("period", next.period);
+      for (const key of ["startDate", "endDate"]) {
+        if (next[key]) nextParams.set(key, next[key]); else nextParams.delete(key);
+      }
+      return nextParams;
+    });
+  }
+  const currentResult = useAdminMetric("performance", loadPerformance, 60_000, { params: filter, refreshVersion });
   const signups = currentResult?.data?.signups;
   const wallet = currentResult?.data?.walletBalance;
   const window = currentResult.data?.window;
@@ -66,7 +84,7 @@ export function BusinessPerformance() {
 
   return <>
     <div className="flex justify-end">
-      <button type="button" className="gw-chip" disabled={completedVersion !== refreshVersion}
+      <button type="button" className="gw-chip" disabled={currentResult.fetching}
         onClick={() => setRefreshVersion(version => version + 1)}>
         Refresh business metrics
       </button>
@@ -101,7 +119,13 @@ export function BusinessPerformance() {
             aria-expanded={customOpen}
             aria-controls="business-performance-date-range"
             title={filter.period === "custom" ? `${filter.startDate} to ${filter.endDate} (IST)` : "Custom date range"}
-            onClick={() => setCustomOpen((open) => !open)}
+            onClick={() => {
+              if (!customOpen && filter.period === "custom") {
+                setStartDate(filter.startDate);
+                setEndDate(filter.endDate);
+              }
+              setCustomOpen(open => !open);
+            }}
             className={`rounded-full p-2 ${focus} ${filter.period === "custom" ? "admin-glass-selected bg-blue-800 text-white" : "admin-glass-control text-blue-800 hover:bg-blue-50"}`}
           >
             <CalendarDays aria-hidden="true" className="size-4" />

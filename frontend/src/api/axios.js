@@ -1,4 +1,5 @@
 import axios from "axios";
+import { isCurrentRequestCredential } from "./sessionState";
 
 /**
  * Centralized PayTeam Axios Client
@@ -14,6 +15,11 @@ const api = axios.create({
   timeout: 15000,
 });
 
+function hasChangedAdminCredential(config) {
+  return config?.payteamAdminCredential &&
+    !isCurrentRequestCredential(config.payteamAdminCredential, localStorage.getItem("accessToken"));
+}
+
 // Request Interceptor: Attach JWT Access Token
 api.interceptors.request.use(
   (config) => {
@@ -21,17 +27,27 @@ api.interceptors.request.use(
     if (token && !config.headers.Authorization) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    if (window.location.pathname.startsWith("/admin/") && config.headers.Authorization === `Bearer ${token}` && token) {
+      config.payteamAdminCredential = config.headers.Authorization;
+    }
     return config;
   },
-  (error) => Promise.reject(error)
+  (error) => { throw error; },
+  { synchronous: true }
 );
 
 // Response Interceptor: Global 401 / 403 Error Handling & Session Expiry
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (hasChangedAdminCredential(response.config)) throw new axios.CanceledError("Admin session changed");
+    return response;
+  },
   (error) => {
+    if (hasChangedAdminCredential(error.config)) return Promise.reject(new axios.CanceledError("Admin session changed"));
     const status = error.response?.status;
     const url = error.config?.url || "";
+    const authorization = error.config?.headers?.get?.("Authorization") ?? error.config?.headers?.Authorization;
+    const current = isCurrentRequestCredential(authorization, localStorage.getItem("accessToken"));
 
     const isPublicAuthRoute =
       url.includes("/auth/login") ||
@@ -40,7 +56,7 @@ api.interceptors.response.use(
       url.includes("/auth/reset-password");
 
     // Handle token expiry / invalid token on protected endpoints
-    if (status === 401 && !isPublicAuthRoute) {
+    if (status === 401 && !isPublicAuthRoute && current) {
       localStorage.removeItem("accessToken");
       localStorage.removeItem("user");
       localStorage.removeItem("adminUser");
@@ -58,6 +74,9 @@ api.interceptors.response.use(
 
     if (status === 403) {
       console.warn("PayTeam API 403 Forbidden:", url);
+      if (current && window.location.pathname.startsWith("/admin")) {
+        window.dispatchEvent(new Event("payteam:admin-permission-check"));
+      }
     }
 
     return Promise.reject(error);

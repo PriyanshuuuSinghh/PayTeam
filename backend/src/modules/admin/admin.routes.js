@@ -16,11 +16,15 @@ import { getBusinessInsights } from "./businessPerformance/businessInsights.js";
 import { getAccountSummary } from "./businessPerformance/accountSummary.js";
 
 const router = Router();
+router.use((_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
 
 router.get("/account-summary", requireActiveAdmin, async (_req, res, next) => {
   try {
     const data = await getAccountSummary();
-    res.set("Cache-Control", "no-store").json(new ApiResponse(200, data));
+    res.json(new ApiResponse(200, data));
   } catch (error) {
     next(error);
   }
@@ -29,7 +33,7 @@ router.get("/account-summary", requireActiveAdmin, async (_req, res, next) => {
 router.get("/business-insights", requireActiveAdmin, async (req, res, next) => {
   try {
     const data = await getBusinessInsights(req.query);
-    res.set("Cache-Control", "no-store").json(new ApiResponse(200, data));
+    res.json(new ApiResponse(200, data));
   } catch (error) {
     next(error);
   }
@@ -38,14 +42,13 @@ router.get("/business-insights", requireActiveAdmin, async (req, res, next) => {
 router.get("/business-performance", requireActiveAdmin, async (req, res, next) => {
   try {
     const data = await getBusinessPerformance(req.query);
-    res.set("Cache-Control", "no-store").json(new ApiResponse(200, data));
+    res.json(new ApiResponse(200, data));
   } catch (error) {
     next(error);
   }
 });
 
 router.get("/platform-health", requireActiveAdmin, (_req, res) => {
-  res.set("Cache-Control", "no-store");
   res.json(new ApiResponse(200, { apiLatency: requestLatency.snapshot(), idtoErrors: getIdtoErrors() }));
 });
 

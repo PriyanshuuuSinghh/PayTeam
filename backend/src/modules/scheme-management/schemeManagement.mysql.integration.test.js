@@ -44,6 +44,17 @@ test("scheme management on the disposable MySQL upgrade fixture", {
   const { default: pool } = await import("../../config/db.js");
   t.after(() => pool.end());
   const { default: model } = await import("./schemeManagement.model.js");
+  // Exercise scheme configuration and publication without loading provider credentials or mounting payment routes.
+  Object.assign(process.env, {
+    NIXASOFT_PREMIUM_PG3_ENABLED: "true",
+    NIXASOFT_PREMIUM_PG3_API_TOKEN: "isolated-fixture-token",
+    NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
+    NIXASOFT_TIMEOUT_MS: "15000",
+  });
+  const readGateway = model.findPaymentGateway;
+  t.mock.method(model, "findPaymentGateway", (db, code) => code === "PREMIUM_PG_3"
+    ? { code, endpoint: "premium-pg-3", enabled: 1, callbackAuthConfirmed: 1 }
+    : readGateway(db, code));
   const { default: router } = await import("../admin/admin.routes.js");
   const { default: previewRoutes } = await import("./pricingPreview.routes.js");
   const { notFound, errorHandler } = await import("../../middlewares/error.middleware.js");
@@ -161,9 +172,10 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const [[bbps]] = await connection.query("SELECT CAST(id AS CHAR) AS id FROM services WHERE code = 'BBPS'");
     await request(`${servicesPath}/${bbps.id}`, 409, { method: "PUT", body: { status: 1 } });
     await request(`${servicesPath}/18446744073709551615`, 404, { method: "PUT", body: { status: 0 } });
-    const enabled = await request(`${servicesPath}/${diamondId}`, 200, { method: "PUT", body: { status: 1 } });
-    assert.equal(enabled.status, 1);
-    await request(`${servicesPath}/${diamondId}`, 200, { method: "PUT", body: { status: 1 } });
+    await request(`${servicesPath}/${diamondId}`, 409, { method: "PUT", body: { status: 1 } });
+    const linked = await request(`${servicesPath}/${diamondId}`, 200, { method: "PUT", body: { status: 0 } });
+    assert.equal(linked.status, 0);
+    await request(`${servicesPath}/${diamondId}`, 200, { method: "PUT", body: { status: 0 } });
   });
 
   await t.test("enforces duplicate and foreign-key constraints and freezes published and retired configurations", async () => {
@@ -180,6 +192,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     ), fkError);
 
     // Set up a legacy published fixture independently of the new pricing workflow.
+    await connection.execute("UPDATE scheme_services SET status = 1 WHERE scheme_version_id = ? AND service_id = ?", [firstDraft.id, diamondId]);
     await assert.rejects(connection.execute("UPDATE scheme_versions SET status = 'published' WHERE id = ?", [firstDraft.id]),
       { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
     await connection.execute("UPDATE scheme_versions SET status = 'published', published_by = ?, published_at = NOW() WHERE id = ?",
@@ -217,7 +230,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     ]);
     assert.ok(events.every((event) => event.actor === actor));
     assert.deepEqual(events[2].previousState, { code: input.code, name: input.name, status: 0, description: "Initial" });
-    assert.deepEqual(events[8].newState, { serviceId: diamondId, status: 1 });
+    assert.deepEqual(events[8].newState, { serviceId: diamondId, status: 0 });
     assert.equal(events[9].newState.sourceVersionId, firstDraft.id);
     await assert.rejects(connection.execute("UPDATE scheme_audit_events SET action = 'EDITED' WHERE id = ?", [events[0].id]), immutable);
     await assert.rejects(connection.execute("DELETE FROM scheme_audit_events WHERE id = ?", [events[0].id]), immutable);
@@ -481,7 +494,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const path = `/${scheme.id}/versions/${scheme.initialVersion.id}`;
     const identityPath = `/${scheme.id}/services`;
     assert.deepEqual((await request(identityPath, 200)).items, []);
-    assert.equal((await request(`?search=${scheme.id}`, 200)).items[0].id, scheme.id);
+    assert.ok((await request(`?search=${scheme.id}&limit=100`, 200)).items.some(item => item.id === scheme.id));
     assert.equal((await request(`?search=Pricing%20${suffix}&status=inactive`, 200)).items[0].id, scheme.id);
     const additions = await Promise.all(Array.from({ length: 4 }, () =>
       request(identityPath, 200, { method: "POST", body: { serviceId: diamondId } })));
@@ -500,7 +513,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     assert.deepEqual(operators.map(({ code }) => code), ["MASTERCARD", "RUPAY", "VISA", "UPI"]);
     assert.ok(operators.every(({ pricing, approved }) => pricing === null && approved));
     await request(path + "/publish", 409, { method: "POST" });
-    await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
+    await request(servicePath, 409, { method: "PUT", body: { status: 1 } });
     await request(path + "/publish", 409, { method: "POST" });
     const pricePath = opsPath + "/" + operators[0].id + "/pricing";
     const rules = {
@@ -520,6 +533,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
         charge: { type: "percentage", value: "0.125" }, cashback: { type: "disabled" },
       } });
     }
+    await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
 
     // Use an inactive service outside the catalogue suite's verified Diamond 4 / BBPS fixtures.
     const [[inactive]] = await connection.query("SELECT CAST(id AS CHAR) AS id FROM services WHERE code = 'DTH'");
@@ -591,7 +605,6 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const versionPath = `/${scheme.id}/versions/${scheme.initialVersion.id}`;
     const diamond = await request(`/${scheme.id}/services`, 200, { method: "POST", body: { serviceId: diamondId } });
     const servicePath = versionPath + "/services/" + diamond.serviceId;
-    await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
     const operators = await request(servicePath + "/operators", 200);
     const operator = operators[0];
     const inputs = { serviceId: diamond.serviceId, operatorId: operator.id, amount: "100.01" };
@@ -622,6 +635,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
           method: "PUT", body: item.id === operator.id ? rules : { charge: disabled, cashback: disabled },
         });
       }
+      await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
       const published = await request(versionPath + "/publish", 200, { method: "POST" });
       await simulate(409, { ...inputs, operatorId: "18446744073709551615" });
       await simulate(409, { ...inputs, serviceId: "18446744073709551615" });

@@ -12,7 +12,7 @@ function respond(read, status = 200) {
 
 const listSchemes = respond((req) => service.listSchemes(req.query));
 const getScheme = respond((req) => service.getScheme(req.params.schemeId));
-const createScheme = respond((req) => service.createScheme(req.body, req.user.id), 201);
+const createScheme = respond((req) => service.createScheme(req.body, req.user.id, req.get("Idempotency-Key")), 201);
 const updateScheme = respond((req) => service.updateScheme(req.params.schemeId, req.body, req.user.id));
 const listAssignedCustomers = respond((req) => service.listAssignedCustomers(req.params.schemeId, req.query));
 const listAuditEvents = respond((req) => service.listAuditEvents(req.params.schemeId, req.query));

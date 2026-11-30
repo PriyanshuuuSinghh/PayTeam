@@ -1,58 +1,63 @@
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import FormDialog from "../../../components/workspace/FormDialog";
+import { refreshAdminQueries } from "../adminQueryClient";
 import { assignCustomerSchemes, fetchCustomerSchemeResolution, fetchSchemeAssignmentOptions } from "../services/adminApi";
 import { readSchemeManager } from "../services/schemeManagerApi";
+import { isSchemeCustomerList, schemeReadKey } from "../services/schemeQueryKeys";
+
+const activeSchemePage = (scheme) => ({ items: scheme.status === 1 ? [scheme] : [] });
 
 export default function SchemeAssignmentModal({ customers, onClose, onAssigned, preferredSchemeId }) {
   const customerId = customers.length === 1 ? String(customers[0].id) : null;
+  const client = useQueryClient();
   const [offset, setOffset] = useState(0);
-  const [page, setPage] = useState(null);
   const [schemeId, setSchemeId] = useState(preferredSchemeId ?? "");
-  const [resolution, setResolution] = useState(null);
-  const [resolutionUnavailable, setResolutionUnavailable] = useState(false);
-  const [loadingError, setLoadingError] = useState("");
   const [savingError, setSavingError] = useState("");
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const request = preferredSchemeId
-      ? readSchemeManager(`/${preferredSchemeId}`, controller.signal).then((scheme) => ({ items: scheme.status === 1 ? [scheme] : [] }))
-      : fetchSchemeAssignmentOptions(offset, controller.signal);
-    request.then(setPage).catch((error) => {
-      if (controller.signal.aborted) return;
-      setLoadingError(error.response?.status === 404 ? "Scheme assignments are unavailable." : "Unable to load active schemes.");
-    });
-    return () => controller.abort();
-  }, [offset, preferredSchemeId]);
-
-  useEffect(() => {
-    if (!customerId) return;
-    const controller = new AbortController();
-    fetchCustomerSchemeResolution(customerId, controller.signal).then(setResolution).catch(() => {
-      if (!controller.signal.aborted) setResolutionUnavailable(true);
-    });
-    return () => controller.abort();
-  }, [customerId]);
+  const savingRef = useRef(false);
+  const options = useQuery(preferredSchemeId ? {
+    queryKey: schemeReadKey(`/${preferredSchemeId}`),
+    queryFn: ({ signal }) => readSchemeManager(`/${preferredSchemeId}`, signal),
+    select: activeSchemePage,
+  } : {
+    queryKey: ["scheme-assignment-options", offset],
+    queryFn: ({ signal }) => fetchSchemeAssignmentOptions(offset, signal),
+  });
+  const current = useQuery({
+    queryKey: ["scheme-assignment-resolution", customerId],
+    queryFn: ({ signal }) => fetchCustomerSchemeResolution(customerId, signal),
+    enabled: Boolean(customerId),
+  });
+  const page = options.isError ? null : options.data;
+  const resolution = current.isError ? null : current.data;
+  const loadingError = options.isError && (options.error.response?.status === 404
+    ? "Scheme assignments are unavailable." : "Unable to load active schemes.");
 
   function changePage(nextOffset) {
     setSchemeId("");
-    setPage(null);
     setOffset(nextOffset);
   }
 
   async function submit(event) {
     event.preventDefault();
-    if (!page?.items.some((scheme) => scheme.id === schemeId) || saving) return;
+    if (!page?.items.some((scheme) => scheme.id === schemeId) || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setSavingError("");
     try {
-      const changed = await assignCustomerSchemes(customers.map(({ id }) => String(id)), schemeId);
+      const ids = new Set(customers.map(({ id }) => String(id)));
+      const changed = await assignCustomerSchemes([...ids], schemeId);
+      if (changed) void refreshAdminQueries(client, {
+        predicate: ({ queryKey }) => isSchemeCustomerList(queryKey) ||
+          (queryKey[0] === "scheme-assignment-resolution" && ids.has(queryKey[1])),
+      });
       toast.success(changed ? `Scheme assigned to ${changed} ${changed === 1 ? "customer" : "customers"}.` : "The selected scheme was already assigned.");
       onAssigned();
     } catch (error) {
       setSavingError(error.response?.data?.message || "Unable to save the assignment. Verify the current assignment before retrying.");
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -69,7 +74,7 @@ export default function SchemeAssignmentModal({ customers, onClose, onAssigned, 
           <p>Assigned scheme: {resolution.assignedScheme?.name || "Unassigned"}</p>
           <p>Effective scheme: {resolution.effectiveScheme.name}{resolution.source === "default" ? " (default fallback)" : ""}</p>
         </div>}
-        {resolutionUnavailable && !loadingError && <p role="status" className="text-xs text-slate-600">Current assignment could not be loaded.</p>}
+        {current.isError && !loadingError && <p role="status" className="text-xs text-slate-600">Current assignment could not be loaded.</p>}
         {loadingError ? <p role="alert">{loadingError}</p> : !page ? <p role="status">Loading active schemes…</p> : page.items.length === 0 ? (
           <p role="status">{preferredSchemeId ? "The selected scheme is inactive." : "No active schemes on this page."}</p>
         ) : preferredSchemeId ? (

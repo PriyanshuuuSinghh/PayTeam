@@ -102,8 +102,8 @@ export async function fetchBusinessInsights(params, signal) {
 }
 
 
-export const fetchBackendDescendantRoles = async () => {
-  const response = await api.get("/users/roles/descendants");
+export const fetchBackendDescendantRoles = async ({ signal } = {}) => {
+  const response = await api.get("/users/roles/descendants", { signal });
   return response.data;
 };
 

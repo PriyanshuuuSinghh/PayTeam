@@ -3,7 +3,7 @@ import { ClipboardCheck, Headphones, RotateCcw, Scale, Users } from "lucide-reac
 import { Link } from "react-router-dom";
 import { Card, CardContent } from "../../../components/ui/card";
 import { getKycQueueSummary } from "../services/adminKycApi";
-import { useDashboardMetric } from "../hooks/useDashboardMetric";
+import { useAdminMetric } from "../hooks/useAdminMetric";
 import { MetricFreshness } from "./MetricFreshness";
 
 const number = new Intl.NumberFormat("en-IN");
@@ -66,7 +66,7 @@ function QueueCard({ title, icon: Icon, children }) {
 }
 
 export function OperationalQueues() {
-  const metric = useDashboardMetric(getKycQueueSummary, 30_000, { invalidateOn: "payteam:kyc-reviewed" });
+  const metric = useAdminMetric("kyc-queue", getKycQueueSummary, 30_000);
   const { data: summary, failed, retry } = metric;
 
   return (

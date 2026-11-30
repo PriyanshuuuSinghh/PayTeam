@@ -1,4 +1,6 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { refreshAdminQueries } from '../adminQueryClient';
 import { toast } from 'sonner';
 import {
   fetchBackendUsers,
@@ -7,77 +9,36 @@ import {
   updateBackendUser
 } from '../services/adminApi';
 
-export function useAdminDashboard(directoryOpen) {
-  // Real Database Users State
-  const [users, setUsers] = useState([]);
-  const [isLoadingUsers, setIsLoadingUsers] = useState(true);
-  const [lastUserLoad, setLastUserLoad] = useState(null);
-  const [userLoadError, setUserLoadError] = useState(null);
-  const [rolesUnavailable, setRolesUnavailable] = useState(false);
-  const [permittedRoles, setPermittedRoles] = useState([]);
-  const [selectedRoleId, setSelectedRoleId] = useState("");
-  const userLoadRequestRef = useRef(0);
+const noRows = [];
 
-  // Search & Filter State
-  const [memberSearch, setMemberSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
-
-  // Modals
+export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: memberSearch, status: statusFilter }) {
+  const client = useQueryClient();
+  const roles = useQuery({
+    queryKey: ['admin-directory', 'roles'],
+    queryFn: async ({ signal }) => {
+      const response = await fetchBackendDescendantRoles({ signal });
+      return Array.isArray(response?.data) ? response.data : [];
+    },
+    enabled: showRoles || Boolean(requestedRoleId),
+  });
+  const permittedRoles = roles.data ?? noRows;
+  const selected = permittedRoles.find(role => String(role.id) === requestedRoleId);
+  const selectedRoleId = selected ? String(selected.id) : '';
+  const key = metricParams ? new URLSearchParams(metricParams).toString() : selectedRoleId;
+  const directory = useQuery({
+    queryKey: ['admin-directory', 'users', key],
+    enabled: !requestedRoleId || Boolean(selectedRoleId || metricParams),
+    queryFn: async ({ signal }) => {
+      const response = await fetchBackendUsers(metricParams ?? (selectedRoleId ? { roleId: selectedRoleId } : {}), { signal });
+      if (!Array.isArray(response?.data)) throw new Error('Invalid directory response');
+      return response.data;
+    },
+  });
+  const users = directory.data ?? noRows;
   const [actionModalUser, setActionModalUser] = useState(null);
   const [addAgentModalOpen, setAddAgentModalOpen] = useState(false);
 
-  // Fetch real users from backend API
-  const loadUsers = useCallback(async (roleId, metricParams) => {
-    const requestId = ++userLoadRequestRef.current;
-    const key = metricParams ? new URLSearchParams(metricParams).toString() : String(roleId ?? "");
-    try {
-      setIsLoadingUsers(true);
-      setUserLoadError(null);
-      const res = await fetchBackendUsers(metricParams ?? (roleId ? { roleId } : {}));
-      if (requestId !== userLoadRequestRef.current) return;
-      if (!Array.isArray(res?.data)) throw new Error("Invalid directory response");
-      setUsers(res.data);
-      setLastUserLoad({ roleId: key, at: new Date() });
-    } catch (err) {
-      if (requestId !== userLoadRequestRef.current) return;
-      setUsers([]);
-      const message = err?.response?.data?.message || "Unable to load users. Please try again.";
-      setUserLoadError({ roleId: key, message });
-      toast.error(message);
-      if (import.meta.env.DEV) {
-        console.warn("Admin user directory request failed", {
-          method: "GET",
-          endpoint: "/api/users",
-          status: err?.response?.status,
-          code: err?.response?.data?.code,
-        });
-      }
-    } finally {
-      if (requestId === userLoadRequestRef.current) setIsLoadingUsers(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!directoryOpen) return;
-    let mounted = true;
-    fetchBackendDescendantRoles().then((response) => {
-      const roles = Array.isArray(response?.data) ? response.data : [];
-      if (!mounted) return;
-      setRolesUnavailable(false);
-      setPermittedRoles(roles);
-    }).catch(() => {
-      if (mounted) setRolesUnavailable(true);
-    });
-    return () => { mounted = false; };
-  }, [directoryOpen]);
-
-  // Current active view heading helper
-  const getCurrentRoleTitle = useCallback(() => {
-    if (selectedRoleId) {
-      return permittedRoles.find((role) => String(role.id) === String(selectedRoleId))?.name || 'User';
-    }
-    return 'All Users';
-  }, [selectedRoleId, permittedRoles]);
+  const getCurrentRoleTitle = () => selected?.name || 'All Users';
 
   // Filtered members list based on real backend data
   const filteredMembers = useMemo(() => {
@@ -123,17 +84,18 @@ export function useAdminDashboard(directoryOpen) {
 
         const res = await createBackendUser(payload);
         if (res && res.data) {
-          setUsers((prev) => [res.data, ...prev]);
+          await refreshAdminQueries(client, { queryKey: ['admin-directory', 'users'] });
           toast.success("User created successfully.");
           return res.data;
         }
       } catch (err) {
+        if (err.code === 'ERR_CANCELED') return;
         const errMsg =
           err.response?.data?.message || err.message || 'Failed to onboard agent';
         toast.error(errMsg);
       }
     },
-    []
+    [client]
   );
 
   // Real backend user details update
@@ -142,19 +104,19 @@ export function useAdminDashboard(directoryOpen) {
       try {
         const res = await updateBackendUser(userId, updatedFields);
         if (res && res.data) {
-          setUsers((prev) =>
-            prev.map((u) => (u.id === userId ? { ...u, ...res.data } : u))
-          );
+          await refreshAdminQueries(client, { queryKey: ['admin-directory', 'users'] });
+          void refreshAdminQueries(client, { queryKey: ['admin-directory', 'profile', String(userId)], exact: true });
           toast.success("User profile updated successfully.");
           setActionModalUser(null);
         }
       } catch (err) {
+        if (err.code === 'ERR_CANCELED') return;
         const errMsg =
           err.response?.data?.message || err.message || 'Failed to update agent details';
         throw new Error(errMsg);
       }
     },
-    []
+    [client]
   );
 
   // Export Real Users to CSV
@@ -190,22 +152,17 @@ export function useAdminDashboard(directoryOpen) {
     // Navigation
     permittedRoles,
     selectedRoleId,
-    setSelectedRoleId,
-    rolesUnavailable,
+    rolesUnavailable: roles.isError,
     getCurrentRoleTitle,
 
     // Real Data & Stats
     filteredMembers,
-    isLoadingUsers,
-    lastUserLoad,
-    userLoadError,
-    loadUsers,
-
-    // Filters
-    memberSearch,
-    setMemberSearch,
-    statusFilter,
-    setStatusFilter,
+    isLoadingUsers: directory.isLoading,
+    lastUserLoad: directory.data ? { roleId: key } : null,
+    userLoadError: directory.error ? {
+      roleId: key, message: directory.error.response?.data?.message || 'Unable to load users. Please try again.',
+    } : null,
+    loadUsers: directory.refetch,
 
     // Modals
     actionModalUser,

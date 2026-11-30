@@ -27,6 +27,12 @@ test("scheme input validation restricts metadata and validates identifiers, pagi
   assert.throws(() => parsePagination({ limit: ["1", "2"] }), invalid);
   assert.throws(() => parsePagination({ offset: "100001" }), invalid);
   assert.deepEqual(parseCreate({ code: "SCHEME_1", name: " Name " }), { code: "SCHEME_1", name: "Name", description: null });
+  assert.deepEqual(parseCreate({ name: " Cafe\u0301 ", description: " " }), { code: undefined, name: "Café", description: null });
+  for (const name of ["\u200B", "Name\u0000", "𐐀".repeat(151)]) {
+    assert.throws(() => parseCreate({ name }), { statusCode: 400, errors: [{ field: "name",
+      message: "Enter a scheme name of 1 to 150 characters without control characters." }] });
+  }
+  assert.equal(parseCreate({ name: "𐐀".repeat(150) }).name.length, 300);
   for (const body of [{ code: "LEGACY-25", name: "Name" }, { code: "lower", name: "Name" },
     { code: "X", name: "" }, { code: "X", name: "Name", status: 1 }, { code: "X", name: "Name", description: 1 }]) {
     assert.throws(() => parseCreate(body), invalid);
@@ -38,6 +44,13 @@ test("scheme input validation restricts metadata and validates identifiers, pagi
   assert.equal(parseConfiguration({ status: 0 }), 0);
   assert.throws(() => parseConfiguration({ status: "1" }), invalid);
   assert.throws(() => validateEmptyAction({ status: "published" }), invalid);
+});
+
+test("scheme creation validates the idempotency key before acquiring a connection", (t) => {
+  const transaction = t.mock.method(model, "transaction", () => assert.fail("Invalid fields must not reach the database"));
+  assert.throws(() => service.createScheme({ name: "Scheme" }, "1", "short"), { statusCode: 400, code: "SCHEME_CREATION_KEY_INVALID" });
+  assert.throws(() => service.createScheme({ name: "Scheme", code: "CLIENT_CODE" }, "1", "abc12345"), { statusCode: 400 });
+  assert.equal(transaction.mock.callCount(), 0);
 });
 
 test("Add Money configuration saves against a draft version and writes its before/after scheme audit event", async (t) => {
@@ -226,7 +239,7 @@ test("scheme admin routes enforce existing authentication and the feature flag",
   assert.equal((await request("/1/versions/1/publish", { method: "POST", id: "1", body: { unexpected: true } })).status, 400);
   assert.equal((await request("/customers/assignments", { method: "PUT", id: "1", body: { schemeId: "1", customerIds: [] } })).status, 400);
   t.mock.method(model, "findScheme", async (id) => ({ id }));
-  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ selected: null, published: null }));
   const services = t.mock.method(model, "listServiceIdentities", async () => {
     throw Object.assign(new Error("Private database details"), {
       code: "ER_NO_SUCH_TABLE", sqlMessage: "Table 'payteam_kyc.scheme_service_identities' doesn't exist",
