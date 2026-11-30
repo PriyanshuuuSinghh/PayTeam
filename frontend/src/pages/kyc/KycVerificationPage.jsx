@@ -409,7 +409,7 @@ export function KycVerificationPage() {
       setIsLoadingKycStatus(true);
       setKycStatusError("");
       try {
-        const response = await getKycStatus();
+        const response = await getKycStatus(undefined, { includeSubmission: true });
         if (cancelled) return;
         const state = interpretKycStatus(response?.data);
         setKycStatus(state.status);
@@ -423,13 +423,15 @@ export function KycVerificationPage() {
           return;
         }
 
-        // Confirm that we're looking at the same authenticated KYC application.
-        // The second endpoint also provides the admin's exact rejection reason.
-        // Independent read-only requests can run together. Media cannot exist
-        // before Step 4 completes; bank details are only needed after that step.
+        // New servers include the submission projection from the same case/step
+        // read. Only older servers lacking the field need the legacy request.
+        // Keep the status consistency check and conditional media/bank reads.
+        const submissionRead = Object.hasOwn(response.data, "submission")
+          ? Promise.resolve({ data: response.data.submission })
+          : getSubmissionStatus();
         const loadMedia = state.view === "wizard" && state.completedSteps.includes(4);
         const [submissionResponse, media, bank] = await Promise.all([
-          getSubmissionStatus(),
+          submissionRead,
           loadMedia ? getMediaUploadStatus().then(res => {
             if (!res?.data || String(res.data.status).toLowerCase() !== state.status) {
               throw new Error("Media status changed. Refresh to continue safely.");

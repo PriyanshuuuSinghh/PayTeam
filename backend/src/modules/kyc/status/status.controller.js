@@ -15,7 +15,12 @@ const getKycStatus = asyncHandler(async (req, res) => {
     );
   }
 
-  const data = await statusService.getKycStatus(userId);
+  // Opt in only for the wizard. Existing status clients retain their response.
+  const includeSubmission = req.query?.includeSubmission === "true";
+  if (includeSubmission) res.set("Cache-Control", "no-store");
+  const data = includeSubmission
+    ? await statusService.getKycStatus(userId, { includeSubmission: true })
+    : await statusService.getKycStatus(userId);
   return res
     .status(httpStatus.OK)
     .json(new ApiResponse(httpStatus.OK, data, "KYC status retrieved successfully"));

@@ -1,8 +1,11 @@
 import api from "./axios";
 
 // Status
-export const getKycStatus = async (signal) => {
-  const response = await api.get("/kyc/status", { signal });
+export const getKycStatus = async (signal, { includeSubmission = false } = {}) => {
+  const response = await api.get("/kyc/status", {
+    signal,
+    ...(includeSubmission ? { params: { includeSubmission: "true" } } : {}),
+  });
   return response.data;
 };
 

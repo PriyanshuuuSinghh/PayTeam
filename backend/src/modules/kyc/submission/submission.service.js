@@ -83,7 +83,11 @@ async function getSubmissionStatus(userId) {
 
   const kycCase = cases[0];
   const steps = await submissionModel.findStepsByCaseId(null, kycCase.id);
+  return buildSubmissionStatus(kycCase, steps);
+}
 
+// Shared read-only projection for the legacy endpoint and the combined overview.
+export function buildSubmissionStatus(kycCase, steps) {
   const completedStepNumbers = new Set(
     steps
       .filter((s) => s.status === "completed")

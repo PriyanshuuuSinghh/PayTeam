@@ -3,6 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 import statusModel from "./status.model.js";
 import logKycReadFailure from "../../../utils/logKycReadFailure.js";
+import { buildSubmissionStatus } from "../submission/submission.service.js";
 
 import { decryptIdentityPayload } from "../document-verification/shared/identityData.crypto.js";
 
@@ -15,14 +16,24 @@ function serviceUnavailable() {
   );
 }
 
-async function getKycStatus(userId) {
+async function getKycStatus(userId, { includeSubmission = false } = {}) {
   let cases;
+  let progress;
 
   try {
-    cases = await statusModel.findCasesByUserId(userId);
+    if (includeSubmission) {
+      progress = await statusModel.findCaseProgressByUserId(userId);
+      cases = progress.cases;
+    } else {
+      cases = await statusModel.findCasesByUserId(userId);
+    }
   } catch (error) {
     logKycReadFailure("kyc.case_lookup", error);
     throw serviceUnavailable();
+  }
+
+  if (progress && !progress.active) {
+    throw new ApiError(httpStatus.UNAUTHORIZED, "Invalid or inactive user", [], "UNAUTHORIZED");
   }
 
   if (cases.length === 0) {
@@ -32,6 +43,7 @@ async function getKycStatus(userId) {
       currentStep: null,
       completedSteps: [],
       currentStepDetails: null,
+      ...(includeSubmission ? { submission: null } : {}),
     };
   }
 
@@ -48,7 +60,7 @@ async function getKycStatus(userId) {
   let steps;
 
   try {
-    steps = await statusModel.findStepsByCaseId(kycCase.id);
+    steps = progress ? progress.steps : await statusModel.findStepsByCaseId(kycCase.id);
   } catch (error) {
     logKycReadFailure("kyc.step_lookup", error);
     throw serviceUnavailable();
@@ -142,6 +154,7 @@ async function getKycStatus(userId) {
     status: kycCase.status,
     ...(aadhaar ? { aadhaar } : {}),
     ...(pan ? { pan } : {}),
+    ...(includeSubmission ? { submission: buildSubmissionStatus(kycCase, steps) } : {}),
     currentStep: currentStepRow
       ? Number(currentStepRow.step_number)
       : null,
