@@ -1,5 +1,6 @@
 import authService from "./auth.service.js";
 import asyncHandler from "../../utils/asyncHandler.js";
+import ApiError from "../../utils/ApiError.js";
 
 const register = asyncHandler(async (req, res) => {
   const data = await authService.register(req.validatedBody);
@@ -22,7 +23,11 @@ const login = asyncHandler(async (req, res) => {
 });
 
 const getCurrentUser = asyncHandler(async (req, res) => {
-  const data = await authService.getCurrentUser(req.user.id);
+  const data = req.currentUserProfile;
+  if (!req.user?.id || !data || String(data.id) !== req.user.id) {
+    throw new ApiError(401, "Authentication required", "UNAUTHORIZED");
+  }
+  res.set("Cache-Control", "no-store");
   res.status(200).json({ success: true, message: "User retrieved successfully", data });
 });
 

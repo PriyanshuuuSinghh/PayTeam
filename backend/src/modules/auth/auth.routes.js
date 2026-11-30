@@ -1,6 +1,6 @@
 import { Router } from "express";
 import * as controller from "./auth.controller.js";
-import { requireAuth } from "../../middlewares/auth.middleware.js";
+import { requireAuth, requireCurrentUser } from "../../middlewares/auth.middleware.js";
 import { rateLimit } from "../../middlewares/authRateLimit.middleware.js";
 import {
   validateRegister,
@@ -30,7 +30,7 @@ router.post(
   validateResetPassword,
   controller.resetPassword
 );
-router.get("/me", requireAuth, controller.getCurrentUser);
+router.get("/me", requireCurrentUser, controller.getCurrentUser);
 router.post(
   "/change-password",
   requireAuth,
