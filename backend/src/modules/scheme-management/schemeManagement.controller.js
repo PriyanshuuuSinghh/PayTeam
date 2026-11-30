@@ -14,6 +14,13 @@ const listSchemes = respond((req) => service.listSchemes(req.query));
 const getScheme = respond((req) => service.getScheme(req.params.schemeId));
 const createScheme = respond((req) => service.createScheme(req.body, req.user.id), 201);
 const updateScheme = respond((req) => service.updateScheme(req.params.schemeId, req.body, req.user.id));
+const listAssignedCustomers = respond((req) => service.listAssignedCustomers(req.params.schemeId, req.query));
+const listAuditEvents = respond((req) => service.listAuditEvents(req.params.schemeId, req.query));
+const listServiceIdentities = respond((req) => service.listServiceIdentities(req.params.schemeId, req.query));
+const listEligibleServices = respond((req) => service.listEligibleServices(req.params.schemeId, req.query));
+const addSchemeService = respond((req) => service.addSchemeService(req.params.schemeId, req.body, req.user.id));
+const getSchemeService = respond((req) => service.getSchemeService(req.params.schemeId, req.params.uuid, req.query.version));
+const prepareServiceDraft = respond((req) => service.prepareServiceDraft(req.params.schemeId, req.params.uuid, req.body, req.user.id));
 const listVersions = respond((req) => service.listVersions(req.params.schemeId, req.query));
 const getVersion = respond((req) => service.getVersion(req.params.schemeId, req.params.versionId));
 const createDraft = respond((req) => service.createDraft(req.params.schemeId, req.user.id, req.body), 201);
@@ -38,8 +45,9 @@ const simulatePricing = respond((req) => previewPricing(req.body));
 
 export {
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, cloneVersion, listServices,
-  configureService, activateScheme, deactivateScheme, replaceDefault, getCustomerResolution,
+  configureService, activateScheme, deactivateScheme, replaceDefault, getCustomerResolution, listAssignedCustomers, listAuditEvents,
   listAssignmentOptions, listAssignmentHistory, assignCustomer, assignCustomers,
   listPricingOperators, configurePricing, publishPricing,
   simulatePricing,
+  listServiceIdentities, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
 };

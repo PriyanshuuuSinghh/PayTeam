@@ -14,7 +14,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
   skip: process.env.SCHEME_MANAGEMENT_MYSQL_TEST !== "1",
 }, async (t) => {
   assert.equal(process.env.DB_HOST, "127.0.0.1");
-  assert.equal(process.env.DB_PORT, "3307");
+  assert.ok(["3307", "3318"].includes(process.env.DB_PORT));
   assert.equal(process.env.DB_NAME, "payteam_kyc");
   assert.equal(process.env.DB_USER, "scheme_v2_migrator");
   assert.ok(!process.env.DB_SSL_CA);
@@ -22,7 +22,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
   assert.ok(process.env.CATALOGUE_TEST_SERVER_UUID);
 
   const connection = await mysql.createConnection({
-    host: "127.0.0.1", port: 3307, database: "payteam_kyc", timezone: "Z",
+    host: "127.0.0.1", port: Number(process.env.DB_PORT), database: "payteam_kyc", timezone: "Z",
     user: process.env.DB_USER, password: process.env.DB_PASSWORD,
   });
   t.after(() => connection.end());
@@ -33,7 +33,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
   `);
   assert.equal(await realpath(server.datadir), expectedDir);
   assert.equal(server.uuid, process.env.CATALOGUE_TEST_SERVER_UUID);
-  assert.equal(server.port, 3307);
+  assert.equal(server.port, Number(process.env.DB_PORT));
   assert.equal(server.bindAddress, "127.0.0.1");
   assert.equal(server.db, "payteam_kyc");
 
@@ -106,6 +106,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     assert.deepEqual(history.map(({ migration }) => migration), [
       "001_initial_schema.sql", "002_master_service_operator_catalogue.sql", "003_scheme_versions_and_audit.sql",
       "004_scheme_default.sql", "005_customer_scheme_assignments.sql", "006_scheme_operator_pricing.sql", "007_pricing_quotes.sql",
+      "008_payment_and_wallet_ledger.sql", "009_scheme_add_money_pricing.sql", "010_scheme_service_identity.sql",
     ]);
     for (const { migration, sha256 } of history) {
       const sql = await readFile(new URL(`../../../database/migrations/${migration}`, import.meta.url), "utf8");
@@ -155,9 +156,8 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     assert.deepEqual(list.pagination, { limit: 3, offset: 0, total: 6 });
     assert.deepEqual(await request(`${path}/${firstDraft.id}`, 200), firstDraft);
     const servicesPath = `${path}/${firstDraft.id}/services`;
-    const initial = (await request(servicesPath, 200)).items;
-    assert.deepEqual(initial.map(({ code, status }) => [code, status]), [["Diamond 4", 0]]);
-    diamondId = initial[0].serviceId;
+    assert.deepEqual((await request(servicesPath, 200)).items, []);
+    diamondId = (await request(`/${scheme.id}/service-options`, 200)).items.find(({ name }) => name === "Diamond 4").id;
     const [[bbps]] = await connection.query("SELECT CAST(id AS CHAR) AS id FROM services WHERE code = 'BBPS'");
     await request(`${servicesPath}/${bbps.id}`, 409, { method: "PUT", body: { status: 1 } });
     await request(`${servicesPath}/18446744073709551615`, 404, { method: "PUT", body: { status: 0 } });
@@ -479,7 +479,21 @@ test("scheme management on the disposable MySQL upgrade fixture", {
   await t.test("persists operator rules, fails closed on missing or inactive pricing, and freezes published configurations", async (pricingTest) => {
     const scheme = await request("", 201, { method: "POST", body: { code: "PRICE-" + suffix, name: "Pricing " + suffix } });
     const path = `/${scheme.id}/versions/${scheme.initialVersion.id}`;
-    const [diamond] = (await request(path + "/services", 200)).items;
+    const identityPath = `/${scheme.id}/services`;
+    assert.deepEqual((await request(identityPath, 200)).items, []);
+    assert.equal((await request(`?search=${scheme.id}`, 200)).items[0].id, scheme.id);
+    assert.equal((await request(`?search=Pricing%20${suffix}&status=inactive`, 200)).items[0].id, scheme.id);
+    const additions = await Promise.all(Array.from({ length: 4 }, () =>
+      request(identityPath, 200, { method: "POST", body: { serviceId: diamondId } })));
+    const [diamond] = additions;
+    assert.match(diamond.uuid, /^[0-9a-f-]{36}$/);
+    assert.ok(additions.every(({ uuid }) => uuid === diamond.uuid));
+    const detailPath = identityPath + "/" + diamond.uuid;
+    assert.equal((await request(detailPath, 200)).status, 0);
+    assert.equal((await request(identityPath, 200)).items.length, 1);
+    await request(detailPath, 403, { subject: customer });
+    await request(`/25/services/${diamond.uuid}`, 404);
+    await request(`${path}/services/${diamond.uuid}`, 409, { method: "PUT", body: { status: 1 } });
     const servicePath = `${path}/services/${diamond.serviceId}`;
     const opsPath = servicePath + "/operators";
     const operators = await request(opsPath, 200);
@@ -550,12 +564,32 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const [[audit]] = await connection.execute(`SELECT new_state AS state FROM scheme_audit_events
       WHERE scheme_id = ? AND scheme_version_id = ? AND action = 'SCHEME_PRICING_PUBLISHED'`, [scheme.id, clone.id]);
     assert.deepEqual(audit.state.retiredVersionIds, [published.id]);
+    const deactivate = await request(detailPath + "/draft", 200, { method: "POST" });
+    const deactivatePath = `/${scheme.id}/versions/${deactivate.id}`;
+    await request(`${deactivatePath}/services/${diamond.uuid}`, 200, { method: "PUT", body: { status: 0 } });
+    assert.equal((await request(detailPath, 200)).publishedStatus, 1);
+    await request(deactivatePath + "/publish", 200, { method: "POST" });
+    assert.equal((await request(detailPath, 200)).publishedStatus, 0);
+    const reactivate = await request(detailPath + "/draft", 200, { method: "POST" });
+    const reactivatePath = `/${scheme.id}/versions/${reactivate.id}`;
+    await request(`${reactivatePath}/services/${diamond.uuid}`, 200, { method: "PUT", body: { status: 1 } });
+    await request(reactivatePath + "/publish", 200, { method: "POST" });
+    const restored = await request(detailPath, 200);
+    assert.equal(restored.uuid, diamond.uuid);
+    assert.equal(restored.publishedStatus, 1);
+    assert.deepEqual(restored.operators[0].pricing, rules);
+    const otherScheme = await request("", 201, { method: "POST",
+      body: { code: "OTHER-PRICE-" + suffix, name: "Independent Pricing " + suffix } });
+    const otherPath = `/${otherScheme.id}/services`;
+    const independent = await request(otherPath, 200, { method: "POST", body: { serviceId: diamondId } });
+    assert.notEqual(independent.uuid, diamond.uuid);
+    assert.ok((await request(`${otherPath}/${independent.uuid}`, 200)).operators.every(({ pricing }) => pricing === null));
   });
 
   await t.test("resolves published fallback pricing and preserves owned quotes across publication, acceptance and expiry", async () => {
     const scheme = await request("", 201, { method: "POST", body: { code: "QUOTE-" + suffix, name: "Quote Pricing " + suffix } });
     const versionPath = `/${scheme.id}/versions/${scheme.initialVersion.id}`;
-    const [diamond] = (await request(versionPath + "/services", 200)).items;
+    const diamond = await request(`/${scheme.id}/services`, 200, { method: "POST", body: { serviceId: diamondId } });
     const servicePath = versionPath + "/services/" + diamond.serviceId;
     await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
     const operators = await request(servicePath + "/operators", 200);

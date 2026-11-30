@@ -24,7 +24,6 @@ export default function AdminDashboardPage({ onPermittedRolesChange }) {
   const preferredSchemeId = isDirectoryRoute ? schemeQueryId(searchParams.get('assignScheme')) : null;
   const schemeReturnParams = new URLSearchParams();
   if (preferredSchemeId) {
-    schemeReturnParams.set('scheme', preferredSchemeId);
     const versionId = schemeQueryId(searchParams.get('fromVersion'));
     if (versionId) schemeReturnParams.set('version', versionId);
   }
@@ -76,7 +75,7 @@ export default function AdminDashboardPage({ onPermittedRolesChange }) {
   const isDashboard = Boolean(matchPath('/admin/dashboard', location.pathname));
   const isKycRoute = Boolean(matchPath('/admin/kyc', location.pathname));
   const isSettingsRoute = Boolean(matchPath('/admin/settings', location.pathname));
-  const isSchemesRoute = Boolean(matchPath('/admin/schemes', location.pathname));
+  const isSchemesRoute = Boolean(matchPath('/admin/schemes/*', location.pathname) || matchPath('/admin/schemes', location.pathname));
   const unavailableModule = getUnavailableAdminModule(location.pathname);
   const selectedRole = permittedRoles.find((role) => String(role.id) === requestedRoleId);
   const directoryRoleId = selectedRole ? String(selectedRole.id) : '';
@@ -149,7 +148,7 @@ export default function AdminDashboardPage({ onPermittedRolesChange }) {
             </div><AdminUserTable
               key={preferredSchemeId || 'directory'}
               preferredSchemeId={preferredSchemeId}
-              schemeManagerReturn={preferredSchemeId ? `/admin/schemes?${schemeReturnParams}` : null}
+              schemeManagerReturn={preferredSchemeId ? `/admin/schemes/${preferredSchemeId}/services${schemeReturnParams.size ? `?${schemeReturnParams}` : ''}` : null}
               getCurrentRoleTitle={metricParams ? () => metricTitle : defaultDirectory ? () => "Customers" : getCurrentRoleTitle}
               memberSearch={memberSearch}
               setMemberSearch={setMemberSearch}

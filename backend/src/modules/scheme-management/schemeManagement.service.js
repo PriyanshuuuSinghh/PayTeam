@@ -4,13 +4,16 @@ import model from "./schemeManagement.model.js";
 import pricingModel from "./schemePricing.model.js";
 import { parsePricing } from "./schemePricing.validator.js";
 import { requireDefaultScheme, resolveCustomerScheme } from "./schemeResolution.js";
-import { parseId, parsePagination, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment } from "./schemeManagement.validator.js";
+import { parseId, parsePagination, parseSchemeListQuery, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment } from "./schemeManagement.validator.js";
 
 async function database(work) {
   try {
     return await work();
   } catch (error) {
     if (error instanceof ApiError) throw error;
+    if (error.code === "ER_NO_SUCH_TABLE" && /\.scheme_service_identities['`]/i.test(error.sqlMessage ?? error.message)) {
+      throw new ApiError(503, "Scheme service identity schema is not ready", "SCHEME_SERVICE_SCHEMA_NOT_READY");
+    }
     if (error.code === "ER_DUP_ENTRY") throw new ApiError(409, "A scheme with that code or name already exists");
     throw new ApiError(503, "Scheme management is temporarily unavailable", "SERVICE_UNAVAILABLE");
   }
@@ -33,8 +36,26 @@ async function requireVersion(schemeId, versionId, connection, lock) {
 }
 
 function listSchemes(query) {
-  const pagination = parsePagination(query);
+  const pagination = parseSchemeListQuery(query);
   return database(() => model.listSchemes(pagination));
+}
+
+function listAssignedCustomers(rawId, query) {
+  const schemeId = parseId(rawId, "scheme");
+  const pagination = parsePagination(query);
+  return database(async () => {
+    await requireScheme(schemeId);
+    return model.listAssignedCustomers(schemeId, pagination);
+  });
+}
+
+function listAuditEvents(rawId, query) {
+  const schemeId = parseId(rawId, "scheme");
+  const pagination = parsePagination(query);
+  return database(async () => {
+    await requireScheme(schemeId);
+    return model.listAuditEvents(schemeId, pagination);
+  });
 }
 
 function getScheme(rawId) {
@@ -200,13 +221,116 @@ function listServices(rawId, rawVersionId, query) {
   });
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function requireIdentity(schemeId, uuid, connection) {
+  if (!UUID.test(uuid)) throw new ApiError(400, "Invalid service UUID");
+  const identity = await model.findServiceIdentity(schemeId, uuid.toLowerCase(), connection);
+  if (!identity) throw new ApiError(404, "Service does not belong to this scheme");
+  return identity;
+}
+
+async function getCurrentVersions(schemeId, connection) {
+  const [draft, published] = await Promise.all([
+    model.findLatestVersion(schemeId, "draft", connection),
+    model.findLatestVersion(schemeId, "published", connection),
+  ]);
+  return { draft: draft && (!published || draft.versionNumber > published.versionNumber) ? draft : null, published };
+}
+
+function listServiceIdentities(rawId, query) {
+  const schemeId = parseId(rawId, "scheme");
+  const pagination = parsePagination(query);
+  return database(async () => {
+    const scheme = await requireScheme(schemeId);
+    const { draft, published } = await getCurrentVersions(schemeId);
+    const page = await model.listServiceIdentities(schemeId, draft?.id ?? null, published?.id ?? null, pagination);
+    return { ...page, scheme, draft, published };
+  });
+}
+
+function listEligibleServices(rawId, query) {
+  const schemeId = parseId(rawId, "scheme");
+  const pagination = parsePagination(query);
+  return database(async () => {
+    await requireScheme(schemeId);
+    return model.listEligibleServices(schemeId, pagination);
+  });
+}
+
+async function ensureWorkingDraft(connection, schemeId, actor) {
+  const { draft, published } = await getCurrentVersions(schemeId, connection);
+  return draft ?? addDraft(connection, schemeId, actor, published?.id);
+}
+
+async function linkInactive(connection, schemeId, identity, version, actor, action) {
+  const linked = await model.findLinkedService(version.id, identity.serviceId, connection);
+  if (linked) return;
+  await model.saveLinkedService(connection, version.id, identity.serviceId, 0, false);
+  await model.appendAudit(connection, { schemeId, versionId: version.id, actor, action,
+    after: { serviceId: identity.serviceId, uuid: identity.uuid, status: 0 } });
+}
+
+function addSchemeService(rawId, body, actor) {
+  const schemeId = parseId(rawId, "scheme");
+  if (!body || Object.keys(body).length !== 1) throw new ApiError(400, "Select a catalogue service");
+  const serviceId = parseId(body.serviceId, "service");
+  return write(async (connection) => {
+    await requireScheme(schemeId, connection, true);
+    const existing = await model.findServiceIdentity(schemeId, serviceId, connection, false);
+    if (existing) return existing;
+    const master = await model.findMasterService(connection, serviceId);
+    if (!master) throw new ApiError(404, "Master service not found");
+    if (master.status !== 1) throw new ApiError(409, "Master service is inactive");
+    const identity = await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
+    const version = await ensureWorkingDraft(connection, schemeId, actor);
+    await linkInactive(connection, schemeId, identity, version, actor, "SCHEME_SERVICE_ADDED");
+    return identity;
+  });
+}
+
+function getSchemeService(rawId, uuid, rawVersionId) {
+  const schemeId = parseId(rawId, "scheme");
+  const versionId = rawVersionId === undefined ? null : parseId(rawVersionId, "version");
+  return database(async () => {
+    const scheme = await requireScheme(schemeId);
+    const identity = await requireIdentity(schemeId, uuid);
+    const { draft, published } = await getCurrentVersions(schemeId);
+    const version = versionId ? await requireVersion(schemeId, versionId) : draft ?? published;
+    const [link, publishedLink, operators] = await Promise.all([
+      version && model.findLinkedService(version.id, identity.serviceId),
+      published && model.findLinkedService(published.id, identity.serviceId),
+      pricingModel.listOperators(version?.id ?? null, identity.serviceId, { catalogueOnly: true }),
+    ]);
+    return { scheme, ...identity, version, status: link?.status ?? null,
+      publishedStatus: publishedLink?.status ?? null, operators };
+  });
+}
+
+function prepareServiceDraft(rawId, uuid, body, actor) {
+  const schemeId = parseId(rawId, "scheme");
+  validateEmptyAction(body);
+  return write(async (connection) => {
+    await requireScheme(schemeId, connection, true);
+    const identity = await requireIdentity(schemeId, uuid, connection);
+    const version = await ensureWorkingDraft(connection, schemeId, actor);
+    await linkInactive(connection, schemeId, identity, version, actor, "DRAFT_SERVICE_CONFIGURED");
+    return version;
+  });
+}
+
+function resolveServiceId(schemeId, value, connection) {
+  return UUID.test(value) ? requireIdentity(schemeId, value, connection).then(({ serviceId }) => serviceId) :
+    parseId(value, "service");
+}
+
 function configureService(rawId, rawVersionId, rawServiceId, body, actor) {
   const schemeId = parseId(rawId, "scheme");
   const versionId = parseId(rawVersionId, "version");
-  const serviceId = parseId(rawServiceId, "service");
   const status = parseConfiguration(body);
   return write(async (connection) => {
     await requireScheme(schemeId, connection, true);
+    const serviceId = await resolveServiceId(schemeId, rawServiceId, connection);
     const version = await requireVersion(schemeId, versionId, connection, true);
     if (version.status !== "draft") throw new ApiError(409, "Only draft service configuration can change");
     const master = await model.findMasterService(connection, serviceId);
@@ -214,6 +338,15 @@ function configureService(rawId, rawVersionId, rawServiceId, body, actor) {
     if (status === 1 && master.status !== 1) throw new ApiError(409, "Master service is inactive");
     const current = await model.findLinkedService(versionId, serviceId, connection);
     if (current?.status === status) return current;
+    if (status === 1 && UUID.test(rawServiceId)) {
+      const operators = await pricingModel.listOperators(versionId, serviceId, { connection, catalogueOnly: true });
+      const approved = operators.filter(({ approved: mapped }) => mapped);
+      if (!approved.length || approved.some(({ pricing }) => !pricing)) {
+        throw new ApiError(409, "Configure pricing for every approved operator before enabling this service");
+      }
+      approved.forEach(({ pricing }) => parsePricing(pricing));
+    }
+    await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
     const updated = await model.saveLinkedService(connection, versionId, serviceId, status, Boolean(current));
     await model.appendAudit(connection, {
       schemeId, versionId, actor, action: "DRAFT_SERVICE_CONFIGURED",
@@ -227,8 +360,8 @@ function configureService(rawId, rawVersionId, rawServiceId, body, actor) {
 function listPricingOperators(rawId, rawVersionId, rawServiceId) {
   const schemeId = parseId(rawId, "scheme");
   const versionId = parseId(rawVersionId, "version");
-  const serviceId = parseId(rawServiceId, "service");
   return database(async () => {
+    const serviceId = await resolveServiceId(schemeId, rawServiceId);
     await requireVersion(schemeId, versionId);
     const service = await model.findLinkedService(versionId, serviceId);
     if (!service) throw new ApiError(404, "Service is not linked to this version");
@@ -239,11 +372,11 @@ function listPricingOperators(rawId, rawVersionId, rawServiceId) {
 function configurePricing(rawId, rawVersionId, rawServiceId, rawOperatorId, body, actor) {
   const schemeId = parseId(rawId, "scheme");
   const versionId = parseId(rawVersionId, "version");
-  const serviceId = parseId(rawServiceId, "service");
   const operatorId = parseId(rawOperatorId, "operator");
   const pricing = parsePricing(body);
   return write(async (connection) => {
     await requireScheme(schemeId, connection, true);
+    const serviceId = await resolveServiceId(schemeId, rawServiceId, connection);
     const version = await requireVersion(schemeId, versionId, connection, true);
     if (version.status !== "draft") throw new ApiError(409, "Only draft pricing can change");
     const operator = await pricingModel.findOperator(connection, versionId, serviceId, operatorId);
@@ -269,7 +402,13 @@ function publishPricing(rawId, rawVersionId, body, actor) {
     const version = await requireVersion(schemeId, versionId, connection, true);
     if (version.status !== "draft") throw new ApiError(409, "Only draft versions can be published");
     const rows = await pricingModel.publicationRows(connection, versionId);
-    if (!rows.length) throw new ApiError(409, "Enable at least one service before publishing");
+    // An existing scheme must be able to withdraw its last active service in a new version.
+    if (!rows.length) {
+      const published = await model.findLatestVersion(schemeId, "published", connection);
+      if (!published || !(await model.hasLinkedServices(connection, versionId))) {
+        throw new ApiError(409, "Enable at least one service before publishing");
+      }
+    }
     const unconfigured = new Map(rows.map(({ serviceId, serviceName }) => [serviceId, serviceName]));
     for (const row of rows) {
       if (row.approved !== 1) continue;
@@ -297,5 +436,7 @@ export {
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, listServices, configureService,
   setSchemeStatus, replaceDefault, getCustomerResolution,
   listAssignmentOptions, listAssignmentHistory, assignCustomers,
+  listAssignedCustomers, listAuditEvents,
+  listServiceIdentities, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
   listPricingOperators, configurePricing, publishPricing,
 };

@@ -14,6 +14,13 @@ router.get("/customers/:userId/assignment-history", controller.listAssignmentHis
 router.get("/customers/:userId/resolution", controller.getCustomerResolution);
 router.get("/:schemeId", controller.getScheme);
 router.patch("/:schemeId", controller.updateScheme);
+router.get("/:schemeId/customers", controller.listAssignedCustomers);
+router.get("/:schemeId/audit", controller.listAuditEvents);
+router.get("/:schemeId/services", controller.listServiceIdentities);
+router.post("/:schemeId/services", controller.addSchemeService);
+router.get("/:schemeId/service-options", controller.listEligibleServices);
+router.get("/:schemeId/services/:uuid", controller.getSchemeService);
+router.post("/:schemeId/services/:uuid/draft", controller.prepareServiceDraft);
 router.post("/:schemeId/activate", controller.activateScheme);
 router.post("/:schemeId/deactivate", controller.deactivateScheme);
 router.put("/:schemeId/default", controller.replaceDefault);

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import pool from "../../config/db.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
@@ -35,8 +36,19 @@ async function list(fields, from, params, order, { limit, offset }) {
   return { items, pagination: { limit, offset, total: Number(total) } };
 }
 
-function listSchemes(pagination) {
-  return list(SCHEME_FIELDS, "FROM schemes", [], "schemes.id ASC", pagination);
+function listSchemes({ search, status, ...pagination }) {
+  const conditions = [];
+  const params = [];
+  if (search) {
+    conditions.push("(LOCATE(?, schemes.name) > 0 OR CAST(schemes.id AS CHAR) = ?)");
+    params.push(search, search);
+  }
+  if (status !== "all") {
+    conditions.push("schemes.status = ?");
+    params.push(status === "active" ? 1 : 0);
+  }
+  const where = conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "";
+  return list(SCHEME_FIELDS, `FROM schemes${where}`, params, "schemes.id ASC", pagination);
 }
 
 function listAssignmentOptions(pagination) {
@@ -90,7 +102,39 @@ function listVersions(schemeId, pagination) {
 }
 
 function listServices(versionId, pagination) {
-  return list(SERVICE_FIELDS, SERVICE_FROM, [versionId], "service.display_order ASC, link.service_id ASC", pagination);
+  return list(`${SERVICE_FIELDS},
+    (SELECT COUNT(*) FROM service_operators AS mapping JOIN operators AS op ON op.id = mapping.operator_id
+      WHERE mapping.service_id = link.service_id AND mapping.status = 1 AND op.status = 1) AS operatorCount,
+    (SELECT COUNT(*) FROM scheme_operator_pricing AS pricing JOIN service_operators AS mapping
+      ON mapping.service_id = pricing.service_id AND mapping.operator_id = pricing.operator_id
+      JOIN operators AS op ON op.id = pricing.operator_id
+      WHERE pricing.scheme_version_id = link.scheme_version_id AND pricing.service_id = link.service_id
+        AND mapping.status = 1 AND op.status = 1) AS configuredOperatorCount`,
+  SERVICE_FROM, [versionId], "service.display_order ASC, link.service_id ASC", pagination);
+}
+
+function listAssignedCustomers(schemeId, pagination) {
+  return list(`
+    CAST(u.id AS CHAR) AS id, u.name, u.email, u.mobile, u.status,
+    CASE WHEN assigned.status = 1 THEN assigned.name ELSE fallback.name END AS effectiveSchemeName,
+    CASE WHEN assigned.status = 1 THEN 'assigned' ELSE 'default' END AS resolutionSource
+  `, `FROM users AS u
+    JOIN schemes AS assigned ON assigned.id = u.scheme_id
+    JOIN scheme_default AS defaults ON defaults.singleton_id = 1
+    JOIN schemes AS fallback ON fallback.id = defaults.scheme_id
+    WHERE u.role_id = 2 AND u.scheme_id = ${ID}`, [schemeId], "u.id ASC", pagination);
+}
+
+function listAuditEvents(schemeId, pagination) {
+  return list(`
+    CAST(audit_event.id AS CHAR) AS id, CAST(audit_event.scheme_id AS CHAR) AS schemeId,
+    CAST(audit_event.scheme_version_id AS CHAR) AS versionId,
+    CAST(audit_event.administrator_id AS CHAR) AS administratorId, administrator.name AS administratorName,
+    audit_event.action, audit_event.previous_state AS previousState, audit_event.new_state AS newState,
+    UNIX_TIMESTAMP(audit_event.created_at) AS createdAt
+  `, `FROM scheme_audit_events AS audit_event
+    JOIN users AS administrator ON administrator.id = audit_event.administrator_id
+    WHERE audit_event.scheme_id = ${ID}`, [schemeId], "audit_event.id DESC", pagination);
 }
 
 function findScheme(id, connection = pool, lock = false) {
@@ -139,10 +183,48 @@ async function initializeServices(connection, versionId, sourceVersionId) {
     await connection.execute(`INSERT INTO scheme_services (scheme_version_id, service_id, status)
       SELECT ${ID}, service_id, status FROM scheme_services WHERE scheme_version_id = ${ID}`,
     [versionId, sourceVersionId]);
-  } else {
-    await connection.execute(`INSERT INTO scheme_services (scheme_version_id, service_id)
-      SELECT ${ID}, id FROM services WHERE status = 1`, [versionId]);
   }
+}
+
+const IDENTITY_FIELDS = `identity_row.uuid, CAST(identity_row.service_id AS CHAR) AS serviceId,
+  service.name, service.status AS catalogueStatus`;
+const IDENTITY_FROM = `FROM scheme_service_identities AS identity_row
+  JOIN services AS service ON service.id = identity_row.service_id`;
+
+function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
+  return list(`${IDENTITY_FIELDS}, draft.status AS draftStatus, published.status AS publishedStatus`,
+    `${IDENTITY_FROM}
+    LEFT JOIN scheme_services AS draft ON draft.scheme_version_id = ${ID} AND draft.service_id = identity_row.service_id
+    LEFT JOIN scheme_services AS published ON published.scheme_version_id = ${ID} AND published.service_id = identity_row.service_id
+    WHERE identity_row.scheme_id = ${ID}`, [draftId, publishedId, schemeId], "service.display_order, service.id", pagination);
+}
+
+function listEligibleServices(schemeId, pagination) {
+  return list("CAST(service.id AS CHAR) AS id, service.name",
+    `FROM services AS service WHERE service.status = 1 AND NOT EXISTS (
+      SELECT 1 FROM scheme_service_identities WHERE scheme_id = ${ID} AND service_id = service.id
+    )`, [schemeId], "service.display_order, service.id", pagination);
+}
+
+function findServiceIdentity(schemeId, value, connection = pool, byUuid = true) {
+  const condition = byUuid ? "identity_row.uuid = ?" : `identity_row.service_id = ${ID}`;
+  return first(connection, `SELECT ${IDENTITY_FIELDS} ${IDENTITY_FROM}
+    WHERE identity_row.scheme_id = ${ID} AND ${condition}`, [schemeId, value]);
+}
+
+// The caller holds the scheme lock, shared by all version and relationship writes.
+async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
+  const existing = await findServiceIdentity(schemeId, serviceId, connection, false);
+  if (existing) return existing;
+  const uuid = randomUUID();
+  await connection.execute(`INSERT INTO scheme_service_identities (uuid, scheme_id, service_id, created_by)
+    VALUES (?, ${ID}, ${ID}, ${ID})`, [uuid, schemeId, serviceId, actor]);
+  return findServiceIdentity(schemeId, uuid, connection);
+}
+
+function findLatestVersion(schemeId, status, connection = pool) {
+  return first(connection, `SELECT ${VERSION_FIELDS} FROM scheme_versions
+    WHERE scheme_id = ${ID} AND status = ? ORDER BY version_number DESC LIMIT 1`, [schemeId, status]);
 }
 
 function findMasterService(connection, serviceId) {
@@ -151,6 +233,10 @@ function findMasterService(connection, serviceId) {
 
 function findLinkedService(versionId, serviceId, connection = pool) {
   return first(connection, `SELECT ${SERVICE_FIELDS} ${SERVICE_FROM} AND link.service_id = ${ID}`, [versionId, serviceId]);
+}
+
+function hasLinkedServices(connection, versionId) {
+  return first(connection, `SELECT 1 FROM scheme_services WHERE scheme_version_id = ${ID} LIMIT 1`, [versionId]);
 }
 
 async function saveLinkedService(connection, versionId, serviceId, status, exists) {
@@ -196,4 +282,6 @@ export default {
   listSchemes, listVersions, listServices, findScheme, findVersion, insertScheme, updateScheme, updateSchemeStatus, updateDefault, insertDraft,
   initializeServices, findMasterService, findLinkedService, saveLinkedService, appendAudit, transaction,
   listAssignmentOptions, findAssignmentTarget, findCustomer, lockCustomers, saveAssignments, listAssignmentHistory,
+  listAssignedCustomers, listAuditEvents,
+  listServiceIdentities, listEligibleServices, findServiceIdentity, ensureServiceIdentity, findLatestVersion, hasLinkedServices,
 };

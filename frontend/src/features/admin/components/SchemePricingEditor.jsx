@@ -1,118 +1,106 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
 
-const control = "admin-glass-control rounded-xl border px-3 py-2";
 const emptySlab = () => ({ upTo: "", type: "flat", value: "" });
+const initialRule = (rule, cashback = false) => rule ?? { type: cashback ? "disabled" : "" };
 
-function RateValue({ label, type, value, onChange }) {
-  return <label className="grid gap-1">
-    <span>{label} {type === "percentage" ? "(%)" : "(₹)"}</span>
-    <input className={control} inputMode="decimal" required value={value}
-      onChange={(event) => onChange(event.target.value)} />
-  </label>;
+function Field({ label, children, className = "" }) {
+  return <label className={`scheme-field ${className}`}>{label}{children}</label>;
 }
 
-function RuleFields({ label, rule, onChange }) {
-  const updateSlab = (index, fields) => onChange({
-    ...rule, slabs: rule.slabs.map((slab, slot) => slot === index ? { ...slab, ...fields } : slab),
-  });
-  return <fieldset className="admin-glass-workview-toolbar grid min-w-0 gap-3 rounded-xl border p-3">
-    <legend className="px-1 font-semibold">{label}</legend>
-    <label className="grid gap-1">Rate type
-      <select className={control} required value={rule.type}
-        onChange={(event) => {
-          const type = event.target.value;
-          onChange(type === "slab" ? { type, slabs: [emptySlab(), emptySlab()] } :
-            type === "disabled" ? { type } : { type, value: "" });
-        }}>
-        <option value="">Select rate type</option><option value="disabled">Disabled</option>
-        <option value="flat">Flat</option><option value="percentage">Percentage</option><option value="slab">Slabs</option>
-      </select>
-    </label>
-    {(rule.type === "flat" || rule.type === "percentage") &&
-      <RateValue label={label} type={rule.type} value={rule.value} onChange={(value) => onChange({ ...rule, value })} />}
-    {rule.type === "slab" && <>
-      <p className="text-xs">Each rate applies to the full amount in its range. Limits are inclusive and the last range is open-ended.</p>
-      {rule.slabs.map((slab, index) => {
-        const last = index === rule.slabs.length - 1;
-        return <div key={index} className="grid gap-2 rounded-lg border p-2">
-          <div className="flex items-center justify-between gap-2">
-            <strong>Slab {index + 1}</strong>
-            {rule.slabs.length > 2 && <button type="button" className="gw-chip"
-              onClick={() => onChange({ ...rule, slabs: rule.slabs.filter((_, slot) => slot !== index) })}>Remove slab {index + 1}</button>}
-          </div>
-          {last ? <p className="text-xs">No upper limit</p> : <label className="grid gap-1">Up to (₹)
-            <input className={control} inputMode="decimal" required value={slab.upTo ?? ""}
-              onChange={(event) => updateSlab(index, { upTo: event.target.value })} />
-          </label>}
-          <label className="grid gap-1">Slab rate type
-            <select className={control} value={slab.type} onChange={(event) => updateSlab(index, { type: event.target.value, value: "" })}>
-              <option value="flat">Flat</option><option value="percentage">Percentage</option>
-            </select>
-          </label>
-          <RateValue label={`Slab ${index + 1} ${label.toLowerCase()}`} type={slab.type} value={slab.value}
-            onChange={(value) => updateSlab(index, { value })} />
-        </div>;
-      })}
-      <button type="button" className="gw-chip justify-self-start" disabled={rule.slabs.length >= 20}
-        onClick={() => onChange({ ...rule, slabs: [...rule.slabs.slice(0, -1), emptySlab(), rule.slabs.at(-1)] })}>Add slab</button>
-    </>}
-    {["flat", "percentage", "slab"].includes(rule.type) && <div className="grid gap-2 sm:grid-cols-2">
-      {["minimum", "maximum"].map((field) => <label className="grid gap-1 capitalize" key={field}>
-        {field} (₹)
-        <input className={control} inputMode="decimal" value={rule[field] ?? ""}
-          onChange={(event) => onChange({ ...rule, [field]: event.target.value })} />
-      </label>)}
+function RateValue({ type, value, onChange }) {
+  return <Field label={type === "percentage" ? "Percentage value (%)" : "Fixed amount (₹)"}>
+    <input inputMode="decimal" required value={value ?? ""} onChange={(event) => onChange(event.target.value)} />
+  </Field>;
+}
+
+function validateRule(rule, label) {
+  if (!rule.type) return `Select a ${label.toLowerCase()} type.`;
+  if (rule.minimum && rule.maximum && Number(rule.minimum) > Number(rule.maximum)) return `${label} minimum cannot exceed its maximum.`;
+  if (rule.type !== "slab") return null;
+  let previous = 0;
+  for (let index = 0; index < rule.slabs.length - 1; index += 1) {
+    const current = Number(rule.slabs[index].upTo);
+    if (!Number.isFinite(current) || current <= previous) return `${label} slab limits must be positive and increasing without overlap.`;
+    previous = current;
+  }
+  return null;
+}
+
+function RuleFields({ title, description, rule, onChange, cashback }) {
+  function updateSlab(index, fields) {
+    onChange({ ...rule, slabs: rule.slabs.map((slab, slot) => slot === index ? { ...slab, ...fields } : slab) });
+  }
+  return <fieldset className="scheme-manager__surface scheme-rule space-y-4">
+    <legend className="px-1 text-lg font-semibold">{title}</legend>
+    <p className="scheme-manager__muted text-sm">{description}</p>
+    <Field label={`${title} type`}><select required value={rule.type} onChange={(event) => {
+      const type = event.target.value;
+      onChange(type === "slab" ? { type, slabs: [emptySlab(), emptySlab()] } : type === "disabled" ? { type } : { type, value: "" });
+    }}>
+      <option value="">Select type</option>
+      {cashback && <option value="disabled">No cashback</option>}
+      {!cashback && <option value="disabled">No service charge</option>}
+      <option value="flat">Flat amount</option><option value="percentage">Percentage</option><option value="slab">Slab based</option>
+    </select></Field>
+    {["flat", "percentage"].includes(rule.type) && <RateValue type={rule.type} value={rule.value} onChange={(value) => onChange({ ...rule, value })} />}
+    {rule.type === "slab" && <div className="space-y-3">
+      <p className="scheme-manager__muted text-xs">Ranges are consecutive and inclusive. The final slab has no upper limit.</p>
+      {rule.slabs.map((slab, index) => <div className="scheme-slab" key={index}>
+        <Field label={`Slab ${index + 1} upper limit (₹)`}>{index === rule.slabs.length - 1 ?
+          <input value="No upper limit" disabled /> : <input inputMode="decimal" required value={slab.upTo ?? ""} onChange={(event) => updateSlab(index, { upTo: event.target.value })} />}</Field>
+        <Field label="Charge type"><select value={slab.type} onChange={(event) => updateSlab(index, { type: event.target.value, value: "" })}>
+          <option value="flat">Flat amount</option><option value="percentage">Percentage</option></select></Field>
+        <RateValue type={slab.type} value={slab.value} onChange={(value) => updateSlab(index, { value })} />
+        <button type="button" className="scheme-button scheme-button--secondary" aria-label={`Remove slab ${index + 1}`}
+          disabled={rule.slabs.length <= 2} onClick={() => onChange({ ...rule, slabs: rule.slabs.filter((_, slot) => slot !== index) })}><Trash2 size={15} /></button>
+      </div>)}
+      <button type="button" className="scheme-button scheme-button--secondary" disabled={rule.slabs.length >= 20}
+        onClick={() => onChange({ ...rule, slabs: [...rule.slabs.slice(0, -1), emptySlab(), rule.slabs.at(-1)] })}><Plus size={15} /> Add slab</button>
+    </div>}
+    {["flat", "percentage", "slab"].includes(rule.type) && <div className="grid gap-3 sm:grid-cols-2">
+      <Field label="Minimum limit (₹)"><input inputMode="decimal" value={rule.minimum ?? ""} onChange={(event) => onChange({ ...rule, minimum: event.target.value })} /></Field>
+      <Field label="Maximum limit (₹)"><input inputMode="decimal" value={rule.maximum ?? ""} onChange={(event) => onChange({ ...rule, maximum: event.target.value })} /></Field>
     </div>}
   </fieldset>;
 }
 
-function formatRate({ type, value }) {
-  return type === "flat" ? `₹${value}` : `${value}%`;
-}
-
-function RuleSummary({ label, rule }) {
-  return <div>
-    <h4 className="font-semibold">{label}</h4>
-    {!rule ? <p>Not configured</p> : rule.type === "disabled" ? <p>Disabled</p> :
-      rule.type === "slab" ? <ol className="list-inside list-decimal">
-        {rule.slabs.map((slab) => <li key={slab.upTo ?? "last"}>
-          {slab.upTo === null ? "Above the last limit" : `Up to ₹${slab.upTo}`} · {formatRate(slab)}
-        </li>)}
-      </ol> : <p>{formatRate(rule)}</p>}
-    {rule?.minimum !== undefined && <p>Minimum ₹{rule.minimum}</p>}
-    {rule?.maximum !== undefined && <p>Maximum ₹{rule.maximum}</p>}
-  </div>;
-}
-
 function payload(rule) {
   const { minimum, maximum, ...fields } = rule;
-  return {
-    ...fields,
-    ...(minimum ? { minimum } : {}),
-    ...(maximum ? { maximum } : {}),
-    ...(rule.type === "slab" ? {
-      slabs: rule.slabs.map((slab, index) => ({ ...slab, upTo: index === rule.slabs.length - 1 ? null : slab.upTo })),
-    } : {}),
-  };
+  return { ...fields, ...(minimum !== "" && minimum !== undefined ? { minimum } : {}), ...(maximum !== "" && maximum !== undefined ? { maximum } : {}),
+    ...(rule.type === "slab" ? { slabs: rule.slabs.map((slab, index) => ({ ...slab, upTo: index === rule.slabs.length - 1 ? null : slab.upTo })) } : {}) };
 }
 
-export default function SchemePricingEditor({ operator, editable, busy, onSave }) {
-  const [charge, setCharge] = useState(operator.pricing?.charge ?? { type: "" });
-  const [cashback, setCashback] = useState(operator.pricing?.cashback ?? { type: "" });
-  return <section className="gw-panel min-w-0 space-y-3">
-    <h3 className="text-base font-semibold">{operator.name} pricing</h3>
-    {!editable ? <div className="grid gap-3 sm:grid-cols-2">
-      <RuleSummary label="Charge" rule={operator.pricing?.charge} />
-      <RuleSummary label="Cashback" rule={operator.pricing?.cashback} />
-    </div> : <form className="grid gap-3" onSubmit={(event) => {
-      event.preventDefault();
-      onSave({ charge: payload(charge), cashback: payload(cashback) });
-    }}>
-      <fieldset disabled={busy} className="grid min-w-0 gap-3 md:grid-cols-2">
-        <RuleFields label="Charge" rule={charge} onChange={setCharge} />
-        <RuleFields label="Cashback" rule={cashback} onChange={setCashback} />
-      </fieldset>
-      <button className="gw-chip justify-self-start" type="submit" disabled={busy}>Save pricing</button>
-    </form>}
-  </section>;
+function Summary({ label, rule }) {
+  const text = !rule ? "Not configured" : rule.type === "disabled" ? "None" : rule.type === "slab" ? `${rule.slabs.length} pricing slabs` : rule.type === "flat" ? `₹${rule.value}` : `${rule.value}%`;
+  return <div><dt>{label}</dt><dd>{text}</dd></div>;
+}
+
+export default function SchemePricingEditor({ operator, editable, busy, onSave, onDirtyChange }) {
+  const starting = useMemo(() => ({ charge: initialRule(operator.pricing?.charge), cashback: initialRule(operator.pricing?.cashback, true) }), [operator]);
+  const [charge, setCharge] = useState(starting.charge); const [cashback, setCashback] = useState(starting.cashback); const [baseline, setBaseline] = useState(JSON.stringify(starting)); const [validation, setValidation] = useState("");
+  const dirty = JSON.stringify({ charge, cashback }) !== baseline;
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+
+  if (!editable) return <section className="scheme-manager__surface p-5 space-y-4"><div><h2 className="text-lg font-semibold">Current published configuration</h2>
+    <p className="scheme-manager__muted text-sm">Published pricing is immutable. Use Edit Pricing from the operator page to create a draft.</p></div>
+    <dl className="scheme-summary-grid"><Summary label="Service charge" rule={operator.pricing?.charge} /><Summary label="Cashback" rule={operator.pricing?.cashback} /></dl></section>;
+
+  async function submit(event) {
+    event.preventDefault();
+    const message = validateRule(charge, "Service charge") || validateRule(cashback, "Cashback");
+    if (message) { setValidation(message); return; }
+    setValidation("");
+    if (await onSave({ charge: payload(charge), cashback: payload(cashback) })) setBaseline(JSON.stringify({ charge, cashback }));
+  }
+
+  return <form className="space-y-4" onSubmit={submit}>
+    <RuleFields title="Service Charges" description="Configure what the customer pays in addition to the transaction amount." rule={charge} onChange={setCharge} />
+    <RuleFields title="Cashback" description="Cashback is earned separately and is never deducted from the customer payable amount." rule={cashback} onChange={setCashback} cashback />
+    {validation && <div className="scheme-feedback scheme-feedback--error" role="alert">{validation}</div>}
+    <div className="scheme-manager__surface flex flex-wrap items-center justify-between gap-3 p-4">
+      <span className="scheme-manager__muted text-sm">{dirty ? "You have unsaved changes." : "Draft is up to date."}</span>
+      <button className="scheme-button scheme-button--primary" disabled={busy || !dirty}>{busy ? "Saving…" : "Save Configuration"}</button>
+    </div>
+  </form>;
 }

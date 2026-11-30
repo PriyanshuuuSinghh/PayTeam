@@ -10,7 +10,7 @@ import authModel from "../auth/auth.model.js";
 import model from "./schemeManagement.model.js";
 import { requireDefaultScheme } from "./schemeResolution.js";
 import { parsePricing } from "./schemePricing.validator.js";
-import { parseAssignment, parseConfiguration, parseCreate, parseId, parsePagination, parseUpdate, validateEmptyAction } from "./schemeManagement.validator.js";
+import { parseAssignment, parseConfiguration, parseCreate, parseId, parsePagination, parseSchemeListQuery, parseUpdate, validateEmptyAction } from "./schemeManagement.validator.js";
 
 test("scheme input validation restricts metadata and validates identifiers, pagination and draft changes", () => {
   const invalid = { statusCode: 400 };
@@ -19,6 +19,9 @@ test("scheme input validation restricts metadata and validates identifiers, pagi
     assert.throws(() => parseId(value, "scheme"), invalid);
   }
   assert.deepEqual(parsePagination({ limit: "100", offset: "0" }), { limit: 100, offset: 0 });
+  assert.deepEqual(parseSchemeListQuery({ search: " Default ", status: "active", limit: "20" }),
+    { search: "Default", status: "active", limit: 20, offset: 0 });
+  assert.throws(() => parseSchemeListQuery({ status: "enabled" }), invalid);
   assert.throws(() => parsePagination({ limit: ["1", "2"] }), invalid);
   assert.throws(() => parsePagination({ offset: "100001" }), invalid);
   assert.deepEqual(parseCreate({ code: "SCHEME_1", name: " Name " }), { code: "SCHEME_1", name: "Name", description: null });
@@ -111,6 +114,7 @@ test("scheme admin routes enforce existing authentication and the feature flag",
     ["GET", "/1/versions/1/services"], ["PUT", "/1/versions/1/services/1"],
     ["POST", "/1/activate"], ["POST", "/1/deactivate"], ["PUT", "/1/default"], ["GET", "/customers/1/resolution"],
     ["GET", "/assignment-options"], ["GET", "/customers/1/assignment-history"],
+    ["GET", "/1/customers"], ["GET", "/1/audit"], ["GET", "/1/services"],
     ["PUT", "/customers/1/assignment"], ["PUT", "/customers/assignments"],
     ["POST", "/pricing/preview"], ["POST", "/1/versions/1/publish"], ["GET", "/1/versions/1/services/1/operators"],
     ["PUT", "/1/versions/1/services/1/operators/1/pricing"]]) {
@@ -124,5 +128,26 @@ test("scheme admin routes enforce existing authentication and the feature flag",
   assert.equal((await request("/1/versions", { method: "POST", id: "1", body: { status: "published" } })).status, 400);
   assert.equal((await request("/1/versions/1/publish", { method: "POST", id: "1", body: { force: true } })).status, 400);
   assert.equal((await request("/customers/assignments", { method: "PUT", id: "1", body: { schemeId: "1", customerIds: [] } })).status, 400);
+  t.mock.method(model, "findScheme", async (id) => ({ id }));
+  t.mock.method(model, "findLatestVersion", async () => null);
+  const services = t.mock.method(model, "listServiceIdentities", async () => {
+    throw Object.assign(new Error("Private database details"), {
+      code: "ER_NO_SUCH_TABLE", sqlMessage: "Table 'payteam_kyc.scheme_service_identities' doesn't exist",
+    });
+  });
+  for (const id of ["1", "2"]) {
+    const response = await request(`/${id}/services?limit=10&offset=0`, { id: "1" });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      success: false, message: "Service temporarily unavailable", code: "SCHEME_SERVICE_SCHEMA_NOT_READY",
+    });
+  }
+  assert.equal(services.mock.callCount(), 2);
+  services.mock.mockImplementation(async () => {
+    throw Object.assign(new Error("Database connection failed"), { code: "ECONNREFUSED" });
+  });
+  const outage = await request("/1/services?limit=10&offset=0", { id: "1" });
+  assert.equal(outage.status, 503);
+  assert.equal((await outage.json()).code, "SERVICE_UNAVAILABLE");
   assert.equal(db.mock.callCount(), 0);
 });

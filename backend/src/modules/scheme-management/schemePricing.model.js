@@ -12,12 +12,20 @@ const JOIN_OPERATORS = `
 `;
 const APPROVED = "(service.status = 1 AND mapping.status = 1 AND op.status = 1)";
 
-async function listOperators(versionId, serviceId) {
-  const [rows] = await pool.execute(`
+async function listOperators(versionId, serviceId, { connection = pool, catalogueOnly = false } = {}) {
+  const from = catalogueOnly ? `
+    FROM services AS service
+    JOIN service_operators AS mapping ON mapping.service_id = service.id
+    JOIN operators AS op ON op.id = mapping.operator_id
+    LEFT JOIN scheme_operator_pricing AS pricing ON pricing.scheme_version_id = ${ID}
+      AND pricing.service_id = service.id AND pricing.operator_id = op.id
+    WHERE service.id = ${ID}
+  ` : `${JOIN_OPERATORS}
+    WHERE link.scheme_version_id = ${ID} AND link.service_id = ${ID} AND op.id IS NOT NULL`;
+  const [rows] = await connection.execute(`
     SELECT CAST(op.id AS CHAR) AS id, op.code, op.name, ${APPROVED} AS approved,
            pricing.charge, pricing.cashback
-    ${JOIN_OPERATORS}
-    WHERE link.scheme_version_id = ${ID} AND link.service_id = ${ID} AND op.id IS NOT NULL
+    ${from}
     ORDER BY mapping.display_order, mapping.id
   `, [versionId, serviceId]);
   return rows.map(({ charge, cashback, ...row }) => ({

@@ -19,6 +19,16 @@ function parsePagination(query) {
   return { limit: Number(limit), offset: Number(offset) };
 }
 
+function parseSchemeListQuery(query) {
+  const { search = "", status = "all", ...paginationQuery } = query;
+  if (Object.keys(paginationQuery).some((key) => !["limit", "offset"].includes(key)) ||
+      typeof search !== "string" || [...search.trim()].length > 150 ||
+      !["all", "active", "inactive"].includes(status)) {
+    throw new ApiError(400, "Invalid scheme filters");
+  }
+  return { ...parsePagination(paginationQuery), search: search.trim(), status };
+}
+
 function requireFields(body, allowed) {
   if (!body || typeof body !== "object" || Array.isArray(body) || !Object.keys(body).length ||
       Object.keys(body).some((key) => !allowed.includes(key))) {
@@ -82,4 +92,4 @@ function parseAssignment(body, customerId) {
   return { schemeId, customerIds };
 }
 
-export { parseId, parsePagination, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment };
+export { parseId, parsePagination, parseSchemeListQuery, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment };

@@ -9,7 +9,6 @@ const filename = fileURLToPath(import.meta.url);
 const directory = path.dirname(filename);
 dotenv.config({ path: path.resolve(directory, '../.env') });
 const EXPECTED_DATABASE = 'payteam_kyc';
-const BASELINE = '001_initial_schema.sql';
 const LOCK = 'payteam_kyc:migrations';
 const BASE_TABLES = [
   'roles', 'companies', 'schemes', 'users', 'user_wallets',
@@ -22,19 +21,56 @@ const BASE_TABLES = [
 
 async function getMigrationFiles() {
   const folder = path.join(directory, 'migrations');
-  const names = (await fs.readdir(folder)).filter(name => name.endsWith('.sql')).sort();
-  if (names[0] !== BASELINE || names.some(name => !/^\d{3}_[a-z0-9_]+\.sql$/.test(name))) {
-    throw new Error(`Expected ${BASELINE}, followed by numbered SQL migrations.`);
+  const entries = await fs.readdir(folder, { withFileTypes: true });
+  const files = [];
+  const numbers = new Map();
+  for (const { name } of entries.filter(entry => entry.isFile() && /\.sql$/i.test(entry.name))) {
+    const match = /^(\d+)_[a-z0-9_]+\.sql$/.exec(name);
+    if (!match || BigInt(match[1]) === 0n) {
+      throw new Error(`Invalid SQL migration filename: ${name}. Expected a positive number followed by an underscore and name.`);
+    }
+    const number = BigInt(match[1]);
+    if (numbers.has(number)) {
+      throw new Error(`Duplicate migration number ${number}: ${numbers.get(number)}, ${name}.`);
+    }
+    numbers.set(number, name);
+    files.push({ name, number });
   }
-  if (new Set(names.map(name => name.slice(0, 3))).size !== names.length) {
-    throw new Error('Duplicate migration numbers are not allowed. Remove old AquaPay migrations.');
-  }
-  return Promise.all(names.map(async name => {
+  if (!files.length) throw new Error('No numbered SQL migrations found.');
+  files.sort((left, right) => left.number < right.number ? -1 : 1);
+  return Promise.all(files.map(async ({ name, number }) => {
     const sql = await fs.readFile(path.join(folder, name), 'utf8');
     // Normalize CRLF so Windows checkout does not change the checksum.
     const normalized = sql.replace(/\r\n/g, '\n');
-    return { name, sql: normalized, sha256: createHash('sha256').update(normalized).digest('hex') };
+    return { name, number, sql: normalized, sha256: createHash('sha256').update(normalized).digest('hex') };
   }));
+}
+
+function getPendingMigrations(files, records) {
+  const filesByName = new Map(files.map(file => [file.name, file]));
+  const missing = records.filter(record => !filesByName.has(record.migration));
+  if (missing.length) {
+    const names = missing.map(record => record.migration).sort().join(', ');
+    throw new Error(`Applied migration files are missing: ${names}. Restore the exact files from Git history.`);
+  }
+
+  const applied = new Set();
+  let latestApplied = 0n;
+  for (const { migration, sha256 } of records) {
+    const file = filesByName.get(migration);
+    if (file.sha256 !== sha256) {
+      throw new Error(`Migration checksum mismatch: ${migration}. Never modify an applied migration.`);
+    }
+    applied.add(migration);
+    if (file.number > latestApplied) latestApplied = file.number;
+  }
+
+  const pending = files.filter(file => !applied.has(file.name));
+  const outOfOrder = pending.find(file => file.number < latestApplied);
+  if (outOfOrder) {
+    throw new Error(`Out-of-order pending migration: ${outOfOrder.name}. New migrations must follow the applied history.`);
+  }
+  return pending;
 }
 
 async function getApplicationTables(connection) {
@@ -87,28 +123,23 @@ async function runMigrations() {
       sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
       applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
-    const [records] = await connection.query('SELECT migration, sha256 FROM schema_migrations ORDER BY migration');
+    const [records] = await connection.query('SELECT migration, sha256 FROM schema_migrations');
     const existing = await getApplicationTables(connection);
     if (!records.length && existing.size) {
       throw new Error('Untracked application tables exist. Stop: inspect partial migrations or use a new empty database.');
     }
-    if (records.length > files.length) throw new Error('Migration files are missing.');
-    for (let i = 0; i < records.length; i++) {
-      if (records[i].migration !== files[i].name || records[i].sha256 !== files[i].sha256) {
-        throw new Error(`Migration history or checksum mismatch: ${records[i].migration}. Never modify an applied migration.`);
-      }
-    }
+    const pending = getPendingMigrations(files, records);
     if (records.length && (BASE_TABLES.some(name => !existing.has(name)) || existing.has('role_hierarchy'))) {
       throw new Error('Baseline tables are missing or the old role hierarchy remains. Inspect schema drift.');
     }
-    for (const file of files.slice(records.length)) {
+    for (const file of pending) {
       console.log(`Applying ${file.name}...`);
       // MySQL DDL implicitly commits. Never mark incomplete SQL as applied.
       await connection.query(file.sql);
       await connection.execute('INSERT INTO schema_migrations (migration, sha256) VALUES (?, ?)', [file.name, file.sha256]);
       console.log(`Applied ${file.name}`);
     }
-    console.log('PayTeam migrations are up to date. Initial master data is part of migration 001.');
+    console.log('PayTeam migrations are up to date.');
   } catch (error) {
     if (connection) await connection.rollback().catch(() => {});
     console.error('Migration stopped:', error.message);
