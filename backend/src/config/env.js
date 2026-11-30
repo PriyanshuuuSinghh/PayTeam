@@ -6,8 +6,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const backendRoot = path.resolve(__dirname, "../..");
 
-// Always load this application's backend/.env, independent of the shell cwd.
-dotenv.config({ path: path.join(backendRoot, ".env") });
+// Tests supply their own configuration and must never inherit backend/.env.
+// Normal development and production startup retain the existing dotenv behavior.
+if (process.env.APP_ENV !== "test" && process.env.NODE_ENV !== "test") {
+  dotenv.config({ path: path.join(backendRoot, ".env") });
+}
 
 const VALID_APP_ENVS = new Set(["development", "test", "production"]);
 

@@ -1,13 +1,10 @@
 import React, { useEffect, useId, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { Wallet, Plus, ArrowDownUp, IndianRupee, Gift, ChartNoAxesColumnIncreasing, LayoutGrid, History, ArrowRight, ArrowUpRight, ShieldAlert, Clock, RefreshCw, Check, X } from "lucide-react";
 import { services } from "../../components/workspace/catalog";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
-import { getKycStatus } from "../../api/kyc.api";
-import { interpretKycStatus } from "../../features/kyc/utils/kycFlow";
-import { useDashboardMetric } from "../../features/admin/hooks/useDashboardMetric";
 import "../../components/workspace/customer-dashboard.css";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
@@ -27,9 +24,9 @@ const unavailableFinancials = Object.freeze({ balance: null, transactionCount: n
 const formatAmount = (value) => value == null ? "—" : money.format(value);
 const formatCount = (value) => value == null ? "—" : count.format(Math.round(value));
 const enter = (reduced, order) => ({
-  initial: reduced ? false : { opacity: 0, y: 10 },
+  initial: reduced ? false : { opacity: 0, y: 4 },
   animate: { opacity: 1, y: 0 },
-  transition: { duration: reduced ? 0 : .5, delay: reduced ? 0 : order * .045, ease: [0.22, 1, 0.36, 1] },
+  transition: { duration: reduced ? 0 : .24, delay: reduced ? 0 : Math.min(order, 3) * .015, ease: [0.22, 1, 0.36, 1] },
 });
 
 function Panel({ className = "", order = 0, reduced, children, ...props }) {
@@ -172,13 +169,8 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
   </div>;
 }
 
-async function loadKyc(signal) {
-  const { data } = await getKycStatus(signal);
-  return interpretKycStatus(data);
-}
-
 export default function UserDashboard() {
-  const result = useDashboardMetric(loadKyc, 60000);
+  const result = useOutletContext();
   const status = result.failed || result.stale ? "error" : result.loading ? "loading" : result.data?.view === "approved" ? "approved" : result.data?.status || "error";
   const kyc = { status };
   const [action, setAction] = useState(null);

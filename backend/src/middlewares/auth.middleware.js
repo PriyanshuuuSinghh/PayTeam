@@ -2,6 +2,7 @@
 import jwt from "jsonwebtoken";
 import authModel from "../modules/auth/auth.model.js";
 import ApiError from "../utils/ApiError.js";
+import logKycReadFailure from "../utils/logKycReadFailure.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../config/auth.js";
 
 function unauthorized(message = "Authentication required") {
@@ -52,7 +53,10 @@ async function authenticate(req, res, next, adminOnly) {
       return next(unauthorized("Invalid or expired access token"));
     }
     if (adminOnly && access !== "admin") return next(forbidden());
-  } catch {
+  } catch (error) {
+    if (!adminOnly && req.originalUrl?.startsWith("/api/kyc/")) {
+      logKycReadFailure("kyc.active_account_lookup", error);
+    }
     return next(
       new ApiError(
         503,

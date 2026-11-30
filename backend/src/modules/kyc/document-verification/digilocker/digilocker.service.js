@@ -5,6 +5,7 @@ import digilockerStateStore from "./digilockerStateStore.js";
 import { safeFailureCode, toPublicError } from "./digilocker.errors.js";
 import ApiError from "../../../../utils/ApiError.js";
 import httpStatus from "../../../../utils/httpStatus.js";
+import logKycReadFailure from "../../../../utils/logKycReadFailure.js";
 
 const MODEL_ERRORS = Object.freeze({
   USER_NOT_ACTIVE: [httpStatus.UNAUTHORIZED, "Invalid or inactive user"],
@@ -441,7 +442,8 @@ function createDigilockerService({
   async function getAadhaarSessionStatus(userId, sessionId) {
     let result;
     try { result = await stateStore.getSessionStatus(userId, sessionId); }
-    catch {
+    catch (error) {
+      logKycReadFailure("aadhaar.session_status", error, logger, env);
       throw new ApiError(httpStatus.SERVICE_UNAVAILABLE, "KYC service is temporarily unavailable", [], "SERVICE_UNAVAILABLE");
     }
     if (!result) throw new ApiError(httpStatus.NOT_FOUND, "Aadhaar verification session not found", [], "KYC_SESSION_NOT_FOUND");

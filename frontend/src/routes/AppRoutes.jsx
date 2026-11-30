@@ -36,7 +36,7 @@ export function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ForgotPasswordPage />} />
 
-      <Route element={<UserProtectedRoute requireKyc={false} />}>
+      <Route element={<UserProtectedRoute />}>
         <Route element={<UserLayout />}>
           <Route path="/kyc" element={<UserKyc />} />
           <Route path="/user/kyc/*" element={<UserKyc />} />

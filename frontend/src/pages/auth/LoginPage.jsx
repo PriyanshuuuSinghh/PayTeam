@@ -10,13 +10,15 @@ import { parseApiError } from "../../utils/errorHandler";
 import { authenticateWithMe, getCurrentUser, verifyLoginOtp, resendLoginOtp } from "../../api/auth.api";
 import { useAuth } from "../../context/AuthContext";
 import { isAdminRole, isNormalUserRole } from "../../constants/roles";
+import { canOpenCustomerDashboard } from "../../features/kyc/utils/kycAccess";
 import { AuthShell, AuthHeading, AuthField, AuthButton, AuthSuccess } from "./AuthShell";
 
 const schema = z.object({
   email: z.string().trim().min(1, "Please enter your email"),
   password: z.string().min(1, "Please enter your password"),
 });
-const routeFor = (user) => isAdminRole(user) ? "/admin/dashboard" : "/user/dashboard";
+const routeFor = (user) => isAdminRole(user) ? "/admin/dashboard" :
+  canOpenCustomerDashboard(user) ? "/user/dashboard" : "/kyc";
 const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 function OtpDialog({ otp, setOtp, remaining, duration, resendWait, busy, error, dismissError, onVerify, onResend, onBack, success }) {

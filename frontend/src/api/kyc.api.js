@@ -23,6 +23,11 @@ export const verifyBasicDetailsOtp = async (otp) => {
 };
 
 // Step 2 & 3: Aadhaar / PAN Verification
+export const getVerifiedAadhaarDetails = async (signal) => {
+  const response = await api.get("/kyc/aadhaar/details", { signal });
+  return response.data;
+};
+
 export const initiateAadhaarVerification = async (consent = true, consentVersion) => {
   const response = await api.post("/kyc/digilocker/aadhaar/initiate", {
     consent,
@@ -55,6 +60,20 @@ export const initiatePanVerification = async (consent = true) => {
 };
 
 // Step 4: Bank Details
+export const verifyBankDetails = async (bankData, consentVersion) => {
+  const response = await api.post("/kyc/bank-details/verify", bankData, {
+    timeout: 35000, headers: { "X-KYC-Consent-Version": consentVersion },
+  });
+  return response.data;
+};
+
+export const confirmBankDetails = async (previewToken, consentVersion) => {
+  const response = await api.post("/kyc/bank-details/confirm", { previewToken }, {
+    headers: { "X-KYC-Consent-Version": consentVersion },
+  });
+  return response.data;
+};
+
 export const saveBankDetails = async (bankData, consentVersion) => {
   const response = await api.put("/kyc/bank-details", bankData, { headers: { "X-KYC-Consent-Version": consentVersion } });
   return response.data;

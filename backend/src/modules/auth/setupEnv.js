@@ -1,8 +1,33 @@
-// Test environment setup for auth tests
-process.env.JWT_SECRET = "unit-test-secret-that-is-longer-than-32-characters";
-process.env.JWT_EXPIRES_IN = "1h";
-process.env.DB_HOST = "127.0.0.1";
-process.env.DB_PORT = "1";
-process.env.DB_USER = "unit_test_user";
-process.env.DB_PASSWORD = "unit-test-only-password";
-process.env.DB_NAME = "payteam_auth_unit_test_database";
+// Shared unit-test bootstrap. Preloaded by npm test, and imported by individual
+// suites that need application modules. Never load or reuse development secrets.
+// Real integration tests must be run separately with their disposable fixtures.
+const integrationRequested = process.env.CATALOGUE_TEST_DATADIR ||
+  process.env.SCHEME_MANAGEMENT_MYSQL_TEST === "1";
+if (integrationRequested) {
+  throw new Error("Run opt-in MySQL integration test files directly with their isolated fixture configuration, not the unit-test bootstrap.");
+}
+
+// Remove inherited service credentials, URLs, and configuration. Tests that
+// exercise a provider explicitly configure synthetic values and mock its I/O.
+const isolatedPrefixes = /^(?:DB_|REDIS_|IDTO_|CLOUDINARY_|AUTH_RECOVERY_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_)/i;
+for (const key of Object.keys(process.env)) {
+  if (isolatedPrefixes.test(key)) delete process.env[key];
+}
+
+Object.assign(process.env, {
+  APP_ENV: "test",
+  NODE_ENV: "test",
+  PAYTEAM_LIVE_KYC_ENABLED: "false",
+  JWT_SECRET: "unit-test-secret-that-is-longer-than-32-characters",
+  JWT_EXPIRES_IN: "1h",
+  DB_HOST: "127.0.0.1",
+  DB_PORT: "1",
+  DB_USER: "unit_test_user",
+  DB_PASSWORD: "unit-test-only-password",
+  DB_NAME: "payteam_auth_unit_test_database",
+  REDIS_HOST: "127.0.0.1",
+  REDIS_PORT: "1",
+  REDIS_KEY_PREFIX: "payteam:unit-test",
+  KYC_OTP_SECRET: "unit-test-kyc-otp-secret-with-at-least-32-bytes",
+});
+delete process.env.BANK_ACCOUNT_ENCRYPTION_KEY;

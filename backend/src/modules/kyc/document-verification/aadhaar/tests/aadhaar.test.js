@@ -106,7 +106,6 @@ test("IDTO document structure, status and required fields fail closed", () => {
     xml.replace('uid="123456789012"', 'uid="12AB56789012"'),
     xml.replace('name="Synthetic AquaPay Person"', ""),
     xml.replace('dob="1990-05-21"', ""),
-    xml.replace('street="Example Street"', "").replace('house="Synthetic Unit"', ""),
     xml.replace('vtc="Example Town"', ""),
     xml.replace('state="Example State"', ""),
     xml.replace("</Certificate>", ""),
@@ -171,9 +170,38 @@ test("POA country and optional fields may be absent while required address compo
   assert.equal(result.address[0].line1, "Example Street");
   assert.equal(result.address[0].vtc, "Example Town");
   assert.equal(result.address[0].state, "Example State");
-  assert.throws(() => parseAadhaarXml(
-    withoutSignature().replace('street="Example Street"', "").replace('house="Synthetic Unit"', ""),
-  ), { code: "INVALID_AADHAAR_DOCUMENT" });
+  for (const field of ['vtc="Example Town"', 'state="Example State"']) {
+    assert.throws(() => parseAadhaarXml(withoutSignature().replace(field, "")), {
+      code: "INVALID_AADHAAR_DOCUMENT",
+    });
+  }
+});
+
+test("Limited KYC POA accepts absent or blank house and street without inventing an address line", () => {
+  const xml = withoutSignature().replace('uid="123456789012"', 'uid="xxxxxx9012"');
+  for (const variant of [
+    xml.replace('street="Example Street"', "").replace('house="Synthetic Unit"', ""),
+    xml.replace('street="Example Street"', 'street="   "').replace('house="Synthetic Unit"', 'house=""'),
+  ]) {
+    const diagnostics = [];
+    const { data } = parseAadhaarXml(variant, { onValidationDiagnostic: (meta) => diagnostics.push(meta) });
+    assert.equal(data.maskedIdentifier, "XXXXXX9012");
+    assert.equal(Object.hasOwn(data.address[0], "line1"), false);
+    assert.equal(Object.hasOwn(data.address[0], "house"), false);
+    assert.equal(data.address[0].vtc, "Example Town");
+    assert.equal(data.address[0].state, "Example State");
+    assert.equal(data.address[0].pin, "000001");
+    assert.equal(diagnostics.at(-1).optionalFieldPresence.addressLine1, false);
+    assert.equal(diagnostics.at(-1).validationFailureReason, null);
+    for (const invalid of [variant.replace('vtc="Example Town"', 'vtc=" "'), variant.replace('state="Example State"', 'state=""'), variant.replace('pc="000001"', 'pc="invalid"')]) {
+      assert.throws(() => parseAadhaarXml(invalid), { code: "INVALID_AADHAAR_DOCUMENT" });
+    }
+  }
+});
+
+test("POA still preserves the existing house fallback when street is missing", () => {
+  const { data } = parseAadhaarXml(withoutSignature().replace('street="Example Street"', ""));
+  assert.equal(data.address[0].line1, "Synthetic Unit");
 });
 
 test("photo is ignored as opaque input; empty or malformed content is not persisted or returned", () => {

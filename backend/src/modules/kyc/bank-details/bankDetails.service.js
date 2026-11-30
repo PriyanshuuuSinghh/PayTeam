@@ -1,5 +1,5 @@
 import bankDetailsModel from "./bankDetails.model.js";
-import { encryptAccountNumber } from "./bankAccountEncryption.js";
+import { encryptAccountNumber, createBankPreviewToken, readBankPreviewToken } from "./bankAccountEncryption.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 
@@ -244,27 +244,65 @@ async function findBankDetailsContext(connection, userId) {
   return { user, kycCase };
 }
 
-async function saveBankDetails(userId, bankDetails) {
-  // Check eligibility before sending account data or incurring provider charges.
-  // Recheck under lock after the external call as well.
-  if (process.env.PAYTEAM_LIVE_KYC_ENABLED === "true") {
-    let preflight;
-    try {
-      preflight = await bankDetailsModel.getConnection();
-      await preflight.beginTransaction();
-      const { kycCase } = await findBankDetailsContext(preflight, userId);
-      const pan = await bankDetailsModel.findKycStepForUpdate(preflight, kycCase.id, 3);
-      const bank = await bankDetailsModel.findKycStepForUpdate(preflight, kycCase.id, 4);
-      if (pan?.status !== "completed" || !bank || bank.status === "completed") throw new ApiError(409, "Bank verification is not available for this step", [], "KYC_PREREQUISITE_NOT_COMPLETED");
-      await preflight.commit();
-    } catch (error) {
-      await releaseConnection(preflight, true); preflight = null;
-      if (error instanceof ApiError) throw error;
-      throw serviceUnavailable();
-    } finally { if (preflight) await releaseConnection(preflight); }
-  }
-  const verification = await verifyBankAccountWithIdto(bankDetails);
+// Preview does not write a bank account or complete Step 4. The existing
+// provider and persistence logic remain the single implementation of each.
+async function findEligibleBankCase(userId) {
+  let connection;
+  try {
+    connection = await bankDetailsModel.getConnection();
+    await connection.beginTransaction();
+    const { kycCase } = await findBankDetailsContext(connection, userId);
+    await assertBankStepAvailable(connection, kycCase.id);
+    await connection.commit();
+    return kycCase.id;
+  } catch (error) {
+    await releaseConnection(connection, true); connection = null;
+    if (error instanceof ApiError) throw error;
+    throw serviceUnavailable();
+  } finally { if (connection) await releaseConnection(connection); }
+}
 
+async function assertBankStepAvailable(connection, caseId) {
+  const pan = await bankDetailsModel.findKycStepForUpdate(connection, caseId, 3);
+  const bank = await bankDetailsModel.findKycStepForUpdate(connection, caseId, 4);
+  if (pan?.status !== "completed" || !bank || bank.status === "completed") {
+    throw new ApiError(409, "Bank verification is not available for this step", [], "KYC_PREREQUISITE_NOT_COMPLETED");
+  }
+}
+
+async function previewBankDetails(userId, bankDetails) {
+  const caseId = await findEligibleBankCase(userId);
+  const verification = await verifyBankAccountWithIdto(bankDetails);
+  // Never show a successful preview if required provider display data is missing.
+  if (typeof verification.accountHolderName !== "string" || !verification.accountHolderName.trim() ||
+      verification.accountHolderName.trim().length > 150 || verification.bankName.length > 150) throw serviceUnavailable();
+  verification.accountHolderName = verification.accountHolderName.trim();
+  const previewToken = createBankPreviewToken(userId, caseId, bankDetails, verification);
+  return {
+    verificationStatus: "verified", previewToken, expiresIn: 300,
+    accountHolderName: verification.accountHolderName,
+    bankName: verification.bankName, ifscCode: bankDetails.ifscCode,
+    accountNumberLast4: bankDetails.accountNumber.slice(-4),
+  };
+}
+
+async function confirmBankDetails(userId, previewToken) {
+  let preview;
+  try { preview = readBankPreviewToken(userId, previewToken); }
+  catch { throw new ApiError(400, "Verification expired or invalid. Verify your bank account again.", [], "BANK_PREVIEW_INVALID"); }
+  // No repeat provider charge. The authenticated receipt contains exactly the
+  // bank details verified by the provider and the original KYC case ID.
+  return persistVerifiedBankDetails(userId, preview.bankDetails, preview.verification, preview.caseId);
+}
+
+async function saveBankDetails(userId, bankDetails) {
+  // Preserve existing authenticated API behavior for other callers.
+  const caseId = process.env.PAYTEAM_LIVE_KYC_ENABLED === "true" ? await findEligibleBankCase(userId) : undefined;
+  const verification = await verifyBankAccountWithIdto(bankDetails);
+  return persistVerifiedBankDetails(userId, bankDetails, verification, caseId);
+}
+
+async function persistVerifiedBankDetails(userId, bankDetails, verification, expectedCaseId) {
   let connection;
 
   try {
@@ -277,8 +315,17 @@ async function saveBankDetails(userId, bankDetails) {
   try {
     await connection.beginTransaction();
 
-        // Re-check the user's KYC case after IDTO verification.
+    // Re-check the user's KYC case after IDTO verification.
     const { kycCase } = await findBankDetailsContext(connection, userId);
+
+    if (expectedCaseId !== undefined) {
+      if (String(kycCase.id) !== String(expectedCaseId)) {
+        throw new ApiError(409, "KYC case changed. Verify your bank account again.", [], "BANK_PREVIEW_INVALID");
+      }
+      // The user/case row is locked in this transaction. A concurrent confirm
+      // or replay cannot overwrite a previously completed Step 4.
+      await assertBankStepAvailable(connection, kycCase.id);
+    }
 
     // Require PAN verification (Step 3) before bank verification (Step 4).
     const panStep = await bankDetailsModel.findKycStepForUpdate(
@@ -437,10 +484,12 @@ async function getBankDetails(userId) {
 }
 
 const bankDetailsService = {
+  previewBankDetails,
+  confirmBankDetails,
   saveBankDetails,
   getBankDetails,
 };
 
-export { saveBankDetails, getBankDetails };
+export { previewBankDetails, confirmBankDetails, saveBankDetails, getBankDetails };
 
 export default bankDetailsService;
