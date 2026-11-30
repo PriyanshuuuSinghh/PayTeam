@@ -2,6 +2,7 @@ import { useState } from "react";
 import AdminDashboardPage from "../pages/dashboard/AdminDashboardPage";
 import GlassWorkspace from "../components/workspace/GlassWorkspace";
 import "../features/admin/components/adminDashboardGlass.css";
+import "../features/admin/components/adminDashboardPremium.css";
 
 /**
  * Admin Layout component
