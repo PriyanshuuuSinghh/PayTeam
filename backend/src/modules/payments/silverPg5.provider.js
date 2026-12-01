@@ -38,6 +38,17 @@ function httpsUrl(value, code) {
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) fail(code);
   return url;
 }
+// A browser return to the local frontend is allowed only in explicit development.
+// Checkout URLs still use httpsUrl and never receive this exception.
+function redirectUrl(value, env) {
+  let url;
+  try { url = new URL(value); } catch { fail("PG5_RETURN_URL_REQUIRED"); }
+  if (env.APP_ENV === "development" &&
+      (env.NODE_ENV === undefined || env.NODE_ENV === "development") &&
+      url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname) &&
+      !url.username && !url.password && !url.hash) return url;
+  return httpsUrl(value, "PG5_RETURN_URL_REQUIRED");
+}
 function optionalText(value, max = 255) {
   return value == null || value === "" ? null : text(value, max, "PG5_INVALID_RESPONSE");
 }
@@ -79,7 +90,7 @@ function createSilverPg5Provider({ env = process.env, fetchImpl = globalThis.fet
   function assertReady() {
     if (env.NIXASOFT_SILVER_PG_5_ENABLED !== "true") fail("PG5_DISABLED");
     config();
-    httpsUrl(env.NIXASOFT_ADD_MONEY_REDIRECT_URL, "PG5_RETURN_URL_REQUIRED");
+    redirectUrl(env.NIXASOFT_ADD_MONEY_REDIRECT_URL, env);
     if (!(env.NIXASOFT_CHECKOUT_ALLOWED_HOSTS || "").split(",").some((host) => host.trim())) fail("PG5_CHECKOUT_HOST_REQUIRED");
     text(env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE, 255, "PG5_STATUS_SERVICE_UNCONFIRMED");
   }
@@ -87,7 +98,7 @@ function createSilverPg5Provider({ env = process.env, fetchImpl = globalThis.fet
   async function initiate({ customer, amount, requestId } = {}) {
     if (env.NIXASOFT_SILVER_PG_5_ENABLED !== "true") fail("PG5_DISABLED");
     const settings = config();
-    const returnUrl = httpsUrl(env.NIXASOFT_ADD_MONEY_REDIRECT_URL, "PG5_RETURN_URL_REQUIRED");
+    const returnUrl = redirectUrl(env.NIXASOFT_ADD_MONEY_REDIRECT_URL, env);
     const hosts = new Set((env.NIXASOFT_CHECKOUT_ALLOWED_HOSTS || "").split(",").map((host) => host.trim().toLowerCase()).filter(Boolean));
     if (!hosts.size) fail("PG5_CHECKOUT_HOST_REQUIRED");
     record(customer, "PG5_INVALID_CUSTOMER");

@@ -108,3 +108,36 @@ test("callback is an untrusted hint and never returns verified success or raw cu
   assert.deepEqual(hint, { ...order, reportedStatus: "SUCCESS" });
   assert.throws(() => parseSilverPg5CallbackHint({ ...order, status: "UNKNOWN" }), { code: "PG5_INVALID_CALLBACK_STATUS" });
 });
+
+
+test("explicit development permits HTTP loopback browser redirects only", async () => {
+  for (const url of ["http://localhost:5173/", "http://127.0.0.1:5173/"]) {
+    const { provider, calls } = fake(success, { settings: { ...env, APP_ENV: "development", NODE_ENV: "development", NIXASOFT_ADD_MONEY_REDIRECT_URL: url } });
+    provider.assertReady();
+    assert.equal((await provider.initiate(input)).status, "PENDING");
+    assert.equal(JSON.parse(calls[0].options.body).redirectUrl, url);
+  }
+});
+test("HTTP returns fail closed outside explicit development or outside loopback", async () => {
+  for (const [app, node, url] of [
+    [undefined, undefined, "http://localhost:5173/"],
+    ["production", "production", "http://localhost:5173/"],
+    ["development", "production", "http://localhost:5173/"],
+    ["test", "test", "http://localhost:5173/"],
+    ["development", "development", "http://localhost.evil.test:5173/"],
+    ["development", "development", "http://192.168.1.1:5173/"],
+    ["development", "development", "http://user:pass@localhost:5173/"],
+    ["development", "development", "http://localhost:5173/#fragment"],
+  ]) {
+    const { provider, calls } = fake(success, { settings: { ...env, APP_ENV: app, NODE_ENV: node, NIXASOFT_ADD_MONEY_REDIRECT_URL: url } });
+    assert.throws(() => provider.assertReady(), { code: "PG5_RETURN_URL_REQUIRED" });
+    await rejects(provider.initiate(input), "PG5_RETURN_URL_REQUIRED");
+    assert.equal(calls.length, 0);
+  }
+});
+test("development redirect exception does not weaken payment checkout URL checks", async () => {
+  const { provider } = fake({ ...success, payment_link: "http://localhost:5173/" }, { settings: {
+    ...env, APP_ENV: "development", NODE_ENV: "development", NIXASOFT_ADD_MONEY_REDIRECT_URL: "http://localhost:5173/", NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "localhost",
+  } });
+  await rejects(provider.initiate(input), "PG5_INVALID_CHECKOUT_URL");
+});
