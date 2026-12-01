@@ -9,7 +9,6 @@ import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
-import { createNixasoftCallbackRouter } from "./modules/payments/nixasoftCallback.routes.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
@@ -60,9 +59,7 @@ app.use("/api/kyc", kycRoutes);
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
-app.use("/api/webhooks/nixasoft", createNixasoftCallbackRouter());
-// Customer payment routes remain unregistered until PayTeam's KYC approval and
-// scheme-eligibility authorization contract is implemented and approved.
+// Silver PG 5 routes remain unregistered pending the new payment lifecycle and eligibility checks.
 
 app.use(notFound);
 app.use(errorHandler);
