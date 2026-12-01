@@ -75,6 +75,15 @@ function createSilverPg5Provider({ env = process.env, fetchImpl = globalThis.fet
     return record(body, "PG5_INVALID_RESPONSE");
   }
 
+  // Refuse new orders until both initiation and status verification can be configured.
+  function assertReady() {
+    if (env.NIXASOFT_SILVER_PG_5_ENABLED !== "true") fail("PG5_DISABLED");
+    config();
+    httpsUrl(env.NIXASOFT_ADD_MONEY_REDIRECT_URL, "PG5_RETURN_URL_REQUIRED");
+    if (!(env.NIXASOFT_CHECKOUT_ALLOWED_HOSTS || "").split(",").some((host) => host.trim())) fail("PG5_CHECKOUT_HOST_REQUIRED");
+    text(env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE, 255, "PG5_STATUS_SERVICE_UNCONFIRMED");
+  }
+
   async function initiate({ customer, amount, requestId } = {}) {
     if (env.NIXASOFT_SILVER_PG_5_ENABLED !== "true") fail("PG5_DISABLED");
     const settings = config();
@@ -127,7 +136,7 @@ function createSilverPg5Provider({ env = process.env, fetchImpl = globalThis.fet
       utr: optionalText(body.utr), paymentMode: optionalText(body.mode, 64),
     };
   }
-  return Object.freeze({ initiate, checkStatus });
+  return Object.freeze({ assertReady, initiate, checkStatus });
 }
 
 // A callback is an untrusted notification, not proof of payment. Do not register

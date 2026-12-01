@@ -1,0 +1,76 @@
+import { Router } from "express";
+import pool from "../../config/db.js";
+import { getRedisClient } from "../../config/redis.js";
+import { getRedisConfig } from "../../config/env.js";
+import { requireAuth } from "../../middlewares/auth.middleware.js";
+import ApiError from "../../utils/ApiError.js";
+import ApiResponse from "../../utils/ApiResponse.js";
+import asyncHandler from "../../utils/asyncHandler.js";
+import { createAddMoneyCalculationService } from "../scheme-management/addMoneyCalculation.service.js";
+import { createAddMoneyConfigurationRepository } from "../scheme-management/addMoneyConfiguration.repository.js";
+import { createSilverPg5Provider } from "./silverPg5.provider.js";
+import { createSilverPg5Repository } from "./silverPg5.repository.js";
+import { createSilverPg5Service } from "./silverPg5.service.js";
+
+// Shared Redis, not an in-memory limiter: multiple app instances must observe
+// the same per-customer cooldown. Limits are provisional development defaults.
+function createPg5Throttle({ getClient = getRedisClient, getPrefix = () => getRedisConfig().keyPrefix } = {}) {
+  return async (userId, operation) => {
+    const seconds = operation === "initiate" ? 3 : 10;
+    if (typeof userId !== "string" || !/^[1-9]\d{0,19}$/.test(userId) || !["initiate", "refresh"].includes(operation)) {
+      throw new ApiError(400, "Invalid payment request");
+    }
+    let result;
+    try {
+      const redis = await getClient();
+      result = await redis.set(`${getPrefix()}:pg5:cooldown:${operation}:${userId}`, "1", { NX: true, EX: seconds });
+    } catch {
+      throw new ApiError(503, "Payment service is temporarily unavailable", [], "PG5_UNAVAILABLE");
+    }
+    if (result === null) throw new ApiError(429, "Please wait before retrying the payment request", [], "PG5_RATE_LIMITED");
+    if (result !== "OK") throw new ApiError(503, "Payment service is temporarily unavailable", [], "PG5_UNAVAILABLE");
+  };
+}
+
+function createSilverPg5Router({
+  service = createSilverPg5Service({ repository: createSilverPg5Repository(pool),
+    calculator: createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository() }),
+    provider: createSilverPg5Provider() }),
+  throttle = createPg5Throttle(),
+} = {}) {
+  const router = Router();
+  router.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
+  router.use(requireAuth);
+
+  router.post("/add-money", asyncHandler(async (req, res) => {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
+        Object.keys(req.body).length !== 1 || typeof req.body.amount !== "string") {
+      throw new ApiError(400, "Only a decimal-string amount is accepted", [], "PG5_INVALID_REQUEST");
+    }
+    await throttle(req.user.id, "initiate");
+    const data = await service.initiate({ userId: req.user.id, amount: req.body.amount,
+      idempotencyKey: req.get("Idempotency-Key") });
+    const status = data.replayed ? 200 : 201;
+    res.status(status).json(new ApiResponse(status, data));
+  }));
+
+  // Read-only status, safe for ordinary UI polling. Never calls NixaSoft.
+  router.get("/:requestId", asyncHandler(async (req, res) => {
+    const data = await service.getStatus({ userId: req.user.id, requestId: req.params.requestId });
+    res.status(200).json(new ApiResponse(200, data));
+  }));
+
+  // Status verification can settle money; use POST, never browser redirect data.
+  router.post("/:requestId/refresh", asyncHandler(async (req, res) => {
+    if (req.body !== undefined && (!req.body || typeof req.body !== "object" ||
+        Array.isArray(req.body) || Object.keys(req.body).length !== 0)) {
+      throw new ApiError(400, "Payment verification does not accept a request body", [], "PG5_INVALID_REQUEST");
+    }
+    await throttle(req.user.id, "refresh");
+    const data = await service.refresh({ userId: req.user.id, requestId: req.params.requestId });
+    res.status(200).json(new ApiResponse(200, data));
+  }));
+  return router;
+}
+
+export { createSilverPg5Router, createPg5Throttle };
