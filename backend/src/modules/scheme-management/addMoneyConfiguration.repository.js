@@ -47,7 +47,7 @@ function createAddMoneyConfigurationRepository(db = pool) {
           operationallyAvailable: paymentGatewayOperationallyAvailable(gateway),
         })),
         rules: stored.rules.map((rule) => ({
-          code: rule.code, name: rule.name, sequence: Number(rule.sequence), kind: rule.kind,
+          code: rule.code, gatewayCode: rule.gatewayCode, name: rule.name, sequence: Number(rule.sequence), kind: rule.kind,
           calculationType: rule.calculationType, value: rule.value, calculationBase: rule.calculationBase,
           baseRuleCode: rule.baseRuleId == null ? null : codeById.get(String(rule.baseRuleId)), effect: rule.effect,
         })),

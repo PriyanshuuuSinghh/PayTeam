@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { isAdminRole } from "../constants/roles";
 import { getCurrentUser } from "../api/auth.api";
 import { tokenExpiry } from "../api/sessionState";
+import RouteSkeleton from "./RouteSkeleton";
 
 export function AdminProtectedRoute() {
   const location = useLocation();
@@ -94,7 +95,7 @@ export function AdminProtectedRoute() {
       <button className="underline" type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button>
     </section>;
   }
-  return <p className="p-6" role="status">Verifying admin session…</p>;
+  return <RouteSkeleton fullPage variant="admin" message="Verifying admin session..." />;
 }
 
 export default AdminProtectedRoute;

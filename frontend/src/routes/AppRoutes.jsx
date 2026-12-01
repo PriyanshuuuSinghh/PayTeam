@@ -8,8 +8,9 @@ import AdminProtectedRoute from "./AdminProtectedRoute";
 import UserProtectedRoute from "./UserProtectedRoute";
 
 // Layouts
-import AdminLayout from "../layouts/AdminLayout";
-import UserLayout from "../layouts/UserLayout";
+import RouteSkeleton from "./RouteSkeleton";
+const AdminLayout = lazy(() => import("../layouts/AdminLayout"));
+const UserLayout = lazy(() => import("../layouts/UserLayout"));
 
 const AdminOverview = lazy(loadAdminOverview);
 const AdminDirectory = lazy(loadAdminDirectory);
@@ -58,12 +59,12 @@ export function AppRoutes() {
       <Route path="/reset-password" element={<Suspense fallback={<p role="status">Loading password recovery…</p>}><ForgotPasswordPage /></Suspense>} />
 
       <Route element={<UserProtectedRoute />}>
-        <Route element={<UserLayout />}>
-          <Route path="/kyc" element={<Suspense fallback={<p role="status">Loading verification…</p>}><UserKyc /></Suspense>} />
-          <Route path="/user/kyc/*" element={<Suspense fallback={<p role="status">Loading verification…</p>}><UserKyc /></Suspense>} />
+        <Route element={<Suspense fallback={<RouteSkeleton fullPage variant="workspace" />}><UserLayout /></Suspense>}>
+          <Route path="/kyc" element={<Suspense fallback={<RouteSkeleton variant="kyc" />}><UserKyc /></Suspense>} />
+          <Route path="/user/kyc/*" element={<Suspense fallback={<RouteSkeleton variant="kyc" />}><UserKyc /></Suspense>} />
           <Route path="/user/profile" element={<Suspense fallback={<p role="status">Loading profile…</p>}><UserProfile /></Suspense>} />
           <Route path="/user/settings" element={<Suspense fallback={<p role="status">Loading settings…</p>}><UserSettings /></Suspense>} />
-          <Route path="/user/dashboard" element={<Suspense fallback={<p role="status">Loading dashboard…</p>}><UserDashboard /></Suspense>} />
+          <Route path="/user/dashboard" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><UserDashboard /></Suspense>} />
           <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
         </Route>
         <Route path="/dashboard" element={<Navigate to="/user/dashboard" replace />} />
@@ -71,7 +72,7 @@ export function AppRoutes() {
 
       {/* 4. Admin Protected Routes (/admin/*) */}
       <Route element={<AdminProtectedRoute />}>
-        <Route path="/admin" element={<AdminLayout />}>
+        <Route path="/admin" element={<Suspense fallback={<RouteSkeleton fullPage variant="admin" />}><AdminLayout /></Suspense>}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminOverview />} />
           <Route path="reports" element={<AdminOverview reports />} />

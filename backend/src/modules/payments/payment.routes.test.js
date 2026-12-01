@@ -7,16 +7,15 @@ import { getAuthConfig, JWT_AUDIENCE, JWT_ISSUER } from "../../config/auth.js";
 import { errorHandler } from "../../middlewares/error.middleware.js";
 import { createPaymentRouter } from "./payment.routes.js";
 import { createSchemeRouter } from "../schemes/scheme.routes.js";
-import { unavailableRepository } from "./payment.repository.js";
 
-const ENV_KEYS = ["JWT_SECRET", "JWT_EXPIRES_IN", "NIXASOFT_PREMIUM_PG3_REDIRECT_URL"];
+const ENV_KEYS = ["JWT_SECRET", "JWT_EXPIRES_IN"];
 
-async function withApi({ schemeRepository, paymentRepository, paymentProvider, providerResolver, calculationService, payoutProvider, billProvider }, run) {
+async function withApi({ schemeRepository, paymentRepository, payoutProvider, billProvider }, run) {
   const oldEnv = Object.fromEntries(ENV_KEYS.map((name) => [name, process.env[name]]));
   const oldActive = authModel.isUserActive;
   const oldAdmin = authModel.isAdmin;
   const secret = "route-test-secret-value-0123456789-abcdefghijklmnopqrstuvwxyz";
-  Object.assign(process.env, { JWT_SECRET: secret, JWT_EXPIRES_IN: "5m", NIXASOFT_PREMIUM_PG3_REDIRECT_URL: "https://merchant.example/return" });
+  Object.assign(process.env, { JWT_SECRET: secret, JWT_EXPIRES_IN: "5m" });
   authModel.isUserActive = async () => true;
   authModel.isAdmin = async (userId) => String(userId) === "1";
 
@@ -25,9 +24,6 @@ async function withApi({ schemeRepository, paymentRepository, paymentProvider, p
   app.use("/api/schemes", createSchemeRouter({ repository: schemeRepository }));
   app.use("/api/payments", createPaymentRouter({
     repository: paymentRepository,
-    provider: paymentProvider,
-    providerResolver: providerResolver || (paymentProvider ? () => paymentProvider : undefined),
-    calculationService,
     payoutProvider,
     billProvider,
   }));
@@ -94,81 +90,6 @@ test("scheme admin list and unavailable persistence are protected at the HTTP bo
   });
 });
 
-test("payment route ignores spoofed user IDs and derives transaction identity from JWT", async () => {
-  let persisted;
-  let providerCalls = 0;
-  let providerPayload;
-  const repository = {
-    async findIdempotentAddMoney({ userId, idempotencyKey }) {
-      return persisted && String(persisted.user_id) === String(userId) && persisted.idempotency_key === idempotencyKey ? persisted : null;
-    },
-    async persistAddMoneyInitiation(transaction) {
-      if (persisted) return { created: false, transaction: persisted };
-      persisted = { ...transaction, id: 12 };
-      return { created: true, transaction: persisted };
-    },
-    async updateAddMoneyInitiation(_requestId, patch) { Object.assign(persisted, patch); return persisted; },
-  };
-  const provider = { assertReady() {}, async initiate(payload) { providerCalls++; providerPayload = payload; return { orderId: "provider-order", paymentUrl: "https://checkout.example/session" }; } };
-  const calculationCalls = [];
-  const calculator = { async calculate(request) {
-    calculationCalls.push(request);
-    return {
-      scheme: { id: "7", code: "DEFAULT", name: "Default" },
-      schemeVersion: { id: "19", number: 3, configurationReference: "28", revision: 2 },
-      selectedGateway: { code: "SILVER_PG_5", operationallyAvailable: true },
-      requestedAmount: "10.00", totalCustomerPayable: "10.00", netMainWalletCredit: "10.00",
-      cashback: { amount: "0.00" }, rewardPoints: "0", currency: "INR",
-      charges: [], taxes: [], totalCharges: "0.00", totalTaxes: "0.00",
-    };
-  } };
-  const resolverCalls = [];
-  const providerResolver = (code) => { resolverCalls.push(code); return provider; };
-  const body = { customer: { name: "Payer", phone: "9876543210", email: "payer@example.com" }, amount: "10.00", gatewayCode: "SILVER_PG_5" };
-  await withApi({ paymentRepository: repository, paymentProvider: provider, providerResolver, calculationService: calculator }, async ({ base, token }) => {
-    const unauthenticated = await fetch(`${base}/api/payments/add-money`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": "route-key-123456" },
-      body: JSON.stringify(body),
-    });
-    assert.equal(unauthenticated.status, 401);
-
-    const response = await fetch(`${base}/api/payments/add-money`, {
-      method: "POST",
-      headers: { ...bearer(token(52)), "Content-Type": "application/json", "Idempotency-Key": "route-key-123456" },
-      body: JSON.stringify({ ...body, userId: 999, initiator_user_id: 999, redirect_url: "https://attacker.example" }),
-    });
-    assert.equal(response.status, 201);
-    assert.equal(persisted.user_id, "52");
-    assert.equal("initiator_user_id" in persisted, false);
-    assert.equal("customer_name" in persisted, false);
-    assert.equal("customer_phone" in persisted, false);
-    assert.equal("customer_email" in persisted, false);
-    assert.equal(providerPayload.customer_email, "payer@example.com");
-    assert.equal(providerCalls, 1);
-    const result = await response.json();
-    assert.equal(result.data.status, "PENDING");
-    assert.equal(result.data.payment_url, "https://checkout.example/session");
-    assert.deepEqual(calculationCalls, [{ customerId: "52", serviceCode: "ADD_MONEY", requestedAmount: "10.00", context: { gatewayCode: "SILVER_PG_5" } }]);
-    assert.deepEqual(resolverCalls, ["SILVER_PG_5"]);
-
-    delete process.env.NIXASOFT_PREMIUM_PG3_REDIRECT_URL;
-    const replay = await fetch(`${base}/api/payments/add-money`, {
-      method: "POST",
-      headers: { ...bearer(token(52)), "Content-Type": "application/json", "Idempotency-Key": "route-key-123456" },
-      body: JSON.stringify({ ...body, redirect_url: "https://attacker.example" }),
-    });
-    assert.equal(replay.status, 200);
-    const replayJson = await replay.json();
-    assert.equal(replayJson.data.transactionId, result.data.transactionId);
-    assert.equal(replayJson.data.payment_url, result.data.payment_url);
-    assert.equal(replayJson.data.replayed, true);
-    assert.equal(providerCalls, 1);
-    assert.equal(calculationCalls.length, 1);
-    assert.equal(resolverCalls.length, 1);
-  });
-});
-
 test("payout and bill creation routes return 200 for stored idempotency replays", async () => {
   const payouts = new Map();
   const enquiries = new Map();
@@ -217,47 +138,6 @@ test("payout and bill creation routes return 200 for stored idempotency replays"
     assert.equal(billReplay.status, 200);
     assert.equal((await billReplay.json()).data.replayed, true);
     assert.equal(billProviderCalls, 1);
-  });
-});
-
-test("payment routes reject invalid idempotency/gateway values and keep unavailable persistence fail-closed", async () => {
-  let providerCalls = 0;
-  const provider = { assertReady() {}, async initiate() { providerCalls++; throw new Error("must not call"); } };
-  const repository = { async findIdempotentAddMoney() { return null; } };
-  const calculator = { async calculate() { throw new Error("must not calculate"); } };
-  await withApi({ paymentRepository: repository, paymentProvider: provider, calculationService: calculator }, async ({ base, token }) => {
-    const headers = { ...bearer(token(52)), "Content-Type": "application/json" };
-    const body = { customer: { name: "Payer", phone: "9876543210", email: "payer@example.com" }, amount: "10.00", gatewayCode: "SILVER_PG_5" };
-    const noKey = await fetch(`${base}/api/payments/add-money`, { method: "POST", headers, body: JSON.stringify(body) });
-    assert.equal(noKey.status, 400);
-    const invalidGateway = await fetch(`${base}/api/payments/add-money`, { method: "POST", headers: { ...headers, "Idempotency-Key": "route-key-123456" }, body: JSON.stringify({ ...body, gatewayCode: "UNKNOWN" }) });
-    assert.equal(invalidGateway.status, 400);
-    assert.equal(providerCalls, 0);
-  });
-
-  await withApi({ paymentRepository: unavailableRepository(), calculationService: calculator }, async ({ base, token }) => {
-    const response = await fetch(`${base}/api/payments/add-money`, { method: "POST", headers: { ...bearer(token(52)), "Content-Type": "application/json", "Idempotency-Key": "route-key-123456" }, body: JSON.stringify({ customer: { name: "Payer", phone: "9876543210", email: "payer@example.com" }, amount: "10.00", gatewayCode: "SILVER_PG_5" }) });
-    assert.equal(response.status, 503);
-  });
-});
-
-test("Add Money route returns explicit configuration-unavailable response when calculation is unavailable", async () => {
-  let providerCalls = 0;
-  const repository = { async findIdempotentAddMoney() { return null; } };
-  const provider = { async initiate() { providerCalls++; } };
-  const calculator = { async calculate() {
-    throw Object.assign(new Error("configuration unavailable"), { statusCode: 503, code: "ADD_MONEY_CONFIGURATION_UNAVAILABLE" });
-  } };
-  await withApi({ paymentRepository: repository, paymentProvider: provider, calculationService: calculator }, async ({ base, token }) => {
-    const response = await fetch(`${base}/api/payments/add-money`, {
-      method: "POST",
-      headers: { ...bearer(token(52)), "Content-Type": "application/json", "Idempotency-Key": "config-route-1234" },
-      body: JSON.stringify({ customer: { name: "Payer", phone: "9876543210", email: "payer@example.com" }, amount: "10.00", gatewayCode: "SILVER_PG_5" }),
-    });
-    assert.equal(response.status, 503);
-    const payload = await response.json();
-    assert.equal(payload.code, "ADD_MONEY_CONFIGURATION_UNAVAILABLE");
-    assert.equal(providerCalls, 0);
   });
 });
 

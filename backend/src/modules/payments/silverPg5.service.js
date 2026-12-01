@@ -1,0 +1,90 @@
+import { randomUUID } from "node:crypto";
+import ApiError from "../../utils/ApiError.js";
+import { parsePaise } from "./money.js";
+import { validateIdempotencyKey, hashIdempotencyPayload, assertIdempotencyPayloadMatches } from "./paymentIdempotency.js";
+import { formatPaise } from "./silverPg5.repository.js";
+
+const GATEWAY = "SILVER_PG_5";
+const unavailable = () => new ApiError(503, "Payment service is temporarily unavailable", [], "PG5_UNAVAILABLE");
+const uncertain = () => new ApiError(503, "Payment outcome is not confirmed. Do not create a replacement order; check the existing transaction", [], "PG5_RECONCILIATION_REQUIRED");
+const noPayment = () => new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
+
+function createSilverPg5Service({ repository, calculator, provider, requestId = randomUUID }) {
+  async function get(userId, reference) {
+    validateOwner(userId);
+    if (typeof reference !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)) throw new ApiError(400, "Invalid payment reference");
+    const row = await repository.findOwned(userId, reference);
+    if (!row) throw noPayment();
+    return row;
+  }
+  async function initiate({ userId, amount, idempotencyKey }) {
+    validateOwner(userId);
+    validateIdempotencyKey(idempotencyKey);
+    const requestedAmount = formatPaise(parsePaise(amount));
+    const hash = hashIdempotencyPayload({ operation: "SILVER_PG5_ADD_MONEY_V1", requestedAmount, currency: "INR" });
+    const replay = await repository.findByKey(userId, idempotencyKey);
+    if (replay) {
+      assertIdempotencyPayloadMatches(replay, hash);
+      if (replay.gateway_code !== GATEWAY) throw new ApiError(409, "Payment gateway mismatch");
+      // Active, approved customer is required to resume a checkout, but not to
+      // record a payment already completed by the provider.
+      if (replay.status === "PENDING" && replay.payment_link) await repository.customerFor(userId);
+      return project(replay, true, true);
+    }
+    await repository.customerFor(userId);
+    const calculation = await calculator.calculate({ customerId: userId, serviceCode: "ADD_MONEY", requestedAmount, context: { gatewayCode: GATEWAY } });
+    if (calculation?.selectedGateway?.code !== GATEWAY || calculation.selectedGateway.operationallyAvailable !== true ||
+        calculation.currency !== "INR" || calculation.requestedAmount !== requestedAmount) throw unavailable();
+    if (calculation.totalCustomerPayable !== requestedAmount) {
+      throw new ApiError(409, "Add Money charges must be deducted from the wallet credit", [], "PG5_PRICING_CHANGED");
+    }
+    try { await provider.assertReady(); } catch { throw unavailable(); }
+    const reference = requestId();
+    if (typeof reference !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)) throw unavailable();
+    const creation = await repository.create({ userId, requestId: reference, key: idempotencyKey, payloadHash: hash, calculation });
+    assertIdempotencyPayloadMatches(creation.payment, hash);
+    if (creation.payment.gateway_code !== GATEWAY) throw new ApiError(409, "Payment gateway mismatch");
+    if (!creation.created) {
+      if (creation.payment.status === "PENDING" && creation.payment.payment_link) await repository.customerFor(userId);
+      return project(creation.payment, true, true);
+    }
+    try {
+      const payment = await provider.initiate({ customer: creation.customer, amount: formatPaise(creation.payment.payable_amount_paise), requestId: creation.payment.request_id });
+      // TXN means link created, never paid. Only a status check can settle money.
+      return project(await repository.saveInitiation(userId, creation.payment.request_id, payment), false, true);
+    } catch {
+      // Order was committed before the network call. Never automatically re-send
+      // an ambiguous initiation; an order may already exist at NixaSoft.
+      await repository.markUncertain(userId, creation.payment.request_id).catch(() => {});
+      throw uncertain();
+    }
+  }
+  async function getStatus({ userId, requestId }) {
+    return project(await get(userId, requestId));
+  }
+  async function refresh({ userId, requestId }) {
+    const row = await get(userId, requestId);
+    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status)) return project(row);
+    if (!row.provider_order_id || row.status !== "PENDING") throw uncertain();
+    try {
+      const verified = await provider.checkStatus({ requestId: row.request_id, orderId: row.provider_order_id, amount: formatPaise(row.payable_amount_paise) });
+      return project(await repository.applyVerifiedStatus(userId, row.request_id, verified));
+    } catch {
+      await repository.markUncertain(userId, row.request_id).catch(() => {});
+      throw uncertain();
+    }
+  }
+  return Object.freeze({ initiate, getStatus, refresh });
+}
+function validateOwner(userId) {
+  if (typeof userId !== "string" || !/^[1-9]\d{0,19}$/.test(userId) || BigInt(userId) > 18446744073709551615n) throw new ApiError(401, "Authentication required");
+}
+function project(row, replayed = false, includeCheckout = false) {
+  return { transactionId: row.id, request_id: row.request_id, gateway: row.gateway_code, status: row.status,
+    payment_url: includeCheckout && row.status === "PENDING" ? row.payment_link : null,
+    amount: formatPaise(row.payable_amount_paise), requestedAmount: formatPaise(row.requested_amount_paise),
+    walletCredit: formatPaise(row.wallet_credit_paise), cashback: formatPaise(row.cashback_paise),
+    rewardPoints: String(row.reward_points), currency: row.currency,
+    reconciliation_required: Boolean(Number(row.reconciliation_required)), replayed };
+}
+export { createSilverPg5Service };
