@@ -12,7 +12,7 @@ import test from "node:test";
 const enabled = process.env.PAYTEAM_SILVER_PG5_MYSQL_TEST === "1" &&
   process.env.PAYTEAM_SILVER_PG5_HOSTED_FIXTURE === "1";
 const GATEWAY = "SILVER_PG_5";
-const migrationDir = new URL("../../../database/migrations/", import.meta.url);
+const migrationDir = new URL("../../../../database/migrations/", import.meta.url);
 
 test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", {
   skip: enabled ? false : "opt-in isolated hosted fixture: set both PG5 test flags",
@@ -21,7 +21,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   assert.equal(process.env.APP_ENV, "test", "Set APP_ENV=test explicitly");
   assert.equal(process.env.NODE_ENV, "test", "Set NODE_ENV=test explicitly");
   const { default: dotenv } = await import("dotenv");
-  const backendRoot = fileURLToPath(new URL("../../../", import.meta.url));
+  const backendRoot = fileURLToPath(new URL("../../../../", import.meta.url));
   const settings = dotenv.parse(await readFile(resolve(backendRoot, ".env")));
   // Use the existing Aiven connection settings, not any inherited Docker env.
   // No connection is made to the application schema itself.
@@ -101,12 +101,12 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "PG5_FIXTURE_ONLY",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/return",
   });
-  defaultPool = (await import("../../config/db.js")).default;
+  defaultPool = (await import("../../../config/db.js")).default;
   const { createSilverPg5Repository } = await import("./silverPg5.repository.js");
   const { createSilverPg5Service } = await import("./silverPg5.service.js");
   const { createSilverPg5Provider } = await import("./silverPg5.provider.js");
-  const { createAddMoneyCalculationService } = await import("../scheme-management/addMoneyCalculation.service.js");
-  const { createAddMoneyConfigurationRepository } = await import("../scheme-management/addMoneyConfiguration.repository.js");
+  const { createAddMoneyCalculationService } = await import("../../scheme-management/addMoneyCalculation.service.js");
+  const { createAddMoneyConfigurationRepository } = await import("../../scheme-management/addMoneyConfiguration.repository.js");
   db = mysql.createPool({ ...options, database: schema, connectionLimit: 6 });
   const [[poolSchema]] = await db.query("SELECT DATABASE() AS name");
   assert.equal(poolSchema.name, schema, "Pool must use only the isolated fixture");

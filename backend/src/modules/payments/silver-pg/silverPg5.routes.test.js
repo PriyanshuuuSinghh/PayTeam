@@ -1,12 +1,12 @@
-import "../auth/setupEnv.js";
+import "../../auth/setupEnv.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
-import authModel from "../auth/auth.model.js";
-import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../config/auth.js";
-import { errorHandler } from "../../middlewares/error.middleware.js";
+import authModel from "../../auth/auth.model.js";
+import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../../config/auth.js";
+import { errorHandler } from "../../../middlewares/error.middleware.js";
 import { createSilverPg5Router, createPg5Throttle } from "./silverPg5.routes.js";
 
 test("PG5 routes require JWT, accept only amount, and use owner-scoped verification", async () => {

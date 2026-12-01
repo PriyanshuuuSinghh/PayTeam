@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import ApiError from "../../utils/ApiError.js";
+import ApiError from "../../../utils/ApiError.js";
 
 const GATEWAY = "SILVER_PG_5";
 const MAX_WALLET_PAISE = 999999999999999999n;

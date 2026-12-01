@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parsePaise, calculateOperatorCharges } from "./money.js";
-import { transitionPaymentStatus } from "./paymentState.js";
-import { createSchemeService } from "../schemes/scheme.service.js";
-import { createProductContracts } from "./productContracts.service.js";
-import { SERVICE_CATALOGUE, validateServiceOperator } from "../schemes/serviceCatalogue.js";
-import { createPaymentStatusService } from "./paymentStatus.service.js";
-import { createReconciliationService } from "./reconciliation.service.js";
-import { createPayoutProvider } from "./payout/payout.provider.js";
-import { createCreditCardBillProvider } from "./credit-card-bill-2/bill.provider.js";
-import { createPayoutService } from "./payout/payout.service.js";
-import { createCreditCardBill2Service } from "./credit-card-bill-2/creditCardBill2.service.js";
+import { parsePaise, calculateOperatorCharges } from "../money.js";
+import { transitionPaymentStatus } from "../paymentState.js";
+import { createSchemeService } from "../../schemes/scheme.service.js";
+import { createProductContracts } from "../operations/productContracts.service.js";
+import { SERVICE_CATALOGUE, validateServiceOperator } from "../../schemes/serviceCatalogue.js";
+import { createPaymentStatusService } from "../operations/paymentStatus.service.js";
+import { createReconciliationService } from "../operations/reconciliation.service.js";
+import { createPayoutProvider } from "../payout/payout.provider.js";
+import { createCreditCardBillProvider } from "../credit-card-bill-2/bill.provider.js";
+import { createPayoutService } from "../payout/payout.service.js";
+import { createCreditCardBill2Service } from "../credit-card-bill-2/creditCardBill2.service.js";
 
 test("money uses integer paise and requires an explicit rounding decision", () => {
   assert.equal(parsePaise("10.25"), 1025n);

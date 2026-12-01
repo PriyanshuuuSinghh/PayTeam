@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import express from "express";
 import jwt from "jsonwebtoken";
 import { test } from "node:test";
-import authModel from "../auth/auth.model.js";
-import { getAuthConfig, JWT_AUDIENCE, JWT_ISSUER } from "../../config/auth.js";
-import { errorHandler } from "../../middlewares/error.middleware.js";
+import authModel from "../../auth/auth.model.js";
+import { getAuthConfig, JWT_AUDIENCE, JWT_ISSUER } from "../../../config/auth.js";
+import { errorHandler } from "../../../middlewares/error.middleware.js";
 import { createPaymentRouter } from "./payment.routes.js";
-import { createSchemeRouter } from "../schemes/scheme.routes.js";
+import { createSchemeRouter } from "../../schemes/scheme.routes.js";
 
 const ENV_KEYS = ["JWT_SECRET", "JWT_EXPIRES_IN"];
 

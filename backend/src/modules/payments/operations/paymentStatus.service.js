@@ -1,5 +1,5 @@
-import ApiError from "../../utils/ApiError.js";
-import { invalid } from "./payment.errors.js";
+import ApiError from "../../../utils/ApiError.js";
+import { invalid } from "../payment.errors.js";
 
 function createPaymentStatusService(repository) {
   async function getStatus(userId, requestId) {
