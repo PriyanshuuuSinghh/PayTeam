@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
+import { parsePaise } from "../money.js";
+import { parsePricing } from "../../scheme-management/schemePricing.validator.js";
+import { calculatePricing } from "../../scheme-management/pricingEngine.js";
+import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 
 const GATEWAY = "SILVER_PG_5";
+const SERVICE = "Silver 5";
+const OPERATOR = "PG5_CHECKOUT";
 const MAX_WALLET_PAISE = 999999999999999999n;
 const TERMINAL = new Set(["SUCCESS", "FAILED", "REVERSED"]);
 const fields = `CAST(id AS CHAR) AS id, CAST(user_id AS CHAR) AS user_id,
@@ -38,6 +44,48 @@ function decimalCoins(value) {
 function coinsArePositive(value) { return BigInt(value.replace(".", "")) > 0n; }
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
+// Translate principal-plus-charge pricing to PG5's gross-inclusive contract.
+// There is no second fee calculator here: parsePricing and calculatePricing are shared.
+function buildPg5Calculation(schemeId, serviceId, operatorId, row, requestedAmount) {
+  if (!row || Number(row.approved) !== 1 || Number(row.configured) !== 1 ||
+      row.serviceCode !== SERVICE || row.operatorCode !== OPERATOR) throw pricingChanged();
+  let configuration;
+  try {
+    configuration = parsePricing({ charge: row.charge, cashback: row.cashback,
+      commission: row.commission, instantCharge: row.instantCharge,
+      coinsMultiplier: row.coinsMultiplier });
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    throw pricingChanged();
+  }
+  const amount = parsePaise(requestedAmount);
+  const shared = calculatePricing(amount, configuration);
+  const charge = BigInt(shared.chargePaise);
+  // PG5 does not have a confirmed instant-settlement selection or cashback policy.
+  // Never silently waive or deduct an unapproved nonzero fee/benefit.
+  if (BigInt(shared.instantChargePaise) !== 0n || BigInt(shared.cashbackPaise) !== 0n) {
+    throw new ApiError(409, "PG5 instant charge or cashback requires an approved settlement policy", [], "PG5_PRICING_POLICY_UNCONFIRMED");
+  }
+  if (charge >= amount) throw pricingChanged();
+  return {
+    scheme: { id: String(schemeId) },
+    schemeVersion: { id: String(row.versionId), number: row.versionNumber },
+    service: { id: String(serviceId), code: SERVICE },
+    operator: { id: String(operatorId), code: OPERATOR },
+    selectedGateway: { code: GATEWAY, operationallyAvailable: true },
+    currency: "INR", rounding: shared.rounding,
+    requestedAmount: formatPaise(amount), totalCustomerPayable: formatPaise(amount),
+    netMainWalletCredit: formatPaise(amount - charge),
+    charges: [{ code: "SERVICE_CHARGE", amount: formatPaise(charge) }],
+    taxes: [], totalCharges: formatPaise(charge), totalTaxes: "0.00",
+    cashback: { amount: "0.00" }, rewardPoints: "0",
+    coinsEarned: shared.coinsEarned, coinsMultiplier: shared.coinsMultiplier,
+    // Commission is a persisted audit value only, not a deduction or payout.
+    commission: { amount: formatPaise(shared.commissionPaise), treatment: "NOT_SETTLED" },
+    instantCharge: formatPaise(shared.instantChargePaise), pricingRules: configuration,
+  };
+}
+
 function createSilverPg5Repository(db) {
   async function transaction(work) {
     const connection = await db.getConnection();
@@ -61,6 +109,33 @@ function createSilverPg5Repository(db) {
       WHERE u.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status = 'active' AND u.scheme_id IS NOT NULL${lock ? " FOR SHARE" : ""}`, [userId]);
     if (rows.length !== 1) throw denied();
     return rows[0];
+  }
+
+  async function resolvePricing(connection, schemeId, requestedAmount) {
+    // The assigned, active scheme is mandatory; never fall back to another scheme.
+    // This gateway-wide operator does not guess the eventual card/UPI method.
+    const [rows] = await connection.execute(`SELECT CAST(service.id AS CHAR) AS serviceId,
+        CAST(op.id AS CHAR) AS operatorId
+      FROM schemes s
+      JOIN services service ON service.code = ? AND service.status = 1
+      JOIN service_operators mapping ON mapping.service_id = service.id AND mapping.status = 1
+      JOIN operators op ON op.id = mapping.operator_id AND op.code = ? AND op.status = 1
+      JOIN payment_gateway_configs g ON g.gateway_code = ? AND g.enabled = 1
+        AND g.endpoint_suffix = 'nixa-silver-5' AND g.callback_auth_confirmed = 1
+      WHERE s.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND s.status = 1 FOR SHARE`,
+      [SERVICE, OPERATOR, GATEWAY, schemeId]);
+    if (rows.length !== 1) throw pricingChanged();
+    const { serviceId, operatorId } = rows[0];
+    const row = await findPublishedPricing(connection, schemeId, serviceId, operatorId, { lock: true });
+    return buildPg5Calculation(schemeId, serviceId, operatorId, row, requestedAmount);
+  }
+
+  async function calculate({ customerId, serviceCode, requestedAmount, context }) {
+    if (serviceCode !== "ADD_MONEY" || context?.gatewayCode !== GATEWAY) throw pricingChanged();
+    return transaction(async (connection) => {
+      const customer = await customerFor(customerId, connection, true);
+      return resolvePricing(connection, customer.schemeId, requestedAmount);
+    });
   }
 
   async function findByKey(userId, key) {
@@ -88,23 +163,9 @@ function createSilverPg5Repository(db) {
       return await transaction(async (connection) => {
         const customer = await customerFor(userId, connection, true);
         if (customer.schemeId !== String(calculation.scheme.id)) throw pricingChanged();
-        // Recheck the exact immutable published pricing version and active eligibility
-        // while creating the order, rather than trusting an earlier preview.
-        const [eligible] = await connection.execute(`SELECT c.id FROM schemes s
-          JOIN scheme_versions v ON v.scheme_id = s.id AND v.status = 'published'
-          JOIN scheme_services ss ON ss.scheme_version_id = v.id AND ss.status = 1
-          JOIN services service ON service.id = ss.service_id AND service.status = 1 AND service.code = 'ADD_MONEY'
-          JOIN scheme_add_money_configurations c ON c.scheme_version_id = v.id AND c.service_code = service.code
-          JOIN scheme_gateway_eligibility e ON e.scheme_version_id = v.id AND e.service_code = service.code AND e.eligible = 1
-          JOIN payment_gateway_configs g ON g.gateway_code = e.gateway_code
-          WHERE s.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND s.status = 1
-            AND v.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND c.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND c.revision = ? AND c.enabled = 1
-            AND c.currency = 'INR' AND c.effective_from <= UTC_TIMESTAMP(3)
-            AND (c.effective_to IS NULL OR c.effective_to > UTC_TIMESTAMP(3))
-            AND g.gateway_code = ? AND g.endpoint_suffix = 'nixa-silver-5' AND g.enabled = 1
-            AND g.callback_auth_confirmed = 1 FOR SHARE`, [customer.schemeId, calculation.schemeVersion.id,
-          calculation.schemeVersion.configurationReference, calculation.schemeVersion.revision, GATEWAY]);
-        if (eligible.length !== 1) throw pricingChanged();
+        // Re-read the full published shared pricing under locks before persisting.
+        const fresh = await resolvePricing(connection, customer.schemeId, calculation.requestedAmount);
+        if (JSON.stringify(fresh) !== JSON.stringify(calculation)) throw pricingChanged();
         const requested = decimalPaise(calculation.requestedAmount);
         const payable = decimalPaise(calculation.totalCustomerPayable);
         const credit = decimalPaise(calculation.netMainWalletCredit);
@@ -220,6 +281,6 @@ function createSilverPg5Repository(db) {
     if (updated.affectedRows !== 1) throw unavailable();
   }
 
-  return Object.freeze({ customerFor, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus });
+  return Object.freeze({ customerFor, calculate, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus });
 }
-export { createSilverPg5Repository, formatPaise };
+export { createSilverPg5Repository, formatPaise, buildPg5Calculation };

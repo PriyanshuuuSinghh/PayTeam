@@ -74,7 +74,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   const [[selected]] = await setup.query("SELECT DATABASE() AS name");
   assert.equal(selected.name, schema);
   const names = (await readdir(migrationDir)).filter(name => /^\d+_[a-z0-9_]+\.sql$/.test(name)).sort();
-  assert.deepEqual(names.map(name => name.slice(0, 3)), Array.from({length: 13}, (_, i) => String(i + 1).padStart(3, "0")), "Review fixture for new migrations before running");
+  assert.deepEqual(names.map(name => name.slice(0, 3)), Array.from({length: 14}, (_, i) => String(i + 1).padStart(3, "0")), "Review fixture for new migrations before running");
   for (const name of names) {
     const sql = (await readFile(new URL(name, migrationDir), "utf8")).replace(/\r\n/g, "\n");
     // Migration files must operate on the selected random schema, never switch databases.
@@ -90,7 +90,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   const [[gateway]] = await setup.execute("SELECT endpoint_suffix, enabled, callback_auth_confirmed FROM payment_gateway_configs WHERE gateway_code = ?", [GATEWAY]);
   assert.deepEqual(gateway, { endpoint_suffix: "nixa-silver-5", enabled: 0, callback_auth_confirmed: 0 });
   await assert.rejects(setup.execute("UPDATE payment_gateway_configs SET endpoint_suffix = 'wrong-endpoint' WHERE gateway_code = ?", [GATEWAY]), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
-  t.diagnostic("All 13 migrations applied; PG5 endpoint constraint enforced and gateway disabled by default.");
+  t.diagnostic("All 14 migrations applied; PG5 endpoint constraint enforced and gateway disabled by default.");
 
   // Only the disposable database has the provider enabled, and fetch is mocked below.
   for (const key of Object.keys(process.env)) if (/^(?:DB_|NIXASOFT_)/i.test(key)) delete process.env[key];
@@ -105,13 +105,11 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   const { createSilverPg5Repository } = await import("./silverPg5.repository.js");
   const { createSilverPg5Service } = await import("./silverPg5.service.js");
   const { createSilverPg5Provider } = await import("./silverPg5.provider.js");
-  const { createAddMoneyCalculationService } = await import("../../scheme-management/addMoneyCalculation.service.js");
-  const { createAddMoneyConfigurationRepository } = await import("../../scheme-management/addMoneyConfiguration.repository.js");
   db = mysql.createPool({ ...options, database: schema, connectionLimit: 6 });
   const [[poolSchema]] = await db.query("SELECT DATABASE() AS name");
   assert.equal(poolSchema.name, schema, "Pool must use only the isolated fixture");
   const repository = createSilverPg5Repository(db);
-  const calculator = createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository(db) });
+  const calculator = repository;
 
   await db.execute("UPDATE payment_gateway_configs SET enabled = 1, callback_auth_confirmed = 1 WHERE gateway_code = ?", [GATEWAY]);
   gatewayEnabled = true;
@@ -119,21 +117,15 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   const actor = String(admin.insertId);
   const [version] = await db.execute("INSERT INTO scheme_versions (scheme_id,version_number,created_by) VALUES (1,1,?)", [actor]);
   const versionId = String(version.insertId);
-  await db.execute("INSERT INTO scheme_services (scheme_version_id,service_id,status) SELECT ?,id,1 FROM services WHERE code = 'ADD_MONEY'", [versionId]);
-  await db.execute("INSERT INTO scheme_gateway_eligibility (scheme_version_id,service_code,gateway_code,eligible,priority) VALUES (?,'ADD_MONEY',?,1,1)", [versionId,GATEWAY]);
-  const [config] = await db.execute(`INSERT INTO scheme_add_money_configurations
-    (scheme_version_id,service_code,enabled,effective_from,currency,rounding_mode,gateway_selection,created_by,updated_by)
-    VALUES (?,'ADD_MONEY',1,'2020-01-01 00:00:00','INR','HALF_UP','EXPLICIT',?,?)`, [versionId,actor,actor]);
-  const ruleSql = `INSERT INTO scheme_add_money_rules
-    (configuration_id,gateway_code,rule_code,display_name,sequence_no,rule_kind,charge_category,calculation_type,calculation_value,calculation_base,financial_effect)
-    VALUES (?,?,?,?,?,?,?,?,?,'REQUESTED_AMOUNT',?)`;
-  const rules = [
-    [GATEWAY,"PG5_FEE","Fixture fee",1,"CHARGE","OTHER","FIXED","8.00","WALLET_CREDIT_DEDUCT"],
-    ["SILVER_PG_1","OTHER_FEE","Unselected gateway fee",2,"CHARGE","OTHER","FIXED","99.00","WALLET_CREDIT_DEDUCT"],
-    [null,"CASHBACK","Fixture cashback",3,"CASHBACK",null,"FIXED","2.00","CASHBACK_CREDIT"],
-    [null,"POINTS","Fixture points",4,"REWARD_POINTS",null,"FIXED_POINTS","20","POINTS_CREDIT"],
-  ];
-  for (const rule of rules) await db.execute(ruleSql,[String(config.insertId), ...rule]);
+  // Activate only in the disposable fixture; never in the shared database.
+  await db.execute("UPDATE services SET status = 1 WHERE code = 'Silver 5'");
+  await db.execute("UPDATE operators SET status = 1 WHERE code = 'PG5_CHECKOUT'");
+  await db.execute("UPDATE service_operators m JOIN services s ON s.id=m.service_id JOIN operators o ON o.id=m.operator_id SET m.status=1 WHERE s.code='Silver 5' AND o.code='PG5_CHECKOUT'");
+  await db.execute("INSERT INTO scheme_services (scheme_version_id,service_id,status) SELECT ?,id,1 FROM services WHERE code = 'Silver 5'", [versionId]);
+  await db.execute(`INSERT INTO scheme_operator_pricing
+    (scheme_version_id, service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier)
+    SELECT ?, s.id, o.id, ?, ?, ?, NULL, '0.5000' FROM services s JOIN operators o ON o.code='PG5_CHECKOUT' WHERE s.code='Silver 5'`,
+    [versionId, JSON.stringify({type:"flat",value:"8.00"}), JSON.stringify({type:"disabled"}), JSON.stringify({type:"percentage",value:"2.00"})]);
   await db.execute("UPDATE scheme_versions SET status = 'published', published_by = ?, published_at = UTC_TIMESTAMP() WHERE id = ?", [actor,versionId]);
   let serial = 1;
   async function customer(approved = true) {
@@ -174,9 +166,10 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     const [[wallet]] = await db.execute("SELECT CAST(mainbalance AS CHAR) AS balance FROM user_wallets WHERE user_id = ?",[userId]);
     const [ledger] = await db.execute("SELECT entry_type, CAST(amount AS CHAR) AS amount, CAST(balance_before AS CHAR) AS beforeBalance, CAST(balance_after AS CHAR) AS afterBalance FROM wallet_ledger_entries WHERE payment_id = ? ORDER BY id",[paymentId]);
     const [rewards] = await db.execute("SELECT CAST(points AS CHAR) AS points FROM reward_ledger_entries WHERE payment_id = ?",[paymentId]);
+    const [coins] = await db.execute("SELECT CAST(coins AS CHAR) AS coins FROM coin_ledger_entries WHERE payment_id = ?",[paymentId]);
     const [[row]] = await db.execute("SELECT status,reconciliation_required FROM payment_transactions WHERE id = ?",[paymentId]);
     const [events] = await db.execute("SELECT new_state FROM payment_state_events WHERE payment_id = ? ORDER BY id",[paymentId]);
-    return { balance: wallet.balance, ledger, rewards, row, events: events.map(event => event.new_state) };
+    return { balance: wallet.balance, ledger, rewards, coins, row, events: events.map(event => event.new_state) };
   }
 
   await t.test("real pricing and KYC eligibility; concurrent idempotency creates only one order", async () => {
@@ -189,10 +182,11 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     const [a,b] = await Promise.all([service.initiate(request),service.initiate(request)]);
     assert.equal(a.request_id,b.request_id);
     assert.equal(initiations,startCount+1);
-    assert.equal(a.amount,"100.00"); // Unselected gateway's 99.00 fee must not apply.
+    assert.equal(a.amount,"100.00"); // Customer pays gross, not gross plus charge.
     assert.equal(a.walletCredit,"92.00");
-    assert.equal(a.cashback,"2.00");
-    assert.equal(a.rewardPoints,"20");
+    assert.equal(a.cashback,"0.00");
+    assert.equal(a.rewardPoints,"0");
+    assert.equal(a.coinsEarned,"50.000000");
     const [[count]] = await db.execute("SELECT COUNT(*) AS count FROM payment_transactions WHERE user_id = ?",[userId]);
     assert.equal(Number(count.count),1);
     await assert.rejects(service.initiate({...request,amount:"101.00"}),{code:"IDEMPOTENCY_KEY_REUSED"});
@@ -203,7 +197,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     assert.deepEqual(persisted.events,["INITIATED","PENDING"]);
   });
 
-  await t.test("simultaneous verified success settles exactly once, including cashback and points", async () => {
+  await t.test("simultaneous verified success settles wallet and coins exactly once", async () => {
     const userId = await customer();
     const payment = await service.initiate(input(userId));
     orders.get(payment.request_id).status = "SUCCESS";
@@ -212,12 +206,12 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     assert.ok(results.every(result => result.status === "SUCCESS"));
     assert.ok(checks > before);
     const settled = await read(userId,payment.transactionId);
-    assert.equal(settled.balance,"94.00");
+    assert.equal(settled.balance,"92.00");
     assert.deepEqual(settled.ledger,[
       {entry_type:"CREDIT",amount:"92.00",beforeBalance:"0.00",afterBalance:"92.00"},
-      {entry_type:"CASHBACK",amount:"2.00",beforeBalance:"92.00",afterBalance:"94.00"},
     ]);
-    assert.deepEqual(settled.rewards,[{points:"20"}]);
+    assert.deepEqual(settled.rewards,[]);
+    assert.deepEqual(settled.coins,[{coins:"50.000000"}]);
     assert.deepEqual(settled.events,["INITIATED","PENDING","SUCCESS"]);
     assert.equal(settled.row.reconciliation_required,0);
     await service.refresh(ref(payment,userId));
@@ -235,6 +229,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     assert.equal(stored.balance,"0.00");
     assert.deepEqual(stored.ledger,[]);
     assert.deepEqual(stored.rewards,[]);
+    assert.deepEqual(stored.coins,[]);
     assert.deepEqual(stored.events,["INITIATED","PENDING","FAILED"]);
   });
 
@@ -242,23 +237,25 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     const userId = await customer();
     const payment = await service.initiate(input(userId));
     orders.get(payment.request_id).status = "SUCCESS";
-    // Inject a failure on the second ledger insert, after the first insert ran.
-    await db.query(`CREATE TRIGGER pg5_fixture_fail_cashback BEFORE INSERT ON wallet_ledger_entries FOR EACH ROW
-      BEGIN IF NEW.entry_type = 'CASHBACK' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture ledger failure'; END IF; END`);
+    // Inject a failure on the coin ledger insert after the wallet ledger insert ran.
+    await db.query(`CREATE TRIGGER pg5_fixture_fail_coin BEFORE INSERT ON coin_ledger_entries FOR EACH ROW
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture ledger failure'`);
     try {
       await assert.rejects(service.refresh(ref(payment,userId)),{code:"PG5_RECONCILIATION_REQUIRED"});
       const rolledBack = await read(userId,payment.transactionId);
       assert.equal(rolledBack.balance,"0.00");
       assert.deepEqual(rolledBack.ledger,[]);
       assert.deepEqual(rolledBack.rewards,[]);
+      assert.deepEqual(rolledBack.coins,[]);
       assert.equal(rolledBack.row.status,"PENDING");
       assert.equal(rolledBack.row.reconciliation_required,1);
       assert.deepEqual(rolledBack.events,["INITIATED","PENDING"]);
-    } finally { await db.query("DROP TRIGGER pg5_fixture_fail_cashback"); }
+    } finally { await db.query("DROP TRIGGER pg5_fixture_fail_coin"); }
     assert.equal((await service.refresh(ref(payment,userId))).status,"SUCCESS");
     const settled = await read(userId,payment.transactionId);
-    assert.equal(settled.balance,"94.00");
-    assert.equal(settled.ledger.length,2);
-    assert.equal(settled.rewards.length,1);
+    assert.equal(settled.balance,"92.00");
+    assert.equal(settled.ledger.length,1);
+    assert.equal(settled.rewards.length,0);
+    assert.deepEqual(settled.coins,[{coins:"50.000000"}]);
   });
 });

@@ -6,8 +6,6 @@ import { requireAuth } from "../../../middlewares/auth.middleware.js";
 import ApiError from "../../../utils/ApiError.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
-import { createAddMoneyCalculationService } from "../../scheme-management/addMoneyCalculation.service.js";
-import { createAddMoneyConfigurationRepository } from "../../scheme-management/addMoneyConfiguration.repository.js";
 import { createSilverPg5Provider } from "./silverPg5.provider.js";
 import { createSilverPg5Repository } from "./silverPg5.repository.js";
 import { createSilverPg5Service } from "./silverPg5.service.js";
@@ -34,7 +32,6 @@ function createPg5Throttle({ getClient = getRedisClient, getPrefix = () => getRe
 
 function createSilverPg5Router({
   service = createSilverPg5Service({ repository: createSilverPg5Repository(pool),
-    calculator: createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository() }),
     provider: createSilverPg5Provider() }),
   throttle = createPg5Throttle(),
 } = {}) {

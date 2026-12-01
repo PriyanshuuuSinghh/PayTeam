@@ -9,7 +9,7 @@ const unavailable = () => new ApiError(503, "Payment service is temporarily unav
 const uncertain = () => new ApiError(503, "Payment outcome is not confirmed. Do not create a replacement order; check the existing transaction", [], "PG5_RECONCILIATION_REQUIRED");
 const noPayment = () => new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
 
-function createSilverPg5Service({ repository, calculator, provider, requestId = randomUUID }) {
+function createSilverPg5Service({ repository, calculator = repository, provider, requestId = randomUUID }) {
   async function get(userId, reference) {
     validateOwner(userId);
     if (typeof reference !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)) throw new ApiError(400, "Invalid payment reference");

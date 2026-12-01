@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
 import { createSilverPg5Provider } from "./silverPg5.provider.js";
-import { createSilverPg5Repository } from "./silverPg5.repository.js";
+import { createSilverPg5Repository, buildPg5Calculation } from "./silverPg5.repository.js";
 import { createSilverPg5Service } from "./silverPg5.service.js";
 
 const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token",
@@ -11,11 +11,10 @@ const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOK
 const userId = "52", requestId = "PG5-test-order-0001", idempotencyKey = "PG5-idem-key-0001", orderId = "PROVIDER-ORDER-1";
 const input = { userId, amount: "100.00", idempotencyKey };
 const customer = { schemeId: "7", name: "Test Customer", email: "test@example.com", mobile: "+919999999999" };
-const calculation = { scheme: { id: "7" }, schemeVersion: { id: "9", configurationReference: "11", revision: 1 },
-  selectedGateway: { code: "SILVER_PG_5", operationallyAvailable: true }, currency: "INR", requestedAmount: "100.00",
-  totalCustomerPayable: "100.00", netMainWalletCredit: "92.00", cashback: { amount: "2.00" }, rewardPoints: "20",
-  coinsEarned: "50.000000", coinsMultiplier: "0.5000",
-  charges: [], taxes: [], totalCharges: "8.00", totalTaxes: "0.00" };
+const pricingRow = { versionId: "9", versionNumber: 1, serviceCode: "Silver 5", operatorCode: "PG5_CHECKOUT",
+  approved: 1, configured: 1, charge: { type: "flat", value: "8.00" }, cashback: { type: "disabled" },
+  commission: { type: "percentage", value: "2.00" }, instantCharge: null, coinsMultiplier: "0.5000" };
+const calculation = buildPg5Calculation("7", "31", "32", pricingRow, "100.00");
 const evidence = { status: "SUCCESS", requestId, orderId, amount: "100.00", utr: "UTR-TEST", paymentMode: "UPI", charges: "3.00", settlementAmount: "97.00" };
 
 // In-memory SQL test double. It checks the repository's SQL parameters, not real
@@ -28,13 +27,19 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
   async function execute(sql, args = []) {
     const normalized = sql.replace(/\s+/g, " ").trim();
     trace.push({ sql: normalized, args });
-    if (failAt === "ledger" && normalized.startsWith("INSERT INTO reward_ledger_entries")) throw Error("synthetic DB failure");
+    if (failAt === "ledger" && normalized.startsWith("INSERT INTO wallet_ledger_entries")) throw Error("synthetic DB failure");
     if (failAt === "coin-ledger" && normalized.startsWith("INSERT INTO coin_ledger_entries")) throw Error("synthetic coin-ledger failure");
     if (normalized.startsWith("SELECT u.name")) return [eligible && args[0] === userId ? [{ ...customer }] : []];
-    if (normalized.startsWith("SELECT c.id FROM schemes")) {
-      assert.deepEqual(args, ["7", "9", "11", 1, "SILVER_PG_5"]);
-      assert.match(normalized, /callback_auth_confirmed = 1 FOR SHARE/);
-      return [pricingEligible ? [{ id: "11" }] : []];
+    if (normalized.startsWith("SELECT CAST(service.id AS CHAR) AS serviceId")) {
+      assert.deepEqual(args, ["Silver 5", "PG5_CHECKOUT", "SILVER_PG_5", "7"]);
+      assert.match(normalized, /g.callback_auth_confirmed = 1/);
+      assert.match(normalized, /FOR SHARE$/);
+      return [pricingEligible ? [{ serviceId: "31", operatorId: "32" }] : []];
+    }
+    if (normalized.startsWith("SELECT CAST(version.id AS CHAR) AS versionId")) {
+      assert.deepEqual(args, ["31", "32", "7"]);
+      assert.match(normalized, /LIMIT 2 FOR SHARE$/);
+      return [[{ ...pricingRow }]];
     }
     if (normalized.startsWith("SELECT CAST(id AS CHAR) AS id")) {
       const byKey = normalized.includes("AND idempotency_key = ?");
@@ -104,7 +109,7 @@ test("persists an eligible scheme-priced order before calling PG5; TXN remains p
   const f = fixture();
   const result = await f.service.initiate(input);
   assert.equal(result.status, "PENDING"); assert.equal(result.amount, "100.00"); assert.equal(result.payment_url, "https://checkout.example/pay/1");
-  assert.equal(result.walletCredit, "92.00"); assert.equal(result.cashback, "2.00");
+  assert.equal(result.walletCredit, "92.00"); assert.equal(result.cashback, "0.00");
   assert.equal(result.coinsEarned, "50.000000");
   assert.deepEqual(f.network[0].body, { beneficiaryName: customer.name, mobileNumber: customer.mobile, emailId: customer.email,
     amount: "100.00", redirectUrl: env.NIXASOFT_ADD_MONEY_REDIRECT_URL, requestId });
@@ -151,16 +156,16 @@ test("status lookup is owner scoped, no browser supplied amount or order ID is u
   await f.service.refresh({ userId, requestId, amount: "9999", orderId: "spoof" });
   assert.deepEqual(f.network[1].body, { requestId });
 });
-test("only verified success posts scheme wallet credit, cashback and reward points once", async () => {
+test("only verified success posts shared scheme wallet credit and coins once", async () => {
   const f = fixture(); await f.service.initiate(input);
   const [a, b] = await Promise.all([f.service.refresh({ userId, requestId }), f.service.refresh({ userId, requestId })]);
-  assert.equal(a.status, "SUCCESS"); assert.equal(b.status, "SUCCESS"); assert.equal(f.state().balance, "104.00");
-  assert.deepEqual(f.state().ledger.map(x => x.slice(1, 5)), [["CREDIT", "92.00", "10.00", "102.00"], ["CASHBACK", "2.00", "102.00", "104.00"]]);
+  assert.equal(a.status, "SUCCESS"); assert.equal(b.status, "SUCCESS"); assert.equal(f.state().balance, "102.00");
+  assert.deepEqual(f.state().ledger.map(x => x.slice(1, 5)), [["CREDIT", "92.00", "10.00", "102.00"]]);
   assert.equal(f.state().ledger[0][6], createHash("sha256").update(`${requestId}:add-money`).digest("hex"));
-  assert.equal(f.state().points.length, 1); assert.equal(f.state().points[0][2], "20");
+  assert.equal(f.state().points.length, 0);
   assert.equal(f.state().coins.length, 1); assert.equal(f.state().coins[0][2], "50.000000");
   assert.deepEqual(f.state().events.map(x => x[2]), ["INITIATED", "PENDING", "SUCCESS"]);
-  await f.service.refresh({ userId, requestId }); assert.equal(f.state().ledger.length, 2); assert.equal(f.state().coins.length, 1);
+  await f.service.refresh({ userId, requestId }); assert.equal(f.state().ledger.length, 1); assert.equal(f.state().coins.length, 1);
 });
 test("pending and failed status checks make no wallet writes", async () => {
   for (const status of ["PENDING", "FAILED"]) {
@@ -188,7 +193,7 @@ test("ledger failure rolls back all wallet effects and leaves reconciliation req
 test("conflicting final evidence cannot reverse or duplicate a posted credit", async () => {
   const f = fixture(); await f.service.initiate(input); await f.service.refresh({ userId, requestId });
   const result = await f.repository.applyVerifiedStatus(userId, requestId, { ...evidence, status: "FAILED" });
-  assert.equal(result.status, "SUCCESS"); assert.equal(result.reconciliation_required, 1); assert.equal(f.state().ledger.length, 2); assert.equal(f.state().balance, "104.00");
+  assert.equal(result.status, "SUCCESS"); assert.equal(result.reconciliation_required, 1); assert.equal(f.state().ledger.length, 1); assert.equal(f.state().balance, "102.00");
   assert.equal(f.state().coins.length, 1);
 });
 
@@ -200,4 +205,39 @@ test("coin-ledger failure rolls back verified settlement atomically", async () =
   assert.equal(f.state().ledger.length, 0);
   assert.equal(f.state().points.length, 0);
   assert.equal(f.state().coins.length, 0);
+});
+
+test("PG5 uses shared rate, gross-inclusive deduction and coin multiplier; commission is audit only", () => {
+  const result = buildPg5Calculation("7", "31", "32", { ...pricingRow,
+    charge: { type: "percentage", value: "1.5" }, commission: { type: "percentage", value: "2" },
+  }, "1000.00");
+  assert.equal(result.totalCustomerPayable, "1000.00");
+  assert.equal(result.totalCharges, "15.00");
+  assert.equal(result.netMainWalletCredit, "985.00");
+  assert.equal(result.coinsEarned, "500.000000");
+  assert.deepEqual(result.commission, { amount: "20.00", treatment: "NOT_SETTLED" });
+});
+
+test("PG5 supports shared slab/flat rates and blocks unapproved instant and cashback fees", () => {
+  const slab = { type: "slab", slabs: [{ upTo: "500", type: "flat", value: "5" },
+    { upTo: null, type: "percentage", value: "1.5" }] };
+  assert.equal(buildPg5Calculation("7", "31", "32", { ...pricingRow, charge: slab }, "1000").netMainWalletCredit, "985.00");
+  for (const change of [{ instantCharge: { type: "flat", value: "1" } }, { cashback: { type: "flat", value: "1" } }]) {
+    assert.throws(() => buildPg5Calculation("7", "31", "32", { ...pricingRow, ...change }, "100"), { code: "PG5_PRICING_POLICY_UNCONFIRMED" });
+  }
+  assert.throws(() => buildPg5Calculation("7", "31", "32", { ...pricingRow, approved: 0 }, "100"), { code: "PG5_PRICING_CHANGED" });
+  assert.throws(() => buildPg5Calculation("7", "31", "32", { ...pricingRow, charge: { type: "flat", value: "100" } }, "100"), { code: "PG5_PRICING_CHANGED" });
+});
+
+test("already-created legacy transactions retain stored cashback and reward settlement", async () => {
+  const f = fixture(); await f.service.initiate(input);
+  // Simulate a historical persisted payment from before the pricing transition.
+  f.state().payment.cashback_paise = "200";
+  f.state().payment.reward_points = "20";
+  const result = await f.service.refresh({ userId, requestId });
+  assert.equal(result.status, "SUCCESS");
+  assert.equal(f.state().balance, "104.00");
+  assert.equal(f.state().ledger.length, 2);
+  assert.equal(f.state().points[0][2], "20");
+  assert.equal(f.state().coins.length, 1);
 });

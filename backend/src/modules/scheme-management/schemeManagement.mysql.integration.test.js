@@ -119,7 +119,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       "004_scheme_default.sql", "005_customer_scheme_assignments.sql", "006_scheme_operator_pricing.sql", "007_pricing_quotes.sql",
       "008_payment_and_wallet_ledger.sql", "009_scheme_add_money_pricing.sql", "010_scheme_service_identity.sql",
       "011_silver_pg5_endpoint.sql", "012_scheme_operator_commission_and_instant_charge.sql",
-      "013_scheme_operator_coins.sql",
+      "013_scheme_operator_coins.sql", "014_silver_pg5_checkout_operator.sql",
     ]);
     for (const { migration, sha256 } of history) {
       const sql = await readFile(new URL(`../../../database/migrations/${migration}`, import.meta.url), "utf8");
