@@ -1,6 +1,6 @@
 import { lazy, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Info, Plus } from "lucide-react";
 import { Link, useBlocker, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import FormDialog from "../../../components/workspace/FormDialog";
@@ -9,35 +9,62 @@ import AdminPageBoundary from "../AdminPageBoundary";
 import { refreshAdminQueries } from "../adminQueryClient";
 import { readSchemeManager, schemeManagerError, writeSchemeManager } from "../services/schemeManagerApi";
 import { affectsSchemeRead, schemeReadKey } from "../services/schemeQueryKeys";
-import { describePricing, newRule, pricingPayload } from "../services/pricingWorkspace";
+import { describePricing, newOperatorPricing, newRule, operatorPricingPayload, validCoinsMultiplier } from "../services/pricingWorkspace";
 
 const AdvancedPricing = lazy(() => import("./SchemePricingEditor"));
 const AddOperator = lazy(() => import("../modals/AddSchemeOperatorModal"));
 const hasLegacyCashback = ({ pricing }) => Boolean(pricing?.cashback && pricing.cashback.type !== "disabled");
 
-function PricingFields({ label, rule, setRule, disabled, advanced }) {
+function PricingFields({ operator, rule, setRule, disabled, advanced }) {
   return <>
-    <td><select aria-label={`${label} type`} value={rule.type} disabled={disabled} onChange={event => setRule(newRule(event.target.value))}>
+    <td><select aria-label={`${operator} Service Charge Type`} value={rule.type} disabled={disabled} onChange={event => setRule(newRule(event.target.value))}>
       <option value="" disabled>Not set</option>
       <option value="disabled">No charge</option>
       <option value="flat">Flat</option><option value="percentage">Percentage</option><option value="slab">Slab</option>
     </select></td>
     <td><div className="scheme-charge-cell">{["flat", "percentage"].includes(rule.type) ?
-      <input aria-label={`${label} value (${rule.type === "flat" ? "INR" : "%"})`} inputMode="decimal"
+      <input aria-label={`${operator} Service Charge (${rule.type === "flat" ? "INR" : "%"})`} inputMode="decimal"
         value={rule.value} disabled={disabled} onChange={event => setRule({ ...rule, value: event.target.value })} /> :
-      <input aria-label={`${label} value`} disabled value={rule.type === "disabled" ? "0" : ""}
+      <input aria-label={`${operator} Service Charge`} disabled value={rule.type === "disabled" ? "0" : ""}
         placeholder={rule.type === "slab" ? `${rule.slabs.length} ranges` : "Not set"} />}
-      {rule.type && rule.type !== "disabled" && <button type="button" className="scheme-text-action" aria-label={`Advanced settings for ${label.replace(/ charge$/, "")}`}
+      {rule.type && rule.type !== "disabled" && <button type="button" className="scheme-text-action" aria-label={`Advanced settings for ${operator} service charge`}
         disabled={disabled} onClick={advanced}>{rule.type === "slab" ? "Edit ranges" : "Limits"}</button>}</div></td>
   </>;
 }
 
-function UnstoredField({ operator, field, type }) {
-  const label = `${operator} ${field}`;
-  const reason = `${field} has no draft storage for this service.`;
-  return <td>{type ? <select disabled aria-label={label} aria-description={reason} title={reason}><option value="" /></select>
-    : <input readOnly value="" aria-label={label} aria-description={reason} title={reason} />}</td>;
+function CommissionFields({ label, rule, setRule, disabled }) {
+  const valueDisabled = disabled || rule.type === "disabled";
+  return <>
+    <td><select aria-label={`${label} type`} value={rule.type} disabled={disabled}
+      onChange={event => setRule(newRule(event.target.value))}>
+      <option value="disabled">No Charge</option><option value="flat">Flat</option><option value="percentage">Percentage</option>
+    </select></td>
+    <td><input aria-label={`${label} charge`} inputMode="decimal" value={rule.type === "disabled" ? "0" : rule.value}
+      disabled={valueDisabled} placeholder={rule.type === "percentage" ? "%" : "INR"}
+      onChange={event => setRule({ ...rule, value: event.target.value })} /></td>
+  </>;
 }
+
+function InstantChargeFields({ operator, rule, setRule, disabled }) {
+  const valueDisabled = disabled || rule.type === "disabled";
+  return <>
+    <td><input aria-label={`${operator} Instant Charge`} inputMode="decimal"
+      value={rule.type === "disabled" ? "0" : rule.value} disabled={valueDisabled}
+      placeholder={rule.type === "percentage" ? "%" : "INR"}
+      onChange={event => setRule({ ...rule, value: event.target.value })} /></td>
+    <td><select aria-label={`${operator} Instant Charge Type`} value={rule.type} disabled={disabled}
+      onChange={event => setRule(newRule(event.target.value))}>
+      <option value="disabled">No Charge</option><option value="flat">Flat</option><option value="percentage">Percentage</option>
+    </select></td>
+  </>;
+}
+
+function CoinsField({ operator, value, onChange, disabled }) {
+  return <td><input aria-label={`${operator} Coins value`} inputMode="decimal" value={value} disabled={disabled}
+    aria-describedby="scheme-coins-help" onChange={event => onChange(event.target.value)} /></td>;
+}
+
+const COINS_HELP = "Coins are calculated by multiplying the payment amount by the Coins value configured for the user's scheme. For example, a Coins value of 0.5 awards 500 coins on a ₹1,000 payment.";
 
 function VersionChanges({ review }) {
   const value = status => status === null ? "Not linked" : status === 1 ? "Active" : "Inactive";
@@ -47,7 +74,10 @@ function VersionChanges({ review }) {
       <strong>{service.serviceName}</strong>
       <ul className="mt-2 space-y-2">{service.changes.map(change => <li key={change.operatorId ?? "status"}>
         {change.operatorId ? <><strong>{change.operatorName}</strong>
-          <div>Charge: {describePricing(change.from?.charge)} → {describePricing(change.to?.charge)}</div>
+          <div>Commission: {describePricing(change.from?.commission ?? newRule("disabled"))} → {describePricing(change.to?.commission ?? newRule("disabled"))}</div>
+          <div>Service charge: {describePricing(change.from?.charge)} → {describePricing(change.to?.charge)}</div>
+          <div>Instant charge: {describePricing(change.from?.instantCharge ?? newRule("disabled"))} → {describePricing(change.to?.instantCharge ?? newRule("disabled"))}</div>
+          <div>Coins value: {change.from?.coinsMultiplier ?? "0.0000"} → {change.to?.coinsMultiplier ?? "0.0000"}</div>
           </> :
           <>Availability: {value(change.from)} → {value(change.to)}</>}
       </li>)}</ul>
@@ -113,13 +143,14 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     return () => window.removeEventListener("beforeunload", unload);
   }, [dirty, busy, credential]);
 
-  function change(operator, row) {
+  function change(operator, field, rule) {
     setError(null);
     setEditing(previous => {
       const next = previous ?? { revision: service.revision, rows: {}, baselines: {} };
       const baselines = Object.hasOwn(next.baselines, operator.id) ? next.baselines :
         { ...next.baselines, [operator.id]: JSON.stringify(operator.pricing) };
-      return { ...next, baselines, rows: { ...next.rows, [operator.id]: row } };
+      const current = next.rows[operator.id] ?? newOperatorPricing(operator.pricing);
+      return { ...next, baselines, rows: { ...next.rows, [operator.id]: { ...current, [field]: rule } } };
     });
   }
   function reloadConfiguration() {
@@ -129,7 +160,11 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     setDialog(null);
     void client.invalidateQueries({ queryKey: schemeReadKey(path), exact: true });
   }
-  const chargeFor = operator => editing?.rows[operator.id] ?? operator.pricing?.charge ?? newRule("");
+  const configurationFor = operator => editing?.rows[operator.id] ?? newOperatorPricing(operator.pricing);
+  const chargeFor = operator => configurationFor(operator).charge;
+  const commissionFor = operator => configurationFor(operator).commission;
+  const instantChargeFor = operator => configurationFor(operator).instantCharge;
+  const coinsMultiplierFor = operator => configurationFor(operator).coinsMultiplier;
 
   async function submit(request) {
     if (pending.current) return;
@@ -192,13 +227,17 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
 
   function save({ status, operatorId } = {}) {
     const rows = Object.entries(editing?.rows ?? {}).filter(([id]) => !operatorId || id === operatorId);
-    if (rows.some(([, charge]) => !charge.type)) {
-      setError({ message: "Choose a charge type for each edited operator." });
+    if (rows.some(([, config]) => !config.charge.type || !config.commission.type || !config.instantCharge.type)) {
+      setError({ message: "Choose a service, commission, and instant charge type for each edited operator." });
+      return;
+    }
+    if (rows.some(([, config]) => !validCoinsMultiplier(config.coinsMultiplier))) {
+      setError({ message: "Enter a Coins value of zero or more with up to four decimal places for each edited operator." });
       return;
     }
     void submit({ method: "PUT", url: `${path}/pricing-draft`, body: {
       revision: editing?.revision ?? service.revision,
-      rows: rows.map(([id, charge]) => ({ operatorId: id, charge: pricingPayload(charge) })),
+      rows: rows.map(([id, config]) => ({ operatorId: id, ...operatorPricingPayload(config) })),
       ...(status === undefined ? {} : { status }),
     } });
   }
@@ -243,24 +282,30 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     {!dialog && errorNotice}
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">
-      <thead><tr><th scope="col">Operator</th><th scope="col">Commission Type</th><th scope="col">Retailer</th>
-        <th scope="col">Service Type</th><th scope="col">Service Charge</th><th scope="col">Instant Charge</th>
-        <th scope="col">Instant Charge Type</th><th scope="col">Coins</th><th scope="col">Action</th></tr></thead>
+      <thead><tr><th scope="col">Operator</th><th scope="col">Commission Type</th><th scope="col">Commission Charge</th>
+        <th scope="col">Service Charge Type</th><th scope="col">Service Charge</th><th scope="col">Instant Charge</th>
+        <th scope="col">Instant Charge Type</th><th scope="col">Coins <details className="scheme-coins-help">
+          <summary aria-label="Coins information" title={COINS_HELP}><Info size={14} aria-hidden="true" /></summary>
+          <span id="scheme-coins-help" role="tooltip">{COINS_HELP}</span>
+        </details></th><th scope="col">Action</th></tr></thead>
       <tbody>{operators.map(operator => {
         const charge = chargeFor(operator);
+        const commission = commissionFor(operator);
+        const instantCharge = instantChargeFor(operator);
         const canEdit = editable && operator.configurable && !hasLegacyCashback(operator);
         return <tr key={operator.id} id={`operator-${operator.id}`}>
           <th scope="row">{operator.name}
             {!operator.approved && <small className="scheme-manager__muted block">Unavailable to customers</small>}
           </th>
-          <UnstoredField operator={operator.name} field="Commission Type" type />
-          <UnstoredField operator={operator.name} field="Retailer" />
-          <PricingFields label={`${operator.name} charge`} rule={charge}
-            setRule={rule => change(operator, rule)} disabled={!canEdit || disabled}
+          <CommissionFields label={`${operator.name} commission`} rule={commission}
+            setRule={rule => change(operator, "commission", rule)} disabled={!canEdit || disabled} />
+          <PricingFields operator={operator.name} rule={charge}
+            setRule={rule => change(operator, "charge", rule)} disabled={!canEdit || disabled}
             advanced={() => setDialog({ type: "advanced", operatorId: operator.id })} />
-          <UnstoredField operator={operator.name} field="Instant Charge" />
-          <UnstoredField operator={operator.name} field="Instant Charge Type" type />
-          <UnstoredField operator={operator.name} field="Coins" />
+          <InstantChargeFields operator={operator.name} rule={instantCharge}
+            setRule={rule => change(operator, "instantCharge", rule)} disabled={!canEdit || disabled} />
+          <CoinsField operator={operator.name} value={coinsMultiplierFor(operator)} disabled={!canEdit || disabled}
+            onChange={value => change(operator, "coinsMultiplier", value)} />
           <td>{editable && <button type="button" className="scheme-button scheme-button--primary"
             aria-label={`Submit ${operator.name}`} disabled={!canEdit || disabled || !editing?.rows[operator.id]}
             onClick={() => save({ operatorId: operator.id })}>Submit</button>}</td>
@@ -282,7 +327,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     </div>
     {advanced && <AdminPageBoundary><AdvancedPricing operator={advanced} charge={chargeFor(advanced)}
       onDirty={() => setAdvancedDirty(true)} onClose={() => { setAdvancedDirty(false); setDialog(null); }}
-      onApply={row => { change(advanced, row); setAdvancedDirty(false); setDialog(null); }} /></AdminPageBoundary>}
+      onApply={row => { change(advanced, "charge", row); setAdvancedDirty(false); setDialog(null); }} /></AdminPageBoundary>}
     {dialog?.type === "operator" && <AdminPageBoundary><AddOperator path={path} uuid={service.uuid}
       onPendingChange={value => { operatorPending.current = value; }}
       close={() => setDialog(null)} onAdded={operatorAdded} returnFocusRef={addButton} /></AdminPageBoundary>}

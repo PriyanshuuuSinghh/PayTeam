@@ -10,6 +10,7 @@ const fields = `CAST(id AS CHAR) AS id, CAST(user_id AS CHAR) AS user_id,
   CAST(payable_amount_paise AS CHAR) AS payable_amount_paise,
   CAST(wallet_credit_paise AS CHAR) AS wallet_credit_paise,
   CAST(cashback_paise AS CHAR) AS cashback_paise, CAST(reward_points AS CHAR) AS reward_points,
+  CAST(coins_earned AS CHAR) AS coins_earned,
   reconciliation_required, currency, created_at, updated_at`;
 const unavailable = () => new ApiError(503, "Payment requires reconciliation", [], "PG5_RECONCILIATION_REQUIRED");
 const denied = () => new ApiError(403, "An active customer with approved KYC, an assigned scheme and a wallet is required", [], "PG5_CUSTOMER_INELIGIBLE");
@@ -29,6 +30,12 @@ function decimalPaise(value) {
   const [whole, fraction = ""] = value.split(".");
   return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
 }
+function decimalCoins(value) {
+  if (typeof value !== "string" || !/^(0|[1-9]\d{0,31})(?:\.\d{1,6})?$/.test(value)) throw unavailable();
+  const [whole, fraction = ""] = value.split(".");
+  return `${whole}.${fraction.padEnd(6, "0")}`;
+}
+function coinsArePositive(value) { return BigInt(value.replace(".", "")) > 0n; }
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
 function createSilverPg5Repository(db) {
@@ -103,16 +110,17 @@ function createSilverPg5Repository(db) {
         const credit = decimalPaise(calculation.netMainWalletCredit);
         const cashback = decimalPaise(calculation.cashback.amount);
         const points = unsigned(calculation.rewardPoints);
+        const coins = decimalCoins(calculation.coinsEarned ?? "0");
         const deductions = decimalPaise(calculation.totalCharges) + decimalPaise(calculation.totalTaxes);
         if (requested <= 0n || payable !== requested || credit <= 0n || credit + deductions !== requested ||
             credit + cashback > MAX_WALLET_PAISE || points > 18446744073709551615n) throw pricingChanged();
         await connection.execute(`INSERT INTO payment_transactions
           (request_id, idempotency_key, idempotency_payload_hash, user_id, scheme_id, scheme_version_id,
            gateway_code, requested_amount_paise, payable_amount_paise, wallet_credit_paise, cashback_paise,
-           reward_points, currency, status, charge_snapshot, calculation_snapshot, reconciliation_required)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'INR', 'INITIATED', ?, ?, 1)`,
+           reward_points, coins_earned, currency, status, charge_snapshot, calculation_snapshot, reconciliation_required)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'INR', 'INITIATED', ?, ?, 1)`,
         [requestId, key, payloadHash, userId, customer.schemeId, calculation.schemeVersion.id, GATEWAY,
-          requested.toString(), payable.toString(), credit.toString(), cashback.toString(), points.toString(),
+          requested.toString(), payable.toString(), credit.toString(), cashback.toString(), points.toString(), coins,
           JSON.stringify({ charges: calculation.charges, taxes: calculation.taxes, totalCharges: calculation.totalCharges, totalTaxes: calculation.totalTaxes }),
           JSON.stringify(calculation)]);
         const payment = await requireOwned(userId, requestId, connection);
@@ -190,6 +198,7 @@ function createSilverPg5Repository(db) {
     const credit = unsigned(row.wallet_credit_paise);
     const cashback = unsigned(row.cashback_paise);
     const points = unsigned(row.reward_points);
+    const coins = decimalCoins(row.coins_earned ?? "0");
     if (credit + cashback <= 0n || balance + credit + cashback > MAX_WALLET_PAISE) throw unavailable();
     for (const [type, amount, suffix] of [["CREDIT", credit, "add-money"], ["CASHBACK", cashback, "cashback"]]) {
       if (amount === 0n) continue;
@@ -203,6 +212,10 @@ function createSilverPg5Repository(db) {
     if (points > 0n) await connection.execute(`INSERT INTO reward_ledger_entries
       (user_id, payment_id, entry_type, points, idempotency_key, reason) VALUES (?, ?, 'CREDIT', ?, ?, 'ADD_MONEY_SETTLEMENT')`,
       [row.user_id, row.id, points.toString(), digest(`${row.request_id}:reward-points`)]);
+    if (coinsArePositive(coins)) await connection.execute(`INSERT INTO coin_ledger_entries
+      (user_id, payment_id, entry_type, coins, idempotency_key, reason)
+      VALUES (?, ?, 'CREDIT', ?, ?, 'ADD_MONEY_SETTLEMENT')`,
+    [row.user_id, row.id, coins, digest(`${row.request_id}:coins`)]);
     const [updated] = await connection.execute("UPDATE user_wallets SET mainbalance = ? WHERE user_id = CAST(CAST(? AS CHAR) AS UNSIGNED)", [formatPaise(balance), row.user_id]);
     if (updated.affectedRows !== 1) throw unavailable();
   }

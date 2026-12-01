@@ -6,6 +6,17 @@ function decimalToUnits(value, scale) {
   return BigInt(whole + fraction.padEnd(scale, "0"));
 }
 
+function calculateCoins(amountPaise, multiplier) {
+  if (typeof amountPaise !== "bigint" || amountPaise < 0n || typeof multiplier !== "string" ||
+      !/^(0|[1-9]\d{0,13})(\.\d{1,4})?$/.test(multiplier)) {
+    throw invalid("Invalid payment amount or Coins multiplier", "PAYMENT_COINS_INVALID");
+  }
+  const micros = amountPaise * decimalToUnits(multiplier, 4);
+  const whole = micros / 1_000_000n;
+  const fraction = String(micros % 1_000_000n).padStart(6, "0");
+  return `${whole}.${fraction}`;
+}
+
 function parsePaise(value, field = "amount") {
   if (typeof value !== "string") throw invalid(`${field} must be a decimal string`);
   const raw = String(value).trim();
@@ -40,7 +51,7 @@ function calculateConfiguredAmount(amountPaise, config) {
   return numerator / 10000n;
 }
 
-function calculateOperatorCharges({ amount, serviceCharge, instantCharge = null, commissions = [] }) {
+function calculateOperatorCharges({ amount, serviceCharge, instantCharge = null, commissions = [], coinsMultiplier = "0" }) {
   const amountPaise = parsePaise(amount);
   const servicePaise = calculateConfiguredAmount(amountPaise, serviceCharge);
   const instantPaise = instantCharge == null ? 0n : calculateConfiguredAmount(amountPaise, instantCharge);
@@ -51,6 +62,7 @@ function calculateOperatorCharges({ amount, serviceCharge, instantCharge = null,
   }));
   return {
     amountPaise: amountPaise.toString(),
+    coinsEarned: calculateCoins(amountPaise, coinsMultiplier),
     serviceChargePaise: servicePaise.toString(),
     instantChargePaise: instantPaise.toString(),
     totalInitiatorChargePaise: (servicePaise + instantPaise).toString(),
@@ -59,4 +71,4 @@ function calculateOperatorCharges({ amount, serviceCharge, instantCharge = null,
   };
 }
 
-export { decimalToUnits, parsePaise, calculateConfiguredAmount, calculateOperatorCharges };
+export { decimalToUnits, parsePaise, calculateCoins, calculateConfiguredAmount, calculateOperatorCharges };

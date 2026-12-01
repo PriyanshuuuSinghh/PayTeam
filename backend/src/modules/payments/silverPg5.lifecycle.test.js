@@ -14,13 +14,14 @@ const customer = { schemeId: "7", name: "Test Customer", email: "test@example.co
 const calculation = { scheme: { id: "7" }, schemeVersion: { id: "9", configurationReference: "11", revision: 1 },
   selectedGateway: { code: "SILVER_PG_5", operationallyAvailable: true }, currency: "INR", requestedAmount: "100.00",
   totalCustomerPayable: "100.00", netMainWalletCredit: "92.00", cashback: { amount: "2.00" }, rewardPoints: "20",
+  coinsEarned: "50.000000", coinsMultiplier: "0.5000",
   charges: [], taxes: [], totalCharges: "8.00", totalTaxes: "0.00" };
 const evidence = { status: "SUCCESS", requestId, orderId, amount: "100.00", utr: "UTR-TEST", paymentMode: "UPI", charges: "3.00", settlementAmount: "97.00" };
 
 // In-memory SQL test double. It checks the repository's SQL parameters, not real
 // InnoDB locking or schema installation. Transactions are serialized for tests.
 function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {} } = {}) {
-  let state = { payment: null, balance: "10.00", ledger: [], points: [], events: [] };
+  let state = { payment: null, balance: "10.00", ledger: [], points: [], coins: [], events: [] };
   let tail = Promise.resolve();
   const trace = [], network = [];
   const row = () => state.payment ? { ...state.payment } : null;
@@ -28,6 +29,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
     const normalized = sql.replace(/\s+/g, " ").trim();
     trace.push({ sql: normalized, args });
     if (failAt === "ledger" && normalized.startsWith("INSERT INTO reward_ledger_entries")) throw Error("synthetic DB failure");
+    if (failAt === "coin-ledger" && normalized.startsWith("INSERT INTO coin_ledger_entries")) throw Error("synthetic coin-ledger failure");
     if (normalized.startsWith("SELECT u.name")) return [eligible && args[0] === userId ? [{ ...customer }] : []];
     if (normalized.startsWith("SELECT c.id FROM schemes")) {
       assert.deepEqual(args, ["7", "9", "11", 1, "SILVER_PG_5"]);
@@ -40,14 +42,14 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
     }
     if (normalized.startsWith("INSERT INTO payment_transactions")) {
       if (state.payment) throw Object.assign(new Error("duplicate"), { code: "ER_DUP_ENTRY" });
-      assert.equal(args.length, 14);
-      const [reference, key, hash, owner, schemeId, version, gateway, requested, payable, credit, cashback, points] = args;
+      assert.equal(args.length, 15);
+      const [reference, key, hash, owner, schemeId, version, gateway, requested, payable, credit, cashback, points, coins] = args;
       assert.equal(schemeId, "7"); assert.equal(version, "9");
       state.payment = { id: "1", user_id: owner, request_id: reference, idempotency_key: key, idempotency_payload_hash: hash,
         gateway_code: gateway, requested_amount_paise: requested, payable_amount_paise: payable, wallet_credit_paise: credit,
-        cashback_paise: cashback, reward_points: points, status: "INITIATED", currency: "INR", provider_order_id: null,
+        cashback_paise: cashback, reward_points: points, coins_earned: coins, status: "INITIATED", currency: "INR", provider_order_id: null,
         payment_link: null, reconciliation_required: 1 };
-      assert.equal(JSON.parse(args[13]).schemeVersion.id, "9");
+      assert.equal(JSON.parse(args[14]).schemeVersion.id, "9");
       return [{ affectedRows: 1 }];
     }
     if (normalized.startsWith("INSERT INTO payment_state_events")) { state.events.push(args); return [{ affectedRows: 1 }]; }
@@ -62,6 +64,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
     if (normalized.startsWith("SELECT CAST(mainbalance AS CHAR)")) return [[{ mainbalance: state.balance }]];
     if (normalized.startsWith("INSERT INTO wallet_ledger_entries")) { state.ledger.push(args); return [{ affectedRows: 1 }]; }
     if (normalized.startsWith("INSERT INTO reward_ledger_entries")) { state.points.push(args); return [{ affectedRows: 1 }]; }
+    if (normalized.startsWith("INSERT INTO coin_ledger_entries")) { state.coins.push(args); return [{ affectedRows: 1 }]; }
     if (normalized.startsWith("UPDATE user_wallets SET mainbalance")) { state.balance = args[0]; return [{ affectedRows: 1 }]; }
     if (normalized.startsWith("UPDATE payment_transactions SET status = ?, provider_response")) {
       Object.assign(state.payment, { status: args[0], reconciliation_required: 0 });
@@ -102,9 +105,10 @@ test("persists an eligible scheme-priced order before calling PG5; TXN remains p
   const result = await f.service.initiate(input);
   assert.equal(result.status, "PENDING"); assert.equal(result.amount, "100.00"); assert.equal(result.payment_url, "https://checkout.example/pay/1");
   assert.equal(result.walletCredit, "92.00"); assert.equal(result.cashback, "2.00");
+  assert.equal(result.coinsEarned, "50.000000");
   assert.deepEqual(f.network[0].body, { beneficiaryName: customer.name, mobileNumber: customer.mobile, emailId: customer.email,
     amount: "100.00", redirectUrl: env.NIXASOFT_ADD_MONEY_REDIRECT_URL, requestId });
-  assert.equal(f.state().balance, "10.00"); assert.equal(f.state().ledger.length, 0);
+  assert.equal(f.state().balance, "10.00"); assert.equal(f.state().ledger.length, 0); assert.equal(f.state().coins.length, 0);
   assert.deepEqual(f.state().events.map(e => e[2]), ["INITIATED", "PENDING"]);
   assert.ok(!JSON.stringify(f.state()).includes(customer.email));
 });
@@ -154,19 +158,20 @@ test("only verified success posts scheme wallet credit, cashback and reward poin
   assert.deepEqual(f.state().ledger.map(x => x.slice(1, 5)), [["CREDIT", "92.00", "10.00", "102.00"], ["CASHBACK", "2.00", "102.00", "104.00"]]);
   assert.equal(f.state().ledger[0][6], createHash("sha256").update(`${requestId}:add-money`).digest("hex"));
   assert.equal(f.state().points.length, 1); assert.equal(f.state().points[0][2], "20");
+  assert.equal(f.state().coins.length, 1); assert.equal(f.state().coins[0][2], "50.000000");
   assert.deepEqual(f.state().events.map(x => x[2]), ["INITIATED", "PENDING", "SUCCESS"]);
-  await f.service.refresh({ userId, requestId }); assert.equal(f.state().ledger.length, 2);
+  await f.service.refresh({ userId, requestId }); assert.equal(f.state().ledger.length, 2); assert.equal(f.state().coins.length, 1);
 });
 test("pending and failed status checks make no wallet writes", async () => {
   for (const status of ["PENDING", "FAILED"]) {
     const f = fixture({ status }); await f.service.initiate(input);
-    assert.equal((await f.service.refresh({ userId, requestId })).status, status); assert.equal(f.state().ledger.length, 0); assert.equal(f.state().balance, "10.00");
+    assert.equal((await f.service.refresh({ userId, requestId })).status, status); assert.equal(f.state().ledger.length, 0); assert.equal(f.state().coins.length, 0); assert.equal(f.state().balance, "10.00");
   }
 });
 test("unknown provider status remains unresolved; no credit", async () => {
   const f = fixture({ status: "TXN" }); await f.service.initiate(input);
   await assert.rejects(f.service.refresh({ userId, requestId }), { code: "PG5_RECONCILIATION_REQUIRED" });
-  assert.equal(f.state().payment.status, "PENDING"); assert.equal(f.state().payment.reconciliation_required, 1); assert.equal(f.state().ledger.length, 0);
+  assert.equal(f.state().payment.status, "PENDING"); assert.equal(f.state().payment.reconciliation_required, 1); assert.equal(f.state().ledger.length, 0); assert.equal(f.state().coins.length, 0);
 });
 test("repository rejects mismatched evidence under lock", async () => {
   const f = fixture(); await f.service.initiate(input);
@@ -177,11 +182,22 @@ test("ledger failure rolls back all wallet effects and leaves reconciliation req
   const f = fixture({ failAt: "ledger" }); await f.service.initiate(input);
   await assert.rejects(f.service.refresh({ userId, requestId }), { code: "PG5_RECONCILIATION_REQUIRED" });
   assert.equal(f.state().payment.status, "PENDING"); assert.equal(f.state().payment.reconciliation_required, 1);
-  assert.equal(f.state().ledger.length, 0); assert.equal(f.state().points.length, 0); assert.equal(f.state().balance, "10.00");
+  assert.equal(f.state().ledger.length, 0); assert.equal(f.state().points.length, 0); assert.equal(f.state().coins.length, 0); assert.equal(f.state().balance, "10.00");
   assert.ok(f.trace.some(x => x.sql === "ROLLBACK"));
 });
 test("conflicting final evidence cannot reverse or duplicate a posted credit", async () => {
   const f = fixture(); await f.service.initiate(input); await f.service.refresh({ userId, requestId });
   const result = await f.repository.applyVerifiedStatus(userId, requestId, { ...evidence, status: "FAILED" });
   assert.equal(result.status, "SUCCESS"); assert.equal(result.reconciliation_required, 1); assert.equal(f.state().ledger.length, 2); assert.equal(f.state().balance, "104.00");
+  assert.equal(f.state().coins.length, 1);
+});
+
+test("coin-ledger failure rolls back verified settlement atomically", async () => {
+  const f = fixture({ failAt: "coin-ledger" }); await f.service.initiate(input);
+  await assert.rejects(f.service.refresh({ userId, requestId }), { code: "PG5_RECONCILIATION_REQUIRED" });
+  assert.equal(f.state().payment.status, "PENDING");
+  assert.equal(f.state().balance, "10.00");
+  assert.equal(f.state().ledger.length, 0);
+  assert.equal(f.state().points.length, 0);
+  assert.equal(f.state().coins.length, 0);
 });

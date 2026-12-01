@@ -31,7 +31,10 @@ export default function SchemePricingSimulator({ serviceId, operators }) {
     {error && <div className="scheme-feedback scheme-feedback--error" role="alert">{error}</div>}
     {result && <div role="status" className="space-y-2"><p className="scheme-manager__muted text-xs">{result.scheme.name} · Version {result.version.number}{result.source === "default" ? " · Default fallback" : ""}</p>
       <dl className="scheme-summary-grid"><div><dt>Transaction amount</dt><dd>{inr(result.amountPaise)}</dd></div><div><dt>Service charge</dt><dd>{inr(result.chargePaise)}</dd></div>
-        <div><dt>Total payable</dt><dd>{inr(result.payablePaise)}</dd></div><div><dt>Reward coins</dt><dd>Not configured</dd></div></dl>
+        <div><dt>Commission (separate)</dt><dd>{inr(result.commissionPaise)}</dd></div>
+        <div><dt>Instant charge (separate)</dt><dd>{inr(result.instantChargePaise)}</dd></div>
+        <div><dt>Total payable</dt><dd>{inr(result.payablePaise)}</dd></div><div><dt>Coins earned</dt><dd>{result.coinsEarned ?? "0.000000"}</dd></div></dl>
+      <p className="scheme-manager__muted text-xs">Commission and instant charge are calculated separately; neither changes total payable in this preview.</p>
       {result.cashbackPaise !== "0" && <p className="text-sm">Historical cashback: {inr(result.cashbackPaise)}</p>}</div>}
   </section>;
 }

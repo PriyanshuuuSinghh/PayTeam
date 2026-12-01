@@ -42,7 +42,22 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
 
   // Filtered members list based on real backend data
   const filteredMembers = useMemo(() => {
-    return users.filter((u) => {
+    // The default customer directory is chronological: older accounts first,
+    // newly created accounts last. Role-specific and metric views retain API order.
+    const directoryUsers = !requestedRoleId && !metricParams
+      ? [...users].sort((a, b) => {
+          const createdA = Date.parse(a.created_at || "");
+          const createdB = Date.parse(b.created_at || "");
+          if (Number.isFinite(createdA) && Number.isFinite(createdB) && createdA !== createdB) {
+            return createdA - createdB;
+          }
+          const idA = Number(a.id);
+          const idB = Number(b.id);
+          return Number.isFinite(idA) && Number.isFinite(idB) ? idA - idB : 0;
+        })
+      : users;
+
+    return directoryUsers.filter((u) => {
       // Search matching: name, mobile, email, shopname, id
       const q = memberSearch.toLowerCase().trim();
       const searchMatch =
@@ -63,7 +78,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
 
       return searchMatch && statusMatch;
     });
-  }, [users, memberSearch, statusFilter]);
+  }, [users, memberSearch, statusFilter, requestedRoleId, metricParams]);
 
   // Real backend user creation
   const handleOnboardAgent = useCallback(

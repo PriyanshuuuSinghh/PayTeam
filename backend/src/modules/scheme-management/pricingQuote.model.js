@@ -7,7 +7,8 @@ async function findPublishedPricing(connection, schemeId, serviceId, operatorId)
     SELECT CAST(version.id AS CHAR) AS versionId, version.version_number AS versionNumber,
       service.code AS serviceCode, op.code AS operatorCode, link.status AS configured,
       (service.status = 1 AND mapping.status = 1 AND op.status = 1) AS approved,
-      pricing.charge, pricing.cashback
+      pricing.charge, pricing.cashback, pricing.commission,
+      pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     FROM scheme_versions AS version
     LEFT JOIN scheme_services AS link ON link.scheme_version_id = version.id AND link.service_id = ${ID}
     LEFT JOIN services AS service ON service.id = link.service_id

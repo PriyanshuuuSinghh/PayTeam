@@ -13,6 +13,28 @@ export function pricingPayload(rule) {
     })) } : {}) };
 }
 
+export function newOperatorPricing(pricing) {
+  return {
+    charge: pricing?.charge ?? newRule(""),
+    commission: pricing?.commission ?? newRule("disabled"),
+    instantCharge: pricing?.instantCharge ?? newRule("disabled"),
+    coinsMultiplier: pricing?.coinsMultiplier ?? "0.0000",
+  };
+}
+
+export function validCoinsMultiplier(value) {
+  return typeof value === "string" && /^(0|[1-9]\d{0,13})(\.\d{1,4})?$/.test(value);
+}
+
+export function operatorPricingPayload(configuration) {
+  return {
+    charge: pricingPayload(configuration.charge),
+    commission: pricingPayload(configuration.commission),
+    instantCharge: configuration.instantCharge.type === "disabled" ? null : pricingPayload(configuration.instantCharge),
+    coinsMultiplier: configuration.coinsMultiplier,
+  };
+}
+
 const rate = ({ type, value }) => type === "flat" ? `₹${value}` : `${value}%`;
 
 export function describePricing(rule) {
