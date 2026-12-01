@@ -1,4 +1,4 @@
-import { decimalToUnits } from "../payments/money.js";
+import { calculateCoins, decimalToUnits } from "../payments/money.js";
 
 const RATE_DENOMINATOR = 1_000_000n;
 const ROUNDING_POLICY = "HALF_UP_TO_PAISE";
@@ -17,14 +17,20 @@ function calculateRule(amountPaise, rule) {
 }
 
 // Receives normalized rules from parsePricing and an integer principal in paise.
-function calculatePricing(amountPaise, { charge, cashback }) {
+function calculatePricing(amountPaise, { charge, cashback, commission, instantCharge, coinsMultiplier }) {
   const chargePaise = calculateRule(amountPaise, charge);
   const cashbackPaise = calculateRule(amountPaise, cashback);
+  const commissionPaise = calculateRule(amountPaise, commission ?? { type: "disabled" });
+  const instantChargePaise = calculateRule(amountPaise, instantCharge ?? { type: "disabled" });
   return {
     currency: "INR",
     rounding: ROUNDING_POLICY,
     amountPaise: amountPaise.toString(),
+    coinsMultiplier,
+    coinsEarned: calculateCoins(amountPaise, coinsMultiplier),
     chargePaise: chargePaise.toString(),
+    commissionPaise: commissionPaise.toString(),
+    instantChargePaise: instantChargePaise.toString(),
     cashbackPaise: cashbackPaise.toString(),
     payablePaise: (amountPaise + chargePaise).toString(),
   };

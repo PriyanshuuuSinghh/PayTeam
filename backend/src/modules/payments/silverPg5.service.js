@@ -84,7 +84,7 @@ function project(row, replayed = false, includeCheckout = false) {
     payment_url: includeCheckout && row.status === "PENDING" ? row.payment_link : null,
     amount: formatPaise(row.payable_amount_paise), requestedAmount: formatPaise(row.requested_amount_paise),
     walletCredit: formatPaise(row.wallet_credit_paise), cashback: formatPaise(row.cashback_paise),
-    rewardPoints: String(row.reward_points), currency: row.currency,
+    rewardPoints: String(row.reward_points), coinsEarned: String(row.coins_earned ?? "0.000000"), currency: row.currency,
     reconciliation_required: Boolean(Number(row.reconciliation_required)), replayed };
 }
 export { createSilverPg5Service };

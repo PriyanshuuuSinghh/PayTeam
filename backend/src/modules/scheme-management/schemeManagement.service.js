@@ -11,7 +11,7 @@ import { createAddMoneyConfigurationRepository } from "./addMoneyConfiguration.r
 import { createAddMoneyCalculationService } from "./addMoneyCalculation.service.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
-import { assertChargeOnly, comparePricingVersions, hasMonetaryCashback, parseWorkspaceSave, revisionFor, validRevision } from "./pricingWorkspace.js";
+import { assertNoMonetaryCashback, comparePricingVersions, hasMonetaryCashback, parseWorkspaceSave, revisionFor, validRevision } from "./pricingWorkspace.js";
 
 const addMoneyCalculator = createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository() });
 
@@ -562,7 +562,7 @@ function savePricingWorkspace(rawId, uuid, body, actor) {
     const operators = new Map(current.operators.filter(operator => operator.configurable).map(operator => [operator.id, operator]));
     for (const id of input.rows.keys()) {
       if (!operators.has(id)) throw new ApiError(409, "An operator is no longer configurable.", "SCHEME_WORKSPACE_STALE");
-      assertChargeOnly(input.rows.get(id), operators.get(id).pricing?.cashback);
+      assertNoMonetaryCashback(input.rows.get(id), operators.get(id).pricing?.cashback);
     }
     const changes = [...input.rows].filter(([id, pricing]) => !isDeepStrictEqual(operators.get(id).pricing, pricing));
     const statusChanged = input.status !== undefined && input.status !== current.status;
@@ -670,6 +670,9 @@ function configurePricing(rawId, rawVersionId, rawServiceId, rawOperatorId, body
   const schemeId = parseId(rawId, "scheme");
   const versionId = parseId(rawVersionId, "version");
   const operatorId = parseId(rawOperatorId, "operator");
+  if (!body || !Object.hasOwn(body, "commission") || !Object.hasOwn(body, "instantCharge") || !Object.hasOwn(body, "coinsMultiplier")) {
+    throw new ApiError(400, "Commission, instant charge, and Coins settings are required.");
+  }
   const pricing = parsePricing(body);
   return write(async (connection) => {
     await requireScheme(schemeId, connection, true);
@@ -679,10 +682,13 @@ function configurePricing(rawId, rawVersionId, rawServiceId, rawOperatorId, body
     const operator = await pricingModel.findOperator(connection, versionId, serviceId, operatorId);
     if (!operator) throw new ApiError(404, "No catalogue mapping for this version, service and operator");
     if (operator.approved !== 1) throw new ApiError(409, "This operator mapping is inactive");
-    if (isDeepStrictEqual(pricing, { charge: operator.charge, cashback: operator.cashback })) return pricing;
-    assertChargeOnly(pricing, operator.cashback);
+    const previous = operator.charge === null ? null : { charge: operator.charge, cashback: operator.cashback,
+      commission: operator.commission ?? { type: "disabled" }, instantCharge: operator.instantCharge,
+      coinsMultiplier: operator.coinsMultiplier ?? "0.0000" };
+    if (isDeepStrictEqual(pricing, previous)) return pricing;
+    assertNoMonetaryCashback(pricing, previous?.cashback);
     await saveOperatorPricing(connection, schemeId, versionId, serviceId, operatorId, actor,
-      operator.charge === null ? null : { charge: operator.charge, cashback: operator.cashback }, pricing);
+      previous, pricing);
     return pricing;
   });
 }
@@ -710,10 +716,11 @@ async function validatePricingPublication(connection, schemeId, versionId) {
       if (row.approved !== 1) continue;
       unconfigured.delete(row.serviceId);
       try {
-        parsePricing({ charge: row.charge, cashback: row.cashback });
+        parsePricing({ charge: row.charge, cashback: row.cashback, commission: row.commission,
+          instantCharge: row.instantCharge, coinsMultiplier: row.coinsMultiplier });
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
-        throw new ApiError(409, `Configure valid charge and cashback for ${row.serviceName} / ${row.operatorCode}`);
+        throw new ApiError(409, `Configure valid operator pricing for ${row.serviceName} / ${row.operatorCode}`);
       }
     }
     if (unconfigured.size) {

@@ -118,6 +118,8 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       "001_initial_schema.sql", "002_master_service_operator_catalogue.sql", "003_scheme_versions_and_audit.sql",
       "004_scheme_default.sql", "005_customer_scheme_assignments.sql", "006_scheme_operator_pricing.sql", "007_pricing_quotes.sql",
       "008_payment_and_wallet_ledger.sql", "009_scheme_add_money_pricing.sql", "010_scheme_service_identity.sql",
+      "011_silver_pg5_endpoint.sql", "012_scheme_operator_commission_and_instant_charge.sql",
+      "013_scheme_operator_coins.sql",
     ]);
     for (const { migration, sha256 } of history) {
       const sql = await readFile(new URL(`../../../database/migrations/${migration}`, import.meta.url), "utf8");
@@ -517,16 +519,19 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     await request(path + "/publish", 409, { method: "POST" });
     const pricePath = opsPath + "/" + operators[0].id + "/pricing";
     const storedPricing = async apiPath => (await request(apiPath, 200)).find(operator => operator.id === operators[0].id)?.pricing;
-    const rules = { charge: { type: "flat", value: "1.20" }, cashback: { type: "disabled" } };
+    const rules = { charge: { type: "flat", value: "1.20" }, cashback: { type: "disabled" },
+      commission: { type: "percentage", value: "2" }, instantCharge: { type: "flat", value: "0.50" }, coinsMultiplier: "0.5" };
+    const normalizedRules = { ...rules, commission: { type: "percentage", value: "2.0000" }, coinsMultiplier: "0.5000" };
     await request(pricePath, 400, { method: "PUT", body: { charge: rules.charge } });
     await request(pricePath, 403, { method: "PUT", body: rules, subject: customer });
     await request(pricePath, 409, { method: "PUT", body: { ...rules, cashback: { type: "flat", value: "1" } } });
-    assert.deepEqual(await request(pricePath, 200, { method: "PUT", body: rules }), rules);
-    assert.deepEqual(await storedPricing(opsPath), rules);
+    assert.deepEqual(await request(pricePath, 200, { method: "PUT", body: rules }), normalizedRules);
+    assert.deepEqual(await storedPricing(opsPath), normalizedRules);
     await request(path + "/publish", 409, { method: "POST" });
     for (const { id } of operators.slice(1)) {
       await request(opsPath + "/" + id + "/pricing", 200, { method: "PUT", body: {
         charge: { type: "percentage", value: "0.125" }, cashback: { type: "disabled" },
+        commission: { type: "disabled" }, instantCharge: null, coinsMultiplier: "0",
       } });
     }
     await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
@@ -609,6 +614,9 @@ test("scheme management on the disposable MySQL upgrade fixture", {
         { upTo: "100", type: "flat", value: "0.25" }, { upTo: null, type: "percentage", value: "20" },
       ] },
       cashback: { type: "percentage", value: "0.5" },
+      commission: { type: "percentage", value: "2" },
+      instantCharge: { type: "flat", value: "1.25" },
+      coinsMultiplier: "0.5",
     };
     const disabled = { type: "disabled" };
     const pricing = (path, status, options = {}) => request(path, status, { base: "/api/pricing", subject: customer, ...options });
@@ -628,7 +636,10 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       await postQuote(409);
       for (const item of operators) {
         await request(`${servicePath}/operators/${item.id}/pricing`, 200, {
-          method: "PUT", body: { charge: item.id === operator.id ? rules.charge : disabled, cashback: disabled },
+          method: "PUT", body: { charge: item.id === operator.id ? rules.charge : disabled, cashback: disabled,
+            commission: item.id === operator.id ? rules.commission : disabled,
+            instantCharge: item.id === operator.id ? rules.instantCharge : null,
+            coinsMultiplier: item.id === operator.id ? rules.coinsMultiplier : "0" },
         });
       }
       await request(servicePath, 200, { method: "PUT", body: { status: 1 } });
@@ -656,13 +667,20 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       assert.equal(preview.scheme.id, scheme.id);
       assert.equal(preview.version.id, published.id);
       assert.equal(preview.chargePaise, "700");
+      assert.equal(preview.commissionPaise, "200");
+      assert.equal(preview.instantChargePaise, "125");
       assert.equal(preview.cashbackPaise, "50");
+      assert.equal(preview.coinsEarned, "50.005000");
       assert.equal(preview.payablePaise, "10701");
       assert.equal((await simulate(200, { ...inputs, amount: "100" })).chargePaise, "100");
       const ownPreview = await pricing("/preview", 200, { method: "POST", body: inputs });
-      assert.deepEqual(ownPreview, preview);
+      assert.equal(ownPreview.chargePaise, preview.chargePaise);
+      assert.equal(ownPreview.payablePaise, preview.payablePaise);
+      assert.equal(ownPreview.coinsEarned, "50.005000");
+      assert.equal(ownPreview.commissionPaise, undefined);
+      assert.equal(ownPreview.instantChargePaise, undefined);
       const quote = await postQuote(201);
-      assert.deepEqual(quote.snapshot, preview);
+      assert.deepEqual(quote.snapshot, ownPreview);
       assert.equal(quote.status, "open");
       assert.equal(Date.parse(quote.expiresAt) - Date.parse(quote.createdAt), 300_000);
       await pricing("/quotes/" + quote.id, 404, { subject: actor });
@@ -672,7 +690,8 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       const clone = await request(versionPath + "/clone", 201, { method: "POST" });
       const nextVersion = `/${scheme.id}/versions/${clone.id}`;
       await request(`${nextVersion}/services/${diamond.serviceId}/operators/${operator.id}/pricing`, 409, {
-        method: "PUT", body: { charge: { type: "flat", value: "2" }, cashback: disabled },
+        method: "PUT", body: { charge: { type: "flat", value: "2" }, cashback: disabled,
+          commission: rules.commission, instantCharge: rules.instantCharge, coinsMultiplier: rules.coinsMultiplier },
       });
       assert.equal((await simulate(200)).version.id, published.id);
       await request(nextVersion + "/publish", 409, { method: "POST" });
@@ -683,6 +702,8 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       const newer = await postQuote(201);
       assert.equal(newer.snapshot.version.id, clone.id);
       assert.equal(newer.snapshot.chargePaise, "200");
+      assert.equal(newer.snapshot.commissionPaise, undefined);
+      assert.equal(newer.snapshot.coinsEarned, "50.005000");
       assert.equal(newer.snapshot.cashbackPaise, "0");
 
       const acceptPath = "/quotes/" + quote.id + "/accept";
@@ -727,6 +748,9 @@ test("scheme management on the disposable MySQL upgrade fixture", {
       operatorId, charge: index === 0 ? { type: "slab", slabs: [
         { upTo: "100", type: "flat", value: "1" }, { upTo: null, type: "percentage", value: "1" },
       ] } : { type: "flat", value: "2" }, cashback,
+      commission: index === 0 ? { type: "flat", value: "3" } : { type: "disabled" },
+      instantCharge: index === 0 ? { type: "percentage", value: "0.5" } : null,
+      coinsMultiplier: index === 0 ? "0.5" : "0",
     }));
     const save = (revision, rows, expected, options) =>
       request(draft, expected, { method: "PUT", body: { revision, rows, ...options } });
@@ -749,6 +773,11 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const saved = await save(workspace.revision, rows, 200);
     assert.equal(saved.version.status, "draft");
     assert.equal(saved.publishedStatus, null);
+    assert.deepEqual(saved.operators.find(operator => operator.id === rows[0].operatorId).pricing.commission,
+      { type: "flat", value: "3.00" });
+    assert.deepEqual(saved.operators.find(operator => operator.id === rows[0].operatorId).pricing.instantCharge,
+      { type: "percentage", value: "0.5000" });
+    assert.equal(saved.operators.find(operator => operator.id === rows[0].operatorId).pricing.coinsMultiplier, "0.5000");
     const replayed = await save(workspace.revision, rows, 200);
     assert.equal(replayed.revision, saved.revision);
     const alternatives = ["3", "4"].map(value => ({ ...rows[1], charge: { type: "flat", value } }));
@@ -763,6 +792,11 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const review = await request(version + "/publication-review", 200);
     assert.deepEqual(new Set(review.changes.map(change => change.serviceName)), new Set(["Diamond 4", "DTH"]));
     assert.equal(review.changes.find(change => change.serviceName === "Diamond 4").changes.length, rows.length + 1);
+    const commissionReview = review.changes.find(change => change.serviceName === "Diamond 4").changes
+      .find(change => change.operatorId === rows[0].operatorId);
+    assert.deepEqual(commissionReview.to.commission, { type: "flat", value: "3.00" });
+    assert.deepEqual(commissionReview.to.instantCharge, { type: "percentage", value: "0.5000" });
+    assert.equal(commissionReview.to.coinsMultiplier, "0.5000");
     assert.match(review.token, /^[a-f0-9]{64}$/);
     const afterReview = await request(route, 200);
     const different = { ...rows[2], charge: { type: "flat", value: "7" } };
@@ -779,6 +813,10 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     assert.equal(cloned.version.status, "draft");
     const historical = await request(route + "?version=" + workspace.version.id, 200);
     assert.equal(historical.operators.find(operator => operator.id === rows[2].operatorId).pricing.charge.value, "7.00");
+    assert.deepEqual(historical.operators.find(operator => operator.id === rows[2].operatorId).pricing.commission,
+      { type: "disabled" });
+    assert.equal(historical.operators.find(operator => operator.id === rows[2].operatorId).pricing.instantCharge, null);
+    assert.equal(historical.operators.find(operator => operator.id === rows[0].operatorId).pricing.coinsMultiplier, "0.5000");
     const domains = workspaceTest.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", addMoney: 1 }]);
     try {
       await save(cloned.revision, [{ ...rows[2], charge: { type: "flat", value: "9" } }], 409);
@@ -830,10 +868,13 @@ test("scheme management on the disposable MySQL upgrade fixture", {
     const workspace = await request(route, 200);
     const added = workspace.operators.find(operator => operator.id === operatorId);
     assert.deepEqual([added.approved, added.configurable, added.pricing], [false, true, null]);
-    const row = { operatorId, charge: { type: "flat", value: "0" } };
+    const row = { operatorId, charge: { type: "flat", value: "0" }, commission: { type: "disabled" }, instantCharge: null, coinsMultiplier: "1.25" };
     await request(route + "/pricing-draft", 200, { method: "PUT", body: { revision: workspace.revision, rows: [row] } });
     const refreshed = await request(route, 200);
     assert.deepEqual(refreshed.operators.find(operator => operator.id === operatorId).pricing.charge, { type: "flat", value: "0.00" });
+    assert.deepEqual(refreshed.operators.find(operator => operator.id === operatorId).pricing.commission, { type: "disabled" });
+    assert.equal(refreshed.operators.find(operator => operator.id === operatorId).pricing.instantCharge, null);
+    assert.equal(refreshed.operators.find(operator => operator.id === operatorId).pricing.coinsMultiplier, "1.2500");
     assert.equal((await request(workspaces[1], 200)).operators.find(operator => operator.id === operatorId).pricing, null);
     const [[mapping]] = await connection.execute("SELECT status FROM service_operators WHERE service_id = ? AND operator_id = ?", [serviceId, operatorId]);
     assert.equal(mapping.status, 0);

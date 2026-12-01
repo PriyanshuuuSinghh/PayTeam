@@ -11,6 +11,7 @@ import CreateSchemeModal from "../modals/CreateSchemeModal";
 import { readSchemeManager, schemeManagerError, schemeQueryId, writeSchemeManager } from "../services/schemeManagerApi";
 import { affectsSchemeRead, schemeReadKey as resourceKey } from "../services/schemeQueryKeys";
 import SchemeCustomerPanel from "./SchemeCustomerPanel";
+import SkeuomorphicToggle from "./SkeuomorphicToggle";
 import "./schemeManager.css";
 
 const PAGE_SIZE = 10;
@@ -189,15 +190,22 @@ function SchemeListPage() {
           <option value="all">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
       </div>
       <PageState resource={schemes} empty="No schemes match your search and filter.">{({ items, pagination }) => <>
-        <div className="scheme-table-wrap"><table className="scheme-table"><thead><tr><th>Scheme ID</th><th>Scheme Name</th><th>Status</th><th>Manage</th></tr></thead>
+        <div className="scheme-table-wrap"><table className="scheme-table scheme-table--schemes"><thead><tr><th>Scheme ID</th><th>Scheme</th><th>Status</th><th>Manage</th></tr></thead>
           <tbody>{items.map((item) => {
             const rowStatus = item.status;
             return <tr key={item.id}><td>{item.id}</td>
-            <td><span className="scheme-table__name">{item.name}</span>{item.isDefault === 1 && <span className="scheme-default">Default scheme</span>}</td>
-            <td><button type="button" className={`scheme-status scheme-status--${rowStatus === 1 ? "active" : "inactive"}`}
-              disabled={busyId === item.id}
-              title={item.isDefault === 1 && item.status === 1 ? "Replace the default scheme before deactivating it" : undefined}
-              onClick={() => setConfirm({ ...item, status: rowStatus })}>{busyId === item.id ? "Updating…" : rowStatus === 1 ? "Active" : "Inactive"}</button></td>
+            <td className="scheme-table__name-cell"><span className="scheme-table__name">{item.name}</span>{item.isDefault === 1 && <span className="scheme-default">Default scheme</span>}</td>
+            <td><div className="scheme-status-control">
+              <SkeuomorphicToggle checked={rowStatus === 1}
+                onChange={() => setConfirm({ ...item, status: rowStatus })}
+                disabled={busyId === item.id}
+                label={`${rowStatus === 1 ? "Deactivate" : "Activate"} ${item.name}`}
+                title={item.isDefault === 1 && item.status === 1 ? "Replace the default scheme before deactivating it" : `${rowStatus === 1 ? "Deactivate" : "Activate"} scheme`} />
+              <span className={`scheme-status-badge scheme-status-badge--${rowStatus === 1 ? "active" : "inactive"}`} aria-live="polite">
+                <span className="scheme-status-badge__dot" aria-hidden="true" />
+                {busyId === item.id ? "Updating" : rowStatus === 1 ? "Active" : "Inactive"}
+              </span>
+            </div></td>
             <td><Link className="scheme-button scheme-button--primary" to={`/admin/schemes/${item.id}/services`}
               state={{ fromList: location.search }} {...prefetch(`/${item.id}/services?limit=${PAGE_SIZE}&offset=0`)}>Manage</Link></td></tr>;
           })}</tbody>

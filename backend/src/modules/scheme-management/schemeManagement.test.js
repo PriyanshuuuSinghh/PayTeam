@@ -174,7 +174,20 @@ test("shared publication keeps operator pricing separate and rejects mixed publi
 test("operator pricing normalizes exact decimals and rejects ambiguous or incomplete rules", () => {
   const disabled = { type: "disabled" };
   assert.deepEqual(parsePricing({ charge: { type: "flat", value: "1.2" }, cashback: { type: "percentage", value: "0.125" } }),
-    { charge: { type: "flat", value: "1.20" }, cashback: { type: "percentage", value: "0.1250" } });
+    { charge: { type: "flat", value: "1.20" }, cashback: { type: "percentage", value: "0.1250" },
+      commission: disabled, instantCharge: null, coinsMultiplier: "0.0000" });
+  assert.deepEqual(parsePricing({ charge: disabled, cashback: disabled,
+    commission: { type: "percentage", value: "2" }, instantCharge: { type: "flat", value: "1.25" }, coinsMultiplier: "0.5" }), {
+    charge: disabled, cashback: disabled, commission: { type: "percentage", value: "2.0000" },
+    instantCharge: { type: "flat", value: "1.25" }, coinsMultiplier: "0.5000",
+  });
+  assert.deepEqual(parsePricing({ charge: { type: "percentage", value: "1.5" }, cashback: disabled,
+    commission: { type: "disabled" }, instantCharge: { type: "percentage", value: "0.25" }, coinsMultiplier: "1.25" }), {
+    charge: { type: "percentage", value: "1.5000" }, cashback: disabled,
+    commission: disabled, instantCharge: { type: "percentage", value: "0.2500" }, coinsMultiplier: "1.2500",
+  });
+  assert.deepEqual(parsePricing({ charge: disabled, cashback: disabled,
+    commission: { type: "disabled" }, instantCharge: null }).commission, disabled);
   const slabs = { type: "slab", slabs: [{ upTo: "900.01", type: "flat", value: "2" }, { upTo: null, type: "percentage", value: "3" }] };
   assert.equal(parsePricing({ charge: slabs, cashback: disabled }).charge.slabs[1].value, "3.0000");
   for (const charge of [undefined, { type: "flat", value: 0 }, { type: "flat", value: "-1" },
@@ -182,6 +195,17 @@ test("operator pricing normalizes exact decimals and rejects ambiguous or incomp
     { type: "slab", slabs: [{ upTo: "1", type: "flat", value: "0" }, { upTo: "1", type: "flat", value: "0" }, slabs.slabs[1]] },
     { type: "slab", slabs: [slabs.slabs[0], { ...slabs.slabs[1], upTo: "1000" }] }]) {
     assert.throws(() => parsePricing({ charge, cashback: disabled }), { statusCode: 400 });
+  }
+  for (const commission of [{ type: "slab", slabs: [] }, { type: "flat", value: "-1" },
+    { type: "percentage", value: "100.0001" }, { type: "disabled", value: "0" }]) {
+    assert.throws(() => parsePricing({ charge: disabled, cashback: disabled, commission, instantCharge: null }), { statusCode: 400 });
+  }
+  for (const instantCharge of [{ type: "slab", slabs: [] }, { type: "flat", value: "-1" },
+    { type: "percentage", value: "100.0001" }, { type: "disabled", value: "0" }]) {
+    assert.throws(() => parsePricing({ charge: disabled, cashback: disabled, commission: disabled, instantCharge }), { statusCode: 400 });
+  }
+  for (const coinsMultiplier of ["-1", "1.00001", "1e2", 1, "100000000000000"]) {
+    assert.throws(() => parsePricing({ charge: disabled, cashback: disabled, coinsMultiplier }), { statusCode: 400 });
   }
 });
 
@@ -230,7 +254,12 @@ test("scheme admin routes enforce existing authentication and the feature flag",
     });
   }
 
-  assert.equal((await request("", { id: "1", prefix: "/off" })).status, 404);
+  const disabledResponse = await request("", { id: "1", prefix: "/off" });
+  assert.equal(disabledResponse.status, 404);
+  const disabledBody = await disabledResponse.json();
+  assert.equal(disabledBody.success, false);
+  assert.match(disabledBody.message, /Route not found: GET \/off\/api\/admin\/schemes/);
+  assert.equal("code" in disabledBody, false);
   for (const [method, path] of [["GET", ""], ["POST", ""], ["PATCH", "/1"], ["GET", "/1/versions"],
     ["POST", "/1/versions"], ["GET", "/1/versions/1"], ["POST", "/1/versions/1/clone"],
     ["POST", "/1/versions/1/publish"], ["GET", "/1/versions/1/add-money/ADD_MONEY"],
