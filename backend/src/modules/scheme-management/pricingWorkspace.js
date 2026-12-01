@@ -12,7 +12,7 @@ export function validRevision(value) {
 
 export const hasMonetaryCashback = rule => Boolean(rule && rule.type !== "disabled");
 
-export function assertChargeOnly(pricing, previousCashback) {
+export function assertNoMonetaryCashback(pricing, previousCashback) {
   if (hasMonetaryCashback(pricing.cashback) || hasMonetaryCashback(previousCashback)) {
     throw new ApiError(409, "Monetary cashback requires an explicit transition decision.", "SCHEME_CASHBACK_TRANSITION_REQUIRED");
   }
@@ -31,9 +31,13 @@ export function parseWorkspaceSave(body) {
     const { operatorId, ...pricing } = row;
     const id = parseId(operatorId, "operator");
     if (rows.has(id)) throw new ApiError(400, "Each operator can be included only once.");
+    if (!Object.hasOwn(pricing, "commission") || !Object.hasOwn(pricing, "instantCharge") ||
+        !Object.hasOwn(pricing, "coinsMultiplier")) {
+      throw new ApiError(400, "Each operator row must include commission, instant charge, and Coins settings.");
+    }
     try {
       const parsed = parsePricing({ cashback: { type: "disabled" }, ...pricing });
-      assertChargeOnly(parsed);
+      assertNoMonetaryCashback(parsed);
       rows.set(id, parsed);
     }
     catch (error) {
@@ -47,9 +51,10 @@ export function parseWorkspaceSave(body) {
 export function comparePricingVersions(previous, draft) {
   const group = rows => {
     const services = new Map();
-    for (const { serviceId, serviceName, status, operatorId, operatorName, charge, cashback } of rows) {
+    for (const { serviceId, serviceName, status, operatorId, operatorName, charge, cashback, commission, instantCharge, coinsMultiplier } of rows) {
       if (!services.has(serviceId)) services.set(serviceId, { serviceName, status, operators: new Map() });
-      if (operatorId) services.get(serviceId).operators.set(operatorId, { operatorName, charge, cashback });
+      if (operatorId) services.get(serviceId).operators.set(operatorId, { operatorName, charge, cashback, commission,
+        instantCharge: instantCharge ?? null, coinsMultiplier: coinsMultiplier ?? "0.0000" });
     }
     return services;
   };

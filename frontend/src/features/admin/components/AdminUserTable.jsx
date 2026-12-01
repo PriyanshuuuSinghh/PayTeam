@@ -2,12 +2,13 @@ import { useState } from "react";
 import {
   Search,
   Download,
-  Plus,
   Settings,
   Filter,
   Eye,
+  ArrowLeft,
+  RefreshCw,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import SchemeAssignmentModal from "../modals/SchemeAssignmentModal";
 
 function canAssignScheme(member) {
@@ -23,15 +24,17 @@ export function AdminUserTable({
   setStatusFilter = () => {},
   filteredMembers = [],
   handleExportCSV = () => {},
-  setAddAgentModalOpen = () => {},
   setActionModalUser = () => {},
   isLoadingUsers = false,
   loadError,
   selectedRoleId = "",
   metricView = false,
+  onRefresh,
+  isRefreshing = false,
   preferredSchemeId = null,
   schemeManagerReturn = null,
 }) {
+  const navigate = useNavigate();
   const [selected, setSelected] = useState(() => new Set());
   const [assignmentCustomers, setAssignmentCustomers] = useState(null);
   const selectedCustomers = filteredMembers.filter((member) => selected.has(String(member.id)) && canAssignScheme(member));
@@ -48,7 +51,20 @@ export function AdminUserTable({
   return (
     <div className="admin-glass-workview mx-auto max-w-7xl space-y-4 pb-8">
       {/* ── Breadcrumb & Page Title ───────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="space-y-3">
+        <button
+          type="button"
+          onClick={() => {
+            const historyIndex = window.history.state?.idx;
+            if (Number.isInteger(historyIndex) && historyIndex > 0) navigate(-1);
+            else navigate("/admin/dashboard");
+          }}
+          className="admin-glass-control inline-flex items-center gap-2 rounded-xl border border-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-blue-600"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Back
+        </button>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="text-xs text-slate-400 flex items-center gap-2 mb-1">
             <span>Admin</span>
@@ -67,14 +83,20 @@ export function AdminUserTable({
           </p>
         </div>
 
-        <button
-          onClick={() => setAddAgentModalOpen(true)}
-          disabled={!selectedRoleId}
-          className="admin-glass-selected bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm px-4 py-2 rounded-xl flex items-center gap-2 cursor-pointer self-start sm:self-auto disabled:opacity-50"
-        >
-          <Plus className="w-4 h-4 text-white" strokeWidth={2.25} />
-          <span>Create User</span>
-        </button>
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            aria-label="Refresh customer directory"
+            title="Refresh customer directory"
+            aria-busy={isRefreshing}
+            className="admin-glass-control grid size-10 shrink-0 place-items-center rounded-full border border-white text-slate-700 transition hover:bg-white/90 disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-blue-600"
+          >
+            <RefreshCw className={`size-[18px] ${isRefreshing ? "motion-safe:animate-spin" : ""}`} aria-hidden="true" />
+          </button>
+        )}
+        </div>
       </div>
 
       {/* ── All Users Table Panel Container (User Dashboard Style) ── */}

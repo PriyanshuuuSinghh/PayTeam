@@ -1,6 +1,6 @@
 import React from "react";
 import { ChevronDown, ChevronRight, LogOut, Menu, RefreshCw, UserRound } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../../context/AuthContext";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
@@ -16,6 +16,7 @@ export function AdminHeader({
   onRefresh, isRefreshing, lastUpdated, refreshLabel = "Refresh account data",
 }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { user, isAdmin, adminLogout } = useAuth();
   const admin = isAdmin ? user : null;
   const initials = admin?.name?.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join("").toUpperCase();
@@ -89,7 +90,7 @@ export function AdminHeader({
           </div>
         )}
 
-        <DropdownMenu>
+        {pathname !== "/admin/users" && <DropdownMenu>
           <DropdownMenuTrigger
             aria-label="Admin account menu"
             className="admin-glass-control flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-[#f4f6fc] p-1 text-[#354875] hover:bg-[#e9eefb] focus-visible:outline-2 focus-visible:outline-blue-600 sm:pr-2"
@@ -118,7 +119,7 @@ export function AdminHeader({
               <LogOut aria-hidden="true" /> Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
       </div>
     </header>
   );

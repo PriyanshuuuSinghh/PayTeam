@@ -33,7 +33,7 @@ function unavailable(message) {
   return new ApiError(409, message, "PRICING_UNAVAILABLE");
 }
 
-async function snapshotFor(connection, customerId, { serviceId, operatorId, amountPaise }) {
+async function snapshotFor(connection, customerId, { serviceId, operatorId, amountPaise }, { includeCommission = false } = {}) {
   const resolution = await resolveCustomerScheme(customerId, connection, { activeOnly: true });
   const scheme = resolution.effectiveScheme;
   const row = await findPublishedPricing(connection, scheme.id, serviceId, operatorId);
@@ -41,25 +41,30 @@ async function snapshotFor(connection, customerId, { serviceId, operatorId, amou
   if (row.approved !== 1 || row.configured !== 1) throw unavailable("The service or operator is unavailable in the effective version");
   let configuration;
   try {
-    configuration = parsePricing({ charge: row.charge, cashback: row.cashback });
+    configuration = parsePricing({ charge: row.charge, cashback: row.cashback,
+      commission: row.commission, instantCharge: row.instantCharge, coinsMultiplier: row.coinsMultiplier ?? "0" });
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
-    throw unavailable("The effective version is missing valid charge or cashback rules");
+    throw unavailable("The effective version is missing valid service pricing rules");
   }
+  const calculation = calculatePricing(amountPaise, configuration);
+  const { commissionPaise, instantChargePaise, ...customerCalculation } = calculation;
   return {
     scheme, source: resolution.source,
     version: { id: row.versionId, number: row.versionNumber },
     service: { id: serviceId, code: row.serviceCode },
     operator: { id: operatorId, code: row.operatorCode },
-    configuration,
-    ...calculatePricing(amountPaise, configuration),
+    configuration: includeCommission ? configuration : { charge: configuration.charge, cashback: configuration.cashback },
+    ...(includeCommission ? { commissionPaise, instantChargePaise } : {}),
+    ...customerCalculation,
   };
 }
 
 function previewPricing(body, customerId) {
   const input = parseInput(body, customerId === undefined);
   const owner = customerId ?? input.customerId;
-  return model.transaction((connection) => snapshotFor(connection, owner, input), { consistentSnapshot: true });
+  return model.transaction((connection) => snapshotFor(connection, owner, input, { includeCommission: customerId === undefined }),
+    { consistentSnapshot: true });
 }
 
 function issuePricingQuote(body, customerId) {

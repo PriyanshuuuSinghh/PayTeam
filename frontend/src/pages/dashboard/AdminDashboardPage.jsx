@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
-import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
+import { useOutletContext, useSearchParams } from 'react-router-dom';
 import { useAdminDashboard } from '../../features/admin/hooks/useAdminDashboard';
 import { loadAdminUserTable } from '../../features/admin/adminPageLoaders';
 import { schemeQueryId } from '../../features/admin/services/schemeManagerApi';
@@ -29,8 +29,6 @@ export default function AdminDashboardPage() {
     // Navigation
     getCurrentRoleTitle,
     permittedRoles,
-    rolesUnavailable,
-
     // Real Data & Stats
     filteredMembers,
     isLoadingUsers,
@@ -78,12 +76,7 @@ export default function AdminDashboardPage() {
   return (
     <>
       <Suspense fallback={<p role="status" className="gw-panel">Loading admin page…</p>}>
-          <><div className="gw-directory-tools">
-              {!showRoles && !requestedRoleId && <button className="gw-chip" onClick={() => filter('roles', '1')}>Role directories</button>}
-              {permittedRoles.map(role => <Link className="gw-chip" key={role.id} to={'/admin/users?roleId=' + role.id}>{role.name} directory</Link>)}
-              {rolesUnavailable && <span role="status">Role-specific account management is unavailable.</span>}
-              {(defaultDirectory || directoryKey) && <button className="gw-chip" disabled={isLoadingUsers} onClick={() => loadUsers()}>Refresh directory</button>}
-            </div><AdminUserTable
+          <><AdminUserTable
               key={preferredSchemeId || 'directory'}
               preferredSchemeId={preferredSchemeId}
               schemeManagerReturn={preferredSchemeId ? `/admin/schemes/${preferredSchemeId}/services${schemeReturnParams.size ? `?${schemeReturnParams}` : ''}` : null}
@@ -94,8 +87,9 @@ export default function AdminDashboardPage() {
               setStatusFilter={(value) => filter('status', value)}
               filteredMembers={lastUserLoad?.roleId !== directoryKey ? [] : defaultDirectory ? filteredMembers.filter(member => Number(member.role_id) === 2) : directoryKey ? filteredMembers : []}
               handleExportCSV={handleExportCSV}
-              setAddAgentModalOpen={setAddAgentModalOpen}
               setActionModalUser={setActionModalUser}
+              onRefresh={loadUsers}
+              isRefreshing={isLoadingUsers}
               isLoadingUsers={(defaultDirectory || Boolean(directoryKey)) && isLoadingUsers}
               loadError={userLoadError?.roleId === directoryKey ? userLoadError.message : undefined}
               selectedRoleId={metricParams ? '' : directoryRoleId}

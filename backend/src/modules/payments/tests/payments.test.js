@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parsePaise, calculateOperatorCharges } from "../money.js";
+import { parsePaise, calculateCoins, calculateOperatorCharges } from "../money.js";
 import { transitionPaymentStatus } from "../paymentState.js";
 import { createSchemeService } from "../../schemes/scheme.service.js";
 import { createProductContracts } from "../operations/productContracts.service.js";
@@ -33,6 +33,21 @@ test("charges and each ancestor commission use original amount; instant mode is 
   const instant = calculateOperatorCharges({ ...base, instantCharge: { type: "flat", value: "3.00" } });
   assert.equal(instant.instantChargePaise, "300");
   assert.equal(instant.settlementMode, "INSTANT");
+});
+
+test("Coins calculations preserve exact six-decimal precision and stay separate from commissions", () => {
+  assert.equal(calculateCoins(100_000n, "1"), "1000.000000");
+  assert.equal(calculateCoins(100_000n, "0.5"), "500.000000");
+  assert.equal(calculateCoins(200_000n, "0.5"), "1000.000000");
+  assert.equal(calculateCoins(100_000n, "1.25"), "1250.000000");
+  assert.equal(calculateCoins(100_000n, "0"), "0.000000");
+  assert.equal(calculateCoins(1n, "0.0001"), "0.000001");
+  assert.throws(() => calculateCoins(100n, "-1"), { code: "PAYMENT_COINS_INVALID" });
+  assert.throws(() => calculateCoins(100n, "1.00001"), { code: "PAYMENT_COINS_INVALID" });
+  const configured = calculateOperatorCharges({ amount: "1000.00", serviceCharge: { type: "flat", value: "1.00" },
+    coinsMultiplier: "0.5", commissions: [{ userId: 8, hierarchyLevel: 1, type: "flat", value: "2.00" }] });
+  assert.equal(configured.coinsEarned, "500.000000");
+  assert.equal(configured.commissions[0].amountPaise, "200");
 });
 
 test("payment status cannot downgrade success to pending or overwrite terminal outcomes", () => {

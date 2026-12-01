@@ -1,4 +1,5 @@
 import api from "../../../api/axios";
+export { schemeManagerError } from "./schemeManagerErrors.js";
 
 const root = "/admin/schemes";
 const MAX_ID = "18446744073709551615";
@@ -33,12 +34,4 @@ export async function assignSchemeService(schemeId, serviceId) {
     throw new Error("Service assignment could not be confirmed.");
   }
   return data.data;
-}
-
-export function schemeManagerError(error) {
-  if (error.response?.data?.code === "SCHEME_SERVICE_SCHEMA_NOT_READY") {
-    return "Scheme services are unavailable until the database schema upgrade is applied.";
-  }
-  if (error.response?.status === 404 && !error.response?.data?.code) return "Scheme Manager is unavailable.";
-  return error.response?.data?.message || "Scheme Manager could not complete the request.";
 }

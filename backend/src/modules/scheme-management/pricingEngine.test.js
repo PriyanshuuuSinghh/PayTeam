@@ -4,7 +4,8 @@ import { calculatePricing } from "./pricingEngine.js";
 import { parsePricing } from "./schemePricing.validator.js";
 
 const disabled = { type: "disabled" };
-const price = (amount, charge, cashback = disabled) => calculatePricing(amount, parsePricing({ charge, cashback }));
+const price = (amount, charge, cashback = disabled, commission = disabled, instantCharge = null, coinsMultiplier = "0") =>
+  calculatePricing(amount, parsePricing({ charge, cashback, commission, instantCharge, coinsMultiplier }));
 
 test("pricing uses exact bigint arithmetic and rounds fractional paise half up", () => {
   const charge = { type: "percentage", value: "12.5000" };
@@ -13,8 +14,34 @@ test("pricing uses exact bigint arithmetic and rounds fractional paise half up",
   assert.equal(price(12n, charge).chargePaise, "2");
   assert.deepEqual(price(999_999_999_999n, { type: "percentage", value: "100" }, { type: "flat", value: "0.01" }), {
     currency: "INR", rounding: "HALF_UP_TO_PAISE", amountPaise: "999999999999", chargePaise: "999999999999",
-    cashbackPaise: "1", payablePaise: "1999999999998",
+    coinsMultiplier: "0.0000", coinsEarned: "0.000000", commissionPaise: "0", instantChargePaise: "0", cashbackPaise: "1", payablePaise: "1999999999998",
   });
+});
+
+test("commission and instant charge use the transaction amount without changing customer payable", () => {
+  const result = price(200_000n, { type: "flat", value: "3.00" }, disabled,
+    { type: "percentage", value: "2" }, { type: "flat", value: "1.25" });
+  assert.equal(result.commissionPaise, "4000");
+  assert.equal(result.instantChargePaise, "125");
+  assert.equal(result.chargePaise, "300");
+  assert.equal(result.payablePaise, "200300");
+  assert.equal(price(200_000n, disabled, disabled, { type: "flat", value: "10" }).commissionPaise, "1000");
+  assert.equal(price(200_000n, disabled, disabled, disabled).commissionPaise, "0");
+});
+
+test("each charge category calculates independently and No Charge contributes zero", () => {
+  const result = price(200_000n, { type: "percentage", value: "1.5" }, disabled,
+    { type: "flat", value: "10" }, { type: "percentage", value: "0.25" });
+  assert.equal(result.chargePaise, "3000");
+  assert.equal(result.commissionPaise, "1000");
+  assert.equal(result.instantChargePaise, "500");
+  assert.equal(result.payablePaise, "203000");
+
+  const noCharge = price(200_000n, disabled, disabled, disabled, null);
+  assert.equal(noCharge.chargePaise, "0");
+  assert.equal(noCharge.commissionPaise, "0");
+  assert.equal(noCharge.instantChargePaise, "0");
+  assert.equal(noCharge.payablePaise, "200000");
 });
 
 test("slab upper boundaries are inclusive and min/max clamp each rounded rule independently", () => {
@@ -34,4 +61,14 @@ test("slab upper boundaries are inclusive and min/max clamp each rounded rule in
   assert.equal(price(100n, { type: "flat", value: "2", maximum: "0" }).chargePaise, "0");
   assert.throws(() => price(100n, { ...charge, minimum: "8" }), { statusCode: 400 });
   assert.throws(() => price(100n, { ...disabled, maximum: "1" }), { statusCode: 400 });
+});
+
+test("Coins use exact decimal multiplication of the payment amount by the configured operator multiplier", () => {
+  const charge = { type: "disabled" };
+  const earn = (paise, coinsMultiplier) => price(paise, charge, disabled, disabled, null, coinsMultiplier).coinsEarned;
+  assert.equal(earn(100_000n, "1"), "1000.000000");
+  assert.equal(earn(100_000n, "0.5"), "500.000000");
+  assert.equal(earn(200_000n, "0.5"), "1000.000000");
+  assert.equal(earn(100_000n, "1.25"), "1250.000000");
+  assert.equal(earn(100_000n, "0"), "0.000000");
 });

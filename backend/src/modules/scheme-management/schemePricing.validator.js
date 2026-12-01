@@ -37,6 +37,14 @@ function rate(value, label) {
   return `${whole}.${fractional.padEnd(4, "0")}`;
 }
 
+function coinsMultiplier(value) {
+  if (typeof value !== "string" || !/^(0|[1-9]\d{0,13})(\.\d{1,4})?$/.test(value)) {
+    throw new ApiError(400, "Coins value must be zero or a positive number with up to four decimal places");
+  }
+  const [whole, fractional = ""] = value.split(".");
+  return `${whole}.${fractional.padEnd(4, "0")}`;
+}
+
 function readValue(type, value, label) {
   if (type === "flat") return amount(value, label);
   if (type === "percentage") return rate(value, label);
@@ -75,9 +83,39 @@ function parseRule(rule, label) {
   return { type, slabs, ...parseLimits(rule, label) };
 }
 
-function parsePricing(body) {
-  exactFields(body, ["charge", "cashback"], "Operator pricing");
-  return { charge: parseRule(body.charge, "Charge"), cashback: parseRule(body.cashback, "Cashback") };
+function parseCommission(rule) {
+  if (rule?.type === "disabled") {
+    exactFields(rule, ["type"], "Commission");
+    return { type: "disabled" };
+  }
+  exactFields(rule, ["type", "value"], "Commission");
+  if (!["flat", "percentage"].includes(rule.type)) {
+    throw new ApiError(400, "Commission Type must be flat, percentage, or no charge");
+  }
+  return { type: rule.type, value: readValue(rule.type, rule.value, "Commission Charge") };
 }
 
-export { parsePricing };
+function parseInstantCharge(rule) {
+  if (rule === null || rule?.type === "disabled") {
+    if (rule?.type === "disabled") exactFields(rule, ["type"], "Instant charge");
+    return null;
+  }
+  exactFields(rule, ["type", "value"], "Instant charge");
+  if (!["flat", "percentage"].includes(rule.type)) {
+    throw new ApiError(400, "Instant Charge Type must be flat, percentage, or no charge");
+  }
+  return { type: rule.type, value: readValue(rule.type, rule.value, "Instant Charge") };
+}
+
+function parsePricing(body) {
+  exactFields(body, ["charge", "cashback"], "Operator pricing", ["commission", "instantCharge", "coinsMultiplier"]);
+  return {
+    charge: parseRule(body.charge, "Charge"),
+    cashback: parseRule(body.cashback, "Cashback"),
+    commission: body.commission == null ? { type: "disabled" } : parseCommission(body.commission),
+    instantCharge: body.instantCharge == null ? null : parseInstantCharge(body.instantCharge),
+    coinsMultiplier: coinsMultiplier(body.coinsMultiplier ?? "0"),
+  };
+}
+
+export { parsePricing, parseCommission, parseInstantCharge, coinsMultiplier };

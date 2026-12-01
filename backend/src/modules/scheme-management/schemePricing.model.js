@@ -29,14 +29,16 @@ async function listOperators(versionId, serviceId, { connection = pool, catalogu
   const [rows] = await connection.execute(`
     SELECT CAST(op.id AS CHAR) AS id, op.code, op.name, ${APPROVED} AS approved,
            ${CONFIGURABLE} AS configurable,
-           pricing.charge, pricing.cashback
+           pricing.charge, pricing.cashback, pricing.commission,
+           pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${from}
     ORDER BY ${catalogueOnly ? "approved DESC," : ""} mapping.display_order, mapping.id
   `, [versionId, serviceId]);
-  return rows.map(({ charge, cashback, configurable, ...row }) => ({
+  return rows.map(({ charge, cashback, commission, instantCharge, coinsMultiplier, configurable, ...row }) => ({
     ...row, approved: row.approved === 1,
     ...(catalogueOnly ? { configurable: configurable === 1 } : {}),
-    pricing: charge === null ? null : { charge, cashback },
+    pricing: charge === null ? null : { charge, cashback, commission: commission ?? { type: "disabled" }, instantCharge,
+      coinsMultiplier: coinsMultiplier ?? "0.0000" },
   }));
 }
 
@@ -70,7 +72,8 @@ async function addInactiveMapping(connection, serviceId, operatorId) {
 
 async function findOperator(connection, versionId, serviceId, operatorId) {
   const [[row]] = await connection.execute(`
-    SELECT ${APPROVED} AS approved, pricing.charge, pricing.cashback
+    SELECT ${APPROVED} AS approved, pricing.charge, pricing.cashback, pricing.commission,
+      pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${JOIN_OPERATORS}
     WHERE link.scheme_version_id = ${ID} AND link.service_id = ${ID} AND op.id = ${ID}
     FOR SHARE
@@ -80,20 +83,23 @@ async function findOperator(connection, versionId, serviceId, operatorId) {
 
 async function savePricing(connection, versionId, serviceId, operatorId, pricing, exists) {
   const keys = [versionId, serviceId, operatorId];
-  const rules = [JSON.stringify(pricing.charge), JSON.stringify(pricing.cashback)];
+  const rules = [JSON.stringify(pricing.charge), JSON.stringify(pricing.cashback), JSON.stringify(pricing.commission),
+    pricing.instantCharge === null ? null : JSON.stringify(pricing.instantCharge), pricing.coinsMultiplier];
   if (exists) {
-    await connection.execute(`UPDATE scheme_operator_pricing SET charge = ?, cashback = ?
+    await connection.execute(`UPDATE scheme_operator_pricing SET charge = ?, cashback = ?, commission = ?, instant_charge = ?, coins_multiplier = ?
       WHERE scheme_version_id = ${ID} AND service_id = ${ID} AND operator_id = ${ID}`, [...rules, ...keys]);
   } else {
-    await connection.execute(`INSERT INTO scheme_operator_pricing (scheme_version_id, service_id, operator_id, charge, cashback)
-      VALUES (${ID}, ${ID}, ${ID}, ?, ?)`, [...keys, ...rules]);
+    await connection.execute(`INSERT INTO scheme_operator_pricing
+      (scheme_version_id, service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier)
+      VALUES (${ID}, ${ID}, ${ID}, ?, ?, ?, ?, ?)`, [...keys, ...rules]);
   }
 }
 
 async function clonePricing(connection, sourceVersionId, targetVersionId) {
   await connection.execute(`
-    INSERT INTO scheme_operator_pricing (scheme_version_id, service_id, operator_id, charge, cashback)
-    SELECT ${ID}, service_id, operator_id, charge, cashback
+    INSERT INTO scheme_operator_pricing
+      (scheme_version_id, service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier)
+    SELECT ${ID}, service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier
     FROM scheme_operator_pricing WHERE scheme_version_id = ${ID}
   `, [targetVersionId, sourceVersionId]);
 }
@@ -101,7 +107,8 @@ async function clonePricing(connection, sourceVersionId, targetVersionId) {
 async function publicationRows(connection, versionId) {
   const [rows] = await connection.execute(`
     SELECT CAST(link.service_id AS CHAR) AS serviceId, service.name AS serviceName,
-      op.code AS operatorCode, ${APPROVED} AS approved, pricing.charge, pricing.cashback
+      op.code AS operatorCode, ${APPROVED} AS approved, pricing.charge, pricing.cashback,
+      pricing.commission, pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${JOIN_OPERATORS}
     WHERE link.scheme_version_id = ${ID} AND link.status = 1
     ORDER BY service.display_order, link.service_id, mapping.display_order, mapping.id
@@ -113,12 +120,14 @@ async function publicationRows(connection, versionId) {
 async function versionConfiguration(connection, versionId) {
   if (!versionId) return [];
   const [rows] = await connection.execute(`SELECT CAST(link.service_id AS CHAR) AS serviceId, service.name AS serviceName, link.status,
-      CAST(price.operator_id AS CHAR) AS operatorId, op.name AS operatorName, price.charge, price.cashback
+      CAST(price.operator_id AS CHAR) AS operatorId, op.name AS operatorName, price.charge, price.cashback,
+      price.commission, price.instant_charge AS instantCharge, price.coins_multiplier AS coinsMultiplier
     FROM scheme_services AS link JOIN services AS service ON service.id = link.service_id
     LEFT JOIN scheme_operator_pricing AS price ON price.scheme_version_id = link.scheme_version_id AND price.service_id = link.service_id
     LEFT JOIN operators AS op ON op.id = price.operator_id
     WHERE link.scheme_version_id = ${ID} ORDER BY link.service_id, price.operator_id`, [versionId]);
-  return rows;
+  return rows.map(row => ({ ...row, commission: row.commission ?? { type: "disabled" }, instantCharge: row.instantCharge ?? null,
+    coinsMultiplier: row.coinsMultiplier ?? "0.0000" }));
 }
 
 async function publishVersion(connection, schemeId, versionId, actor) {
