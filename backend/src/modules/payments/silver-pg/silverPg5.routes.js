@@ -14,8 +14,8 @@ import { createSilverPg5Service } from "./silverPg5.service.js";
 // the same per-customer cooldown. Limits are provisional development defaults.
 function createPg5Throttle({ getClient = getRedisClient, getPrefix = () => getRedisConfig().keyPrefix } = {}) {
   return async (userId, operation) => {
-    const seconds = operation === "initiate" ? 3 : 10;
-    if (typeof userId !== "string" || !/^[1-9]\d{0,19}$/.test(userId) || !["initiate", "refresh"].includes(operation)) {
+    const seconds = operation === "preview" ? 1 : operation === "initiate" ? 3 : 10;
+    if (typeof userId !== "string" || !/^[1-9]\d{0,19}$/.test(userId) || !["preview", "initiate", "refresh"].includes(operation)) {
       throw new ApiError(400, "Invalid payment request");
     }
     let result;
@@ -39,14 +39,26 @@ function createSilverPg5Router({
   router.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
   router.use(requireAuth);
 
-  router.post("/add-money", asyncHandler(async (req, res) => {
+  router.get("/add-money/overview", asyncHandler(async (req, res) => {
+    res.status(200).json(new ApiResponse(200, await service.overview({ userId: req.user.id })));
+  }));
+  router.post("/add-money/preview", asyncHandler(async (req, res) => {
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
         Object.keys(req.body).length !== 1 || typeof req.body.amount !== "string") {
       throw new ApiError(400, "Only a decimal-string amount is accepted", [], "PG5_INVALID_REQUEST");
     }
+    await throttle(req.user.id, "preview");
+    res.status(200).json(new ApiResponse(200, await service.preview({ userId: req.user.id, amount: req.body.amount })));
+  }));
+  router.post("/add-money", asyncHandler(async (req, res) => {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
+        Object.keys(req.body).length !== 2 || typeof req.body.amount !== "string" ||
+        typeof req.body.pricingFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(req.body.pricingFingerprint)) {
+      throw new ApiError(400, "Amount and accepted pricing preview are required", [], "PG5_INVALID_REQUEST");
+    }
     await throttle(req.user.id, "initiate");
     const data = await service.initiate({ userId: req.user.id, amount: req.body.amount,
-      idempotencyKey: req.get("Idempotency-Key") });
+      idempotencyKey: req.get("Idempotency-Key"), pricingFingerprint: req.body.pricingFingerprint });
     const status = data.replayed ? 200 : 201;
     res.status(status).json(new ApiResponse(status, data));
   }));

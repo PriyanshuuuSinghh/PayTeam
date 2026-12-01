@@ -31,7 +31,7 @@ test("accepts exactly the documented four-field initiation response, never marks
   assert.equal(calls[0].options.method, "POST");
   assert.equal(calls[0].options.headers.apiToken, env.NIXASOFT_SILVER_PG_5_API_TOKEN);
   assert.equal(calls[0].options.redirect, "error");
-  assert.deepEqual(JSON.parse(calls[0].options.body), { beneficiaryName: input.customer.name, mobileNumber: input.customer.mobile, emailId: input.customer.email, amount: order.amount, redirectUrl: env.NIXASOFT_ADD_MONEY_REDIRECT_URL, requestId: order.requestId });
+  assert.deepEqual(JSON.parse(calls[0].options.body), { beneficiaryName: input.customer.name, mobileNumber: input.customer.mobile, emailId: input.customer.email, amount: order.amount, redirectUrl: `${env.NIXASOFT_ADD_MONEY_REDIRECT_URL}?requestId=${order.requestId}`, requestId: order.requestId });
 });
 test("TXF with empty checkout is initiation failure, not pending or paid", async () => {
   const { provider } = fake({ ...success, statuscode: "TXF", payment_link: "" });
@@ -115,7 +115,7 @@ test("explicit development permits HTTP loopback browser redirects only", async 
     const { provider, calls } = fake(success, { settings: { ...env, APP_ENV: "development", NODE_ENV: "development", NIXASOFT_ADD_MONEY_REDIRECT_URL: url } });
     provider.assertReady();
     assert.equal((await provider.initiate(input)).status, "PENDING");
-    assert.equal(JSON.parse(calls[0].options.body).redirectUrl, url);
+    assert.equal(JSON.parse(calls[0].options.body).redirectUrl, `${url}?requestId=${order.requestId}`);
   }
 });
 test("HTTP returns fail closed outside explicit development or outside loopback", async () => {

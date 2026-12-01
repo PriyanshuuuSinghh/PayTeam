@@ -17,7 +17,34 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     if (!row) throw noPayment();
     return row;
   }
-  async function initiate({ userId, amount, idempotencyKey }) {
+  function fingerprint(userId, calculation) {
+    return hashIdempotencyPayload({ operation: "PG5_PREVIEW_V1", userId, calculation });
+  }
+  async function eligibleCalculation(userId, requestedAmount) {
+    await repository.customerFor(userId);
+    const calculation = await calculator.calculate({ customerId: userId, serviceCode: "ADD_MONEY", requestedAmount, context: { gatewayCode: GATEWAY } });
+    if (calculation?.selectedGateway?.code !== GATEWAY || calculation.selectedGateway.operationallyAvailable !== true ||
+        calculation.currency !== "INR" || calculation.requestedAmount !== requestedAmount) throw unavailable();
+    if (calculation.totalCustomerPayable !== requestedAmount) {
+      throw new ApiError(409, "Add Money charges must be deducted from the wallet credit", [], "PG5_PRICING_CHANGED");
+    }
+    try { await provider.assertReady(); } catch { throw unavailable(); }
+    return calculation;
+  }
+  async function preview({ userId, amount }) {
+    validateOwner(userId);
+    const requestedAmount = formatPaise(parsePaise(amount));
+    const calculation = await eligibleCalculation(userId, requestedAmount);
+    return { amount: requestedAmount, serviceCharge: calculation.totalCharges,
+      instantCharge: calculation.instantCharge, walletCredit: calculation.netMainWalletCredit,
+      coinsEarned: calculation.coinsEarned, currency: "INR", pricingFingerprint: fingerprint(userId, calculation) };
+  }
+  async function overview({ userId }) {
+    validateOwner(userId);
+    const { balance, payments } = await repository.overview(userId);
+    return { balance, transactions: payments.map(row => project(row)) };
+  }
+  async function initiate({ userId, amount, idempotencyKey, pricingFingerprint }) {
     validateOwner(userId);
     validateIdempotencyKey(idempotencyKey);
     const requestedAmount = formatPaise(parsePaise(amount));
@@ -31,14 +58,12 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       if (replay.status === "PENDING" && replay.payment_link) await repository.customerFor(userId);
       return project(replay, true, true);
     }
-    await repository.customerFor(userId);
-    const calculation = await calculator.calculate({ customerId: userId, serviceCode: "ADD_MONEY", requestedAmount, context: { gatewayCode: GATEWAY } });
-    if (calculation?.selectedGateway?.code !== GATEWAY || calculation.selectedGateway.operationallyAvailable !== true ||
-        calculation.currency !== "INR" || calculation.requestedAmount !== requestedAmount) throw unavailable();
-    if (calculation.totalCustomerPayable !== requestedAmount) {
-      throw new ApiError(409, "Add Money charges must be deducted from the wallet credit", [], "PG5_PRICING_CHANGED");
+    const calculation = await eligibleCalculation(userId, requestedAmount);
+    // Public HTTP initiation requires a fingerprint. Internal fixture callers may
+    // omit it; repository.create still revalidates the entire pricing snapshot.
+    if (pricingFingerprint !== undefined && pricingFingerprint !== fingerprint(userId, calculation)) {
+      throw new ApiError(409, "Pricing changed. Request a fresh preview before paying.", [], "PG5_PREVIEW_STALE");
     }
-    try { await provider.assertReady(); } catch { throw unavailable(); }
     const reference = requestId();
     if (typeof reference !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)) throw unavailable();
     const creation = await repository.create({ userId, requestId: reference, key: idempotencyKey, payloadHash: hash, calculation });
@@ -74,7 +99,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       throw uncertain();
     }
   }
-  return Object.freeze({ initiate, getStatus, refresh });
+  return Object.freeze({ preview, overview, initiate, getStatus, refresh });
 }
 function validateOwner(userId) {
   if (typeof userId !== "string" || !/^[1-9]\d{0,19}$/.test(userId) || BigInt(userId) > 18446744073709551615n) throw new ApiError(401, "Authentication required");
@@ -85,6 +110,8 @@ function project(row, replayed = false, includeCheckout = false) {
     amount: formatPaise(row.payable_amount_paise), requestedAmount: formatPaise(row.requested_amount_paise),
     walletCredit: formatPaise(row.wallet_credit_paise), cashback: formatPaise(row.cashback_paise),
     rewardPoints: String(row.reward_points), coinsEarned: String(row.coins_earned ?? "0.000000"), currency: row.currency,
+    totalDeductions: formatPaise(BigInt(row.requested_amount_paise) - BigInt(row.wallet_credit_paise)),
+    createdAt: row.created_at ?? null,
     reconciliation_required: Boolean(Number(row.reconciliation_required)), replayed };
 }
 export { createSilverPg5Service };

@@ -138,6 +138,18 @@ function createSilverPg5Repository(db) {
     });
   }
 
+  async function overview(userId) {
+    // Read access to an owner's wallet and recent PG5 orders does not initiate
+    // payments. Active customer/role validation is independent of gateway readiness.
+    const [[wallet]] = await db.execute(`SELECT CAST(w.mainbalance AS CHAR) AS balance
+      FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
+      WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`, [userId]);
+    if (!wallet) throw denied();
+    const [payments] = await db.execute(`SELECT ${fields} FROM payment_transactions
+      WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND gateway_code=?
+      ORDER BY id DESC LIMIT 20`, [userId, GATEWAY]);
+    return { balance: wallet.balance, payments };
+  }
   async function findByKey(userId, key) {
     // Do not filter gateway here: the DB's unique user/key constraint covers all gateways.
     const [[row]] = await db.execute(`SELECT ${fields} FROM payment_transactions WHERE user_id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND idempotency_key = ?`, [userId, key]);
@@ -281,6 +293,6 @@ function createSilverPg5Repository(db) {
     if (updated.affectedRows !== 1) throw unavailable();
   }
 
-  return Object.freeze({ customerFor, calculate, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus });
+  return Object.freeze({ customerFor, calculate, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus });
 }
 export { createSilverPg5Repository, formatPaise, buildPg5Calculation };

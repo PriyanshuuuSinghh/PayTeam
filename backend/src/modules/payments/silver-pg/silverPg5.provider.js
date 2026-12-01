@@ -108,6 +108,8 @@ function createSilverPg5Provider({ env = process.env, fetchImpl = globalThis.fet
     if (!/^\+?\d{8,15}$/.test(mobileNumber) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailId)) fail("PG5_INVALID_CUSTOMER");
     const payable = money(amount);
     const reference = requestReference(requestId);
+    // Reference is only a lookup key; the browser return is never payment evidence.
+    returnUrl.searchParams.set("requestId", reference);
     const body = await post("payin/nixa-silver-5", {
       beneficiaryName, mobileNumber, emailId, amount: payable, redirectUrl: returnUrl.toString(), requestId: reference,
     }, settings);

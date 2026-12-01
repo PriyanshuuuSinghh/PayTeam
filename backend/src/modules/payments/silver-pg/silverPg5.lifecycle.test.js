@@ -112,7 +112,7 @@ test("persists an eligible scheme-priced order before calling PG5; TXN remains p
   assert.equal(result.walletCredit, "92.00"); assert.equal(result.cashback, "0.00");
   assert.equal(result.coinsEarned, "50.000000");
   assert.deepEqual(f.network[0].body, { beneficiaryName: customer.name, mobileNumber: customer.mobile, emailId: customer.email,
-    amount: "100.00", redirectUrl: env.NIXASOFT_ADD_MONEY_REDIRECT_URL, requestId });
+    amount: "100.00", redirectUrl: `${env.NIXASOFT_ADD_MONEY_REDIRECT_URL}?requestId=${requestId}`, requestId });
   assert.equal(f.state().balance, "10.00"); assert.equal(f.state().ledger.length, 0); assert.equal(f.state().coins.length, 0);
   assert.deepEqual(f.state().events.map(e => e[2]), ["INITIATED", "PENDING"]);
   assert.ok(!JSON.stringify(f.state()).includes(customer.email));
@@ -240,4 +240,23 @@ test("already-created legacy transactions retain stored cashback and reward sett
   assert.equal(f.state().ledger.length, 2);
   assert.equal(f.state().points[0][2], "20");
   assert.equal(f.state().coins.length, 1);
+});
+
+ test("PG5 preview is read-only and stale accepted pricing cannot initiate a payment", async () => {
+  const f = fixture();
+  const quote = await f.service.preview({ userId, amount: "100" });
+  assert.equal(quote.amount, "100.00");
+  assert.equal(quote.serviceCharge, "8.00");
+  assert.equal(quote.walletCredit, "92.00");
+  assert.equal(quote.coinsEarned, "50.000000");
+  assert.match(quote.pricingFingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(f.state().payment, null);
+  assert.equal(f.network.length, 0);
+  await assert.rejects(f.service.initiate({ ...input, pricingFingerprint: "0".repeat(64) }), { code: "PG5_PREVIEW_STALE" });
+  assert.equal(f.state().payment, null);
+  assert.equal(f.network.length, 0);
+  const payment = await f.service.initiate({ ...input, pricingFingerprint: quote.pricingFingerprint });
+  assert.equal(payment.status, "PENDING");
+  assert.equal(payment.totalDeductions, "8.00");
+  assert.equal(f.network.length, 1);
 });
