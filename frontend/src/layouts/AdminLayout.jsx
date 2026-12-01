@@ -5,6 +5,7 @@ import GlassWorkspace from "../components/workspace/GlassWorkspace";
 import AdminPageBoundary from "../features/admin/AdminPageBoundary";
 import { createAdminQueryClient } from "../features/admin/adminQueryClient";
 import "../features/admin/components/adminDashboardGlass.css";
+import "../features/admin/components/adminDashboardPremium.css";
 
 /**
  * Admin Layout component

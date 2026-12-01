@@ -5,6 +5,7 @@ import { getKycStatus } from "../api/kyc.api";
 import { interpretKycStatus } from "../features/kyc/utils/kycFlow";
 import { isCustomerKycPath } from "../features/kyc/utils/kycAccess";
 import { useDashboardMetric } from "../features/admin/hooks/useDashboardMetric";
+import "../components/workspace/customer-dashboard.css";
 
 async function loadKyc(signal, customerId) {
   // The KYC wizard already loads its own authoritative status.

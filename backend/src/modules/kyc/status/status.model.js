@@ -12,6 +12,50 @@ async function findCasesByUserId(userId) {
   return rows;
 }
 
+// One owner-scoped statement for case metadata and its steps. The bounded
+// case subquery preserves ambiguity detection without multiplying case reads.
+// The active-user/role join also preserves the submission service's user check.
+async function findCaseProgressByUserId(userId) {
+  const [rows] = await pool.execute(
+    `SELECT c.id AS case_id, c.status AS case_status, c.steps_completed,
+            c.submitted_at, c.reviewed_at, c.rejection_reason,
+            s.step_number, s.status AS step_status, s.completed_at
+       FROM users u
+       INNER JOIN roles r ON r.id = u.role_id
+       LEFT JOIN (
+         SELECT id, user_id, status, steps_completed,
+                submitted_at, reviewed_at, rejection_reason
+           FROM kyc_cases
+          WHERE user_id = ?
+          ORDER BY id ASC
+          LIMIT 2
+       ) c ON c.user_id = u.id
+       LEFT JOIN kyc_steps s ON s.case_id = c.id
+      WHERE u.id = ? AND u.status = 'active'
+      ORDER BY c.id ASC, s.step_number ASC`,
+    [userId, userId],
+  );
+  const cases = new Map();
+  const steps = [];
+  for (const row of rows) {
+    if (row.case_id == null) continue;
+    if (!cases.has(row.case_id)) {
+      cases.set(row.case_id, {
+        id: row.case_id,
+        status: row.case_status,
+        steps_completed: row.steps_completed,
+        submitted_at: row.submitted_at,
+        reviewed_at: row.reviewed_at,
+        rejection_reason: row.rejection_reason,
+      });
+    }
+    if (row.step_number != null) {
+      steps.push({ step_number: row.step_number, status: row.step_status, completed_at: row.completed_at });
+    }
+  }
+  return { active: rows.length > 0, cases: [...cases.values()], steps: cases.size === 1 ? steps : [] };
+}
+
 async function findStepsByCaseId(caseId) {
   const [rows] = await pool.execute(
     `SELECT step_number, status, completed_at
@@ -91,6 +135,7 @@ async function findVerifiedAadhaarDetails(userId, caseId) {
 
 const statusModel = {
   findCasesByUserId,
+  findCaseProgressByUserId,
   findStepsByCaseId,
   findVerifiedAadhaarByCaseId,
   findVerifiedPanByCaseId,
@@ -99,6 +144,7 @@ const statusModel = {
 
 export {
   findCasesByUserId,
+  findCaseProgressByUserId,
   findStepsByCaseId,
   findVerifiedAadhaarByCaseId,
   findVerifiedPanByCaseId,

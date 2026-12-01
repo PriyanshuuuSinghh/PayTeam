@@ -1,6 +1,7 @@
 
 import jwt from "jsonwebtoken";
 import authModel from "../modules/auth/auth.model.js";
+import authService from "../modules/auth/auth.service.js";
 import ApiError from "../utils/ApiError.js";
 import logKycReadFailure from "../utils/logKycReadFailure.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../config/auth.js";
@@ -13,14 +14,14 @@ function forbidden(message = "Admin access required") {
   return new ApiError(403, message, [], "FORBIDDEN");
 }
 
-async function authenticate(req, res, next, adminOnly) {
+function verifiedBearerSubject(req) {
   const header = req.get("authorization");
   const match =
     typeof header === "string"
       ? header.match(/^Bearer\s+(\S+)$/i)
       : null;
 
-  if (!match) return next(unauthorized());
+  if (!match) throw unauthorized();
 
   let payload;
 
@@ -31,7 +32,7 @@ async function authenticate(req, res, next, adminOnly) {
       audience: JWT_AUDIENCE,
     });
   } catch {
-    return next(unauthorized("Invalid or expired access token"));
+    throw unauthorized("Invalid or expired access token");
   }
 
   if (
@@ -42,13 +43,24 @@ async function authenticate(req, res, next, adminOnly) {
     !Number.isFinite(payload.iat) ||
     !Number.isFinite(payload.exp)
   ) {
-    return next(unauthorized("Invalid or expired access token"));
+    throw unauthorized("Invalid or expired access token");
+  }
+
+  return payload.sub;
+}
+
+async function authenticate(req, res, next, adminOnly) {
+  let subject;
+  try {
+    subject = verifiedBearerSubject(req);
+  } catch (error) {
+    return next(error);
   }
 
   try {
     const access = adminOnly
-      ? await authModel.getAdminAccess(payload.sub)
-      : (await authModel.isUserActive(payload.sub) ? "active" : "inactive");
+      ? await authModel.getAdminAccess(subject)
+      : (await authModel.isUserActive(subject) ? "active" : "inactive");
     if (access === "inactive") {
       return next(unauthorized("Invalid or expired access token"));
     }
@@ -67,7 +79,24 @@ async function authenticate(req, res, next, adminOnly) {
     );
   }
 
-  req.user = { id: payload.sub };
+  req.user = { id: subject };
+  return next();
+}
+
+// Only /auth/me needs the full profile. Its service already queries an active
+// account by verified subject and returns the allowlisted projection. Do not
+// run an additional active-user query, cache authorization, or trust JWT roles.
+async function requireCurrentUser(req, res, next) {
+  let subject;
+  let profile;
+  try {
+    subject = verifiedBearerSubject(req);
+    profile = await authService.getCurrentUser(subject);
+  } catch (error) {
+    return next(error);
+  }
+  req.user = { id: subject };
+  req.currentUserProfile = profile;
   return next();
 }
 
@@ -111,5 +140,5 @@ const authMiddleware = {
   requireAdmin,
 };
 
-export { requireAuth, requireAdmin, requireActiveAdmin };
+export { requireAuth, requireAdmin, requireActiveAdmin, requireCurrentUser };
 export default authMiddleware;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   User,
@@ -26,8 +26,6 @@ import Step2AadhaarAuth from "../../features/kyc/components/Step2AadhaarAuth";
 import Step1OtpVerification from "../../features/kyc/components/Step1OtpVerification";
 import Step3PanVerification from "../../features/kyc/components/Step3PanVerification";
 import Step4BankDetails from "../../features/kyc/components/Step4BankDetails";
-import Step5MediaUploads from "../../features/kyc/components/Step5MediaUploads";
-import Step6Agreements from "../../features/kyc/components/Step6Agreements";
 import Step7ReviewSubmit from "../../features/kyc/components/Step7ReviewSubmit";
 import KycSuccessView from "../../features/kyc/components/KycSuccessView";
 import KycRejectedView from "../../features/kyc/components/KycRejectedView";
@@ -53,6 +51,24 @@ import {
   acceptAgreement,
   submitKycApplication,
 } from "../../api/kyc.api";
+
+// Defer the media and agreement forms until their server-confirmed step is opened.
+const Step5MediaUploads = lazy(() => import("../../features/kyc/components/Step5MediaUploads"));
+const Step6Agreements = lazy(() => import("../../features/kyc/components/Step6Agreements"));
+
+function KycStepLoading() {
+  return (
+    <div role="status" className="min-h-[380px] space-y-4 rounded-xl p-4 text-sm text-slate-600">
+      <p>Loading verification step…</p>
+      <div aria-hidden="true" className="space-y-4">
+        <div className="h-5 w-2/5 rounded bg-slate-200" />
+        <div className="h-32 rounded-xl bg-slate-100" />
+        <div className="h-20 rounded-xl bg-slate-100" />
+        <div className="h-10 w-32 rounded-xl bg-slate-200" />
+      </div>
+    </div>
+  );
+}
 
 export function KycVerificationPage() {
   const navigate = useNavigate();
@@ -393,7 +409,7 @@ export function KycVerificationPage() {
       setIsLoadingKycStatus(true);
       setKycStatusError("");
       try {
-        const response = await getKycStatus();
+        const response = await getKycStatus(undefined, { includeSubmission: true });
         if (cancelled) return;
         const state = interpretKycStatus(response?.data);
         setKycStatus(state.status);
@@ -407,13 +423,15 @@ export function KycVerificationPage() {
           return;
         }
 
-        // Confirm that we're looking at the same authenticated KYC application.
-        // The second endpoint also provides the admin's exact rejection reason.
-        // Independent read-only requests can run together. Media cannot exist
-        // before Step 4 completes; bank details are only needed after that step.
+        // New servers include the submission projection from the same case/step
+        // read. Only older servers lacking the field need the legacy request.
+        // Keep the status consistency check and conditional media/bank reads.
+        const submissionRead = Object.hasOwn(response.data, "submission")
+          ? Promise.resolve({ data: response.data.submission })
+          : getSubmissionStatus();
         const loadMedia = state.view === "wizard" && state.completedSteps.includes(4);
         const [submissionResponse, media, bank] = await Promise.all([
-          getSubmissionStatus(),
+          submissionRead,
           loadMedia ? getMediaUploadStatus().then(res => {
             if (!res?.data || String(res.data.status).toLowerCase() !== state.status) {
               throw new Error("Media status changed. Refresh to continue safely.");
@@ -1331,30 +1349,34 @@ export function KycVerificationPage() {
             )}
 
             {currentStep === 5 && capabilitiesState === "ready" && (
-              <Step5MediaUploads
-                enabled={capabilities.media === true}
-                disclosure={capabilities.disclosures?.media}
-                retention={capabilities.mediaRetention}
-                videoConsentScript={capabilities.videoConsentScript}
-                onChange={handleChange}
-                formData={formData}
-                onFileUpload={handleFileUpload}
-                onNext={handleNextStep}
-                onPrev={isRestartFlow ? undefined : handlePrevStep}
-                isSavingStep={isSavingStep}
-                uploadStates={uploadStates}
-              />
+              <Suspense fallback={<KycStepLoading />}>
+                <Step5MediaUploads
+                  enabled={capabilities.media === true}
+                  disclosure={capabilities.disclosures?.media}
+                  retention={capabilities.mediaRetention}
+                  videoConsentScript={capabilities.videoConsentScript}
+                  onChange={handleChange}
+                  formData={formData}
+                  onFileUpload={handleFileUpload}
+                  onNext={handleNextStep}
+                  onPrev={isRestartFlow ? undefined : handlePrevStep}
+                  isSavingStep={isSavingStep}
+                  uploadStates={uploadStates}
+                />
+              </Suspense>
             )}
 
             {currentStep === 6 && capabilitiesState === "ready" && (
-              <Step6Agreements
-                enabled={capabilities.agreement === true}
-                isStepCompleted={completedSteps.includes(6)}
-                formData={formData} 
-                onChange={handleChange} 
-                onNext={handleNextStep}
-                isSavingStep={isSavingStep}
-              />
+              <Suspense fallback={<KycStepLoading />}>
+                <Step6Agreements
+                  enabled={capabilities.agreement === true}
+                  isStepCompleted={completedSteps.includes(6)}
+                  formData={formData}
+                  onChange={handleChange}
+                  onNext={handleNextStep}
+                  isSavingStep={isSavingStep}
+                />
+              </Suspense>
             )}
 
             {currentStep === 7 && (
