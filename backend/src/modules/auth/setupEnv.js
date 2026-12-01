@@ -9,7 +9,7 @@ if (integrationRequested) {
 
 // Remove inherited service credentials, URLs, and configuration. Tests that
 // exercise a provider explicitly configure synthetic values and mock its I/O.
-const isolatedPrefixes = /^(?:DB_|REDIS_|IDTO_|CLOUDINARY_|AUTH_RECOVERY_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_)/i;
+const isolatedPrefixes = /^(?:DB_|REDIS_|IDTO_|CLOUDINARY_|AUTH_RECOVERY_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_|NIXASOFT_|PAYTEAM_SILVER_PG5_)/i;
 for (const key of Object.keys(process.env)) {
   if (isolatedPrefixes.test(key)) delete process.env[key];
 }
@@ -18,6 +18,8 @@ Object.assign(process.env, {
   APP_ENV: "test",
   NODE_ENV: "test",
   PAYTEAM_LIVE_KYC_ENABLED: "false",
+  PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "false",
+  NIXASOFT_SILVER_PG_5_ENABLED: "false",
   JWT_SECRET: "unit-test-secret-that-is-longer-than-32-characters",
   JWT_EXPIRES_IN: "1h",
   DB_HOST: "127.0.0.1",

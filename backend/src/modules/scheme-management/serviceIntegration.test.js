@@ -37,9 +37,17 @@ test("registered gateways remain assignable for inactive setup when runtime conf
     serviceIntegration("Diamond 4", gateway, { ...configured, NIXASOFT_TIMEOUT_MS: "999" }),
   ];
   assert.ok(candidates.every(integration => integration.status === "unavailable" && hasRegisteredIntegration(integration)));
-  assert.equal(serviceIntegration("Diamond 4", gateway, configured).status, "configured");
+  assert.equal(serviceIntegration("Diamond 4", gateway, configured).status, "unavailable");
   assert.equal(hasRegisteredIntegration(serviceIntegration("Silver 1", gateway, configured)), false);
   assert.equal(serviceIntegration("Silver 5", { ...gateway, code: "SILVER_PG_5", endpoint: null }, configured).status, "unregistered");
+});
+
+test("only Silver PG 5 can be runtime configured after legacy adapter removal", () => {
+  const silver = { ...gateway, code: "SILVER_PG_5", endpoint: "nixa-silver-5" };
+  const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token", NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test" };
+  assert.equal(serviceIntegration("Silver 5", silver, env).status, "configured");
+  assert.equal(serviceIntegration("Silver 5", silver, {}).status, "unavailable");
+  assert.equal(serviceIntegration("Diamond 4", gateway, configured).status, "unavailable");
 });
 
 test("catalogue searches retain existing bounded pagination and reject invalid filters", () => {
