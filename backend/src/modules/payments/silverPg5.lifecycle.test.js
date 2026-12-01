@@ -13,13 +13,13 @@ const input = { userId, amount: "100.00", idempotencyKey };
 const customer = { schemeId: "7", name: "Test Customer", email: "test@example.com", mobile: "+919999999999" };
 const calculation = { scheme: { id: "7" }, schemeVersion: { id: "9", configurationReference: "11", revision: 1 },
   selectedGateway: { code: "SILVER_PG_5", operationallyAvailable: true }, currency: "INR", requestedAmount: "100.00",
-  totalCustomerPayable: "108.00", netMainWalletCredit: "100.00", cashback: { amount: "2.00" }, rewardPoints: "20",
+  totalCustomerPayable: "100.00", netMainWalletCredit: "92.00", cashback: { amount: "2.00" }, rewardPoints: "20",
   charges: [], taxes: [], totalCharges: "8.00", totalTaxes: "0.00" };
-const evidence = { status: "SUCCESS", requestId, orderId, amount: "108.00", utr: "UTR-TEST", paymentMode: "UPI", charges: "3.00", settlementAmount: "105.00" };
+const evidence = { status: "SUCCESS", requestId, orderId, amount: "100.00", utr: "UTR-TEST", paymentMode: "UPI", charges: "3.00", settlementAmount: "97.00" };
 
 // In-memory SQL test double. It checks the repository's SQL parameters, not real
 // InnoDB locking or schema installation. Transactions are serialized for tests.
-function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env } = {}) {
+function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {} } = {}) {
   let state = { payment: null, balance: "10.00", ledger: [], points: [], events: [] };
   let tail = Promise.resolve();
   const trace = [], network = [];
@@ -78,7 +78,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
   const repository = createSilverPg5Repository(db);
   const calculator = { async calculate(args) {
     assert.deepEqual(args, { customerId: userId, serviceCode: "ADD_MONEY", requestedAmount: "100.00", context: { gatewayCode: "SILVER_PG_5" } });
-    return { ...calculation, selectedGateway: { ...calculation.selectedGateway, operationallyAvailable: gatewayAvailable } };
+    return { ...calculation, ...calculationOverride, selectedGateway: { ...calculation.selectedGateway, operationallyAvailable: gatewayAvailable } };
   } };
   const provider = createSilverPg5Provider({ env: settings, fetchImpl: async (url, options) => {
     const body = JSON.parse(options.body); network.push({ url, body });
@@ -87,11 +87,11 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
       assert.ok(trace.some(item => item.sql === "COMMIT"), "initiation must follow a committed transaction");
       if (providerError) throw Error("synthetic network timeout");
       return new Response(JSON.stringify({ statuscode: initiation === "FAILED" ? "TXF" : "TXN", order_id: orderId,
-        amount: "108.00", payment_link: initiation === "FAILED" ? "" : "https://checkout.example/pay/1" }));
+        amount: "100.00", payment_link: initiation === "FAILED" ? "" : "https://checkout.example/pay/1" }));
     }
     assert.equal(url, "https://api.nixasoft.in/api/service/check-status");
     return new Response(JSON.stringify({ ...evidence, status, service: env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE,
-      mode: "UPI", settlement_amount: "105.00" }));
+      mode: "UPI", settlement_amount: "97.00" }));
   } });
   const service = createSilverPg5Service({ repository, calculator, provider, requestId: () => requestId });
   return { service, repository, network, trace, state: () => state };
@@ -100,10 +100,10 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
 test("persists an eligible scheme-priced order before calling PG5; TXN remains pending", async () => {
   const f = fixture();
   const result = await f.service.initiate(input);
-  assert.equal(result.status, "PENDING"); assert.equal(result.amount, "108.00"); assert.equal(result.payment_url, "https://checkout.example/pay/1");
-  assert.equal(result.walletCredit, "100.00"); assert.equal(result.cashback, "2.00");
+  assert.equal(result.status, "PENDING"); assert.equal(result.amount, "100.00"); assert.equal(result.payment_url, "https://checkout.example/pay/1");
+  assert.equal(result.walletCredit, "92.00"); assert.equal(result.cashback, "2.00");
   assert.deepEqual(f.network[0].body, { beneficiaryName: customer.name, mobileNumber: customer.mobile, emailId: customer.email,
-    amount: "108.00", redirectUrl: env.NIXASOFT_ADD_MONEY_REDIRECT_URL, requestId });
+    amount: "100.00", redirectUrl: env.NIXASOFT_ADD_MONEY_REDIRECT_URL, requestId });
   assert.equal(f.state().balance, "10.00"); assert.equal(f.state().ledger.length, 0);
   assert.deepEqual(f.state().events.map(e => e[2]), ["INITIATED", "PENDING"]);
   assert.ok(!JSON.stringify(f.state()).includes(customer.email));
@@ -111,6 +111,14 @@ test("persists an eligible scheme-priced order before calling PG5; TXN remains p
 test("ineligible customer, changed scheme, or unavailable PG stops before any provider request", async () => {
   for (const [opts, code] of [[{ eligible: false }, "PG5_CUSTOMER_INELIGIBLE"], [{ pricingEligible: false }, "PG5_PRICING_CHANGED"], [{ gatewayAvailable: false }, "PG5_UNAVAILABLE"], [{ settings: { ...env, NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "" } }, "PG5_UNAVAILABLE"]]) {
     const f = fixture(opts); await assert.rejects(f.service.initiate(input), { code }); assert.equal(f.network.length, 0); assert.equal(f.state().payment, null);
+  }
+});
+test("rejects added-on charges, inconsistent net credit and zero net credit before calling PG5", async () => {
+  for (const calculationOverride of [{ totalCustomerPayable: "108.00" }, { netMainWalletCredit: "100.00" },
+    { netMainWalletCredit: "0.00", totalCharges: "100.00" }]) {
+    const f = fixture({ calculationOverride });
+    await assert.rejects(f.service.initiate(input), { code: "PG5_PRICING_CHANGED" });
+    assert.equal(f.network.length, 0); assert.equal(f.state().payment, null);
   }
 });
 test("repeated and concurrent identical keys do not create another provider order", async () => {
@@ -142,8 +150,8 @@ test("status lookup is owner scoped, no browser supplied amount or order ID is u
 test("only verified success posts scheme wallet credit, cashback and reward points once", async () => {
   const f = fixture(); await f.service.initiate(input);
   const [a, b] = await Promise.all([f.service.refresh({ userId, requestId }), f.service.refresh({ userId, requestId })]);
-  assert.equal(a.status, "SUCCESS"); assert.equal(b.status, "SUCCESS"); assert.equal(f.state().balance, "112.00");
-  assert.deepEqual(f.state().ledger.map(x => x.slice(1, 5)), [["CREDIT", "100.00", "10.00", "110.00"], ["CASHBACK", "2.00", "110.00", "112.00"]]);
+  assert.equal(a.status, "SUCCESS"); assert.equal(b.status, "SUCCESS"); assert.equal(f.state().balance, "104.00");
+  assert.deepEqual(f.state().ledger.map(x => x.slice(1, 5)), [["CREDIT", "92.00", "10.00", "102.00"], ["CASHBACK", "2.00", "102.00", "104.00"]]);
   assert.equal(f.state().ledger[0][6], createHash("sha256").update(`${requestId}:add-money`).digest("hex"));
   assert.equal(f.state().points.length, 1); assert.equal(f.state().points[0][2], "20");
   assert.deepEqual(f.state().events.map(x => x[2]), ["INITIATED", "PENDING", "SUCCESS"]);
@@ -175,5 +183,5 @@ test("ledger failure rolls back all wallet effects and leaves reconciliation req
 test("conflicting final evidence cannot reverse or duplicate a posted credit", async () => {
   const f = fixture(); await f.service.initiate(input); await f.service.refresh({ userId, requestId });
   const result = await f.repository.applyVerifiedStatus(userId, requestId, { ...evidence, status: "FAILED" });
-  assert.equal(result.status, "SUCCESS"); assert.equal(result.reconciliation_required, 1); assert.equal(f.state().ledger.length, 2); assert.equal(f.state().balance, "112.00");
+  assert.equal(result.status, "SUCCESS"); assert.equal(result.reconciliation_required, 1); assert.equal(f.state().ledger.length, 2); assert.equal(f.state().balance, "104.00");
 });

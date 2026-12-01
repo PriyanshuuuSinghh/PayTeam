@@ -91,7 +91,9 @@ function parseRule(rule, index, priorCodes) {
   if (!expectedEffect.includes(rule.effect)) bad("Financial effect does not match the rule kind");
   const normalized = { code: rule.code, name: rule.name.trim(), gatewayCode: rule.gatewayCode ?? null, sequence: index + 1, kind: rule.kind, chargeCategory,
     calculationType: rule.calculationType, value: rule.value, calculationBase: rule.calculationBase,
-    baseRuleCode: rule.baseRuleCode, effect: rule.effect };
+    baseRuleCode: rule.baseRuleCode,
+    // Accept the legacy input spelling for compatibility; persist deductions only.
+    effect: rule.kind === "CHARGE" || rule.kind === "TAX" ? "WALLET_CREDIT_DEDUCT" : rule.effect };
   priorCodes.add(rule.code);
   return normalized;
 }

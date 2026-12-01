@@ -35,6 +35,9 @@ function createSilverPg5Service({ repository, calculator, provider, requestId = 
     const calculation = await calculator.calculate({ customerId: userId, serviceCode: "ADD_MONEY", requestedAmount, context: { gatewayCode: GATEWAY } });
     if (calculation?.selectedGateway?.code !== GATEWAY || calculation.selectedGateway.operationallyAvailable !== true ||
         calculation.currency !== "INR" || calculation.requestedAmount !== requestedAmount) throw unavailable();
+    if (calculation.totalCustomerPayable !== requestedAmount) {
+      throw new ApiError(409, "Add Money charges must be deducted from the wallet credit", [], "PG5_PRICING_CHANGED");
+    }
     try { await provider.assertReady(); } catch { throw unavailable(); }
     const reference = requestId();
     if (typeof reference !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)) throw unavailable();

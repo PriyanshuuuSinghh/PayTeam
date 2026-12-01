@@ -47,12 +47,13 @@ function calculateAddMoney({ configuration, requestedAmount, context = {}, calcu
     const amount = calculateRule(rule, base, configuration.roundingMode);
     evaluated.set(rule.code, amount);
     if (rule.kind === "CHARGE" || rule.kind === "TAX") {
-      if (rule.effect === "PAYABLE_ADD") payable.amount += amount;
-      else if (rule.effect === "WALLET_CREDIT_DEDUCT") {
-        if (amount > walletCredit) throw unavailable(`Rule ${rule.code} exceeds the main-wallet credit`);
-        walletCredit -= amount;
-      }
-      breakdown[rule.kind === "CHARGE" ? "charges" : "taxes"].push(ruleProjection(rule, amount));
+      // Add Money is gross-inclusive: the entered amount is always payable.
+      // Legacy published PAYABLE_ADD rules retain their rates, but their
+      // financial effect is now a wallet deduction. Record the applied effect.
+      if (!["PAYABLE_ADD", "WALLET_CREDIT_DEDUCT"].includes(rule.effect)) throw unavailable("Invalid Add Money charge effect");
+      if (amount >= walletCredit) throw unavailable(`Rule ${rule.code} leaves no positive main-wallet credit`);
+      walletCredit -= amount;
+      breakdown[rule.kind === "CHARGE" ? "charges" : "taxes"].push(ruleProjection({ ...rule, effect: "WALLET_CREDIT_DEDUCT" }, amount));
     } else if (rule.kind === "CASHBACK") {
       cashback += amount;
       breakdown.cashback.push(ruleProjection(rule, amount));
@@ -61,7 +62,7 @@ function calculateAddMoney({ configuration, requestedAmount, context = {}, calcu
       breakdown.rewards.push(ruleProjection(rule, amount));
     }
   }
-  if (payable.amount <= 0n || payable.amount > MAX_PAISE || walletCredit < 0n || cashback > MAX_PAISE ||
+  if (payable.amount <= 0n || payable.amount > MAX_PAISE || walletCredit <= 0n || cashback > MAX_PAISE ||
       walletCredit + cashback > MAX_PAISE || rewardPoints > MAX_UNSIGNED_BIGINT) {
     throw unavailable("Calculated payment amounts are outside the supported range");
   }

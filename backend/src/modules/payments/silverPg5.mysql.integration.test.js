@@ -128,8 +128,8 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     (configuration_id,gateway_code,rule_code,display_name,sequence_no,rule_kind,charge_category,calculation_type,calculation_value,calculation_base,financial_effect)
     VALUES (?,?,?,?,?,?,?,?,?,'REQUESTED_AMOUNT',?)`;
   const rules = [
-    [GATEWAY,"PG5_FEE","Fixture fee",1,"CHARGE","OTHER","FIXED","8.00","PAYABLE_ADD"],
-    ["SILVER_PG_1","OTHER_FEE","Unselected gateway fee",2,"CHARGE","OTHER","FIXED","99.00","PAYABLE_ADD"],
+    [GATEWAY,"PG5_FEE","Fixture fee",1,"CHARGE","OTHER","FIXED","8.00","WALLET_CREDIT_DEDUCT"],
+    ["SILVER_PG_1","OTHER_FEE","Unselected gateway fee",2,"CHARGE","OTHER","FIXED","99.00","WALLET_CREDIT_DEDUCT"],
     [null,"CASHBACK","Fixture cashback",3,"CASHBACK",null,"FIXED","2.00","CASHBACK_CREDIT"],
     [null,"POINTS","Fixture points",4,"REWARD_POINTS",null,"FIXED_POINTS","20","POINTS_CREDIT"],
   ];
@@ -152,7 +152,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     assert.equal(options.headers.apiToken, "synthetic-pg5-fixture-token");
     if (url === "https://api.nixasoft.in/api/service/payin/nixa-silver-5") {
       initiations++;
-      assert.equal(body.amount,"108.00");
+      assert.equal(body.amount,"100.00");
       assert.ok(body.emailId.endsWith("@fixture.invalid"));
       assert.equal(orders.has(body.requestId),false,"one provider initiation per stored order");
       const order = { requestId: body.requestId, orderId: `fixture-${body.requestId}`, amount: body.amount, status: "PENDING" };
@@ -165,7 +165,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     const order = orders.get(body.requestId);
     assert.ok(order);
     await sleep(30);
-    return Response.json({ ...order, service: "PG5_FIXTURE_ONLY", charges: "1.00", settlement_amount: "107.00", utr: "FIXTURE-UTR", mode: "UPI" });
+    return Response.json({ ...order, service: "PG5_FIXTURE_ONLY", charges: "1.00", settlement_amount: "99.00", utr: "FIXTURE-UTR", mode: "UPI" });
   }});
   const service = createSilverPg5Service({ repository, calculator, provider });
   const input = (userId) => ({ userId, amount: "100.00", idempotencyKey: randomUUID() });
@@ -189,8 +189,8 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     const [a,b] = await Promise.all([service.initiate(request),service.initiate(request)]);
     assert.equal(a.request_id,b.request_id);
     assert.equal(initiations,startCount+1);
-    assert.equal(a.amount,"108.00"); // Unselected gateway's 99.00 fee must not apply.
-    assert.equal(a.walletCredit,"100.00");
+    assert.equal(a.amount,"100.00"); // Unselected gateway's 99.00 fee must not apply.
+    assert.equal(a.walletCredit,"92.00");
     assert.equal(a.cashback,"2.00");
     assert.equal(a.rewardPoints,"20");
     const [[count]] = await db.execute("SELECT COUNT(*) AS count FROM payment_transactions WHERE user_id = ?",[userId]);
@@ -212,10 +212,10 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     assert.ok(results.every(result => result.status === "SUCCESS"));
     assert.ok(checks > before);
     const settled = await read(userId,payment.transactionId);
-    assert.equal(settled.balance,"102.00");
+    assert.equal(settled.balance,"94.00");
     assert.deepEqual(settled.ledger,[
-      {entry_type:"CREDIT",amount:"100.00",beforeBalance:"0.00",afterBalance:"100.00"},
-      {entry_type:"CASHBACK",amount:"2.00",beforeBalance:"100.00",afterBalance:"102.00"},
+      {entry_type:"CREDIT",amount:"92.00",beforeBalance:"0.00",afterBalance:"92.00"},
+      {entry_type:"CASHBACK",amount:"2.00",beforeBalance:"92.00",afterBalance:"94.00"},
     ]);
     assert.deepEqual(settled.rewards,[{points:"20"}]);
     assert.deepEqual(settled.events,["INITIATED","PENDING","SUCCESS"]);
@@ -257,7 +257,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     } finally { await db.query("DROP TRIGGER pg5_fixture_fail_cashback"); }
     assert.equal((await service.refresh(ref(payment,userId))).status,"SUCCESS");
     const settled = await read(userId,payment.transactionId);
-    assert.equal(settled.balance,"102.00");
+    assert.equal(settled.balance,"94.00");
     assert.equal(settled.ledger.length,2);
     assert.equal(settled.rewards.length,1);
   });

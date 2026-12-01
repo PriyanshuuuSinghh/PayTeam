@@ -86,10 +86,11 @@ test("fixed charges, percentage tax, wallet deduction, cashback and points use e
     { code: "WELCOME_CASHBACK", name: "Cashback", sequence: 4, kind: "CASHBACK", calculationType: "PERCENTAGE", value: "2.0000", calculationBase: "REQUESTED_AMOUNT", effect: "CASHBACK_CREDIT" },
     { code: "REWARD", name: "Reward points", sequence: 5, kind: "REWARD_POINTS", calculationType: "POINTS_PER_RUPEE", value: "1.5000", calculationBase: "REQUESTED_AMOUNT", effect: "POINTS_CREDIT" },
   ] }), requestedAmount: "100.00", calculatedAt: now });
-  assert.equal(result.totalCustomerPayable, "101.48");
-  assert.equal(result.netMainWalletCredit, "99.50");
+  assert.equal(result.totalCustomerPayable, "100.00");
+  assert.equal(result.netMainWalletCredit, "98.02");
+  assert.ok([...result.charges, ...result.taxes].every(rule => rule.effect === "WALLET_CREDIT_DEDUCT"));
   assert.equal(result.cashback.amount, "2.00");
-  assert.equal(result.totalMainWalletCredit, "101.50");
+  assert.equal(result.totalMainWalletCredit, "100.02");
   assert.equal(result.rewardPoints, "150");
   assert.equal(result.taxes[0].amount, "0.23");
   assert.equal(result.charges[1].amount, "0.50");
@@ -107,8 +108,10 @@ test("gateway-scoped charges apply only to the selected eligible PG", () => {
   ] });
   const silver = calculateAddMoney({ configuration: config, requestedAmount: "10.00", context: { gatewayCode: "SILVER_PG_1" }, calculatedAt: now });
   const premium = calculateAddMoney({ configuration: config, requestedAmount: "10.00", context: { gatewayCode: "PREMIUM_PG_3" }, calculatedAt: now });
-  assert.equal(silver.totalCustomerPayable, "13.00");
-  assert.equal(premium.totalCustomerPayable, "14.00");
+  assert.equal(silver.totalCustomerPayable, "10.00");
+  assert.equal(premium.totalCustomerPayable, "10.00");
+  assert.equal(silver.netMainWalletCredit, "7.00");
+  assert.equal(premium.netMainWalletCredit, "6.00");
   assert.deepEqual(silver.charges.map(({ code }) => code), ["BASE_FEE", "SILVER_FEE"]);
   assert.deepEqual(premium.charges.map(({ code }) => code), ["BASE_FEE", "PREMIUM_FEE"]);
 });
@@ -117,10 +120,10 @@ test("rounding is explicit: HALF_UP rounds a half paise up and DOWN truncates", 
   const make = (roundingMode) => calculateAddMoney({
     configuration: configuration({ roundingMode, rules: [{ code: "HALF", name: "Half paise", sequence: 1,
       kind: "TAX", calculationType: "PERCENTAGE", value: "50.0000", calculationBase: "REQUESTED_AMOUNT", effect: "PAYABLE_ADD" }] }),
-    requestedAmount: "0.01", calculatedAt: now,
+    requestedAmount: "0.03", calculatedAt: now,
   });
-  assert.equal(make("HALF_UP").totalCustomerPayable, "0.02");
-  assert.equal(make("DOWN").totalCustomerPayable, "0.01");
+  assert.equal(make("HALF_UP").netMainWalletCredit, "0.01");
+  assert.equal(make("DOWN").netMainWalletCredit, "0.02");
 });
 
 test("priority selection is deterministic, explicit selection is required, and ineligible gateways are rejected", () => {
@@ -166,9 +169,34 @@ test("a later scheme-version change does not mutate a previously returned calcul
     rules: [{ code: "FEE", name: "Fee", sequence: 1, kind: "CHARGE", calculationType: "FIXED", value: "2.00", calculationBase: "REQUESTED_AMOUNT", effect: "PAYABLE_ADD" }] });
   const next = await service.calculate({ customerId: "52", serviceCode: "ADD_MONEY", requestedAmount: "10.00" });
   assert.equal(previous.schemeVersion.id, "32");
-  assert.equal(previous.totalCustomerPayable, "11.00");
+  assert.equal(previous.totalCustomerPayable, "10.00");
+  assert.equal(previous.netMainWalletCredit, "9.00");
   assert.equal(next.schemeVersion.id, "33");
-  assert.equal(next.totalCustomerPayable, "12.00");
+  assert.equal(next.totalCustomerPayable, "10.00");
+  assert.equal(next.netMainWalletCredit, "8.00");
+});
+
+test("assigned schemes deduct their own rates and reject fees that consume the payment", () => {
+  const rule = { code: "FEE", name: "Fee", sequence: 1, kind: "CHARGE", chargeCategory: "OTHER",
+    calculationType: "PERCENTAGE", calculationBase: "REQUESTED_AMOUNT", effect: "WALLET_CREDIT_DEDUCT" };
+  for (const [schemeId, rate, net] of [["5", "1.5000", "985.00"], ["6", "2.0000", "980.00"]]) {
+    const result = calculateAddMoney({ configuration: configuration({ schemeId, rules: [{ ...rule, value: rate }] }),
+      requestedAmount: "1000.00", calculatedAt: now });
+    assert.equal(result.scheme.id, schemeId);
+    assert.equal(result.totalCustomerPayable, "1000.00");
+    assert.equal(result.netMainWalletCredit, net);
+  }
+  for (const rate of ["100.0000", "101.0000"]) {
+    assert.throws(() => calculateAddMoney({ configuration: configuration({ rules: [{ ...rule, value: rate }] }),
+      requestedAmount: "1000.00", calculatedAt: now }), { code: "ADD_MONEY_CONFIGURATION_UNAVAILABLE" });
+  }
+});
+
+test("new draft saves normalize legacy add-on charges to wallet deductions", () => {
+  const result = parseAddMoneyConfiguration(validBody({ rules: [{ code: "FEE", name: "Fee", kind: "CHARGE",
+    chargeCategory: "OTHER", calculationType: "FIXED", value: "1.00", calculationBase: "REQUESTED_AMOUNT",
+    baseRuleCode: null, effect: "PAYABLE_ADD" }] }));
+  assert.equal(result.rules[0].effect, "WALLET_CREDIT_DEDUCT");
 });
 
 test("admin configuration validation rejects invented effects, bad priorities and ambiguous date windows", () => {

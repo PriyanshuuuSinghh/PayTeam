@@ -103,7 +103,9 @@ function createSilverPg5Repository(db) {
         const credit = decimalPaise(calculation.netMainWalletCredit);
         const cashback = decimalPaise(calculation.cashback.amount);
         const points = unsigned(calculation.rewardPoints);
-        if (requested <= 0n || payable <= 0n || credit + cashback <= 0n || credit + cashback > MAX_WALLET_PAISE || points > 18446744073709551615n) throw pricingChanged();
+        const deductions = decimalPaise(calculation.totalCharges) + decimalPaise(calculation.totalTaxes);
+        if (requested <= 0n || payable !== requested || credit <= 0n || credit + deductions !== requested ||
+            credit + cashback > MAX_WALLET_PAISE || points > 18446744073709551615n) throw pricingChanged();
         await connection.execute(`INSERT INTO payment_transactions
           (request_id, idempotency_key, idempotency_payload_hash, user_id, scheme_id, scheme_version_id,
            gateway_code, requested_amount_paise, payable_amount_paise, wallet_credit_paise, cashback_paise,
