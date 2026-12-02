@@ -1,10 +1,5 @@
 
-import adminSetupMiddleware from "./adminSetup.middleware.js";
 import { Router } from "express";
-import {
-  validateAdminInput,
-  createAdminController,
-} from "./admin.controller.js";
 import adminKycRoutes from "./kyc/adminKyc.routes.js";
 import catalogueRoutes from "../catalogue/catalogue.routes.js";
 import schemeManagementRoutes from "../scheme-management/schemeManagement.routes.js";
@@ -51,14 +46,6 @@ router.get("/business-performance", requireActiveAdmin, async (req, res, next) =
 router.get("/platform-health", requireActiveAdmin, (_req, res) => {
   res.json(new ApiResponse(200, { apiLatency: requestLatency.snapshot(), idtoErrors: getIdtoErrors() }));
 });
-
-// Existing admin creation route
-router.post(
-  "/create",
-  adminSetupMiddleware.verifyAdminSetupKey,
-  validateAdminInput,
-  createAdminController
-);
 
 // Admin KYC routes
 router.use("/kyc", adminKycRoutes);

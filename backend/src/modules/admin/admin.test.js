@@ -5,6 +5,7 @@ import bcrypt from "bcryptjs";
 import pool from "../../config/db.js";
 import { getAuthConfig } from "../../config/auth.js";
 import { validateAdminInput } from "./admin.validator.js";
+import app from "../../app.js";
 import { createAdmin } from "./admin.service.js";
 import userService from "../users/user.service.js";
 import userModel from "../users/user.model.js";
@@ -19,6 +20,15 @@ function runAdminValidator(body) {
     return { req, responseStatus: 400, responseData: { message: error.message }, nextCalled: false };
   }
 }
+
+test("the application returns 404 for the former admin bootstrap endpoint", async (t) => {
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await new Promise((resolve, reject) => server.once("listening", resolve).once("error", reject));
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/admin/create`, { method: "POST" });
+  assert.equal(response.status, 404);
+  await response.text();
+});
 
 test("a consumed bootstrap slot aborts before any account or company writes", async (t) => {
   const operations = [];
