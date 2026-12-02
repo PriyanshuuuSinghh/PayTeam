@@ -30,6 +30,21 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
   async function execute(sql, args = []) {
     const normalized = sql.replace(/\s+/g, " ").trim();
     trace.push({ sql: normalized, args });
+    if (normalized.startsWith("SELECT CAST(w.mainbalance AS CHAR) AS balance")) {
+      assert.deepEqual(args.slice(0, 2), ["SILVER_PG_5", "PG5_HOSTED_METHODS_V2"]);
+      assert.match(normalized, /p.user_id=u.id/);
+      assert.match(normalized, /p.status='SUCCESS'/);
+      assert.match(normalized, /p.reconciliation_required=0/);
+      assert.match(normalized, /='T_PLUS_1'/);
+      assert.match(normalized, /='AWAITING_FUNDS'/);
+      if (args[2] !== owner) return [[]];
+      const p = state.payment;
+      const outstanding = p?.status === "SUCCESS" && !Number(p.reconciliation_required) &&
+        p.calculation_snapshot?.policy === "PG5_HOSTED_METHODS_V2" && p.calculation_snapshot?.settlementType === "T_PLUS_1" &&
+        p.provider_response?.source === "check-status" && p.provider_response?.status === "SUCCESS" && p.provider_response?.settlementStatus === "AWAITING_FUNDS";
+      return [[{ balance: state.balance, settlementPaise: outstanding ? p.wallet_credit_paise : "0" }]];
+    }
+    if (normalized.includes("ORDER BY id DESC LIMIT 20")) return [state.payment?.user_id === args[0] && state.payment?.gateway_code === args[1] ? [row()] : []];
     if (failAt === "ledger" && normalized.startsWith("INSERT INTO wallet_ledger_entries")) throw Error("synthetic DB failure");
     if (failAt === "coin-ledger" && normalized.startsWith("INSERT INTO coin_ledger_entries")) throw Error("synthetic coin-ledger failure");
     if (normalized.startsWith("SELECT u.name")) return [eligible && args[0] === owner ? [{ ...customer }] : []];
@@ -343,9 +358,13 @@ test("verified T+1 payment is successful on invoice without premature wallet cre
   const f=fixture(); const quote=await f.service.preview({userId,amount:"11.00",settlementType:"T_PLUS_1"});
   const created=await f.service.initiate({userId,amount:"11.00",settlementType:"T_PLUS_1",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
   assert.equal(created.status,"PENDING");
+  assert.equal((await f.service.overview({userId})).settlementBalance,"0.00");
   const result=await f.service.refresh({userId,requestId});
   assert.equal(result.status,"SUCCESS"); assert.equal(result.settlementStatus,"AWAITING_FUNDS"); assert.equal(result.walletCredited,false);
   assert.equal(result.walletCredit,"3.00"); assert.equal(f.state().balance,"10.00"); assert.equal(f.state().ledger.length,0);
+  const wallets=await f.service.overview({userId});
+  assert.equal(wallets.balance,"10.00"); assert.equal(wallets.settlementBalance,"3.00");
+  await assert.rejects(f.service.overview({userId:"999"}),{code:"PG5_CUSTOMER_INELIGIBLE"});
 });
 
 test("confirmed failure returns reserved instant funds without wallet credit",async()=>{
@@ -387,6 +406,7 @@ test("T+1 release requires cleared funds and elapsed settlement delay; credit an
     const f=fixture({elapsedSeconds}); const quote=await f.service.preview({userId,amount:"11.00",settlementType:"T_PLUS_1"});
     await f.service.initiate({userId,amount:"11.00",settlementType:"T_PLUS_1",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
     await f.service.refresh({userId,requestId});
+    assert.equal((await f.service.overview({userId})).settlementBalance,"3.00");
     const input={actorId:"1",requestId,amount:"3.00",reference:"BANK-CONFIRMED-001"};
     if(elapsedSeconds<86400) {
       await assert.rejects(f.repository.releaseT1(input),{code:"PG5_SETTLEMENT_NOT_ELIGIBLE"});
@@ -396,6 +416,8 @@ test("T+1 release requires cleared funds and elapsed settlement delay; credit an
     assert.equal(f.state().ledger.length,0);
     const released=await f.repository.releaseT1(input);assert.equal(released.settlementStatus,"SETTLED");
     assert.equal(f.state().balance,"13.00"); assert.equal(f.state().ledger.length,1);assert.equal(f.state().coins.length,1);
+    const wallets=await f.service.overview({userId});
+    assert.equal(wallets.balance,"13.00"); assert.equal(wallets.settlementBalance,"0.00");
     const invoice=await f.service.getStatus({userId,requestId});assert.equal(invoice.walletCredited,true);
     assert.equal((await f.repository.releaseT1(input)).replayed,true);
     await assert.rejects(f.repository.releaseT1({...input,reference:"BANK-CONFIRMED-002"}),{code:"PG5_EVIDENCE_MISMATCH"});
