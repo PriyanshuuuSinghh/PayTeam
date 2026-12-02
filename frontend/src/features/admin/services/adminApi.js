@@ -101,6 +101,42 @@ export async function fetchBusinessInsights(params, signal) {
   return insights;
 }
 
+function isDailyBucket(bucket) {
+  return bucket &&
+    typeof bucket.date === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(bucket.date) &&
+    Number.isInteger(bucket.requestCount) &&
+    Number.isInteger(bucket.successfulCount) &&
+    Number.isInteger(bucket.failedCount) &&
+    Number.isInteger(bucket.reversedCount) &&
+    Number.isInteger(bucket.unresolvedCount) &&
+    typeof bucket.successfulVolumePaise === "string";
+}
+
+export async function fetchAnalyticsSummary(signal, params) {
+  const { data } = await api.get("/admin/analytics-summary", { signal, params });
+  const payload = data?.data;
+  if (
+    !payload ||
+    !payload.window ||
+    typeof payload.window.startDate !== "string" ||
+    typeof payload.window.endDate !== "string" ||
+    payload.window.timezone !== "Asia/Kolkata" ||
+    payload.operatorAttribution !== "unavailable" ||
+    !payload.totals ||
+    typeof payload.totals.topUpRequests !== "number" ||
+    typeof payload.totals.successfulRequests !== "number" ||
+    typeof payload.totals.unresolvedRequests !== "number" ||
+    typeof payload.totals.successfulVolumePaise !== "string" ||
+    !Array.isArray(payload.daily) ||
+    payload.daily.length === 0 ||
+    !payload.daily.every(isDailyBucket)
+  ) {
+    throw new Error("Invalid analytics summary response");
+  }
+  return payload;
+}
+
 
 export const fetchBackendDescendantRoles = async ({ signal } = {}) => {
   const response = await api.get("/users/roles/descendants", { signal });
