@@ -7,7 +7,7 @@ import ApiError from "../../utils/ApiError.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../config/auth.js";
 import { normalizeMobile } from "../../utils/validationHelper.js";
 import redisConnection from "../../config/redis.js";
-import { getRedisConfig } from "../../config/env.js";
+import { getRedisConfig, isDevelopmentEnvironment } from "../../config/env.js";
 import { createLoginOtpStore } from "./loginOtpStore.js";
 
 const AUTH_CONFIG = getAuthConfig();
@@ -91,7 +91,7 @@ async function register({ name, email, mobile, password }) {
 
 function developmentLoginOtpStore() {
   // Fail closed. Until a delivery provider is integrated, login OTP for both roles is dev-only.
-  if (process.env.APP_ENV !== "development" || process.env.NODE_ENV === "production") {
+  if (!isDevelopmentEnvironment()) {
     throw new ApiError(503, "Login OTP delivery is unavailable", "SERVICE_UNAVAILABLE");
   }
   return createLoginOtpStore({ getClient: redisConnection.getRedisClient, keyPrefix: getRedisConfig().keyPrefix, secret: getAuthConfig().secret });
@@ -190,7 +190,7 @@ async function getCurrentUser(userId) {
 }
 
 async function forgotPassword({ identifier, type }) {
-  const localDevelopment = process.env.APP_ENV === "development";
+  const localDevelopment = isDevelopmentEnvironment();
 
   // In development, recoveryDelivery logs the OTP locally.
   // In other environments, a configured provider is required.
