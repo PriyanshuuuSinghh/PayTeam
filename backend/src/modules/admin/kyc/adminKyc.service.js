@@ -1,20 +1,26 @@
 
 import adminKycModel from "./adminKyc.model.js";
 import ApiError from "../../../utils/ApiError.js";
-import { parseMetricRecordWindow } from "../../../utils/metricRecordWindow.js";
+import { getKolkataDayWindow, parseMetricRecordWindow } from "../../../utils/metricRecordWindow.js";
 import getCloudinary from "../../../config/cloudinary.js";
 
-const ALLOWED_STATUSES = [
-  "submitted",
-  "under_review",
-  "approved",
-  "rejected",
-];
-
 const DEFAULT_STATUSES = ["submitted", "under_review"];
+const [SUBMITTED, IN_REVIEW] = DEFAULT_STATUSES;
+const ALLOWED_STATUSES = [...DEFAULT_STATUSES, "approved", "rejected"];
+const REVIEWED_TODAY = "reviewed-today";
+const CARD_VIEWS = new Map([
+  ["awaiting-review", DEFAULT_STATUSES],
+  ["new-submissions", [SUBMITTED]],
+  ["in-review", [IN_REVIEW]],
+  [REVIEWED_TODAY, DEFAULT_STATUSES],
+]);
 
 function getKycQueueSummary() {
   return adminKycModel.getKycQueueSummary(DEFAULT_STATUSES);
+}
+
+function getKycReviewSummary() {
+  return adminKycModel.getKycReviewSummary(DEFAULT_STATUSES, getKolkataDayWindow());
 }
 
 const DEFAULT_PAGE = 1;
@@ -58,10 +64,23 @@ function parsePositiveId(value, fieldName) {
   return parsed;
 }
 
-async function getKycApplications({ status, page, limit, from, to, step } = {}) {
+async function getKycApplications({ status, view, page, limit, from, to, step } = {}) {
   let statuses = DEFAULT_STATUSES;
+  let filters;
 
-  if (status !== undefined && status !== "") {
+  if (view !== undefined) {
+    if (!CARD_VIEWS.has(view)) {
+      throw new ApiError(400, "Invalid KYC view filter", [], "VALIDATION_ERROR");
+    }
+    if ([status, from, to, step].some((value) => value !== undefined)) {
+      throw new ApiError(400, "KYC view cannot be combined with status or cohort filters", [], "VALIDATION_ERROR");
+    }
+    statuses = CARD_VIEWS.get(view);
+    if (view === REVIEWED_TODAY) filters = { decisionWindow: getKolkataDayWindow() };
+  }
+
+  // The review queue's Pending filter represents cases already submitted for review.
+  if (status !== undefined && status !== "" && status !== "pending") {
     if (!ALLOWED_STATUSES.includes(status)) {
       throw new ApiError(
         400,
@@ -100,7 +119,6 @@ async function getKycApplications({ status, page, limit, from, to, step } = {}) 
   }
 
   const offset = (parsedPage - 1) * parsedLimit;
-  let filters;
   if (from !== undefined || to !== undefined || step !== undefined) {
     const window = parseMetricRecordWindow(from, to);
     if (step !== undefined && (typeof step !== "string" || !/^[1-7]$/.test(step))) {
@@ -133,7 +151,8 @@ async function getKycApplications({ status, page, limit, from, to, step } = {}) 
       hasPreviousPage: parsedPage > 1,
     },
     filters: {
-      statuses,
+      ...(view !== undefined ? { view } : {}),
+      ...(view === REVIEWED_TODAY ? { decisionWindow: filters.decisionWindow } : { statuses }),
     },
   };
 }
@@ -484,6 +503,7 @@ async function rejectKycApplication(caseId, actorUserId, rejectionReason) {
 
 const adminKycService = {
   getKycQueueSummary,
+  getKycReviewSummary,
   getKycApplications,
   getKycApplicationDetails,
   getKycDocumentAccess,

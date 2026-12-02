@@ -193,9 +193,29 @@ test("adminKyc.service: filters by a valid individual status", async () => {
   }
 });
 
+test("adminKyc.service: uses the same status filter for rows and totals on every page", async (t) => {
+  const cases = ["draft", "submitted", "approved", "rejected", "pending", "under_review",
+    "approved", "rejected", "submitted", "approved", "rejected"]
+    .map((kyc_status, index) => ({ case_id: index + 1, kyc_status })).reverse();
+  t.mock.method(adminKycModel, "findKycApplications", async ({ statuses, limit, offset }) =>
+    cases.filter((row) => statuses.includes(row.kyc_status)).slice(offset, offset + limit));
+  t.mock.method(adminKycModel, "countKycApplications", async (statuses) =>
+    cases.filter((row) => statuses.includes(row.kyc_status)).length);
+
+  for (const [status, ids] of Object.entries({ pending: [9, 6, 2], approved: [10, 7, 3], rejected: [11, 8, 4] })) {
+    for (const page of [1, 2]) {
+      const { applications, pagination } = await getKycApplications({ status, page, limit: 2 });
+      assert.deepEqual(applications.map((row) => row.case_id), ids.slice((page - 1) * 2, page * 2));
+      assert.equal(pagination.total, ids.length);
+      assert.equal(pagination.totalPages, 2);
+      assert.equal(pagination.hasNextPage, page === 1);
+    }
+  }
+});
+
 test("adminKyc.service: rejects invalid status filters", async () => {
   await assert.rejects(
-    getKycApplications({ status: "pending" }),
+    getKycApplications({ status: "draft" }),
     (error) => {
       assert.equal(error.statusCode, 400);
       assert.equal(error.code, "VALIDATION_ERROR");
@@ -203,6 +223,38 @@ test("adminKyc.service: rejects invalid status filters", async () => {
       return true;
     },
   );
+});
+
+test("adminKyc.service: validates card views and applies one predicate to rows and count", async (t) => {
+  const find = t.mock.method(adminKycModel, "findKycApplications", async () => []);
+  const count = t.mock.method(adminKycModel, "countKycApplications", async () => 0);
+  for (const options of [{ view: "unknown" }, { view: ["in-review"] }, { view: "" },
+    { view: "in-review", status: "pending" }, { view: "new-submissions", from: "1" }]) {
+    await assert.rejects(getKycApplications(options), { statusCode: 400 });
+  }
+  assert.equal(find.mock.callCount(), 0);
+  assert.equal(count.mock.callCount(), 0);
+
+  for (const [view, statuses] of Object.entries({
+    "awaiting-review": ["submitted", "under_review"],
+    "new-submissions": ["submitted"],
+    "in-review": ["under_review"],
+    "reviewed-today": ["submitted", "under_review"],
+  })) {
+    const result = await getKycApplications({ view, page: 2, limit: 10 });
+    const [rows] = find.mock.calls.at(-1).arguments;
+    const [countStatuses, countFilters] = count.mock.calls.at(-1).arguments;
+    assert.deepEqual(rows.statuses, statuses);
+    assert.deepEqual(countStatuses, statuses);
+    assert.equal(rows.filters, countFilters);
+    assert.equal(rows.offset, 10);
+    assert.equal(result.filters.view, view);
+    if (view === "reviewed-today") {
+      assert.equal(rows.filters.decisionWindow.end - rows.filters.decisionWindow.start, 86400);
+    } else {
+      assert.equal(rows.filters, undefined);
+    }
+  }
 });
 
 test("adminKyc.service: rejects invalid page numbers", async () => {

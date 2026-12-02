@@ -19,6 +19,12 @@ router.get(
 );
 
 router.get(
+  "/review-summary",
+  requireActiveAdmin,
+  adminKycController.getKycReviewSummaryController,
+);
+
+router.get(
   "/queue-summary",
   requireActiveAdmin,
   adminKycController.getKycQueueSummaryController,

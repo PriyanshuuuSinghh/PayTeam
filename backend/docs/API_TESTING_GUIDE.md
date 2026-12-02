@@ -24,7 +24,6 @@ This guide provides end-to-end documentation for testing all endpoints in the Aq
 
 | Header Name | Type | Purpose | Permitted Endpoints |
 | :--- | :--- | :--- | :--- |
-| **`x-admin-setup-key`** | String | Secret key for one-time Admin bootstrapping | `POST /api/admin/create` |
 | **`x-user-id`** | Number / String | Identifies the caller/actor executing the request (e.g. `1` for Admin) | All `/api/users/*` endpoints |
 | **`Content-Type`** | String | Must be set to `application/json` | All `POST`, `PUT`, `PATCH` endpoints |
 
@@ -82,45 +81,7 @@ Verifies server health and uptime.
 
 ### 4.2 Admin One-Time Setup
 
-#### `POST /api/admin/create`
-Bootstraps the root Admin account with company association.
-
-* **Headers**:
-  * `Content-Type: application/json`
-  * `x-admin-setup-key: aquapay_admin_setup_secret_key_2026`
-* **Request Body**:
-  ```json
-  {
-    "name": "System Admin",
-    "email": "admin.primary@aquapay.com",
-    "mobile": "9998887776",
-    "companyName": "AquaPay Fintech Ltd",
-    "password": "AdminPassword123!"
-  }
-  ```
-* **cURL**:
-  ```bash
-  curl -X POST http://localhost:3000/api/admin/create \
-    -H "Content-Type: application/json" \
-    -H "x-admin-setup-key: aquapay_admin_setup_secret_key_2026" \
-    -d "{\"name\":\"System Admin\",\"email\":\"admin.primary@aquapay.com\",\"mobile\":\"9998887776\",\"companyName\":\"AquaPay Fintech Ltd\",\"password\":\"AdminPassword123!\"}"
-  ```
-* **Success Response (`201 Created`)**:
-  ```json
-  {
-    "statusCode": 201,
-    "data": {
-      "id": 1,
-      "name": "System Admin",
-      "email": "admin.primary@aquapay.com",
-      "companyId": 1,
-      "roleId": 1,
-      "status": "active"
-    },
-    "message": "Admin user and company created successfully",
-    "success": true
-  }
-  ```
+Provision the first Admin from a trusted shell using the [bootstrap command](../src/modules/admin/README.MD).
 
 ---
 
