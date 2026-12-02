@@ -85,3 +85,34 @@ test("mutation invalidation replaces a pre-write request without refreshing unre
     client.clear();
   }
 });
+
+test("post-decision refresh reports failed reads and invalidates inactive KYC views for later", async () => {
+  const client = createAdminQueryClient();
+  const activeKey = ["admin-kyc", "list", "pending", 2];
+  const inactiveKey = ["admin-kyc", "list", "reviewed-today", 1];
+  const failure = new Error("Refresh failed");
+  client.setQueryData(activeKey, { total: 11 });
+  client.setQueryData(inactiveKey, { total: 0 });
+  let fail = true;
+  const observer = new QueryObserver(client, {
+    queryKey: activeKey,
+    queryFn: async () => {
+      if (fail) throw failure;
+      return { total: 10 };
+    },
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  const filters = { queryKey: ["admin-kyc", "list"] };
+  try {
+    await assert.rejects(refreshAdminQueries(client, filters, { throwOnError: true }), failure);
+    assert.equal(client.getQueryData(activeKey).total, 11);
+    assert.equal(client.getQueryState(inactiveKey).isInvalidated, true);
+    fail = false;
+    await refreshAdminQueries(client, filters, { throwOnError: true });
+    assert.equal(client.getQueryData(activeKey).total, 10);
+    assert.equal(client.getQueryState(inactiveKey).isInvalidated, true);
+  } finally {
+    unsubscribe();
+    client.clear();
+  }
+});
