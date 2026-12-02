@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Copy, Plus, Search } from "lucide-react";
-import { Link, matchPath, Navigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link, matchPath, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import ConfirmModal from "../../../components/feedback/ConfirmModal";
 import FormDialog from "../../../components/workspace/FormDialog";
@@ -73,14 +73,33 @@ function Breadcrumbs({ items }) {
   </nav>;
 }
 
+function BackButton({ to, state }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const content = <>
+    <span className="w-20 translate-x-2 transition-opacity duration-500 group-hover:opacity-0">Back</span>
+    <span aria-hidden="true" className="absolute inset-0 z-10 grid w-1/4 place-items-center bg-primary-foreground/15 transition-all duration-500 group-hover:w-full">
+      <ArrowLeft className="opacity-60" size={16} strokeWidth={2} />
+    </span>
+  </>;
+  const className = "scheme-button scheme-button--secondary group relative overflow-hidden";
+
+  return to
+    ? <Link to={to} state={state} className={className}>{content}</Link>
+    : <button type="button" className={className}
+        onClick={() => navigate(location.key === "default" ? "/admin" : -1)}>{content}</button>;
+}
+
 function Header({ title, subtitle, breadcrumbs = [], backTo, action }) {
   return <>
     {breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
     <header className="scheme-manager__header">
-      <div>
-        {backTo && <Link className="scheme-breadcrumbs mb-2" to={backTo}><ArrowLeft size={15} /> Back</Link>}
+      <div className="flex flex-wrap items-center gap-3">
+        <BackButton to={backTo} />
+        <div>
         <h1 className="text-2xl font-semibold">{title}</h1>
         {subtitle && <p className="scheme-manager__subtitle mt-1 text-sm">{subtitle}</p>}
+        </div>
       </div>
       {action}
     </header>
@@ -292,9 +311,11 @@ function ServicesPage({ schemeId }) {
   }
   const closeAddService = () => setAdding(false);
   return <div className="space-y-4">
-    <Header title={scheme ? `${scheme.name} (${scheme.id})` : "Manage Scheme"} breadcrumbs={[
-      { label: "Scheme Manager", to: "/admin/schemes" + (state?.fromList ?? "") }, { label: "Manage Scheme" },
-    ]} action={scheme &&
+    <Header title={scheme ? `${scheme.name} (${scheme.id})` : "Manage Scheme"}
+      backTo={"/admin/schemes" + (state?.fromList ?? "")}
+      breadcrumbs={[
+        { label: "Scheme Manager", to: "/admin/schemes" + (state?.fromList ?? "") }, { label: "Manage Scheme" },
+      ]} action={scheme &&
       <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog" onClick={openAddService}>
         <Plus size={16} /> Add Service
       </button>} />
@@ -345,6 +366,7 @@ function SchemeServicePage({ schemeId, uuid }) {
   const { data: service } = resource;
   const back = schemeServicesHref(schemeId, state?.servicesOffset);
   return <div className="space-y-4">
+    <BackButton to={back} state={{ fromList: state?.fromList }} />
     <Breadcrumbs items={[
       { label: "Scheme Manager", to: "/admin/schemes" + (state?.fromList ?? "") },
       { label: "Manage Scheme", to: back, state: { fromList: state?.fromList } },
