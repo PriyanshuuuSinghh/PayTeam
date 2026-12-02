@@ -86,6 +86,24 @@ test("status API sends only stored request ID; matches all identifiers and proje
   assert.equal(calls[0].url, "https://api.nixasoft.in/api/service/check-status");
   assert.deepEqual(JSON.parse(calls[0].options.body), { requestId: order.requestId });
 });
+test("missing local order ID can be recovered only from matching provider evidence", async () => {
+  const { provider, calls } = fake(statusResponse);
+  assert.deepEqual(await provider.checkStatus({ ...order, orderId: null }), {
+    ...order, status: "SUCCESS", charges: "2.00", settlementAmount: "98.00", utr: "TESTUTR", paymentMode: "UPI",
+  });
+  assert.equal(calls.length, 1);
+  for (const [patch, code] of [[{ requestId: "OTHER_REQUEST" }, "PG5_REFERENCE_MISMATCH"],
+      [{ orderId: "" }, "PG5_INVALID_RESPONSE"], [{ amount: "101" }, "PG5_AMOUNT_MISMATCH"],
+      [{ service: "UPI-Payout" }, "PG5_STATUS_SERVICE_MISMATCH"]]) {
+    await rejects(fake({ ...statusResponse, ...patch }).provider.checkStatus({ ...order, orderId: null }), code);
+  }
+});
+test("provider 404 is not a failed payment and preserves safe HTTP diagnostics", async () => {
+  await assert.rejects(fake({ status: "ERR", message: "Transaction not found" }, { httpStatus: 404 }).provider.checkStatus({ ...order, orderId: null }),
+    { code: "PG5_ORDER_NOT_FOUND", details: { httpStatus: 404 } });
+  await assert.rejects(fake({ status: "ERR", message: "Invalid redirect URL: sensitive details" }, { httpStatus: 400 }).provider.initiate(input),
+    { code: "PG5_PROVIDER_OUTCOME_UNKNOWN", details: { httpStatus: 400, providerStatus: "ERR", reason: "RETURN_URL_REJECTED" } });
+});
 test("pending and failed status remain distinct; existing orders can be checked while initiation disabled", async () => {
   for (const status of ["PENDING", "FAILED"]) {
     const { provider } = fake({ ...statusResponse, status }, { settings: { ...env, NIXASOFT_SILVER_PG_5_ENABLED: "false" } });

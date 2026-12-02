@@ -78,6 +78,10 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
       Object.assign(state.payment, { status: args[0], provider_order_id: args[2], payment_link: args[3], reconciliation_required: 0 });
       return [{ affectedRows: 1 }];
     }
+    if (normalized.startsWith("UPDATE payment_transactions SET status='PENDING', provider_request_id=")) {
+      Object.assign(state.payment, { status: "PENDING", provider_order_id: args[1] });
+      return [{ affectedRows: 1 }];
+    }
     if (normalized.startsWith("UPDATE payment_transactions SET reconciliation_required = 1")) {
       if (state.payment && (["INITIATED", "PENDING"].includes(state.payment.status) || normalized.includes("WHERE id = CAST"))) state.payment.reconciliation_required = 1;
       return [{ affectedRows: 1 }];
@@ -132,6 +136,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
         amount: body.amount, payment_link: initiation === "FAILED" ? "" : "https://checkout.example/pay/1" }));
     }
     assert.equal(url, "https://api.nixasoft.in/api/service/check-status");
+    if (providerError === true) return new Response(JSON.stringify({ status: "ERR", message: "Transaction not found" }), { status: 404 });
     return new Response(JSON.stringify({ ...evidence, amount: formatStoredAmount(state.payment.payable_amount_paise), status, service: env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE,
       mode: paymentMode, settlement_amount: "97.00" }));
   } });
@@ -146,7 +151,7 @@ test("persists an eligible scheme-priced order before calling PG5; TXN remains p
   assert.equal(result.status, "PENDING"); assert.equal(result.amount, "100.00"); assert.equal(result.payment_url, "https://checkout.example/pay/1");
   assert.equal(result.walletCredit, "92.00"); assert.equal(result.cashback, "0.00");
   assert.equal(result.coinsEarned, "50.000000");
-  assert.deepEqual(f.network[0].body, { beneficiaryName: customer.name, mobileNumber: customer.mobile, emailId: customer.email,
+  assert.deepEqual(f.network[0].body, { beneficiaryName: customer.name, mobileNumber: customer.mobile.slice(3), emailId: customer.email,
     amount: "100.00", redirectUrl: `${env.NIXASOFT_ADD_MONEY_REDIRECT_URL}?requestId=${requestId}`, requestId });
   assert.equal(f.state().balance, "10.00"); assert.equal(f.state().ledger.length, 0); assert.equal(f.state().coins.length, 0);
   assert.deepEqual(f.state().events.map(e => e[2]), ["INITIATED", "PENDING"]);
@@ -176,7 +181,20 @@ test("ambiguous network outcome retains INITIATED and never automatically re-sen
   const f = fixture({ providerError: true });
   await assert.rejects(f.service.initiate(input), { code: "PG5_RECONCILIATION_REQUIRED" });
   const replay = await f.service.initiate(input); assert.equal(replay.status, "INITIATED"); assert.equal(replay.reconciliation_required, true); assert.equal(replay.payment_url, null);
-  await assert.rejects(f.service.refresh({ userId, requestId }), { code: "PG5_RECONCILIATION_REQUIRED" }); assert.equal(f.network.length, 1);
+  f.state().payment.created_at = new Date(Date.now() - 180000);
+  const checked = await f.service.refresh({ userId, requestId });
+  assert.equal(checked.status, "INITIATED"); assert.equal(checked.providerLookup, "NOT_FOUND");
+  assert.equal(f.state().payment.status, "INITIATED"); assert.equal(f.state().ledger.length, 0);
+  assert.equal(f.network.length, 2); assert.equal(f.network.filter(call => call.url.endsWith("nixa-silver-5")).length, 1);
+});
+test("ambiguous initiation with a real matching provider order is recovered and credited once", async () => {
+  const f = fixture({ providerError: "response_lost" });
+  await assert.rejects(f.service.initiate(input), { code: "PG5_RECONCILIATION_REQUIRED" });
+  f.state().payment.created_at = new Date(Date.now() - 180000);
+  const result = await f.service.refresh({ userId, requestId });
+  assert.equal(result.status, "SUCCESS"); assert.equal(f.state().payment.provider_order_id, orderId);
+  await f.service.refresh({ userId, requestId });
+  assert.equal(f.state().ledger.length, 1); assert.equal(f.network.length, 2);
 });
 test("confirmed initiation TXF is terminal and never credits the wallet", async () => {
   const f = fixture({ initiation: "FAILED" }); const result = await f.service.initiate(input);

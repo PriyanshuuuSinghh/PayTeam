@@ -17,6 +17,7 @@ const errorText = error => {
   if (code === "PG5_NON_ROUND_AMOUNT_REQUIRED") return "Choose one of the nearby payment amounts first.";
   if (code === "PG5_PREVIEW_STALE" || code === "PG5_PRICING_CHANGED") return "Pricing or eligibility changed. Review a fresh preview before paying.";
   if (code === "PG5_RECONCILIATION_REQUIRED") return "The payment outcome is not confirmed. Check the existing order; do not pay again.";
+  if (code === "PG5_INITIATION_IN_PROGRESS") return "The provider may still be processing this request. Verify again shortly.";
   if (error?.response?.status === 429) return "Please wait before checking again.";
   if (error?.response?.status === 404 || error?.response?.status === 503) return "Payment service is currently unavailable or the order could not be confirmed.";
   if (error?.response?.status === 403) return "An eligible account with approved KYC is required.";
@@ -132,6 +133,7 @@ export default function Pg5PaymentPage() {
           if (!active()) return;
           setData(value); setError("");
           if (invoiceIsFinal(value)) { if (readAttempt(key)?.requestId === requestId) remember(null); return; }
+          if (value.providerLookup === "NOT_FOUND") return;
         }
       } catch (failure) { if (active()) setError(errorText(failure)); }
     }
@@ -183,6 +185,16 @@ export default function Pg5PaymentPage() {
     setData(value);
     if (invoiceIsFinal(value) && readAttempt(key)?.requestId === requestId) remember(null);
   });
+  function startSeparatePayment() {
+    if (lock.current || data?.status !== "INITIATED" || data?.providerLookup !== "NOT_FOUND" ||
+        readAttempt(key)?.requestId !== requestId) return;
+    if (!window.confirm("The provider cannot locate this order. Its outcome is still unconfirmed. Continue only if no checkout opened and no money was debited. The old order stays in history; do not pay it again.")) return;
+    // Only dismiss the local navigation pointer; keep the original server order
+    // and its idempotency key intact. A new order requires a new explicit quote/pay.
+    remember(null);
+    setAmount(""); setSettlementType(""); setSuggestions([]); setQuote(null); setData(null);
+    navigate(route);
+  }
   return <div className="ptg-dashboard space-y-4">
     <Link className="ptg-pill" to="/user/dashboard">Back to dashboard</Link>
     <section className="ptg-panel p-5 space-y-4 max-w-2xl" aria-busy={busy}>
@@ -194,6 +206,9 @@ export default function Pg5PaymentPage() {
         <p className="text-sm">Settlement: {invoiceSettlement(data)}</p>
         {invoiceStatus(data) === "PENDING" && <p>Payment is pending verification. Closing or cancelling checkout does not by itself confirm failure.</p>}
         {data.reconciliation_required && <p className="text-sm">This transaction requires verification or reconciliation. Do not pay again for this order.</p>}
+        {data.providerLookup === "NOT_FOUND" && <p role="status">The provider cannot locate this order yet. No payment or wallet credit has been confirmed. Keep this reference for reconciliation.</p>}
+        {data.providerLookup === "NOT_FOUND" && data.status === "INITIATED" && attempt?.requestId === requestId &&
+          <button type="button" className="ptg-pill" disabled={busy} onClick={startSeparatePayment}>Start a separate payment</button>}
         <Amounts data={data} />
         {invoiceCanVerify(data) && <button type="button" className="ptg-pill" disabled={busy} onClick={refresh}>Verify payment</button>}
         {invoiceCanVerify(data) && attempt?.requestId === requestId && data.canResumeCheckout === true && !data.reconciliation_required && <button type="button" className="ptg-pill" disabled={busy} onClick={pay}>Resume checkout</button>}

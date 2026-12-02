@@ -11,7 +11,7 @@ test("TXN/unknown/cancelled checkout without verified terminal status stays pend
     assert.ok(invoiceLines(row).includes("This invoice is not proof of a completed payment."));
   }
   assert.equal(invoiceCanVerify({...base, status: "PENDING"}), true);
-  assert.equal(invoiceCanVerify({...base, status: "INITIATED"}), false);
+  assert.equal(invoiceCanVerify({...base, status: "INITIATED"}), true);
 });
 test("verified failure and reversal stay distinct from pending", () => {
   for (const status of ["FAILED", "REVERSED"]) {

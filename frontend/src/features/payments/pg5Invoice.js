@@ -20,7 +20,7 @@ export function invoiceSettlement(payment) {
 
 export const invoicePath = reference => "/user/payments/invoice?requestId=" + encodeURIComponent(reference);
 export const invoiceIsFinal = payment => invoiceStatus(payment) !== "PENDING";
-export const invoiceCanVerify = payment => !invoiceIsFinal(payment) && payment.status === "PENDING";
+export const invoiceCanVerify = payment => !invoiceIsFinal(payment) && ["INITIATED", "PENDING"].includes(payment.status);
 
 export function invoiceLines(payment) {
   const status = invoiceStatus(payment);

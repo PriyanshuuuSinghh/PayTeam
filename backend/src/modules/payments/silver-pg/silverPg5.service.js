@@ -88,15 +88,17 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       if (creation.payment.status === "PENDING" && creation.payment.payment_link) await repository.customerFor(userId);
       return project(creation.payment, true, true);
     }
+    let stage = "provider_initiation";
     try {
       const payment = await provider.initiate({ customer: creation.customer, amount: formatPaise(creation.payment.payable_amount_paise), requestId: creation.payment.request_id });
       // TXN means link created, never paid. Only a status check can settle money.
+      stage = "persist_initiation";
       return project(await repository.saveInitiation(userId, creation.payment.request_id, payment), false, true);
     } catch (error) {
+      const code = typeof error?.code === "string" && /^(?:PG5_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
       console.error("[PayTeam PG5 initiation]", {
-        name: error.name,
-        code: error.code,
-        statusCode: error.statusCode
+        requestId: creation.payment.request_id, stage, code,
+        ...(error?.name === "SilverPg5Error" ? error.details : {}),
       });
       // Order was committed before the network call. Never automatically re-send
       // an ambiguous initiation; an order may already exist at NixaSoft.
@@ -110,14 +112,28 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
   async function refresh({ userId, requestId }) {
     const row = await get(userId, requestId);
     if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status)) return project(row);
-    if (!row.provider_order_id || row.status !== "PENDING") throw uncertain();
+    const recovering = row.status === "INITIATED" && !row.provider_order_id;
+    if (!recovering && (!row.provider_order_id || row.status !== "PENDING")) throw uncertain();
+    // Give the original request (maximum provider timeout 60s) time to finish.
+    if (recovering && (!row.created_at || !Number.isFinite(new Date(row.created_at).getTime()) ||
+        Date.now() - new Date(row.created_at).getTime() < 120000)) {
+      throw new ApiError(409, "Initiation is still being checked. Verify again shortly.", [], "PG5_INITIATION_IN_PROGRESS");
+    }
     const stored = storedHostedCalculation(row);
     const response = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
     if (stored && response?.status === "SUCCESS") return project(row);
     try {
       const verified = await provider.checkStatus({ requestId: row.request_id, orderId: row.provider_order_id, amount: formatPaise(row.payable_amount_paise) });
       return project(await repository.applyVerifiedStatus(userId, row.request_id, verified));
-    } catch {
+    } catch (error) {
+      if (recovering && error?.code === "PG5_ORDER_NOT_FOUND") {
+        const current = await get(userId, row.request_id);
+        // Never mark failed or release reserved funding on a not-found response.
+        if (current.status === "INITIATED" && !current.provider_order_id && !current.payment_link) {
+          return { ...project(current), providerLookup: "NOT_FOUND" };
+        }
+        return project(current);
+      }
       await repository.markUncertain(userId, row.request_id).catch(() => {});
       throw uncertain();
     }

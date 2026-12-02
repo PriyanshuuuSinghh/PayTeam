@@ -297,9 +297,20 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
 
   async function applyVerifiedStatus(userId, requestId, evidence) {
     return transaction(async (connection) => {
-      const row = await requireOwned(userId, requestId, connection, true);
-      if (!row.provider_order_id || evidence.requestId !== row.request_id || evidence.orderId !== row.provider_order_id ||
-          evidence.amount !== formatPaise(row.payable_amount_paise) || !["SUCCESS", "PENDING", "FAILED"].includes(evidence.status)) throw mismatch();
+      let row = await requireOwned(userId, requestId, connection, true);
+      if (evidence.requestId !== row.request_id || typeof evidence.orderId !== "string" || !evidence.orderId ||
+          evidence.orderId.length > 255 || evidence.amount !== formatPaise(row.payable_amount_paise) ||
+          !["SUCCESS", "PENDING", "FAILED"].includes(evidence.status)) throw mismatch();
+      if (row.status === "INITIATED" && !row.provider_order_id) {
+        // Only the authenticated, reference/amount/service-checked status response
+        // can attach a missing provider order. Keep the original payment ID and ledger.
+        await connection.execute(`UPDATE payment_transactions SET status='PENDING', provider_request_id=?, provider_order_id=?,
+          pending_at=UTC_TIMESTAMP(3) WHERE id=CAST(CAST(? AS CHAR) AS UNSIGNED)`,
+          [row.request_id, evidence.orderId, row.id]);
+        await stateEvent(connection, row.id, "INITIATED", "PENDING", "PG5_ORDER_RECOVERED");
+        row = await requireOwned(userId, requestId, connection);
+      }
+      if (!row.provider_order_id || evidence.orderId !== row.provider_order_id) throw mismatch();
       if (TERMINAL.has(row.status)) {
         if (row.status !== evidence.status && evidence.status !== "PENDING") {
           // Conflicting final outcomes need reconciliation, never a second posting.
