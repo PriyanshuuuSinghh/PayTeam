@@ -15,7 +15,7 @@ PayTeam is an independent B2C customer onboarding and KYC foundation. AquaPay is
 
 1. Create a dedicated MySQL database named with the `payteam_` prefix, such as `payteam_dev`. Do not point PayTeam at an AquaPay database.
 2. Copy `backend/.env.example` to `backend/.env`. Set only PayTeam-owned database, Redis, JWT, KYC encryption, Cloudinary, and provider credentials. The app validates the database prefix and Redis namespace at startup.
-3. From `backend/`, run `npm ci`, `npm run migrate`, and `npm run seed`.
+3. From `backend/`, run `npm ci` and `npm run migrate`. To create the first Admin, follow the [bootstrap instructions](backend/src/modules/admin/README.MD).
 4. Run `npm run dev` from `backend/`.
 5. Copy `frontend/.env.example` to `frontend/.env`, then run `npm ci` and `npm run dev` from `frontend/`.
 
