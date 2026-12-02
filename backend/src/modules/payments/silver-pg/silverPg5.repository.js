@@ -3,7 +3,8 @@ import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { parsePricing } from "../../scheme-management/schemePricing.validator.js";
 import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
-import { HOSTED_POLICY, validateHostedSelection, storedHostedCalculation } from "./pg5CheckoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod, requiredInstantReserve } from "./pg5CheckoutPolicy.js";
+import { availableFunding, reserveInstant, finishInstant, depositConfirmedFunding, recordT1Funding, validateFundingReference } from "./pg5Funding.js";
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 
 const GATEWAY = "SILVER_PG_5";
@@ -18,7 +19,7 @@ const fields = `CAST(id AS CHAR) AS id, CAST(user_id AS CHAR) AS user_id,
   CAST(wallet_credit_paise AS CHAR) AS wallet_credit_paise,
   CAST(cashback_paise AS CHAR) AS cashback_paise, CAST(reward_points AS CHAR) AS reward_points,
   CAST(coins_earned AS CHAR) AS coins_earned,
-  reconciliation_required, currency, calculation_snapshot, provider_response, created_at, updated_at`;
+  reconciliation_required, currency, calculation_snapshot, provider_response, payment_method, utr, completed_at, created_at, updated_at`;
 const unavailable = () => new ApiError(503, "Payment requires reconciliation", [], "PG5_RECONCILIATION_REQUIRED");
 const denied = () => new ApiError(403, "An active customer with approved KYC, an assigned scheme and a wallet is required", [], "PG5_CUSTOMER_INELIGIBLE");
 const pricingChanged = () => new ApiError(409, "Payment eligibility or pricing changed; request a new quote", [], "PG5_PRICING_CHANGED");
@@ -87,7 +88,7 @@ function buildPg5Calculation(schemeId, serviceId, operatorId, row, requestedAmou
   };
 }
 
-function createSilverPg5Repository(db) {
+function createSilverPg5Repository(db, { env = process.env } = {}) {
   async function transaction(work) {
     const connection = await db.getConnection();
     let reusable = true;
@@ -133,6 +134,8 @@ function createSilverPg5Repository(db) {
 
   async function resolveHostedPricing(connection, schemeId, requestedAmount, settlementType) {
     const amountPaise = validateHostedSelection(requestedAmount, settlementType);
+    const checkoutPolicy = readCheckoutPolicy(env);
+    enforceAmountLimits(amountPaise, checkoutPolicy);
     // Only real, approved catalogue methods; never the retired gateway-wide placeholder.
     const [rows] = await connection.execute(`SELECT CAST(service.id AS CHAR) AS serviceId,
         CAST(op.id AS CHAR) AS operatorId, op.code AS operatorCode, op.name AS operatorName
@@ -160,9 +163,18 @@ function createSilverPg5Repository(db) {
         totalCharges: formatPaise(pricing.totalChargePaise), walletCredit: formatPaise(pricing.walletCreditPaise),
         coinsEarned: pricing.coinsEarned, pricingRules: { charge: configuration.charge, instantCharge: configuration.instantCharge, coinsMultiplier: configuration.coinsMultiplier } });
     }
+    assertMappedMethods(methods, checkoutPolicy);
+    assertUniformPricing(methods, checkoutPolicy);
+    const reservedPaise = settlementType === "INSTANT" ? requiredInstantReserve(methods) : 0n;
+    if (reservedPaise > 0n && await availableFunding(connection) < reservedPaise) {
+      throw new ApiError(503, "Instant wallet loading is temporarily unavailable", [], "PG5_INSTANT_FUNDING_UNAVAILABLE");
+    }
     return { policy: HOSTED_POLICY, settlementType, scheme: { id: String(schemeId) }, schemeVersion: version,
       service: { id: rows[0].serviceId, code: SERVICE }, selectedGateway: { code: GATEWAY, operationallyAvailable: true },
-      currency: "INR", requestedAmount: formatPaise(amountPaise), totalCustomerPayable: formatPaise(amountPaise), methods };
+      currency: "INR", requestedAmount: formatPaise(amountPaise), totalCustomerPayable: formatPaise(amountPaise), methods,
+      modeMappings: checkoutPolicy.modeMappings, t1MinimumDelayHours: checkoutPolicy.t1MinimumDelayHours,
+      ...(checkoutPolicy.uniformOperatorCodes ? { uniformOperatorCodes: checkoutPolicy.uniformOperatorCodes } : {}),
+      reservedPaise: reservedPaise.toString() };
   }
 
   async function calculate({ customerId, serviceCode, requestedAmount, context }) {
@@ -238,6 +250,9 @@ function createSilverPg5Repository(db) {
             { charges: calculation.charges, taxes: calculation.taxes, totalCharges: calculation.totalCharges, totalTaxes: calculation.totalTaxes }),
           JSON.stringify(calculation)]);
         const payment = await requireOwned(userId, requestId, connection);
+        if (hosted && BigInt(calculation.reservedPaise) > 0n) {
+          await reserveInstant(connection, payment.id, BigInt(calculation.reservedPaise));
+        }
         await stateEvent(connection, payment.id, null, "INITIATED", "PG5_ORDER_CREATED");
         return { created: true, payment, customer: { name: customer.name, email: customer.email, mobile: customer.mobile } };
       });
@@ -259,6 +274,10 @@ function createSilverPg5Repository(db) {
           typeof evidence.orderId !== "string" || !evidence.orderId ||
           (evidence.status === "PENDING" ? !evidence.paymentUrl : evidence.paymentUrl !== null)) throw mismatch();
       const next = evidence.status;
+      const hosted = storedHostedCalculation(row);
+      if (next === "FAILED" && hosted?.policy === HOSTED_POLICY && BigInt(hosted.reservedPaise) > 0n) {
+        await finishInstant(connection, row.id, BigInt(hosted.reservedPaise), 0n);
+      }
       await connection.execute(`UPDATE payment_transactions SET status = ?, provider_request_id = ?, provider_order_id = ?,
         payment_link = ?, provider_response = ?, reconciliation_required = 0,
         pending_at = CASE WHEN ? = 'PENDING' THEN UTC_TIMESTAMP(3) ELSE NULL END,
@@ -296,15 +315,35 @@ function createSilverPg5Repository(db) {
       const hosted = storedHostedCalculation(row);
       if (hosted) {
         const previous = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
-        // Initiation-only policy is persisted, not dependent on the current environment.
-        // Never credit, issue a paid receipt, or downgrade a previously verified success.
         if (previous?.status === "SUCCESS") return row;
         if (next === "SUCCESS") {
-          await connection.execute(`UPDATE payment_transactions SET provider_response = ?, reconciliation_required = 1,
-            utr = ?, payment_method = ? WHERE id = CAST(CAST(? AS CHAR) AS UNSIGNED)`,
-            [JSON.stringify({ ...safeEvidence, settlementHeld: true }), evidence.utr ?? null, evidence.paymentMode ?? null, row.id]);
-          await stateEvent(connection, row.id, row.status, row.status, "PG5_VERIFIED_SUCCESS_SETTLEMENT_HELD", safeEvidence);
+          const method = resolveVerifiedMethod(hosted, evidence.paymentMode);
+          let settlementStatus = "HELD", reason = "UNMAPPED_PROVIDER_METHOD";
+          let credit = 0n, coins = "0.000000", appliedPricing = null;
+          if (method) {
+            credit = decimalPaise(method.walletCredit);
+            coins = decimalCoins(method.coinsEarned);
+            if (credit <= 0n || credit + decimalPaise(method.totalCharges) !== unsigned(row.payable_amount_paise)) throw mismatch();
+            appliedPricing = { operator: method.operator, serviceCharge: method.serviceCharge, instantCharge: method.instantCharge,
+              totalCharges: method.totalCharges, walletCredit: method.walletCredit, coinsEarned: coins };
+            if (hosted.settlementType === "INSTANT") {
+              await finishInstant(connection, row.id, BigInt(hosted.reservedPaise), credit);
+              await creditWallet(connection, { ...row, wallet_credit_paise: credit.toString(), coins_earned: coins }, evidence);
+              settlementStatus = "SETTLED"; reason = "INSTANT_WALLET_CREDITED";
+            } else { settlementStatus = "AWAITING_FUNDS"; reason = "T1_AWAITING_CONFIRMED_FUNDS"; }
+          } else if (hosted.policy === LEGACY_HOSTED_POLICY) { reason = "LEGACY_SETTLEMENT_REVIEW"; }
+          const storedEvidence = { ...safeEvidence, settlementStatus, reason, appliedPricing,
+            providerMode: evidence.paymentMode ?? null, verifiedAt: new Date().toISOString() };
+          await connection.execute(`UPDATE payment_transactions SET status='SUCCESS', provider_response=?, reconciliation_required=?,
+            wallet_credit_paise=?, coins_earned=?, utr=?, payment_method=?, completed_at=UTC_TIMESTAMP(3),
+            payment_link=NULL WHERE id=CAST(CAST(? AS CHAR) AS UNSIGNED)`,
+            [JSON.stringify(storedEvidence), settlementStatus === "HELD" ? 1 : 0,
+              credit.toString(), coins, evidence.utr ?? null, evidence.paymentMode ?? null, row.id]);
+          await stateEvent(connection, row.id, row.status, "SUCCESS", reason, storedEvidence);
           return requireOwned(userId, requestId, connection);
+        }
+        if (next === "FAILED" && hosted.policy === HOSTED_POLICY && BigInt(hosted.reservedPaise) > 0n) {
+          await finishInstant(connection, row.id, BigInt(hosted.reservedPaise), 0n);
         }
       }
       if (next === "SUCCESS") await creditWallet(connection, row, evidence);
@@ -348,6 +387,47 @@ function createSilverPg5Repository(db) {
     if (updated.affectedRows !== 1) throw unavailable();
   }
 
-  return Object.freeze({ customerFor, calculate, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus });
+  async function fundInstant({ actorId, amount, reference }) {
+    const paise = parsePaise(amount);
+    validateFundingReference(reference);
+    return transaction(async connection => {
+      const available = await depositConfirmedFunding(connection, actorId, paise, reference);
+      return { available: formatPaise(available) };
+    });
+  }
+  async function releaseT1({ actorId, requestId, amount, reference }) {
+    if (typeof requestId !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(requestId)) throw new ApiError(400, "Invalid payment reference");
+    const received = parsePaise(amount);
+    validateFundingReference(reference);
+    return transaction(async connection => {
+      const [[row]] = await connection.execute(`SELECT ${fields}, TIMESTAMPDIFF(SECOND, completed_at, UTC_TIMESTAMP(3)) AS elapsedSeconds
+        FROM payment_transactions WHERE request_id=? AND gateway_code=? FOR UPDATE`, [requestId, GATEWAY]);
+      if (!row) throw new ApiError(404, "Payment not found");
+      const snapshot = storedHostedCalculation(row);
+      const evidence = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
+      if (snapshot?.policy !== HOSTED_POLICY || snapshot.settlementType !== "T_PLUS_1" || row.status !== "SUCCESS" ||
+          evidence?.source !== "check-status" || evidence?.status !== "SUCCESS") throw mismatch();
+      if (evidence.settlementStatus === "SETTLED") {
+        if (evidence.fundingReference !== reference || evidence.fundingAmount !== formatPaise(received)) throw mismatch();
+        return { requestId, settlementStatus: "SETTLED", replayed: true };
+      }
+      if (evidence.settlementStatus !== "AWAITING_FUNDS" || Number(row.reconciliation_required) !== 0 ||
+          !Number.isInteger(snapshot.t1MinimumDelayHours) || row.elapsedSeconds == null ||
+          Number(row.elapsedSeconds) < snapshot.t1MinimumDelayHours * 3600) {
+        throw new ApiError(409, "T+1 release is not eligible yet", [], "PG5_SETTLEMENT_NOT_ELIGIBLE");
+      }
+      if (received < unsigned(row.wallet_credit_paise) || received > unsigned(row.payable_amount_paise)) throw mismatch();
+      // Admin must independently confirm actual cleared funds and next applicable settlement day.
+      // An estimated settlement_amount from check-status is not proof of received money.
+      await recordT1Funding(connection, row.id, actorId, received, reference);
+      await creditWallet(connection, row, { utr: row.utr });
+      const settled = { ...evidence, settlementStatus: "SETTLED", reason: "T1_WALLET_CREDITED",
+        fundingReference: reference, fundingAmount: formatPaise(received), settledAt: new Date().toISOString() };
+      await connection.execute(`UPDATE payment_transactions SET provider_response=? WHERE id=CAST(CAST(? AS CHAR) AS UNSIGNED)`, [JSON.stringify(settled), row.id]);
+      await stateEvent(connection, row.id, "SUCCESS", "SUCCESS", "T1_WALLET_CREDITED", { actorId, fundingReference: reference, amount: formatPaise(received) });
+      return { requestId, settlementStatus: "SETTLED", replayed: false };
+    });
+  }
+  return Object.freeze({ customerFor, calculate, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, fundInstant, releaseT1 });
 }
 export { createSilverPg5Repository, formatPaise, buildPg5Calculation };

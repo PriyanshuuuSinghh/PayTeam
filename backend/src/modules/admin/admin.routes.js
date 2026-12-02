@@ -8,6 +8,7 @@ import {
 import adminKycRoutes from "./kyc/adminKyc.routes.js";
 import catalogueRoutes from "../catalogue/catalogue.routes.js";
 import schemeManagementRoutes from "../scheme-management/schemeManagement.routes.js";
+import silverPg5FundingRoutes from "../payments/silver-pg/silverPg5.funding.routes.js";
 import { requireActiveAdmin } from "../../middlewares/auth.middleware.js";
 import ApiResponse from "../../utils/ApiResponse.js";
 import { getIdtoErrors, requestLatency } from "./platformHealth/requestLatency.js";
@@ -62,6 +63,7 @@ router.post(
 
 // Admin KYC routes
 router.use("/kyc", adminKycRoutes);
+if (process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true") router.use("/payments/silver-pg5", silverPg5FundingRoutes);
 if (process.env.ADMIN_CATALOGUE_ENABLED === "true") {
   router.use("/catalogue", catalogueRoutes);
 }

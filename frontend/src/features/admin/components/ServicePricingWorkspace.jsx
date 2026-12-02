@@ -237,8 +237,9 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     });
     focusOperator.current = result.operatorId;
     setDialog(null);
-    if (localStorage.getItem("accessToken") === credential) toast.success(result.added ?
-      "Operator linked for configuration. Customer availability requires gateway approval." : "Operator is already linked to this service.");
+    if (localStorage.getItem("accessToken") === credential) toast.success(result.approved ?
+      "Payment method approved. Save its pricing and publish the scheme." : result.added ?
+      `Operator linked for configuration (${result.operatorCode ?? "unapproved"}). Customer availability requires gateway approval.` : "Operator is already linked to this service.");
   }
 
   const enabled = service.status === 1;

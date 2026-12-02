@@ -10,6 +10,7 @@ import { parseAddMoneyConfiguration } from "./addMoneyConfiguration.validator.js
 import { createAddMoneyConfigurationRepository } from "./addMoneyConfiguration.repository.js";
 import { createAddMoneyCalculationService } from "./addMoneyCalculation.service.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
+import { isConfirmedPg5Operator, readCheckoutPolicy, assertMappedMethods } from "../payments/silver-pg/pg5CheckoutPolicy.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 import { assertNoMonetaryCashback, comparePricingVersions, hasMonetaryCashback, parseWorkspaceSave, revisionFor, validRevision } from "./pricingWorkspace.js";
 
@@ -541,13 +542,17 @@ function addSchemeServiceOperator(rawId, uuid, body, actor) {
     if (ambiguous) throw new ApiError(409, "Multiple catalogue operators have this name.");
     const operator = existing ?? await pricingModel.ensureConfigurationOperator(connection, name);
     if (!operator) throw new ApiError(409, "This name conflicts with another catalogue operator.");
+    const confirmed = identity.serviceCode === "Silver 5" && isConfirmedPg5Operator(operator.code);
     if (operator.status !== 1 && !operator.code.startsWith(CONFIGURATION_OPERATOR_PREFIX)) {
       throw new ApiError(409, "This operator is inactive in the master catalogue.");
     }
-    const added = await pricingModel.addInactiveMapping(connection, identity.serviceId, operator.id);
-    if (added) await model.appendAudit(connection, { schemeId, actor, action: "SERVICE_OPERATOR_LINKED",
-      after: { serviceId: identity.serviceId, operatorId: operator.id, status: 0 } });
-    return { uuid: identity.uuid, serviceId: identity.serviceId, operatorId: operator.id, added };
+    const linked = await pricingModel.addInactiveMapping(connection, identity.serviceId, operator.id);
+    const approved = confirmed ? await pricingModel.approvePg5Mapping(connection, identity.serviceId, operator.id) : false;
+    if (approved === null) throw new ApiError(409, "This operator is not a payment method.");
+    const added = linked || approved;
+    if (added) await model.appendAudit(connection, { schemeId, actor, action: confirmed ? "SERVICE_OPERATOR_APPROVED" : "SERVICE_OPERATOR_LINKED",
+      after: { serviceId: identity.serviceId, operatorId: operator.id, status: confirmed ? 1 : 0 } });
+    return { uuid: identity.uuid, serviceId: identity.serviceId, operatorId: operator.id, operatorCode: operator.code, added, approved: confirmed };
   });
 }
 
@@ -622,6 +627,9 @@ async function validateServiceEnable(connection, versionId, serviceId, code, cat
   const approved = operators.filter(({ approved: mapped }) => mapped);
   if (!approved.length || approved.some(({ pricing }) => !pricing)) {
     throw new ApiError(409, "Configure pricing for every approved operator before enabling this service");
+  }
+  if (code === "Silver 5") {
+    assertMappedMethods(approved.map(operator => ({ operator: { code: operator.code } })), readCheckoutPolicy());
   }
   approved.forEach(({ pricing }) => parsePricing(pricing));
 }
@@ -725,6 +733,13 @@ async function validatePricingPublication(connection, schemeId, versionId) {
     }
     if (unconfigured.size) {
       throw new ApiError(409, `${unconfigured.values().next().value} has no approved operator mappings`);
+    }
+    const silverMethods = rows.filter(row => row.serviceCode === "Silver 5" && row.approved === 1);
+    if (silverMethods.length) {
+      let policy;
+      try { policy = readCheckoutPolicy(); }
+      catch { throw new ApiError(409, "Confirm the Silver 5 payment method configuration before publication"); }
+      assertMappedMethods(silverMethods.map(row => ({ operator: { code: row.operatorCode } })), policy);
     }
     return rows;
 }
