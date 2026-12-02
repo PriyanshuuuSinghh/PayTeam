@@ -4,7 +4,7 @@ import "../auth/setupEnv.js";
 import bcrypt from "bcryptjs";
 import pool from "../../config/db.js";
 import { getAuthConfig } from "../../config/auth.js";
-import { validateAdminInput } from "./admin.controller.js";
+import { validateAdminInput } from "./admin.validator.js";
 import { createAdmin } from "./admin.service.js";
 import userService from "../users/user.service.js";
 import userModel from "../users/user.model.js";
@@ -12,25 +12,28 @@ import authorizationService from "../authorization/authorization.service.js";
 
 function runAdminValidator(body) {
   const req = { body };
-  let responseData = null;
-  let responseStatus = null;
-  const res = {
-    status(code) {
-      responseStatus = code;
-      return {
-        json(data) {
-          responseData = data;
-          return this;
-        },
-      };
-    },
-  };
-  let nextCalled = false;
-  validateAdminInput(req, res, () => {
-    nextCalled = true;
-  });
-  return { req, responseStatus, responseData, nextCalled };
+  try {
+    req.adminInput = validateAdminInput(body);
+    return { req, responseStatus: null, nextCalled: true };
+  } catch (error) {
+    return { req, responseStatus: 400, responseData: { message: error.message }, nextCalled: false };
+  }
 }
+
+test("a consumed bootstrap slot aborts before any account or company writes", async (t) => {
+  const operations = [];
+  t.mock.method(pool, "getConnection", async () => ({
+    beginTransaction: async () => operations.push("begin"),
+    execute: async (sql) => {
+      operations.push(sql);
+      throw Object.assign(new Error("duplicate"), { code: "ER_DUP_ENTRY" });
+    },
+    rollback: async () => operations.push("rollback"),
+    release: () => operations.push("release"),
+  }));
+  await assert.rejects(createAdmin({}), { statusCode: 409, message: "Admin bootstrap has already been used" });
+  assert.deepEqual(operations, ["begin", "INSERT INTO admin_bootstrap (id) VALUES (1)", "rollback", "release"]);
+});
 
 test("admin.controller: normalizes all Indian mobile formats to canonical +91XXXXXXXXXX", () => {
   const formats = [

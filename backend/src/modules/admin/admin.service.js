@@ -9,6 +9,16 @@ async function createAdmin(adminInput) {
   try {
     await connection.beginTransaction();
 
+    // The primary key serializes provisioning and keeps it consumed even if the Admin is deleted.
+    try {
+      await connection.execute("INSERT INTO admin_bootstrap (id) VALUES (1)");
+    } catch (error) {
+      if (error.code !== "ER_DUP_ENTRY") throw error;
+      const consumed = new Error("Admin bootstrap has already been used");
+      consumed.statusCode = 409;
+      throw consumed;
+    }
+
     // Normalize mobile number before database operations
     const normalizedMobile = normalizeMobile(adminInput.mobile);
 
