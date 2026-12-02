@@ -5,6 +5,8 @@ import { refreshAdminQueries } from "../adminQueryClient";
 import { useAdminMetric } from "../hooks/useAdminMetric";
 import { useKycReviewDay } from "../hooks/useKycReviewDay";
 import KycReviewSummary from "./KycReviewSummary";
+import KycSelfieAvatar from "./KycSelfieAvatar";
+import { findKycSelfiePreviewAsset } from "./kycSelfiePreview";
 import { kycReviewCards } from "./kycReviewViews";
 import "./adminKycReviewDialog.css";
 import {
@@ -399,6 +401,7 @@ export default function AdminKycReview() {
   };
 
   const application = details?.application;
+  const selfiePreviewAsset = findKycSelfiePreviewAsset(details, selectedId);
   const actionable = REVIEWABLE_STATUSES.includes(application?.kyc_status);
   const decisionDisabled = busy || needsStatusCheck || detail.isFetching || detail.isError;
   const submissionDate = formatReviewDate(application?.submitted_at);
@@ -532,12 +535,16 @@ export default function AdminKycReview() {
                   <h2 id="kyc-review-title" className="text-base font-bold text-slate-900 sm:text-lg">Application #{selectedId}</h2>
                   {application && <StatusBadge status={application.kyc_status} />}
                 </div>
-                {application && <div className="mt-2 min-w-0">
-                  <p className="break-words text-sm font-semibold text-slate-800">{application.name || "Merchant"}</p>
-                  {submissionDate && <p className="mt-0.5 text-xs text-slate-600">
-                    Submitted <time dateTime={application.submitted_at}>{submissionDate}</time>
-                  </p>}
-                </div>}
+                <div className="mt-2 flex items-center gap-2.5">
+                  <KycSelfieAvatar key={`${selectedId}:${selfiePreviewAsset ?? "fallback"}`}
+                    caseId={selectedId} assetId={selfiePreviewAsset} name={application?.name} />
+                  {application && <div className="min-w-0">
+                    <p className="break-words text-sm font-semibold text-slate-800">{application.name || "Merchant"}</p>
+                    {submissionDate && <p className="mt-0.5 text-xs text-slate-600">
+                      Submitted <time dateTime={application.submitted_at}>{submissionDate}</time>
+                    </p>}
+                  </div>}
+                </div>
               </div>
               <button type="button" aria-label="Close review" disabled={busy} onClick={closeCase}
                 className="shrink-0 rounded-xl p-2 text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50">

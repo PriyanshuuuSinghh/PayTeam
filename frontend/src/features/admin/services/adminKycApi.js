@@ -32,8 +32,8 @@ export async function getAdminKycDetails(caseId, signal) {
   return data.data;
 }
 
-export async function getAdminKycDocument(caseId, assetId) {
-  const { data } = await api.get(`${root}/${caseId}/documents/${assetId}`);
+export async function getAdminKycDocument(caseId, assetId, signal) {
+  const { data } = await api.get(`${root}/${caseId}/documents/${assetId}`, { signal });
   return data.data;
 }
 
