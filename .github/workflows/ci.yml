@@ -38,7 +38,6 @@ jobs:
 
       JWT_SECRET: ci_test_jwt_secret_at_least_32_characters_long
       KYC_OTP_SECRET: ci_test_otp_secret_at_least_32_characters_long
-      ADMIN_SETUP_KEY: ci_test_admin_setup_key
 
     steps:
       - name: Checkout repository

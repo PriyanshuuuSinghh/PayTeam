@@ -1,4 +1,5 @@
 import "../../auth/setupEnv.js";
+import "../../../config/env.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -6,6 +7,7 @@ import { test } from "node:test";
 // process never contacts IDTO, Cloudinary or a real database.
 Object.assign(process.env, {
   APP_ENV: "development",
+  NODE_ENV: "development",
   PAYTEAM_LIVE_KYC_ENABLED: "true",
   IDTO_PROVIDER_MODE: "idto",
   IDTO_SKIP_XML_SIGNATURE_VERIFICATION: "false",

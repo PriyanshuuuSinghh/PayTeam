@@ -3,11 +3,57 @@
   import { test } from "node:test";
 
   import pool from "../../../config/db.js";
+import { getKolkataDayWindow } from "../../../utils/metricRecordWindow.js";
 import {
   findKycApplications,
   countKycApplications,
   rejectKycCase,
 } from "./adminKyc.model.js";
+import adminKycModel from "./adminKyc.model.js";
+
+test("Kolkata day windows advance at local midnight, including across the year boundary", () => {
+  const midnight = Date.parse("2026-12-31T18:30:00Z") / 1000;
+  assert.deepEqual(getKolkataDayWindow(midnight - 1), { start: midnight - 86400, end: midnight });
+  assert.deepEqual(getKolkataDayWindow(midnight), { start: midnight, end: midnight + 86400 });
+});
+
+test("review summary uses decision history and derives totals from numeric breakdowns", async (t) => {
+  const mock = t.mock.method(pool, "execute", async (sql, params) => {
+    assert.match(sql, /FROM kyc_status_history/);
+    assert.match(sql, /created_at >= FROM_UNIXTIME\(\?\) AND created_at < FROM_UNIXTIME\(\?\)/);
+    assert.match(sql, /PARTITION BY case_id ORDER BY created_at DESC, id DESC/);
+    assert.doesNotMatch(sql, /updated_at/i);
+    assert.deepEqual(params, ["submitted", "under_review", 10, 20, "submitted", "under_review", "submitted", "under_review"]);
+    return [[{ new_submissions: "12", in_review: "3", approved_today: "4", rejected_today: "5" }]];
+  });
+  assert.deepEqual(await adminKycModel.getKycReviewSummary(["submitted", "under_review"], { start: 10, end: 20 }), {
+    awaitingReview: 15, newSubmissions: 12, inReview: 3, reviewedToday: { total: 9, approved: 4, rejected: 5 },
+  });
+  assert.equal(mock.mock.callCount(), 1);
+});
+
+test("Reviewed today rows and count share the summary's ranked decision history", async (t) => {
+  const statuses = ["submitted", "under_review"];
+  const decisionWindow = { start: 10, end: 20 };
+  const calls = [];
+  t.mock.method(pool, "execute", async (sql, params) => {
+    calls.push({ sql, params });
+    return [[{ total: 0 }]];
+  });
+  await adminKycModel.getKycReviewSummary(statuses, decisionWindow);
+  await findKycApplications({ statuses, filters: { decisionWindow }, limit: 10, offset: 20 });
+  await countKycApplications(statuses, { decisionWindow });
+  const [summary, list, count] = calls;
+  const cte = summary.sql.split("\n     SELECT COUNT")[0];
+  assert.ok(list.sql.startsWith(cte));
+  assert.ok(count.sql.startsWith(cte));
+  assert.match(list.sql, /d\.new_status AS decision_status/);
+  assert.match(list.sql, /ORDER BY kc\.submitted_at DESC, kc\.id DESC/);
+  const scope = count.sql.split("SELECT COUNT(*) AS total ")[1];
+  assert.ok(list.sql.includes(scope));
+  assert.deepEqual(count.params, [...statuses, 10, 20]);
+  assert.deepEqual(list.params, [...count.params, 10, 20]);
+});
 
 test("KYC cohort list and count share the customer, date and completed-step filters", async (t) => {
   const calls = [];
@@ -98,7 +144,7 @@ test("KYC cohort list and count share the customer, date and completed-step filt
       ]);
 
       assert.match(capturedSql, /SELECT COUNT\(\*\) AS total/);
-      assert.match(capturedSql, /WHERE status IN \(\?, \?\)/);
+      assert.match(capturedSql, /WHERE kc\.status IN \(\?, \?\)/);
       assert.deepEqual(capturedParams, ["submitted", "under_review"]);
       assert.equal(result, 25);
     } finally {

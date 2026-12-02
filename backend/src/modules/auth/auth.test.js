@@ -49,7 +49,7 @@ function activeUser(overrides = {}) {
 // Mock the Redis boundary, not login/verification or JWT issuance. The store's
 // Lua contract is tested separately in loginOtpStore.test.js.
 function mockLoginOtp(t) {
-  const env = { APP_ENV: "development", NODE_ENV: "test", REDIS_HOST: "127.0.0.1", REDIS_KEY_PREFIX: "payteam:unit-test" };
+  const env = { APP_ENV: "development", NODE_ENV: "development", REDIS_HOST: "127.0.0.1", REDIS_KEY_PREFIX: "payteam:unit-test" };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   t.after(() => {
@@ -283,9 +283,9 @@ test("admin OTP login fails closed without a delivery provider or Redis", async 
   const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
   const credentials = { identifier: "user@example.com", type: "email", password: "correct-password" };
-  process.env.APP_ENV = "production";
+  process.env.APP_ENV = process.env.NODE_ENV = "production";
   await assert.rejects(authService.login(credentials), { statusCode: 503 });
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   t.mock.method(redisConnection, "getRedisClient", async () => { throw new Error("Redis unavailable"); });
   await assert.rejects(authService.login(credentials), { statusCode: 503 });
 });
@@ -717,7 +717,7 @@ test("forgot password stays generic and stores no token without an approved prov
   const originalConfigured = recoveryDelivery.isConfigured;
   const originalFind = authModel.findUserByIdentifier;
   const originalCreate = authModel.createPasswordReset;
-  process.env.APP_ENV = "test";
+  process.env.APP_ENV = process.env.NODE_ENV = "test";
   recoveryDelivery.isConfigured = () => false;
   authModel.findUserByIdentifier = async () => {
     throw new Error("must not enumerate accounts");
@@ -733,7 +733,7 @@ test("forgot password stays generic and stores no token without an approved prov
     assert.match(result.message, /If the account exists/);
     assert.equal(JSON.stringify(result).includes("token"), false);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     recoveryDelivery.isConfigured = originalConfigured;
     authModel.findUserByIdentifier = originalFind;
     authModel.createPasswordReset = originalCreate;
@@ -758,7 +758,7 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
     return new Date();
   };
   try {
-        process.env.APP_ENV = "test";
+        process.env.APP_ENV = process.env.NODE_ENV = "test";
     const result = await authService.forgotPassword({
       identifier: "user@example.com",
       type: "email",
@@ -779,7 +779,7 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
     assert.equal(JSON.stringify(result).includes(delivered.token), false);
     assert.equal(JSON.stringify(result).includes(delivered.otp), false);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     recoveryDelivery.isConfigured = originalConfigured;
     recoveryDelivery.sendPasswordReset = originalSend;
     authModel.findUserByIdentifier = originalFind;
@@ -794,7 +794,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
   const originalInfo = console.info;
   const terminal = [];
   let stored;
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   authModel.findUserByIdentifier = async () => activeUser();
   authModel.createPasswordReset = async (values) => {
     stored = values;
@@ -826,7 +826,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
     assert.equal(JSON.stringify(result).includes(otp), false);
     assert.equal(terminal.join(" ").includes(result.developmentResetToken), false);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     authModel.findUserByIdentifier = originalFind;
     authModel.createPasswordReset = originalCreate;
     console.info = originalInfo;
@@ -839,7 +839,7 @@ test("unknown development account gets the generic response shape without OTP ou
   const originalCreate = authModel.createPasswordReset;
   const originalInfo = console.info;
   const terminal = [];
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   authModel.findUserByIdentifier = async () => null;
   authModel.createPasswordReset = async () => {
     throw new Error("unknown accounts must not create credentials");
@@ -855,7 +855,7 @@ test("unknown development account gets the generic response shape without OTP ou
     assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
     assert.deepEqual(terminal, []);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     authModel.findUserByIdentifier = originalFind;
     authModel.createPasswordReset = originalCreate;
     console.info = originalInfo;
@@ -871,7 +871,7 @@ test("production recovery delivers credentials without returning or logging eith
   const originalInfo = console.info;
   const terminal = [];
   let delivered;
-  process.env.APP_ENV = "production";
+  process.env.APP_ENV = process.env.NODE_ENV = "production";
   recoveryDelivery.isConfigured = () => true;
   recoveryDelivery.sendPasswordReset = async (payload) => { delivered = payload; };
   authModel.findUserByIdentifier = async () => activeUser();
@@ -890,7 +890,7 @@ test("production recovery delivers credentials without returning or logging eith
     assert.match(delivered.token, /^[A-Za-z0-9_-]{43}$/);
     assert.match(delivered.otp, /^\d{6}$/);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     recoveryDelivery.isConfigured = originalConfigured;
     recoveryDelivery.sendPasswordReset = originalSend;
     authModel.findUserByIdentifier = originalFind;
@@ -908,7 +908,7 @@ test("production recovery delivery requires secure provider URLs and never logs 
   const originalInfo = console.info;
   const terminal = [];
   let request;
-  process.env.APP_ENV = "production";
+  process.env.APP_ENV = process.env.NODE_ENV = "production";
   process.env.AUTH_RECOVERY_EMAIL_URL = "https://recovery.example.test/send";
   process.env.AUTH_RECOVERY_EMAIL_API_KEY = "test-provider-key";
   process.env.AUTH_RECOVERY_BASE_URL = "https://app.example.test";
@@ -933,8 +933,14 @@ test("production recovery delivery requires secure provider URLs and never logs 
 
     process.env.AUTH_RECOVERY_EMAIL_URL = "http://recovery.example.test/send";
     assert.equal(recoveryDelivery.isConfigured("email"), false);
+    process.env.APP_ENV = "development";
+    await assert.rejects(
+      recoveryDelivery.sendPasswordReset({ type: "email", token: "hidden", otp: "000001" }),
+      /delivery is not configured/,
+    );
+    assert.deepEqual(terminal, []);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     if (previousEndpoint === undefined) delete process.env.AUTH_RECOVERY_EMAIL_URL;
     else process.env.AUTH_RECOVERY_EMAIL_URL = previousEndpoint;
     if (previousApiKey === undefined) delete process.env.AUTH_RECOVERY_EMAIL_API_KEY;
@@ -971,16 +977,18 @@ test("forgot-password controller exposes the reset token only in development", a
   };
 
   try {
-    process.env.APP_ENV = "development";
+    process.env.APP_ENV = process.env.NODE_ENV = "development";
     const developmentResponse = await invokeController();
     assert.equal(developmentResponse.body.data.resetToken, "A".repeat(43));
 
-    process.env.APP_ENV = "production";
+    process.env.APP_ENV = process.env.NODE_ENV = "production";
     const productionResponse = await invokeController();
     assert.equal(productionResponse.body.data, null);
     assert.equal(JSON.stringify(productionResponse.body).includes("A".repeat(43)), false);
+    process.env.APP_ENV = "development";
+    assert.equal((await invokeController()).body.data, null);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     authService.forgotPassword = originalForgotPassword;
   }
 });

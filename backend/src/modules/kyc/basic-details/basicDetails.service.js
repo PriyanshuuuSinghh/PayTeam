@@ -3,7 +3,7 @@ import basicDetailsModel from "./basicDetails.model.js";
 import kycOtpStore from "./kycOtpStore.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
-import { getOtpConfig } from "../../../config/env.js";
+import { getOtpConfig, isDevelopmentEnvironment } from "../../../config/env.js";
 
 const BASIC_DETAILS_STEP = 1;
 
@@ -17,7 +17,7 @@ function serviceUnavailable() {
 }
 
 function logDevelopmentFailure(operation, error) {
-  if (process.env.APP_ENV !== "development") return;
+  if (!isDevelopmentEnvironment()) return;
 
   const details = {};
   if (typeof error?.code === "string" && /^[A-Z0-9_]+$/.test(error.code)) {
@@ -222,7 +222,7 @@ async function requestStep1Otp(userId, ipAddress) {
     await connection.beginTransaction();
     const { user, kycCase } = await findStep1Context(connection, userId);
     const details = getSavedBasicDetails(user, kycCase);
-    if (process.env.APP_ENV !== "development") {
+    if (!isDevelopmentEnvironment()) {
       throw serviceUnavailable();
     }
     const secret = getKycOtpSecret();
@@ -277,7 +277,7 @@ async function requestStep1Otp(userId, ipAddress) {
     if (connection) await releaseConnection(connection);
   }
 
-  if (process.env.APP_ENV === "development") {
+  if (isDevelopmentEnvironment()) {
     try {
       console.info(`[PayTeam KYC DEVELOPMENT OTP] ${otp}`);
     } catch {

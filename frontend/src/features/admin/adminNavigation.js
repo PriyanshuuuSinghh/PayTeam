@@ -6,10 +6,10 @@ import {
 export const adminNavigationGroups = [
   { items: [
     { label: "Dashboard", icon: LayoutGrid, path: "/admin/dashboard" },
-    { label: "Analytics", icon: ChartNoAxesColumnIncreasing, path: "/admin/analytics", unavailable: true },
+    { label: "Analytics", icon: ChartNoAxesColumnIncreasing, path: "/admin/analytics" },
   ] },
   { label: "Customer Management", items: [
-    { label: "Users", icon: Users, path: "/admin/users" },
+    { label: "Customers", icon: Users, path: "/admin/users" },
     { label: "KYC Management", icon: ShieldCheck, path: "/admin/kyc" },
   ] },
   { label: "Financial Operations", items: [

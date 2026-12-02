@@ -319,7 +319,7 @@ test("KYC OTP request stores a bound hash and prints only the OTP in development
   const scenario = setupOtpContext();
   const store = createFakeOtpStore();
   const terminal = [];
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   crypto.randomInt = () => 123456;
   console.info = (message) => terminal.push(message);
 
@@ -357,7 +357,7 @@ test("KYC OTP request stores a bound hash and prints only the OTP in development
     assert.equal(JSON.stringify(result).includes(expectedOtpHash), false);
     assert.deepEqual(scenario.connections[0].calls, ["begin", "commit", "release"]);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
     console.info = originalInfo;
     scenario.restore();
@@ -372,19 +372,22 @@ test("KYC OTP request fails closed outside development without logging or return
   const scenario = setupOtpContext();
   const store = createFakeOtpStore();
   const terminal = [];
-  process.env.APP_ENV = "production";
+  process.env.APP_ENV = process.env.NODE_ENV = "production";
   crypto.randomInt = () => 654321;
   console.info = (...args) => terminal.push(args);
 
   try {
-    await assert.rejects(
-      basicDetailsService.requestStep1Otp("52", "203.0.113.10"),
-      (error) => error.statusCode === 503 && error.code === "SERVICE_UNAVAILABLE",
-    );
+    for (const appEnv of ["production", "development"]) {
+      process.env.APP_ENV = appEnv;
+      await assert.rejects(
+        basicDetailsService.requestStep1Otp("52", "203.0.113.10"),
+        (error) => error.statusCode === 503 && error.code === "SERVICE_UNAVAILABLE",
+      );
+    }
     assert.deepEqual(terminal, []);
     assert.equal(store.state.challenge, null);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
     console.info = originalInfo;
     scenario.restore();
@@ -394,7 +397,7 @@ test("KYC OTP request fails closed outside development without logging or return
 
 test("KYC OTP request requires one saved case and valid saved details", async () => {
   const previousNodeEnv = process.env.APP_ENV;
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   const scenario = setupOtpContext({ cases: [] });
   let issued = false;
   const storeRestore = replaceStoreMethods({
@@ -408,7 +411,7 @@ test("KYC OTP request requires one saved case and valid saved details", async ()
     assert.equal(issued, false);
     assert.deepEqual(scenario.connections[0].calls, ["begin", "rollback", "release"]);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     scenario.restore();
     storeRestore();
   }
@@ -430,13 +433,13 @@ test("KYC OTP request requires one saved case and valid saved details", async ()
     );
     assert.equal(issued, false);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     ambiguousCases.restore();
     ambiguousStore();
   }
 
   const missingDetails = setupOtpContext({ userOverrides: { address: "" } });
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   const missingStore = replaceStoreMethods({
     issueChallenge: async () => { issued = true; return { status: "issued" }; },
   });
@@ -447,7 +450,7 @@ test("KYC OTP request requires one saved case and valid saved details", async ()
     );
     assert.equal(issued, false);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     missingDetails.restore();
     missingStore();
   }
@@ -461,7 +464,7 @@ test("KYC OTP request enforces cooldown and a new request supersedes the prior O
   const store = createFakeOtpStore();
   const terminal = [];
   const otpSequence = [123456, 999999, 654321];
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   crypto.randomInt = () => otpSequence.shift();
   console.info = (message) => terminal.push(message);
 
@@ -485,7 +488,7 @@ test("KYC OTP request enforces cooldown and a new request supersedes the prior O
     const result = await basicDetailsService.verifyStep1Otp("52", "654321", "203.0.113.10");
     assert.equal(result.steps_completed, 3);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
     console.info = originalInfo;
     scenario.restore();
@@ -499,7 +502,7 @@ test("KYC OTP verification completes Step 1 once and recalculates completed prog
   const originalInfo = console.info;
   const scenario = setupOtpContext();
   const store = createFakeOtpStore();
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   crypto.randomInt = () => 123456;
   console.info = () => {};
 
@@ -521,7 +524,7 @@ test("KYC OTP verification completes Step 1 once and recalculates completed prog
     );
     assert.equal(scenario.state.completedCalls, 1);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
     console.info = originalInfo;
     scenario.restore();
@@ -535,7 +538,7 @@ test("KYC OTP verification rejects incorrect and expired codes without completin
   const originalInfo = console.info;
   const scenario = setupOtpContext();
   const store = createFakeOtpStore();
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   crypto.randomInt = () => 123456;
   console.info = () => {};
 
@@ -565,7 +568,7 @@ test("KYC OTP verification rejects incorrect and expired codes without completin
     );
     assert.equal(scenario.state.stepStatus, "in_progress");
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
     console.info = originalInfo;
     scenario.restore();
@@ -579,7 +582,7 @@ test("KYC OTP challenge is scoped to the authenticated user's KYC case", async (
   const originalInfo = console.info;
   const scenario = setupOtpContext();
   const store = createFakeOtpStore();
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   crypto.randomInt = () => 123456;
   console.info = () => {};
 
@@ -592,7 +595,7 @@ test("KYC OTP challenge is scoped to the authenticated user's KYC case", async (
     );
     assert.equal(scenario.state.stepStatus, "in_progress");
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
     console.info = originalInfo;
     scenario.restore();
@@ -602,7 +605,7 @@ test("KYC OTP challenge is scoped to the authenticated user's KYC case", async (
 
 test("KYC OTP Redis failure returns 503 and does not change KYC progress", async () => {
   const previousNodeEnv = process.env.APP_ENV;
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   const scenario = setupOtpContext();
   const storeRestore = replaceStoreMethods({
     issueChallenge: async () => { throw new Error("Redis unavailable"); },
@@ -615,7 +618,7 @@ test("KYC OTP Redis failure returns 503 and does not change KYC progress", async
     assert.equal(scenario.state.stepStatus, "in_progress");
     assert.deepEqual(scenario.connections[0].calls, ["begin", "rollback", "release"]);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     scenario.restore();
     storeRestore();
   }
@@ -627,7 +630,7 @@ test("KYC MySQL failure releases the Redis verification claim for safe retry", a
   const originalInfo = console.info;
   const scenario = setupOtpContext({ completeError: new Error("SQL failure") });
   const store = createFakeOtpStore();
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   crypto.randomInt = () => 123456;
   console.info = () => {};
 
@@ -642,7 +645,7 @@ test("KYC MySQL failure releases the Redis verification claim for safe retry", a
     assert.equal(store.state.challenge.attempts, 0);
     assert.deepEqual(scenario.connections.at(-1).calls, ["begin", "rollback", "release"]);
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
     console.info = originalInfo;
     scenario.restore();
@@ -656,7 +659,7 @@ test("concurrent KYC OTP verification requests complete Step 1 only once", async
   const originalInfo = console.info;
   const scenario = setupOtpContext();
   const store = createFakeOtpStore();
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   crypto.randomInt = () => 123456;
   console.info = () => {};
 
@@ -671,7 +674,7 @@ test("concurrent KYC OTP verification requests complete Step 1 only once", async
     assert.equal(scenario.state.completedCalls, 1);
     assert.equal(scenario.state.stepStatus, "completed");
   } finally {
-    process.env.APP_ENV = previousNodeEnv;
+    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
     console.info = originalInfo;
     scenario.restore();
@@ -746,7 +749,7 @@ test("KYC OTP fails closed when Redis is not configured instead of using in-memo
   const previousRedisHost = process.env.REDIS_HOST;
   const previousAppEnv = process.env.APP_ENV;
   delete process.env.REDIS_HOST;
-  process.env.APP_ENV = "test";
+  process.env.APP_ENV = process.env.NODE_ENV = "test";
   try {
     await assert.rejects(
       redisConnection.getRedisClient(),
@@ -756,7 +759,7 @@ test("KYC OTP fails closed when Redis is not configured instead of using in-memo
     if (previousRedisHost === undefined) delete process.env.REDIS_HOST;
     else process.env.REDIS_HOST = previousRedisHost;
     if (previousAppEnv === undefined) delete process.env.APP_ENV;
-    else process.env.APP_ENV = previousAppEnv;
+    else process.env.APP_ENV = process.env.NODE_ENV = previousAppEnv;
   }
 });
 
@@ -775,7 +778,7 @@ test("KYC service-unavailable errors retain HTTP 503 without exposing internal d
       return this;
     },
   };
-  process.env.APP_ENV = "development";
+  process.env.APP_ENV = process.env.NODE_ENV = "development";
   console.error = (...args) => logs.push(args);
   try {
     errorHandler(
@@ -797,7 +800,7 @@ test("KYC service-unavailable errors retain HTTP 503 without exposing internal d
   } finally {
     console.error = originalError;
     if (originalNodeEnv === undefined) delete process.env.APP_ENV;
-    else process.env.APP_ENV = originalNodeEnv;
+    else process.env.APP_ENV = process.env.NODE_ENV = originalNodeEnv;
   }
 });
 
@@ -810,7 +813,7 @@ test("production error logs omit diagnostic error codes", () => {
     status() { return this; },
     json(body) { this.body = body; return this; },
   };
-  process.env.APP_ENV = "production";
+  process.env.APP_ENV = process.env.NODE_ENV = "production";
   console.error = (...args) => logs.push(args);
   try {
     const error = new ApiError(503, "Service unavailable", [], "SERVICE_UNAVAILABLE");
@@ -822,7 +825,7 @@ test("production error logs omit diagnostic error codes", () => {
   } finally {
     console.error = originalError;
     if (originalNodeEnv === undefined) delete process.env.APP_ENV;
-    else process.env.APP_ENV = originalNodeEnv;
+    else process.env.APP_ENV = process.env.NODE_ENV = originalNodeEnv;
   }
 });
 

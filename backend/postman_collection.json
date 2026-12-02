@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "AquaPay Complete API Test Suite (Phase 2 KYC & Auth)",
-    "description": "Comprehensive, ordered Postman collection for the AquaPay Backend API. Follows the exact operational onboarding sequence:\n1. SuperAdmin Account Creation & Admin Login (captures adminToken)\n2. Admin creates Retailer Agent Rohan Sharma (captures agentUserId)\n3. Agent Rohan Sharma logs in (captures userToken)\n4. Agent completes all 7 KYC Steps in strict sequence with automatic token chaining.",
+    "description": "Comprehensive, ordered Postman collection for the AquaPay Backend API. Follows the exact operational onboarding sequence:\n1. Admin Login (requires CLI provisioning first) (captures adminToken)\n2. Admin creates Retailer Agent Rohan Sharma (captures agentUserId)\n3. Agent Rohan Sharma logs in (captures userToken)\n4. Agent completes all 7 KYC Steps in strict sequence with automatic token chaining.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -102,50 +102,6 @@
     {
       "name": "02. SuperAdmin Setup & Admin Login",
       "item": [
-        {
-          "name": "POST 1. Create SuperAdmin Account",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const res = pm.response.json();",
-                  "if (pm.response.code === 201 || pm.response.code === 409) {",
-                  "    console.log(\"SuperAdmin account ready for login.\");",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "x-admin-setup-key",
-                "value": "{{adminSetupKey}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"System SuperAdmin\",\n  \"email\": \"{{adminEmail}}\",\n  \"mobile\": \"{{adminMobile}}\",\n  \"companyName\": \"AquaPay Fintech Solutions Private Limited\",\n  \"password\": \"{{adminPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/admin/create",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "admin", "create"]
-            }
-          }
-        },
         {
           "name": "POST 2. SuperAdmin Login (Captures adminToken)",
           "event": [

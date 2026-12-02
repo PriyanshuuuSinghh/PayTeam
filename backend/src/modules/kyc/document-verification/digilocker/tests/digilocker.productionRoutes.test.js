@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import "../../../../../config/env.js";
 
 process.env.APP_ENV = "production";
+process.env.NODE_ENV = "production";
 process.env.IDTO_PROVIDER_MODE = "idto";
 process.env.IDTO_SKIP_XML_SIGNATURE_VERIFICATION = "false";
 process.env.DB_HOST = "127.0.0.1";

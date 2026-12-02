@@ -269,7 +269,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     {!dialog && errorNotice}
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">
-      <thead><tr><th scope="col">Operator</th>
+      <thead><tr><th scope="col">Operator</th><th scope="col">Commission Type</th><th scope="col">Commission Charge</th>
         <th scope="col">Service Charge Type</th><th scope="col">Service Charge</th><th scope="col">Instant Charge Type</th>
         <th scope="col">Instant Charge</th><th scope="col">Coins <details className="scheme-coins-help">
           <summary aria-label="Coins information" title={COINS_HELP}><Info size={14} aria-hidden="true" /></summary>

@@ -1,6 +1,6 @@
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Link, useParams, useSearchParams } from "react-router-dom";
-import { loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager } from "../features/admin/adminPageLoaders";
+import { loadAdminAnalytics, loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager } from "../features/admin/adminPageLoaders";
 import { adminNavigationGroups } from "../features/admin/adminNavigation";
 
 // Route Guards
@@ -16,6 +16,7 @@ const AdminOverview = lazy(loadAdminOverview);
 const AdminDirectory = lazy(loadAdminDirectory);
 const AdminKycReview = lazy(loadAdminKycReview);
 const AdminSchemeManager = lazy(loadAdminSchemeManager);
+const Analytics = lazy(loadAdminAnalytics);
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
@@ -86,6 +87,7 @@ export function AppRoutes() {
           <Route path="settings" element={<UserSettings />} />
           <Route path="kyc" element={<AdminKycPage />} />
           <Route path="schemes/*" element={<AdminSchemeManager />} />
+          <Route path="analytics" element={<Analytics />} />
           {adminNavigationGroups.flatMap(group => group.items.filter(item => item.unavailable).map(item =>
             <Route key={item.path} path={item.path} element={<AdminUnavailable label={item.label} />} />))}
           <Route path="*" element={<AdminUnavailable />} />
