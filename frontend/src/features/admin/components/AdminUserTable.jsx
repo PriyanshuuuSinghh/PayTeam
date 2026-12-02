@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import {
   Search,
   Download,
@@ -11,6 +12,108 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+
+const CUSTOMER_STAT_STYLES = [
+  {
+    card: "border border-[#dce5fb] bg-gradient-to-br from-[#f1f3ff] via-[#f5f6ff] to-[#eef2ff] shadow-[0_7px_14px_rgba(59,86,145,0.13)] hover:shadow-[0_10px_20px_rgba(59,86,145,0.18)]",
+    chart: "#4388f5",
+  },
+  {
+    card: "border border-[#dceee7] bg-gradient-to-br from-[#effaf6] via-[#f3fbf8] to-[#eaf7f1] shadow-[0_7px_14px_rgba(40,116,88,0.12)] hover:shadow-[0_10px_20px_rgba(40,116,88,0.17)]",
+    chart: "#35b779",
+  },
+  {
+    card: "border border-[#f4e2d8] bg-gradient-to-br from-[#fff5f0] via-[#fff8f5] to-[#fff0e9] shadow-[0_7px_14px_rgba(161,103,70,0.12)] hover:shadow-[0_10px_20px_rgba(161,103,70,0.17)]",
+    chart: "#ee8a36",
+  },
+  {
+    card: "border border-[#dceee7] bg-gradient-to-br from-[#effaf6] via-[#f3fbf8] to-[#eaf7f1] shadow-[0_7px_14px_rgba(40,116,88,0.12)] hover:shadow-[0_10px_20px_rgba(40,116,88,0.17)]",
+    chart: "#35b779",
+  },
+];
+
+function AnimatedStatCard({ label, value, index, chartValues }) {
+  const [displayValue, setDisplayValue] = useState(0);
+  const previousValue = useRef(0);
+  const animationFrame = useRef(null);
+  const style = CUSTOMER_STAT_STYLES[index] || CUSTOMER_STAT_STYLES[0];
+  const chartMaximum = Math.max(1, ...(chartValues || []).map((item) => Number(item.value) || 0));
+
+  useEffect(() => {
+    const target = Math.max(0, Number(value) || 0);
+    const start = previousValue.current;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (animationFrame.current !== null) {
+      cancelAnimationFrame(animationFrame.current);
+    }
+
+    if (reduceMotion || start === target) {
+      setDisplayValue(target);
+      previousValue.current = target;
+      return undefined;
+    }
+
+    const duration = 650;
+    let startTime;
+    const animate = (timestamp) => {
+      if (startTime === undefined) startTime = timestamp;
+      const progress = Math.min((timestamp - startTime) / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setDisplayValue(Math.round(start + (target - start) * eased));
+
+      if (progress < 1) {
+        animationFrame.current = requestAnimationFrame(animate);
+      } else {
+        previousValue.current = target;
+        animationFrame.current = null;
+      }
+    };
+
+    animationFrame.current = requestAnimationFrame(animate);
+
+    return () => {
+      if (animationFrame.current !== null) {
+        cancelAnimationFrame(animationFrame.current);
+        animationFrame.current = null;
+      }
+    };
+  }, [value]);
+
+  return (
+    <div
+      className={`customer-stat-card group flex min-h-[130px] min-w-0 items-center justify-between gap-3 rounded-[20px] px-5 py-4 transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-1 ${style.card} motion-safe:animate-[customerStatEnter_420ms_ease-out_both]`}
+      style={{ animationDelay: `${index * 85}ms` }}
+    >
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-bold leading-5 tracking-tight text-slate-900">{label}</p>
+        <p className="mt-1 text-[32px] leading-[1.05] font-extrabold tabular-nums tracking-tight text-slate-950" aria-live="polite">
+          {displayValue.toLocaleString("en-IN")}
+        </p>
+        <p className="mt-2 text-[13px] font-medium leading-4 text-slate-700">Current directory</p>
+      </div>
+      <svg
+        className="h-12 w-[76px] shrink-0 self-center"
+        viewBox="0 0 76 48"
+        role="img"
+        aria-label={`${chartValues?.[0]?.label || label}: ${Number(chartValues?.[0]?.value || 0).toLocaleString("en-IN")}; ${chartValues?.[1]?.label || "Other"}: ${Number(chartValues?.[1]?.value || 0).toLocaleString("en-IN")}`}
+      >
+        <line x1="3" y1="43" x2="73" y2="43" stroke="#cbd5e1" strokeWidth="1" />
+        {(chartValues || []).slice(0, 2).map((item, barIndex) => {
+          const amount = Math.max(0, Number(item.value) || 0);
+          const height = (amount / chartMaximum) * 35;
+          const x = barIndex === 0 ? 18 : 44;
+          return (
+            <g key={item.label}>
+              <title>{`${item.label}: ${amount.toLocaleString("en-IN")}`}</title>
+              <rect x={x} y={43 - height} width="15" height={height} rx="2.5" fill={barIndex === 0 ? style.chart : "#cbd5e1"} />
+            </g>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
 
 export function AdminUserTable({
   getCurrentRoleTitle = () => "All Users",
@@ -27,6 +130,7 @@ export function AdminUserTable({
   metricView = false,
   onRefresh,
   isRefreshing = false,
+  customerStats = null,
 }) {
   const navigate = useNavigate();
   return (
@@ -56,6 +160,34 @@ export function AdminUserTable({
         </div>
       </div>
 
+      {customerStats && (
+        <>
+          <style>{`
+            @keyframes customerStatEnter {
+              from { opacity: 0; transform: translateY(10px); }
+              to { opacity: 1; transform: translateY(0); }
+            }
+            @media (prefers-reduced-motion: reduce) {
+              .customer-stat-card { animation: none !important; transition: none !important; }
+            }
+          `}</style>
+          <section aria-label="Customer statistics" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {customerStats.map((stat, index) => {
+              const values = Object.fromEntries(customerStats.map((item) => [item.label, Number(item.value) || 0]));
+              const total = values["Total Customers"] || 0;
+              const active = values["Active Customers"] || 0;
+              const underReview = values["KYC Under Review"] || 0;
+              const verified = values["KYC Verified"] || 0;
+              const chartValues = stat.label === "Total Customers" || stat.label === "Active Customers"
+                ? [{ label: "Active", value: active }, { label: "Inactive", value: Math.max(0, total - active) }]
+                : stat.label === "KYC Under Review"
+                ? [{ label: "Under review", value: underReview }, { label: "Other KYC", value: Math.max(0, total - underReview) }]
+                : [{ label: "Verified", value: verified }, { label: "Not verified", value: Math.max(0, total - verified) }];
+              return <AnimatedStatCard key={stat.label} label={stat.label} value={stat.value} index={index} chartValues={chartValues} />;
+            })}
+          </section>
+        </>
+      )}
       {/* ── All Users Table Panel Container (User Dashboard Style) ── */}
       <div className="admin-glass-card overflow-hidden rounded-2xl border">
         {/* Search & Filter Toolbar */}

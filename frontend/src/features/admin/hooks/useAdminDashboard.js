@@ -172,6 +172,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
 
     // Real Data & Stats
     filteredMembers,
+    directoryUsers: users,
     isLoadingUsers: directory.isLoading,
     lastUserLoad: directory.data ? { roleId: key } : null,
     userLoadError: directory.error ? {

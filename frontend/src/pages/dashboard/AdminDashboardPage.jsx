@@ -31,6 +31,7 @@ export default function AdminDashboardPage() {
     permittedRoles,
     // Real Data & Stats
     filteredMembers,
+    directoryUsers,
     isLoadingUsers,
     lastUserLoad,
     userLoadError,
@@ -53,6 +54,22 @@ export default function AdminDashboardPage() {
   const directoryKey = metricParams ? new URLSearchParams(metricParams).toString() : directoryRoleId;
   const defaultDirectory = !requestedRoleId && !metricParams;
   const metricTitle = customerMetric === 'active' ? 'Active Customers' : 'New Customer Signups';
+  const customerStats = useMemo(() => {
+    const customers = (directoryUsers || []).filter(member => Number(member.role_id) === 2);
+    const isVerified = member => ['verified', 'completed', 'approved'].includes(
+      String(member.kyc?.status || '').toLowerCase()
+    );
+    const isUnderReview = member => ['submitted', 'under_review'].includes(
+      String(member.kyc?.status || '').toLowerCase()
+    );
+
+    return [
+      { label: 'Total Customers', value: customers.length },
+      { label: 'Active Customers', value: customers.filter(member => String(member.status || '').toLowerCase() === 'active').length },
+      { label: 'KYC Under Review', value: customers.filter(isUnderReview).length },
+      { label: 'KYC Verified', value: customers.filter(isVerified).length },
+    ];
+  }, [directoryUsers]);
   const previousDirectoryRef = useRef(directoryRoleId);
 
   useEffect(() => {
@@ -94,6 +111,7 @@ export default function AdminDashboardPage() {
               loadError={userLoadError?.roleId === directoryKey ? userLoadError.message : undefined}
               selectedRoleId={metricParams ? '' : directoryRoleId}
               metricView={Boolean(metricParams) || defaultDirectory}
+              customerStats={defaultDirectory && lastUserLoad?.roleId === directoryKey ? customerStats : null}
             /></>
 
       </Suspense>
