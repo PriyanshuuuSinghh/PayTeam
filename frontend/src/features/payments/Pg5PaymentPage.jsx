@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { getPaymentOverview, previewPayment, initiatePayment, getPayment, verifyPayment } from "./pg5Api";
+import { isRoundAmount, nearbyAmounts } from "./pg5AmountOptions";
+import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines } from "./pg5Invoice";
 
 const route = "/user/payments/add-money";
-const terminal = status => ["SUCCESS", "FAILED", "REVERSED"].includes(status);
+
 const validAmount = value => /^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(value) && Number(value) > 0;
 const errorText = error => {
   const code = error?.response?.data?.code;
+  if (code === "PG5_TEST_ONLY") return "Live checkout is restricted to the authorized development test account.";
+  if (code === "PG5_TEST_AMOUNT_LIMIT") return "Initiation testing is limited to ₹20. Choose a smaller amount.";
+  if (code === "PG5_NON_ROUND_AMOUNT_REQUIRED") return "Choose one of the nearby payment amounts first.";
   if (code === "PG5_PREVIEW_STALE" || code === "PG5_PRICING_CHANGED") return "Pricing or eligibility changed. Review a fresh preview before paying.";
   if (code === "PG5_RECONCILIATION_REQUIRED") return "The payment outcome is not confirmed. Check the existing order; do not pay again.";
   if (error?.response?.status === 429) return "Please wait before checking again.";
@@ -19,26 +24,38 @@ function readAttempt(key) {
   try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; }
 }
 function Amounts({ data, quote = false }) {
+  if (data.methods) return <div className="space-y-3">
+    <p className="font-medium">Exact amount: ₹{data.amount} · {data.settlementType === "INSTANT" ? "Instant" : "T+1"}</p>
+    <p className="text-sm">Your actual method is chosen on the hosted checkout. Only configured methods have a displayed estimate.</p>
+    {data.methods.map(method => <div key={method.operator.id} className="rounded-xl border border-slate-400/40 p-3 space-y-2 text-sm">
+      <strong>{method.operator.name}</strong>
+      <div className="flex justify-between"><span>Service charge</span><span>₹{method.serviceCharge}</span></div>
+      {data.settlementType === "INSTANT" && <div className="flex justify-between"><span>Instant charge</span><span>₹{method.instantCharge}</span></div>}
+      <div className="flex justify-between"><span>Expected wallet credit</span><strong>₹{method.walletCredit}</strong></div>
+      <div className="flex justify-between"><span>Expected coins</span><span>{method.coinsEarned}</span></div>
+    </div>)}
+    <p className="text-sm" role="note">Development initiation test only. Cancel at the gateway; no wallet or coins will be credited automatically.</p>
+  </div>;
   return <dl className="space-y-2 text-sm">
-    <div className="flex justify-between gap-4"><dt>Amount paid{quote ? " (proposed)" : " / requested"}</dt><dd>₹{data.amount}</dd></div>
+    <div className="flex justify-between gap-4"><dt>{!quote && invoiceStatus(data) === "SUCCESS" ? "Amount paid" : "Requested amount"}</dt><dd>₹{data.amount}</dd></div>
     <div className="flex justify-between gap-4"><dt>{quote ? "Service charge" : "Total deductions"}</dt><dd>₹{quote ? data.serviceCharge : data.totalDeductions}</dd></div>
     {quote && <div className="flex justify-between gap-4"><dt>Instant charge</dt><dd>₹{data.instantCharge}</dd></div>}
-    <div className="flex justify-between gap-4"><dt>{quote || data.status !== "SUCCESS" ? "Expected wallet credit" : "Wallet credit"}</dt><dd className="font-semibold">₹{data.walletCredit}</dd></div>
-    <div className="flex justify-between gap-4"><dt>{quote || data.status !== "SUCCESS" ? "Expected coins" : "Coins earned"}</dt><dd>{data.coinsEarned}</dd></div>
+    <div className="flex justify-between gap-4"><dt>{quote || invoiceSettlement(data) !== "Wallet credited" ? "Expected wallet credit" : "Wallet credit"}</dt><dd className="font-semibold">{data.walletCredit == null ? "Not confirmed" : "₹" + data.walletCredit}</dd></div>
+    <div className="flex justify-between gap-4"><dt>{quote || invoiceSettlement(data) !== "Wallet credited" ? "Expected coins" : "Coins earned"}</dt><dd>{data.coinsEarned ?? "Not confirmed"}</dd></div>
     {!quote && data.cashback !== "0.00" && <div className="flex justify-between gap-4"><dt>Cashback</dt><dd>₹{data.cashback}</dd></div>}
   </dl>;
 }
 async function downloadReceipt(data) {
-  if (data.status !== "SUCCESS") return;
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF();
-  pdf.setFontSize(20); pdf.text("PayTeam payment receipt", 18, 24);
+  pdf.setFontSize(20); pdf.text("PayTeam payment invoice", 18, 24);
   pdf.setFontSize(11);
-  const rows = ["Status: SUCCESS (verified)", "Reference: " + data.request_id,
-    "Amount paid: INR " + data.amount, "Deductions: INR " + data.totalDeductions,
-    "Wallet credit: INR " + data.walletCredit, "Coins earned: " + data.coinsEarned,
-    "Cashback: INR " + data.cashback, "Payment gateway: Silver PG 5"];
-  rows.forEach((line, index) => pdf.text(line, 18, 40 + index * 9));
+  let y = 40;
+  for (const line of invoiceLines(data)) {
+    const lines = pdf.splitTextToSize(line, 174);
+    if (y + lines.length * 6 > 275) { pdf.addPage(); y = 24; }
+    pdf.text(lines, 18, y); y += lines.length * 6 + 3;
+  }
   pdf.save("PayTeam-" + data.request_id.replace(/[^A-Za-z0-9_-]/g, "_") + ".pdf");
 }
 export default function Pg5PaymentPage() {
@@ -46,10 +63,14 @@ export default function Pg5PaymentPage() {
   const owner = user?.id == null ? null : String(user.id);
   const key = owner ? "payteam:pg5:attempt:" + owner : null;
   const [params] = useSearchParams();
+  const location = useLocation();
+  const invoiceRoute = location.pathname === "/user/payments/invoice";
   const requestId = params.get("requestId");
-  const history = params.get("history") === "1";
+  const history = !requestId && params.get("history") === "1";
   const navigate = useNavigate();
   const [amount, setAmount] = useState("");
+  const [settlementType, setSettlementType] = useState("");
+  const [suggestions, setSuggestions] = useState([]);
   const [quote, setQuote] = useState(null);
   const [data, setData] = useState(null);
   const [overview, setOverview] = useState(null);
@@ -69,8 +90,18 @@ export default function Pg5PaymentPage() {
   }
   useEffect(() => { setAttempt(key ? readAttempt(key) : null); }, [key, requestId]);
   useEffect(() => {
-    setData(null); setOverview(null); setError("");
     if (!owner) return;
+    if (requestId && !invoiceRoute) {
+      navigate(invoicePath(requestId), { replace: true });
+    } else if (!requestId && !history) {
+      const saved = readAttempt(key)?.requestId;
+      if (saved) navigate(invoicePath(saved), { replace: true });
+      else if (invoiceRoute) navigate(route + "?history=1", { replace: true });
+    }
+  }, [owner, key, requestId, invoiceRoute, history, navigate]);
+  useEffect(() => {
+    setData(null); setOverview(null); setError("");
+    if (!owner || (requestId && !invoiceRoute) || (invoiceRoute && !requestId)) return;
     const controller = new AbortController();
     const session = current.current;
     let timer, wake, stopped = false;
@@ -84,26 +115,27 @@ export default function Pg5PaymentPage() {
         let value = await getPayment(requestId, controller.signal);
         if (!active()) return;
         setData(value);
-        if (terminal(value.status)) {
+        if (invoiceIsFinal(value)) {
           if (readAttempt(key)?.requestId === requestId) remember(null);
           return;
         }
         // Bounded provider checks; the server validates status and settles atomically.
-        for (let i = 0; i < 3 && value.status === "PENDING" && active(); i++) {
-          await new Promise(resolve => { wake = resolve; timer = setTimeout(resolve, 12000); });
+        for (let i = 0; i < 3 && invoiceCanVerify(value) && active(); i++) {
+          if (i > 0) await new Promise(resolve => { wake = resolve; timer = setTimeout(resolve, 12000); });
           if (!active()) return;
           try { value = await verifyPayment(requestId, controller.signal); }
           catch (failure) { if (active()) setError(errorText(failure)); return; }
           if (!active()) return;
           setData(value); setError("");
-          if (terminal(value.status)) { if (readAttempt(key)?.requestId === requestId) remember(null); return; }
+          if (invoiceIsFinal(value)) { if (readAttempt(key)?.requestId === requestId) remember(null); return; }
         }
       } catch (failure) { if (active()) setError(errorText(failure)); }
     }
     void load();
     return () => { stopped = true; clearTimeout(timer); wake?.(); controller.abort(); };
-  }, [owner, requestId, history]);
-  function updateAmount(value) { setAmount(value); setQuote(null); setError(""); }
+  }, [owner, requestId, history, invoiceRoute]);
+  function updateAmount(value) { setAmount(value); setSuggestions(nearbyAmounts(value)); setQuote(null); setError(""); }
+  function chooseSettlement(value) { setSettlementType(value); setAmount(""); setSuggestions([]); setQuote(null); setError(""); }
   async function action(work) {
     if (lock.current || !owner) return;
     lock.current = true; setBusy(true); setError("");
@@ -113,18 +145,19 @@ export default function Pg5PaymentPage() {
     finally { lock.current = false; setBusy(false); }
   }
   const review = () => action(async session => {
-    const value = await previewPayment(amount);
+    const value = await previewPayment(amount, settlementType);
     if (sameSession(session)) setQuote(value);
   });
   const pay = () => action(async session => {
     let next = readAttempt(key);
-    if (next?.requestId && next.requestId !== requestId) { navigate(route + "?requestId=" + encodeURIComponent(next.requestId)); return; }
+    if (next?.requestId && next.requestId !== requestId) { navigate(invoicePath(next.requestId)); return; }
     if (!next) {
       if (!quote) return;
-      next = { amount: quote.amount, pricingFingerprint: quote.pricingFingerprint, key: crypto.randomUUID() };
+      next = { amount: quote.amount, settlementType: quote.settlementType, pricingFingerprint: quote.pricingFingerprint, key: crypto.randomUUID() };
       // Persist before sending; a timeout must retain the exact same idempotency key.
       remember(next);
     }
+    if (!next.settlementType) { setError("This attempt uses the retired pricing flow. Check its transaction history; do not create a replacement payment."); return; }
     let value;
     try { value = await initiatePayment(next); }
     catch (failure) {
@@ -138,41 +171,54 @@ export default function Pg5PaymentPage() {
       const url = new URL(value.payment_url);
       if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) throw new Error("Invalid checkout URL");
       window.location.assign(url.toString());
-    } else navigate(route + "?requestId=" + encodeURIComponent(value.request_id));
+    } else navigate(invoicePath(value.request_id));
   });
   const refresh = () => action(async session => {
     const value = await verifyPayment(requestId);
     if (!sameSession(session)) return;
     setData(value);
-    if (terminal(value.status) && readAttempt(key)?.requestId === requestId) remember(null);
+    if (invoiceIsFinal(value) && readAttempt(key)?.requestId === requestId) remember(null);
   });
   return <div className="ptg-dashboard space-y-4">
     <Link className="ptg-pill" to="/user/dashboard">Back to dashboard</Link>
     <section className="ptg-panel p-5 space-y-4 max-w-2xl" aria-busy={busy}>
-      <h1 className="text-xl font-semibold">{requestId ? "Payment status" : history ? "Recent Add Money transactions" : "Add Money"}</h1>
+      <h1 className="text-xl font-semibold">{requestId ? "Payment invoice" : history ? "Recent Add Money transactions" : "Add Money"}</h1>
       {error && <p role="alert" className="text-sm">{error}</p>}
       {requestId ? <>{data?.request_id === requestId ? <>
         <p className="text-sm break-all">Reference: {data.request_id}</p>
-        <p role="status" className="font-semibold">{data.reconciliation_required ? "Verification required" : data.status === "SUCCESS" ? "Payment successful" : data.status === "FAILED" ? "Payment failed" : data.status}</p>
+        <p role="status" className="font-semibold">Payment: {invoiceStatus(data)}</p>
+        <p className="text-sm">Settlement: {invoiceSettlement(data)}</p>
+        {invoiceStatus(data) === "PENDING" && <p>Payment is pending verification. Closing or cancelling checkout does not by itself confirm failure.</p>}
+        {data.reconciliation_required && <p className="text-sm">This transaction requires verification or reconciliation. Do not pay again for this order.</p>}
         <Amounts data={data} />
-        {data.status !== "SUCCESS" && <p>No new credit is shown as completed until the backend verifies success.</p>}
-        {!terminal(data.status) && <button type="button" className="ptg-pill" disabled={busy || data.status === "INITIATED"} onClick={refresh}>Verify payment</button>}
-        {data.status === "PENDING" && attempt?.requestId === requestId && !data.reconciliation_required && <button type="button" className="ptg-pill" disabled={busy} onClick={pay}>Resume checkout</button>}
-        {data.status === "SUCCESS" && !data.reconciliation_required && <div className="flex flex-wrap gap-3">
-          <button type="button" className="ptg-pill" disabled={busy} onClick={() => action(() => downloadReceipt(data))}>Download receipt</button>
-          <button type="button" className="ptg-pill" onClick={() => window.print()}>Print receipt</button>
-        </div>}
+        {invoiceCanVerify(data) && <button type="button" className="ptg-pill" disabled={busy} onClick={refresh}>Verify payment</button>}
+        {invoiceCanVerify(data) && attempt?.requestId === requestId && !data.reconciliation_required && <button type="button" className="ptg-pill" disabled={busy} onClick={pay}>Resume checkout</button>}
+        <div className="flex flex-wrap gap-3">
+          <button type="button" className="ptg-pill" disabled={busy} onClick={() => action(() => downloadReceipt(data))}>Download invoice</button>
+          <button type="button" className="ptg-pill" onClick={() => window.print()}>Print invoice</button>
+        </div>
       </> : <p role="status">{error ? "Payment not confirmed." : "Loading payment…"}</p>}</> : history ? <>
-        {overview ? <><p>Wallet balance: ₹{overview.balance}</p>{overview.transactions.length ? <div className="space-y-2">{overview.transactions.map(row => <Link key={row.transactionId} className="ptg-pill flex justify-between gap-2" to={route + "?requestId=" + encodeURIComponent(row.request_id)}><span>₹{row.amount}</span><span>{row.status}</span></Link>)}</div> : <p>No Add Money transactions yet.</p>}</> : <p>{error ? "History unavailable." : "Loading history…"}</p>}
+        {overview ? <><p>Wallet balance: ₹{overview.balance}</p>{overview.transactions.length ? <div className="space-y-2">{overview.transactions.map(row => <Link key={row.transactionId} className="ptg-pill flex justify-between gap-2" to={invoicePath(row.request_id)}><span>₹{row.amount}</span><span>{invoiceStatus(row)} · {invoiceSettlement(row)}</span></Link>)}</div> : <p>No Add Money transactions yet.</p>}</> : <p>{error ? "History unavailable." : "Loading history…"}</p>}
       </> : attempt ? <>
         <p>There is an existing payment attempt for ₹{attempt.amount}. Check it before creating another order.</p>
         <button type="button" className="ptg-pill" disabled={busy} onClick={pay}>{busy ? "Checking…" : "Resume existing payment"}</button>
       </> : <>
+        <fieldset className="space-y-2"><legend className="font-medium">Choose wallet loading type</legend>
+          <div className="grid gap-3 sm:grid-cols-2">{[{id:"INSTANT",name:"Instant",detail:"Service charge + configured instant charge"},{id:"T_PLUS_1",name:"T+1",detail:"Service charge only"}].map(option =>
+            <button key={option.id} type="button" disabled={busy} aria-pressed={settlementType === option.id}
+              onClick={() => chooseSettlement(option.id)} className={`rounded-xl border p-4 text-left ${settlementType === option.id ? "border-blue-600 bg-blue-500/10" : "border-slate-400/40"}`}>
+              <strong className="block">{option.name}</strong><span className="text-xs">{option.detail}</span></button>)}</div>
+        </fieldset>
+        {settlementType && <>
         <label className="block text-sm font-medium" htmlFor="pg5-amount">Enter amount (₹)</label>
         <input id="pg5-amount" inputMode="decimal" value={amount} disabled={busy} onChange={event => updateAmount(event.target.value)} className="w-full rounded-xl border border-slate-400 bg-transparent p-3" placeholder="1000.00" />
         <div className="flex flex-wrap gap-2">{[100,500,1000,2000].map(value => <button key={value} type="button" className="ptg-pill" disabled={busy} onClick={() => updateAmount(String(value))}>₹{value}</button>)}</div>
-        {quote ? <><Amounts data={quote} quote/><button type="button" className="ptg-add-money" disabled={busy} onClick={pay}>{busy ? "Creating payment…" : "Pay ₹" + quote.amount}</button></> : <button type="button" className="ptg-pill" disabled={busy || !validAmount(amount)} onClick={review}>{busy ? "Checking pricing…" : "Review charges"}</button>}
-        <p className="text-xs">Charges and availability are calculated by PayTeam's server. No money is credited until the provider confirms success.</p>
+        {isRoundAmount(amount) && <div className="space-y-2"><p className="text-sm">Choose a nearby exact amount:</p><div className="flex flex-wrap gap-2">{suggestions.map(value => <button key={value} type="button" disabled={busy} className="ptg-pill" onClick={() => updateAmount(value)}>₹{value}</button>)}</div></div>}
+        {quote ? <><Amounts data={quote} quote/>{Number(quote.amount) > Number(quote.maxTestAmount) && <p role="status">Live initiation testing is limited to ₹{quote.maxTestAmount}.</p>}
+          <button type="button" className="ptg-add-money" disabled={busy || Number(quote.amount) > Number(quote.maxTestAmount)} onClick={pay}>{busy ? "Creating payment…" : "Open test checkout · ₹" + quote.amount}</button></> :
+          <button type="button" className="ptg-pill" disabled={busy || !validAmount(amount) || isRoundAmount(amount)} onClick={review}>{busy ? "Checking pricing…" : "Review charges"}</button>}
+        </>}
+        <p className="text-xs">Charges are calculated by PayTeam’s server. Test checkout does not automatically settle funds.</p>
       </>}
       <Link className="ptg-pill" to={history ? route : route + "?history=1"}>{history ? "Add Money" : "View recent transactions"}</Link>
     </section>

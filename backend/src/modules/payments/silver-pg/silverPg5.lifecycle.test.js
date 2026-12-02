@@ -10,6 +10,7 @@ const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOK
   NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "synthetic-pg5-service" };
 const userId = "52", requestId = "PG5-test-order-0001", idempotencyKey = "PG5-idem-key-0001", orderId = "PROVIDER-ORDER-1";
 const input = { userId, amount: "100.00", idempotencyKey };
+const formatStoredAmount = value => `${BigInt(value)/100n}.${String(BigInt(value)%100n).padStart(2,"0")}`;
 const customer = { schemeId: "7", name: "Test Customer", email: "test@example.com", mobile: "+919999999999" };
 const pricingRow = { versionId: "9", versionNumber: 1, serviceCode: "Silver 5", operatorCode: "PG5_CHECKOUT",
   approved: 1, configured: 1, charge: { type: "flat", value: "8.00" }, cashback: { type: "disabled" },
@@ -31,6 +32,11 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
     if (failAt === "coin-ledger" && normalized.startsWith("INSERT INTO coin_ledger_entries")) throw Error("synthetic coin-ledger failure");
     if (normalized.startsWith("SELECT u.name")) return [eligible && args[0] === userId ? [{ ...customer }] : []];
     if (normalized.startsWith("SELECT CAST(service.id AS CHAR) AS serviceId")) {
+      if (args.length === 3) {
+        assert.deepEqual(args, ["Silver 5", "SILVER_PG_5", "7"]);
+        assert.match(normalized, /op.code <> 'PG5_CHECKOUT'/);
+        return [pricingEligible ? [{ serviceId:"31", operatorId:"32", operatorCode:"UPI", operatorName:"UPI" }] : []];
+      }
       assert.deepEqual(args, ["Silver 5", "PG5_CHECKOUT", "SILVER_PG_5", "7"]);
       assert.match(normalized, /g.callback_auth_confirmed = 1/);
       assert.match(normalized, /FOR SHARE$/);
@@ -39,7 +45,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
     if (normalized.startsWith("SELECT CAST(version.id AS CHAR) AS versionId")) {
       assert.deepEqual(args, ["31", "32", "7"]);
       assert.match(normalized, /LIMIT 2 FOR SHARE$/);
-      return [[{ ...pricingRow }]];
+      return [[{ ...pricingRow, ...(trace.some(item => item.sql?.includes("op.code <> 'PG5_CHECKOUT'")) ? {operatorCode:"UPI", instantCharge:{type:"percentage",value:"1"}} : {}) }]];
     }
     if (normalized.startsWith("SELECT CAST(id AS CHAR) AS id")) {
       const byKey = normalized.includes("AND idempotency_key = ?");
@@ -53,7 +59,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
       state.payment = { id: "1", user_id: owner, request_id: reference, idempotency_key: key, idempotency_payload_hash: hash,
         gateway_code: gateway, requested_amount_paise: requested, payable_amount_paise: payable, wallet_credit_paise: credit,
         cashback_paise: cashback, reward_points: points, coins_earned: coins, status: "INITIATED", currency: "INR", provider_order_id: null,
-        payment_link: null, reconciliation_required: 1 };
+        payment_link: null, reconciliation_required: 1, calculation_snapshot: JSON.parse(args[14]), provider_response: null };
       assert.equal(JSON.parse(args[14]).schemeVersion.id, "9");
       return [{ affectedRows: 1 }];
     }
@@ -71,6 +77,10 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
     if (normalized.startsWith("INSERT INTO reward_ledger_entries")) { state.points.push(args); return [{ affectedRows: 1 }]; }
     if (normalized.startsWith("INSERT INTO coin_ledger_entries")) { state.coins.push(args); return [{ affectedRows: 1 }]; }
     if (normalized.startsWith("UPDATE user_wallets SET mainbalance")) { state.balance = args[0]; return [{ affectedRows: 1 }]; }
+    if (normalized.startsWith("UPDATE payment_transactions SET provider_response = ?, reconciliation_required = 1")) {
+      Object.assign(state.payment, { provider_response: JSON.parse(args[0]), reconciliation_required: 1 });
+      return [{affectedRows:1}];
+    }
     if (normalized.startsWith("UPDATE payment_transactions SET status = ?, provider_response")) {
       Object.assign(state.payment, { status: args[0], reconciliation_required: 0 });
       return [{ affectedRows: 1 }];
@@ -85,6 +95,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
   } };
   const repository = createSilverPg5Repository(db);
   const calculator = { async calculate(args) {
+    if (args.context.settlementType !== undefined) return repository.calculate(args);
     assert.deepEqual(args, { customerId: userId, serviceCode: "ADD_MONEY", requestedAmount: "100.00", context: { gatewayCode: "SILVER_PG_5" } });
     return { ...calculation, ...calculationOverride, selectedGateway: { ...calculation.selectedGateway, operationallyAvailable: gatewayAvailable } };
   } };
@@ -95,13 +106,14 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
       assert.ok(trace.some(item => item.sql === "COMMIT"), "initiation must follow a committed transaction");
       if (providerError) throw Error("synthetic network timeout");
       return new Response(JSON.stringify({ statuscode: initiation === "FAILED" ? "TXF" : "TXN", order_id: orderId,
-        amount: "100.00", payment_link: initiation === "FAILED" ? "" : "https://checkout.example/pay/1" }));
+        amount: body.amount, payment_link: initiation === "FAILED" ? "" : "https://checkout.example/pay/1" }));
     }
     assert.equal(url, "https://api.nixasoft.in/api/service/check-status");
-    return new Response(JSON.stringify({ ...evidence, status, service: env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE,
+    return new Response(JSON.stringify({ ...evidence, amount: formatStoredAmount(state.payment.payable_amount_paise), status, service: env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE,
       mode: "UPI", settlement_amount: "97.00" }));
   } });
-  const service = createSilverPg5Service({ repository, calculator, provider, requestId: () => requestId });
+  const service = createSilverPg5Service({ repository, calculator, provider, requestId: () => requestId,
+    env: { ...settings, APP_ENV:"development", NODE_ENV:"development", PAYTEAM_SILVER_PG5_ROUTES_ENABLED:"true", PAYTEAM_PG5_INITIATION_TEST_ENABLED:"true", PAYTEAM_PG5_INITIATION_TEST_USER_ID:userId } });
   return { service, repository, network, trace, state: () => state };
 }
 
@@ -207,7 +219,7 @@ test("coin-ledger failure rolls back verified settlement atomically", async () =
   assert.equal(f.state().coins.length, 0);
 });
 
-test("PG5 uses shared rate, gross-inclusive deduction and coin multiplier; commission is audit only", () => {
+test("PG5 uses shared rate, gross-inclusive deduction and coin multiplier; historical commission is ignored", () => {
   const result = buildPg5Calculation("7", "31", "32", { ...pricingRow,
     charge: { type: "percentage", value: "1.5" }, commission: { type: "percentage", value: "2" },
   }, "1000.00");
@@ -215,7 +227,7 @@ test("PG5 uses shared rate, gross-inclusive deduction and coin multiplier; commi
   assert.equal(result.totalCharges, "15.00");
   assert.equal(result.netMainWalletCredit, "985.00");
   assert.equal(result.coinsEarned, "500.000000");
-  assert.deepEqual(result.commission, { amount: "20.00", treatment: "NOT_SETTLED" });
+  assert.deepEqual(result.commission, { amount: "0.00", treatment: "NOT_SETTLED" });
 });
 
 test("PG5 supports shared slab/flat rates and blocks unapproved instant and cashback fees", () => {
@@ -259,4 +271,30 @@ test("already-created legacy transactions retain stored cashback and reward sett
   assert.equal(payment.status, "PENDING");
   assert.equal(payment.totalDeductions, "8.00");
   assert.equal(f.network.length, 1);
+});
+
+
+test("hosted method pricing previews both settlement types and live initiation never credits test orders", async () => {
+  const f=fixture();
+  const delayed=await f.service.preview({userId,amount:"11.00",settlementType:"T_PLUS_1"});
+  const instant=await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
+  assert.equal(delayed.methods[0].serviceCharge,"8.00");
+  assert.equal(delayed.methods[0].instantCharge,"0.00");
+  assert.equal(instant.methods[0].instantCharge,"0.11");
+  assert.equal(instant.methods[0].walletCredit,"2.89");
+  assert.notEqual(delayed.pricingFingerprint,instant.pricingFingerprint);
+  const selection={userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:instant.pricingFingerprint};
+  await assert.rejects(f.service.initiate({...selection,pricingFingerprint:delayed.pricingFingerprint}),{code:"PG5_PREVIEW_STALE"});
+  await assert.rejects(f.service.initiate({...selection,userId:"99"}),{code:"PG5_TEST_ONLY"});
+  assert.equal(f.network.length,0);
+  const created=await f.service.initiate(selection);
+  assert.equal(created.status,"PENDING"); assert.equal(created.walletCredit,null);
+  assert.equal(f.network[0].body.amount,"11.00");
+  assert.equal(f.state().payment.wallet_credit_paise,"0");
+  const result=await f.service.refresh({userId,requestId});
+  assert.equal(result.providerStatus,"SUCCESS"); assert.equal(result.settlementStatus,"HELD");
+  assert.equal(result.walletCredit,null); assert.equal(result.reconciliation_required,true);
+  assert.equal(f.state().balance,"10.00"); assert.equal(f.state().ledger.length,0); assert.equal(f.state().coins.length,0);
+  const again=await f.service.refresh({userId,requestId}); assert.equal(again.settlementStatus,"HELD");
+  assert.equal(f.network.length,2);
 });

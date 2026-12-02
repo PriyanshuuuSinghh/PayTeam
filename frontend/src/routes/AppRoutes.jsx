@@ -67,6 +67,7 @@ export function AppRoutes() {
           <Route path="/user/settings" element={<Suspense fallback={<p role="status">Loading settings…</p>}><UserSettings /></Suspense>} />
           <Route path="/user/dashboard" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><UserDashboard /></Suspense>} />
           <Route path="/user/payments/add-money" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
+          <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
           <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
         </Route>
         <Route path="/dashboard" element={<Navigate to="/user/dashboard" replace />} />

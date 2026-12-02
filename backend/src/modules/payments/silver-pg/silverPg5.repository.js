@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { parsePricing } from "../../scheme-management/schemePricing.validator.js";
-import { calculatePricing } from "../../scheme-management/pricingEngine.js";
+import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
+import { HOSTED_POLICY, validateHostedSelection, storedHostedCalculation } from "./pg5CheckoutPolicy.js";
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 
 const GATEWAY = "SILVER_PG_5";
@@ -17,7 +18,7 @@ const fields = `CAST(id AS CHAR) AS id, CAST(user_id AS CHAR) AS user_id,
   CAST(wallet_credit_paise AS CHAR) AS wallet_credit_paise,
   CAST(cashback_paise AS CHAR) AS cashback_paise, CAST(reward_points AS CHAR) AS reward_points,
   CAST(coins_earned AS CHAR) AS coins_earned,
-  reconciliation_required, currency, created_at, updated_at`;
+  reconciliation_required, currency, calculation_snapshot, provider_response, created_at, updated_at`;
 const unavailable = () => new ApiError(503, "Payment requires reconciliation", [], "PG5_RECONCILIATION_REQUIRED");
 const denied = () => new ApiError(403, "An active customer with approved KYC, an assigned scheme and a wallet is required", [], "PG5_CUSTOMER_INELIGIBLE");
 const pricingChanged = () => new ApiError(409, "Payment eligibility or pricing changed; request a new quote", [], "PG5_PRICING_CHANGED");
@@ -130,11 +131,46 @@ function createSilverPg5Repository(db) {
     return buildPg5Calculation(schemeId, serviceId, operatorId, row, requestedAmount);
   }
 
+  async function resolveHostedPricing(connection, schemeId, requestedAmount, settlementType) {
+    const amountPaise = validateHostedSelection(requestedAmount, settlementType);
+    // Only real, approved catalogue methods; never the retired gateway-wide placeholder.
+    const [rows] = await connection.execute(`SELECT CAST(service.id AS CHAR) AS serviceId,
+        CAST(op.id AS CHAR) AS operatorId, op.code AS operatorCode, op.name AS operatorName
+      FROM schemes s
+      JOIN services service ON service.code = ? AND service.status = 1
+      JOIN service_operators mapping ON mapping.service_id = service.id AND mapping.status = 1
+      JOIN operators op ON op.id = mapping.operator_id AND op.status = 1 AND op.operator_type IN ('PAYMENT_METHOD','CARD_NETWORK','TRANSFER_CHANNEL')
+      JOIN payment_gateway_configs g ON g.gateway_code = ? AND g.enabled = 1 AND g.endpoint_suffix = 'nixa-silver-5'
+      WHERE s.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND s.status = 1 AND op.code <> 'PG5_CHECKOUT'
+      ORDER BY op.id LIMIT 101 FOR SHARE`, [SERVICE, GATEWAY, schemeId]);
+    if (!rows.length || rows.length > 100) throw pricingChanged();
+    let version = null;
+    const methods = [];
+    for (const entry of rows) {
+      const row = await findPublishedPricing(connection, schemeId, entry.serviceId, entry.operatorId, { lock: true });
+      if (!row || Number(row.approved) !== 1 || Number(row.configured) !== 1 || row.serviceCode !== SERVICE || row.operatorCode !== entry.operatorCode) throw pricingChanged();
+      const identity = { id: String(row.versionId), number: row.versionNumber };
+      if (version && version.id !== identity.id) throw pricingChanged();
+      version = identity;
+      const configuration = parsePricing({ charge: row.charge, cashback: row.cashback,
+        instantCharge: row.instantCharge, coinsMultiplier: row.coinsMultiplier });
+      const pricing = calculateWalletLoadPricing(amountPaise, configuration, settlementType);
+      methods.push({ operator: { id: entry.operatorId, code: entry.operatorCode, name: entry.operatorName },
+        serviceCharge: formatPaise(pricing.serviceChargePaise), instantCharge: formatPaise(pricing.instantChargePaise),
+        totalCharges: formatPaise(pricing.totalChargePaise), walletCredit: formatPaise(pricing.walletCreditPaise),
+        coinsEarned: pricing.coinsEarned, pricingRules: { charge: configuration.charge, instantCharge: configuration.instantCharge, coinsMultiplier: configuration.coinsMultiplier } });
+    }
+    return { policy: HOSTED_POLICY, settlementType, scheme: { id: String(schemeId) }, schemeVersion: version,
+      service: { id: rows[0].serviceId, code: SERVICE }, selectedGateway: { code: GATEWAY, operationallyAvailable: true },
+      currency: "INR", requestedAmount: formatPaise(amountPaise), totalCustomerPayable: formatPaise(amountPaise), methods };
+  }
+
   async function calculate({ customerId, serviceCode, requestedAmount, context }) {
     if (serviceCode !== "ADD_MONEY" || context?.gatewayCode !== GATEWAY) throw pricingChanged();
     return transaction(async (connection) => {
       const customer = await customerFor(customerId, connection, true);
-      return resolvePricing(connection, customer.schemeId, requestedAmount);
+      return context.settlementType === undefined ? resolvePricing(connection, customer.schemeId, requestedAmount) :
+        resolveHostedPricing(connection, customer.schemeId, requestedAmount, context.settlementType);
     });
   }
 
@@ -176,16 +212,20 @@ function createSilverPg5Repository(db) {
         const customer = await customerFor(userId, connection, true);
         if (customer.schemeId !== String(calculation.scheme.id)) throw pricingChanged();
         // Re-read the full published shared pricing under locks before persisting.
-        const fresh = await resolvePricing(connection, customer.schemeId, calculation.requestedAmount);
+        const hosted = calculation.policy === HOSTED_POLICY;
+        const fresh = hosted ? await resolveHostedPricing(connection, customer.schemeId, calculation.requestedAmount, calculation.settlementType) :
+          await resolvePricing(connection, customer.schemeId, calculation.requestedAmount);
         if (JSON.stringify(fresh) !== JSON.stringify(calculation)) throw pricingChanged();
         const requested = decimalPaise(calculation.requestedAmount);
         const payable = decimalPaise(calculation.totalCustomerPayable);
-        const credit = decimalPaise(calculation.netMainWalletCredit);
-        const cashback = decimalPaise(calculation.cashback.amount);
-        const points = unsigned(calculation.rewardPoints);
-        const coins = decimalCoins(calculation.coinsEarned ?? "0");
-        const deductions = decimalPaise(calculation.totalCharges) + decimalPaise(calculation.totalTaxes);
-        if (requested <= 0n || payable !== requested || credit <= 0n || credit + deductions !== requested ||
+        // The actual hosted payment method is not known at initiation. Persist the
+        // entire immutable pricing matrix, with zero allocated wallet/coins until reconciliation.
+        const credit = hosted ? 0n : decimalPaise(calculation.netMainWalletCredit);
+        const cashback = hosted ? 0n : decimalPaise(calculation.cashback.amount);
+        const points = hosted ? 0n : unsigned(calculation.rewardPoints);
+        const coins = hosted ? "0.000000" : decimalCoins(calculation.coinsEarned ?? "0");
+        const deductions = hosted ? 0n : decimalPaise(calculation.totalCharges) + decimalPaise(calculation.totalTaxes);
+        if (requested <= 0n || payable !== requested || (!hosted && (credit <= 0n || credit + deductions !== requested)) ||
             credit + cashback > MAX_WALLET_PAISE || points > 18446744073709551615n) throw pricingChanged();
         await connection.execute(`INSERT INTO payment_transactions
           (request_id, idempotency_key, idempotency_payload_hash, user_id, scheme_id, scheme_version_id,
@@ -194,7 +234,8 @@ function createSilverPg5Repository(db) {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'INR', 'INITIATED', ?, ?, 1)`,
         [requestId, key, payloadHash, userId, customer.schemeId, calculation.schemeVersion.id, GATEWAY,
           requested.toString(), payable.toString(), credit.toString(), cashback.toString(), points.toString(), coins,
-          JSON.stringify({ charges: calculation.charges, taxes: calculation.taxes, totalCharges: calculation.totalCharges, totalTaxes: calculation.totalTaxes }),
+          JSON.stringify(hosted ? { policy: HOSTED_POLICY, settlementType: calculation.settlementType, methods: calculation.methods } :
+            { charges: calculation.charges, taxes: calculation.taxes, totalCharges: calculation.totalCharges, totalTaxes: calculation.totalTaxes }),
           JSON.stringify(calculation)]);
         const payment = await requireOwned(userId, requestId, connection);
         await stateEvent(connection, payment.id, null, "INITIATED", "PG5_ORDER_CREATED");
@@ -252,6 +293,20 @@ function createSilverPg5Repository(db) {
       const next = evidence.status;
       const safeEvidence = { source: "check-status", status: next, amount: evidence.amount,
         charges: evidence.charges ?? null, settlementAmount: evidence.settlementAmount ?? null };
+      const hosted = storedHostedCalculation(row);
+      if (hosted) {
+        const previous = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
+        // Initiation-only policy is persisted, not dependent on the current environment.
+        // Never credit, issue a paid receipt, or downgrade a previously verified success.
+        if (previous?.status === "SUCCESS") return row;
+        if (next === "SUCCESS") {
+          await connection.execute(`UPDATE payment_transactions SET provider_response = ?, reconciliation_required = 1,
+            utr = ?, payment_method = ? WHERE id = CAST(CAST(? AS CHAR) AS UNSIGNED)`,
+            [JSON.stringify({ ...safeEvidence, settlementHeld: true }), evidence.utr ?? null, evidence.paymentMode ?? null, row.id]);
+          await stateEvent(connection, row.id, row.status, row.status, "PG5_VERIFIED_SUCCESS_SETTLEMENT_HELD", safeEvidence);
+          return requireOwned(userId, requestId, connection);
+        }
+      }
       if (next === "SUCCESS") await creditWallet(connection, row, evidence);
       await connection.execute(`UPDATE payment_transactions SET status = ?, provider_response = ?, reconciliation_required = 0,
         utr = ?, payment_method = ?, completed_at = CASE WHEN ? IN ('SUCCESS', 'FAILED') THEN UTC_TIMESTAMP(3) ELSE NULL END,

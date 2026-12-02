@@ -1,0 +1,42 @@
+// Use only the owner-scoped API response, never status or amount from the return URL.
+export function invoiceStatus(payment) {
+  if (payment.status === "REVERSED") return "REVERSED";
+  if (payment.status === "FAILED") return "FAILED";
+  if (payment.status === "SUCCESS" || payment.providerStatus === "SUCCESS") return "SUCCESS";
+  return "PENDING";
+}
+
+export function invoiceSettlement(payment) {
+  const status = invoiceStatus(payment);
+  if (status === "FAILED" || status === "REVERSED") return "Not credited";
+  if (status !== "SUCCESS") return "Awaiting verified payment";
+  if (payment.reconciliation_required || payment.settlementStatus === "HELD") return "Held for reconciliation";
+  if (payment.walletCredited === true || payment.settlementStatus === "SETTLED") return "Wallet credited";
+  if (payment.settlementStatus === "AWAITING_FUNDS") return "Awaiting settlement funds";
+  // Legacy records do not always expose a separate settlement state.
+  if (!payment.settlementType && payment.status === "SUCCESS" && payment.walletCredit != null && payment.walletCredited !== false) return "Wallet credited";
+  return "Wallet credit pending";
+}
+
+export const invoicePath = reference => "/user/payments/invoice?requestId=" + encodeURIComponent(reference);
+export const invoiceIsFinal = payment => invoiceStatus(payment) !== "PENDING";
+export const invoiceCanVerify = payment => !invoiceIsFinal(payment) && payment.status === "PENDING";
+
+export function invoiceLines(payment) {
+  const status = invoiceStatus(payment);
+  const settlement = invoiceSettlement(payment);
+  const rows = ["Reference: " + payment.request_id, "Payment status: " + status,
+    (status === "SUCCESS" ? "Amount paid: INR " : "Requested amount: INR ") + payment.amount,
+    "Wallet settlement: " + settlement];
+  if (payment.settlementType) rows.push("Wallet loading: " + (payment.settlementType === "INSTANT" ? "Instant" : "T+1"));
+  if (payment.paymentMethod) rows.push("Payment method: " + payment.paymentMethod);
+  if (payment.serviceCharge != null) rows.push("Service charge: INR " + payment.serviceCharge);
+  if (payment.settlementType === "INSTANT" && payment.instantCharge != null) rows.push("Instant charge: INR " + payment.instantCharge);
+  if (payment.totalDeductions != null) rows.push("Total deductions: INR " + payment.totalDeductions);
+  if (payment.walletCredit != null && status === "SUCCESS") rows.push((settlement === "Wallet credited" ? "Wallet credit: INR " : "Expected wallet credit: INR ") + payment.walletCredit);
+  if (payment.coinsEarned != null && status === "SUCCESS") rows.push((settlement === "Wallet credited" ? "Coins earned: " : "Expected coins: ") + payment.coinsEarned);
+  rows.push("Gateway: Silver PG 5");
+  if (status !== "SUCCESS") rows.push("This invoice is not proof of a completed payment.");
+  if (status === "SUCCESS" && settlement !== "Wallet credited") rows.push("Payment confirmed; wallet credit is not confirmed.");
+  return rows;
+}

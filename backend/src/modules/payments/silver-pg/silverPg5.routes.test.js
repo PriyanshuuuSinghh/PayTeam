@@ -9,7 +9,7 @@ import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../../config/auth.js
 import { errorHandler } from "../../../middlewares/error.middleware.js";
 import { createSilverPg5Router, createPg5Throttle } from "./silverPg5.routes.js";
 
-test("PG5 routes require JWT, accept only amount, and use owner-scoped verification", async () => {
+test("PG5 routes require JWT, accept amount and settlement type, and use owner-scoped verification", async () => {
   const calls = [];
   const fingerprint = "a".repeat(64);
   const service = {
@@ -36,21 +36,22 @@ test("PG5 routes require JWT, accept only amount, and use owner-scoped verificat
     assert.equal((await send("/add-money", { amount: 100 })).status, 400);
     assert.equal(calls.length, 0);
     assert.equal((await send("/add-money", { amount: "100.00" })).status, 400);
-    assert.equal((await send("/add-money/preview", { amount: "100.00" })).status, 200);
+    assert.equal((await send("/add-money/preview", { amount: "100.00" })).status, 400);
+    assert.equal((await send("/add-money/preview", { amount: "101.00", settlementType: "T_PLUS_1" })).status, 200);
     assert.equal((await fetch(`${base}/add-money/overview`, { headers })).status, 200);
-    const created = await send("/add-money", { amount: "100.00", pricingFingerprint: fingerprint });
+    const created = await send("/add-money", { amount: "101.00", settlementType: "T_PLUS_1", pricingFingerprint: fingerprint });
     assert.equal(created.status, 201); assert.equal(created.headers.get("cache-control"), "no-store");
     assert.equal((await created.json()).data.status, "PENDING");
-    assert.equal((await send("/add-money", { amount: "100.00", pricingFingerprint: fingerprint })).status, 200);
+    assert.equal((await send("/add-money", { amount: "101.00", settlementType: "T_PLUS_1", pricingFingerprint: fingerprint })).status, 200);
     assert.equal((await fetch(`${base}/pg5-order-1`, { headers })).status, 200);
     assert.equal((await send("/pg5-order-1/refresh", { amount: "1.00" })).status, 400);
     assert.equal((await send("/pg5-order-1/refresh", {})).status, 200);
     assert.equal((await send("/callbacks/nixasoft", { status: "SUCCESS" })).status, 404);
     assert.deepEqual(calls, [
-      ["preview", { userId: "52", amount: "100.00" }],
+      ["preview", { userId: "52", amount: "101.00", settlementType: "T_PLUS_1" }],
       ["overview", { userId: "52" }],
-      ["initiate", { userId: "52", amount: "100.00", idempotencyKey: "test-pg5-key", pricingFingerprint: fingerprint }],
-      ["initiate", { userId: "52", amount: "100.00", idempotencyKey: "test-pg5-key", pricingFingerprint: fingerprint }],
+      ["initiate", { userId: "52", amount: "101.00", settlementType: "T_PLUS_1", idempotencyKey: "test-pg5-key", pricingFingerprint: fingerprint }],
+      ["initiate", { userId: "52", amount: "101.00", settlementType: "T_PLUS_1", idempotencyKey: "test-pg5-key", pricingFingerprint: fingerprint }],
       ["get", { userId: "52", requestId: "pg5-order-1" }],
       ["refresh", { userId: "52", requestId: "pg5-order-1" }],
     ]);

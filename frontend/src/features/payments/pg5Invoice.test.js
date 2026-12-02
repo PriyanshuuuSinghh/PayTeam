@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines } from "./pg5Invoice.js";
+const base = { request_id: "PG5-invoice-123", amount: "12.00", settlementType: "T_PLUS_1" };
+
+test("TXN/unknown/cancelled checkout without verified terminal status stays pending", () => {
+  for (const status of ["INITIATED", "PENDING", "TXN", "TXF", undefined]) {
+    const row = {...base, status};
+    assert.equal(invoiceStatus(row), "PENDING");
+    assert.equal(invoiceIsFinal(row), false);
+    assert.ok(invoiceLines(row).includes("This invoice is not proof of a completed payment."));
+  }
+  assert.equal(invoiceCanVerify({...base, status: "PENDING"}), true);
+  assert.equal(invoiceCanVerify({...base, status: "INITIATED"}), false);
+});
+test("verified failure and reversal stay distinct from pending", () => {
+  for (const status of ["FAILED", "REVERSED"]) {
+    const row = {...base, status};
+    assert.equal(invoiceStatus(row), status);
+    assert.equal(invoiceIsFinal(row), true);
+    assert.equal(invoiceSettlement(row), "Not credited");
+  }
+});
+test("existing held successful payment shows success without promising wallet credit", () => {
+  const row = {...base, status: "PENDING", providerStatus: "SUCCESS", settlementStatus: "HELD", reconciliation_required: true};
+  assert.equal(invoiceStatus(row), "SUCCESS");
+  assert.equal(invoiceSettlement(row), "Held for reconciliation");
+  assert.equal(invoiceCanVerify(row), false);
+  assert.ok(invoiceLines(row).includes("Payment confirmed; wallet credit is not confirmed."));
+  assert.ok(!invoiceLines(row).some(line => line.startsWith("Wallet credit: INR")));
+});
+test("successful T+1 invoice distinguishes waiting for funds from credited wallet", () => {
+  const row = {...base, status:"SUCCESS", settlementStatus:"AWAITING_FUNDS", walletCredit:"11.50", serviceCharge:"0.50", instantCharge:"0.00"};
+  assert.equal(invoiceSettlement(row), "Awaiting settlement funds");
+  assert.ok(invoiceLines(row).includes("Expected wallet credit: INR 11.50"));
+  assert.ok(!invoiceLines(row).some(line => line.startsWith("Instant charge:")));
+  assert.equal(invoiceSettlement({...row, settlementStatus:"SETTLED"}), "Wallet credited");
+});
+test("instant invoice uses exact server charges and credit; references are encoded", () => {
+  const row = {...base, status:"SUCCESS", settlementType:"INSTANT", settlementStatus:"SETTLED", serviceCharge:"0.50", instantCharge:"0.20", walletCredit:"11.30"};
+  const lines = invoiceLines(row);
+  assert.ok(lines.includes("Instant charge: INR 0.20"));
+  assert.ok(lines.includes("Wallet credit: INR 11.30"));
+  assert.equal(invoicePath("PG5-abc&status=SUCCESS"), "/user/payments/invoice?requestId=PG5-abc%26status%3DSUCCESS");
+});

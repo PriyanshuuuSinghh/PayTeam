@@ -16,7 +16,6 @@ export function pricingPayload(rule) {
 export function newOperatorPricing(pricing) {
   return {
     charge: pricing?.charge ?? newRule(""),
-    commission: pricing?.commission ?? newRule("disabled"),
     instantCharge: pricing?.instantCharge ?? newRule("disabled"),
     coinsMultiplier: pricing?.coinsMultiplier ?? "0.0000",
   };
@@ -29,7 +28,6 @@ export function validCoinsMultiplier(value) {
 export function operatorPricingPayload(configuration) {
   return {
     charge: pricingPayload(configuration.charge),
-    commission: pricingPayload(configuration.commission),
     instantCharge: configuration.instantCharge.type === "disabled" ? null : pricingPayload(configuration.instantCharge),
     coinsMultiplier: configuration.coinsMultiplier,
   };

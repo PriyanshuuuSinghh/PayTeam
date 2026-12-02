@@ -118,4 +118,14 @@ function parsePricing(body) {
   };
 }
 
-export { parsePricing, parseCommission, parseInstantCharge, coinsMultiplier };
+// Historical version decoding remains backward-compatible. New pricing writes
+// must not configure a commission. Persist the disabled marker for the existing schema.
+function parseActivePricing(body) {
+  const parsed = parsePricing(body);
+  if (parsed.commission.type !== "disabled") {
+    throw new ApiError(400, "Commission is not supported in PayTeam pricing", [], "COMMISSION_UNSUPPORTED");
+  }
+  return parsed;
+}
+
+export { parsePricing, parseActivePricing, parseCommission, parseInstantCharge, coinsMultiplier };

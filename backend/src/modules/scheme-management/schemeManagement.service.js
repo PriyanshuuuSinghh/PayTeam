@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import ApiError from "../../utils/ApiError.js";
 import model from "./schemeManagement.model.js";
 import pricingModel, { CONFIGURATION_OPERATOR_PREFIX } from "./schemePricing.model.js";
-import { parsePricing } from "./schemePricing.validator.js";
+import { parsePricing, parseActivePricing } from "./schemePricing.validator.js";
 import { requireDefaultScheme, resolveCustomerScheme } from "./schemeResolution.js";
 import { parseId, parsePagination, parseSchemeListQuery, parseServiceOptions, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment } from "./schemeManagement.validator.js";
 import { parseAddMoneyConfiguration } from "./addMoneyConfiguration.validator.js";
@@ -670,10 +670,10 @@ function configurePricing(rawId, rawVersionId, rawServiceId, rawOperatorId, body
   const schemeId = parseId(rawId, "scheme");
   const versionId = parseId(rawVersionId, "version");
   const operatorId = parseId(rawOperatorId, "operator");
-  if (!body || !Object.hasOwn(body, "commission") || !Object.hasOwn(body, "instantCharge") || !Object.hasOwn(body, "coinsMultiplier")) {
-    throw new ApiError(400, "Commission, instant charge, and Coins settings are required.");
+  if (!body || !Object.hasOwn(body, "instantCharge") || !Object.hasOwn(body, "coinsMultiplier")) {
+    throw new ApiError(400, "Instant charge and Coins settings are required.");
   }
-  const pricing = parsePricing(body);
+  const pricing = parseActivePricing(body);
   return write(async (connection) => {
     await requireScheme(schemeId, connection, true);
     const serviceId = await resolveServiceId(schemeId, rawServiceId, connection);
