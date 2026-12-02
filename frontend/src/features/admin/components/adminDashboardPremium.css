@@ -96,6 +96,8 @@
   box-shadow: inset 3px 5px 16px #6d8cc12b;
 }
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"] > .gw-main { background: linear-gradient(145deg, #12233c55, #2a466755); }
+/* Keep a deliberate, compact separation between the fixed header and dashboard panel. */
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-main { padding-top: 20px; }
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-main > .gw-overview { width: 100%; max-width: 1280px; margin-inline: auto; min-width: 0; }
 /* Drop the old silver outer slab. Existing section/cards supply the glass depth. */
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .gw-overview > .payteam-admin-glass {

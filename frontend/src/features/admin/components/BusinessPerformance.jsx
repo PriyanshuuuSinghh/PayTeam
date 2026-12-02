@@ -1,14 +1,12 @@
 import React, { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
-import { ArrowDownToLine, BarChart3, CalendarDays, Plus, Users, Wallet } from "lucide-react";
-import { Card, CardContent } from "../../../components/ui/card";
+import { ArrowDownToLine, BarChart3, CalendarDays, RefreshCw, Users } from "lucide-react";
 import { BusinessInsights } from "./BusinessInsights";
 import { MetricFreshness } from "./MetricFreshness";
 import { useAdminMetric } from "../hooks/useAdminMetric";
 import { fetchBusinessPerformance } from "../services/adminApi";
 
-import { formatMoney } from "../../../components/workspace/format";
 
 const periods = [
   { value: "1h", label: "1h" },
@@ -78,18 +76,10 @@ export function BusinessPerformance() {
   }
   const currentResult = useAdminMetric("performance", loadPerformance, 60_000, { params: filter, refreshVersion });
   const signups = currentResult?.data?.signups;
-  const wallet = currentResult?.data?.walletBalance;
   const window = currentResult.data?.window;
   const status = currentResult.failed ? "Could not load" : currentResult.loading ? "Loading…" : "Unavailable";
 
-  return <>
-    <div className="flex justify-end">
-      <button type="button" className="gw-chip" disabled={currentResult.fetching}
-        onClick={() => setRefreshVersion(version => version + 1)}>
-        Refresh business metrics
-      </button>
-    </div>
-    <section aria-labelledby="business-performance-heading" className="admin-glass-section rounded-2xl border p-2.5 sm:p-3">
+  return <section aria-labelledby="business-performance-heading" className="admin-glass-section rounded-2xl border p-2.5 sm:p-3">
       <div className="admin-glass-section-heading mb-2 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-3">
           <span className="admin-glass-icon grid size-9 shrink-0 place-items-center rounded-[10px] text-violet-700">
@@ -101,7 +91,8 @@ export function BusinessPerformance() {
           </div>
         </div>
 
-        <div role="group" aria-label="Business performance period" className="admin-glass-inset flex flex-wrap items-center gap-1 rounded-full border p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Business performance period" className="admin-glass-inset flex flex-wrap items-center gap-1 rounded-full border p-1">
           {periods.map(({ value, label }) => (
             <button
               key={value}
@@ -130,6 +121,17 @@ export function BusinessPerformance() {
           >
             <CalendarDays aria-hidden="true" className="size-4" />
           </button>
+          </div>
+          <button
+            type="button"
+            aria-label="Refresh business metrics"
+            title="Refresh business metrics"
+            disabled={currentResult.fetching}
+            onClick={() => setRefreshVersion(version => version + 1)}
+            className={`admin-glass-control grid size-9 place-items-center rounded-full ${focus} disabled:cursor-wait disabled:opacity-60`}
+          >
+            <RefreshCw aria-hidden="true" className={`size-4 ${currentResult.fetching ? "animate-spin" : ""}`} />
+          </button>
         </div>
       </div>
 
@@ -154,40 +156,31 @@ export function BusinessPerformance() {
         </form>
       )}
 
-      <div className="grid items-start gap-2 2xl:grid-cols-[minmax(0,1.1fr)_minmax(0,2.6fr)]">
-        <Card className="admin-glass-card min-w-0 gap-0 border py-0 ring-0">
-          <CardContent className="p-3">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-semibold text-slate-950">Key Business Metrics</h3>
-              {filter.period === "custom" && (
-                <p className="text-xs text-slate-600">{filter.startDate} to {filter.endDate} · IST</p>
-              )}
-            </div>
-            {currentResult?.failed && (
-              <p role="status" className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950">
-                Could not refresh business metrics.{currentResult.data ? " Showing the last successful values." : ""}{" "}
-                <button type="button" className={`font-semibold underline ${focus}`} onClick={currentResult.retry}>Retry</button>
-              </p>
+      <div className="grid items-start gap-2.5">
+        <div className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-semibold text-slate-950">Key Business Metrics</h3>
+            {filter.period === "custom" && (
+              <p className="text-xs text-slate-600">{filter.startDate} to {filter.endDate} · IST</p>
             )}
-            <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-2">
-              <BusinessMetric title="New Customer Signups" icon={Users} accent="bg-blue-100 text-blue-800"
-                value={signups ? integer.format(signups.current) : null} status={status} change={signups?.changePercent}
-                freshness={currentResult}
-                to={window ? `/admin/users?customers=signups&from=${window.start}&to=${window.end}` : undefined}
-                detail={signups ? `${integer.format(signups.previous)} signups in the previous period` : undefined} />
-              <BusinessMetric title="Aggregate customer wallet balance" icon={Wallet} accent="bg-emerald-100 text-emerald-800" appearance="admin-glass-wallet"
-                value={formatMoney(wallet?.amount)} status={status} freshness={currentResult} detail={wallet?.amount === null
-                  ? "Some customer wallets are missing."
-                  : "Current snapshot. Historical balances unavailable."} />
-              <BusinessMetric title="Money Added" icon={Plus} accent="bg-violet-100 text-violet-800"
-                detail="Requires posted external funding entries." />
-              <BusinessMetric title="Money Withdrawn" icon={ArrowDownToLine} accent="bg-orange-100 text-orange-800"
-                detail="Requires posted external withdrawal entries." />
-            </div>
-          </CardContent>
-        </Card>
+          </div>
+          {currentResult?.failed && (
+            <p role="status" className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950">
+              Could not refresh business metrics.{currentResult.data ? " Showing the last successful values." : ""}{" "}
+              <button type="button" className={`font-semibold underline ${focus}`} onClick={currentResult.retry}>Retry</button>
+            </p>
+          )}
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <BusinessMetric title="New Customer Signups" icon={Users} accent="bg-blue-100 text-blue-800"
+              value={signups ? integer.format(signups.current) : null} status={status} change={signups?.changePercent}
+              freshness={currentResult}
+              to={window ? `/admin/users?customers=signups&from=${window.start}&to=${window.end}` : undefined}
+              detail={signups ? `${integer.format(signups.previous)} signups in the previous period` : undefined} />
+            <BusinessMetric title="Money Withdrawn" icon={ArrowDownToLine} accent="bg-orange-100 text-orange-800"
+              detail="Requires posted external withdrawal entries." />
+          </div>
+        </div>
         <BusinessInsights filter={filter} refreshVersion={refreshVersion} />
       </div>
-    </section>
-  </>;
+    </section>;
 }

@@ -48,14 +48,14 @@ function CommissionFields({ label, rule, setRule, disabled }) {
 function InstantChargeFields({ operator, rule, setRule, disabled }) {
   const valueDisabled = disabled || rule.type === "disabled";
   return <>
-    <td><input aria-label={`${operator} Instant Charge`} inputMode="decimal"
-      value={rule.type === "disabled" ? "0" : rule.value} disabled={valueDisabled}
-      placeholder={rule.type === "percentage" ? "%" : "INR"}
-      onChange={event => setRule({ ...rule, value: event.target.value })} /></td>
     <td><select aria-label={`${operator} Instant Charge Type`} value={rule.type} disabled={disabled}
       onChange={event => setRule(newRule(event.target.value))}>
       <option value="disabled">No Charge</option><option value="flat">Flat</option><option value="percentage">Percentage</option>
     </select></td>
+    <td><input aria-label={`${operator} Instant Charge`} inputMode="decimal"
+      value={rule.type === "disabled" ? "0" : rule.value} disabled={valueDisabled}
+      placeholder={rule.type === "percentage" ? "%" : "INR"}
+      onChange={event => setRule({ ...rule, value: event.target.value })} /></td>
   </>;
 }
 
@@ -283,8 +283,8 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">
       <thead><tr><th scope="col">Operator</th><th scope="col">Commission Type</th><th scope="col">Commission Charge</th>
-        <th scope="col">Service Charge Type</th><th scope="col">Service Charge</th><th scope="col">Instant Charge</th>
-        <th scope="col">Instant Charge Type</th><th scope="col">Coins <details className="scheme-coins-help">
+        <th scope="col">Service Charge Type</th><th scope="col">Service Charge</th><th scope="col">Instant Charge Type</th>
+        <th scope="col">Instant Charge</th><th scope="col">Coins <details className="scheme-coins-help">
           <summary aria-label="Coins information" title={COINS_HELP}><Info size={14} aria-hidden="true" /></summary>
           <span id="scheme-coins-help" role="tooltip">{COINS_HELP}</span>
         </details></th><th scope="col">Action</th></tr></thead>

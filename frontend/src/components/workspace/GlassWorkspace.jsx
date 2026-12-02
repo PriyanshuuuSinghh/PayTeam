@@ -17,6 +17,28 @@ function preferredTheme() {
   catch { return "light"; }
 }
 
+function MenuToggleIcon({ open }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 32 32"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`size-[18px] shrink-0 transition-transform duration-[600ms] ease-out ${open ? "-rotate-45" : ""}`}
+    >
+      <path
+        d="M27 10 13 10C10.8 10 9 8.2 9 6 9 3.5 10.8 2 13 2 15.2 2 17 3.8 17 6L17 26C17 28.2 18.8 30 21 30 23.2 30 25 28.2 25 26 25 23.8 23.2 22 21 22L7 22"
+        className="transition-all duration-[600ms] ease-out"
+        style={{ strokeDasharray: open ? "20 300" : "12 63", strokeDashoffset: open ? "-32.42px" : "0" }}
+      />
+      <path d="M7 16 27 16" />
+    </svg>
+  );
+}
+
 function WorkspaceDialog({ title, close, drawer, children }) {
   const ref = useRef(null);
   const id = useId();
@@ -185,7 +207,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
           {brand}
           <button type="button" className="gw-chip gw-admin-collapse" aria-label={collapseLabel} title={collapseLabel}
             aria-expanded={!collapsed} aria-controls="admin-sidebar-navigation" onClick={() => setCollapsed(value => !value)}>
-            {collapsed ? <PanelLeftOpen size={17}/> : <ChevronLeft size={17}/>}
+            <MenuToggleIcon open={!collapsed} />
           </button>
         </div>}
         {nav(false)}

@@ -285,17 +285,14 @@ export function ActionModal({
             />
           </div>
 
-          {/* Read-Only Status & Role Badge */}
-          <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-100">
+          {/* Read-only KYC status */}
+          <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
             <div>
               <span className="font-bold text-slate-800">KYC Status</span>
               <span className="text-slate-500 block text-[11px] capitalize">
                 {actionModalUser.kyc?.status || 'Pending'}
               </span>
             </div>
-            <span className="text-[11px] bg-blue-100 text-blue-800 font-semibold px-2 py-0.5 rounded">
-              Role: {actionModalUser.role_name || actionModalUser.role_slug}
-            </span>
           </div>
 
           {/* Action Buttons */}
