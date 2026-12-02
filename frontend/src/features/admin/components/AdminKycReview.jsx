@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
 import { refreshAdminQueries } from "../adminQueryClient";
 import { useAdminMetric } from "../hooks/useAdminMetric";
+import { useKycReviewDay } from "../hooks/useKycReviewDay";
 import KycReviewSummary from "./KycReviewSummary";
 import { kycReviewCards } from "./kycReviewViews";
 import "./adminKycReviewDialog.css";
@@ -187,11 +188,12 @@ export default function AdminKycReview() {
   const submitting = useRef(false);
   const reviewTrigger = useRef(null);
   const statusControl = useRef(null);
+  const reviewDay = useKycReviewDay();
   const isReviewedToday = view === "reviewed-today";
-  const summary = useAdminMetric("kyc-review-summary", getKycReviewSummary, 30_000);
+  const summary = useAdminMetric("kyc-review-summary", getKycReviewSummary, 30_000, { params: reviewDay });
 
   const list = useQuery({
-    queryKey: ["admin-kyc", "list", view, status, from, to, step, page],
+    queryKey: ["admin-kyc", "list", view, status, from, to, step, page, isReviewedToday ? reviewDay : null],
     refetchInterval: isReviewedToday ? 30_000 : false,
     queryFn: ({ signal }) => listAdminKycApplications({
       ...(view ? { view } : { status }),
