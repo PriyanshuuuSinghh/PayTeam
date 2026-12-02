@@ -12,6 +12,7 @@ import { analyticsRangeError, analyticsToday, formatAnalyticsPeriod } from "./an
 import { buildAnalyticsSample } from "./analyticsSample";
 import "./analytics.css";
 
+const SHOW_ANALYTICS_SAMPLE_DATA = true;
 const refreshInterval = 60_000;
 const metrics = [
   { title: "Successful volume", Icon: IndianRupee, tone: "teal", value: (t) => formatInrPaise(t.successfulVolumePaise),
@@ -116,18 +117,25 @@ function Metrics({ totals, sample }) {
 
 export default function Analytics() {
   const [applied, setApplied] = useState(undefined);
-  const [sampleRange, setSampleRange] = useState(null);
+  const [preview, setPreview] = useState(null);
   const { data, loading, failed, stale, at, retry } = useAdminMetric(
     "analytics-summary", fetchAnalyticsSummary, refreshInterval, { params: applied },
   );
-  const rangeKey = data ? `${data.window.startDate}/${data.window.endDate}` : null;
-  const canPreview = Boolean(data && !failed && data.totals.topUpRequests === 0);
-  const sample = canPreview && sampleRange === rangeKey;
-  const figures = sample ? buildAnalyticsSample(data.daily) : data;
+  const sample = preview !== null;
+  const figures = sample ? preview.figures : data;
 
-  function apply(next) {
-    setSampleRange(null);
-    setApplied(next);
+  function toggleSample() {
+    if (!preview) {
+      setPreview({ figures: buildAnalyticsSample(), liveWindow: data?.window });
+      return;
+    }
+    // The server's default range can advance at IST midnight while preview is open.
+    const previous = preview.liveWindow;
+    if (!applied && previous &&
+      (data?.window.startDate !== previous.startDate || data?.window.endDate !== previous.endDate)) {
+      setApplied({ startDate: previous.startDate, endDate: previous.endDate });
+    }
+    setPreview(null);
   }
 
   return (
@@ -137,21 +145,29 @@ export default function Analytics() {
           <h1 id="analytics-heading">Analytics</h1>
           <p>Add Money performance</p>
         </div>
-        {canPreview && (
-          <button type="button" aria-pressed={sample} className="analytics-sample-toggle"
-            onClick={() => setSampleRange(sample ? null : rangeKey)}>
-            {sample ? "Sample data · Show live" : "Show sample data"}
-          </button>
+        {SHOW_ANALYTICS_SAMPLE_DATA && (
+          <div className="flex flex-wrap items-center gap-2">
+            {sample && <span role="status" className="analytics-sample-inline">Sample data</span>}
+            <button type="button" className="analytics-sample-toggle" onClick={toggleSample}>
+              {sample ? "Back to live data" : "Show sample data"}
+            </button>
+          </div>
         )}
       </header>
 
       <div className="analytics-filters">
-        <DateRange window={data?.window} applied={applied} onApply={apply} />
+        {sample ? (
+          <div className="analytics-filter">
+            <CalendarDays aria-hidden="true" size={15} />
+            <span>Date range</span>
+            <strong>{formatAnalyticsPeriod(figures.window)}</strong>
+          </div>
+        ) : <DateRange window={data?.window} applied={applied} onApply={setApplied} />}
         <div className="analytics-filter"><span>Service</span><strong>Add Money</strong></div>
-        <span className="analytics-timezone">{data?.window.timezone ?? "Asia/Kolkata"} (IST)</span>
+        <span className="analytics-timezone">{figures?.window.timezone ?? "Asia/Kolkata"} (IST)</span>
       </div>
 
-      {failed && (
+      {!sample && failed && (
         <div role="status" className="analytics-notice">
           {data ? "Refresh failed. Showing the last successful values for this range." :
             (applied ? "Analytics unavailable for the selected date range." : "Analytics unavailable. Could not load the Add Money summary.")}
@@ -159,20 +175,21 @@ export default function Analytics() {
         </div>
       )}
 
-      {loading && !data && <div aria-busy="true" aria-label="Loading Analytics" className="analytics-content">
+      {!sample && loading && !data && <div aria-busy="true" aria-label="Loading Analytics" className="analytics-content">
         <Metrics />
         <AnalyticsChartsSkeleton />
       </div>}
 
-      {data && (
+      {figures && (
         <div className="analytics-content">
           <Metrics totals={figures.totals} sample={sample} />
           <AnalyticsCharts daily={figures.daily} sample={sample} />
-          {data.operatorAttribution === "unavailable" && (
+          {(sample || figures.operatorAttribution === "unavailable") && (
             <Card className="analytics-panel">
               <CardContent className="analytics-panel-body">
                 <h2 className="analytics-section-title">Operator performance</h2>
-                <p className="analytics-muted mt-1 text-sm">Operator breakdowns are unavailable because Add Money requests do not store historical operator attribution.</p>
+                <p className="analytics-muted mt-1 text-sm">{sample ? "Operator breakdowns are unavailable in sample data." :
+                  "Operator breakdowns are unavailable because Add Money requests do not store historical operator attribution."}</p>
               </CardContent>
             </Card>
           )}
