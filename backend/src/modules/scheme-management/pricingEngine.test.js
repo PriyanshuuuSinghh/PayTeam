@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { calculatePricing } from "./pricingEngine.js";
-import { parsePricing } from "./schemePricing.validator.js";
+import { calculatePricing, calculateWalletLoadPricing } from "./pricingEngine.js";
+import { parsePricing, parseActivePricing } from "./schemePricing.validator.js";
 
 const disabled = { type: "disabled" };
 const price = (amount, charge, cashback = disabled, commission = disabled, instantCharge = null, coinsMultiplier = "0") =>
@@ -18,14 +18,14 @@ test("pricing uses exact bigint arithmetic and rounds fractional paise half up",
   });
 });
 
-test("commission and instant charge use the transaction amount without changing customer payable", () => {
+test("historical commission is ignored; configured instant charge is computed separately", () => {
   const result = price(200_000n, { type: "flat", value: "3.00" }, disabled,
     { type: "percentage", value: "2" }, { type: "flat", value: "1.25" });
-  assert.equal(result.commissionPaise, "4000");
+  assert.equal(result.commissionPaise, "0");
   assert.equal(result.instantChargePaise, "125");
   assert.equal(result.chargePaise, "300");
   assert.equal(result.payablePaise, "200300");
-  assert.equal(price(200_000n, disabled, disabled, { type: "flat", value: "10" }).commissionPaise, "1000");
+  assert.equal(price(200_000n, disabled, disabled, { type: "flat", value: "10" }).commissionPaise, "0");
   assert.equal(price(200_000n, disabled, disabled, disabled).commissionPaise, "0");
 });
 
@@ -33,7 +33,7 @@ test("each charge category calculates independently and No Charge contributes ze
   const result = price(200_000n, { type: "percentage", value: "1.5" }, disabled,
     { type: "flat", value: "10" }, { type: "percentage", value: "0.25" });
   assert.equal(result.chargePaise, "3000");
-  assert.equal(result.commissionPaise, "1000");
+  assert.equal(result.commissionPaise, "0");
   assert.equal(result.instantChargePaise, "500");
   assert.equal(result.payablePaise, "203000");
 
@@ -71,4 +71,31 @@ test("Coins use exact decimal multiplication of the payment amount by the config
   assert.equal(earn(200_000n, "0.5"), "1000.000000");
   assert.equal(earn(100_000n, "1.25"), "1250.000000");
   assert.equal(earn(100_000n, "0"), "0.000000");
+});
+
+test("wallet loading uses gross-inclusive fees and only applies instant fees for INSTANT", () => {
+  const config = parseActivePricing({ charge: { type: "percentage", value: "2" }, cashback: disabled,
+    instantCharge: { type: "percentage", value: "0.5" }, coinsMultiplier: "0.5" });
+  const delayed = calculateWalletLoadPricing(100000n, config, "T_PLUS_1");
+  const instant = calculateWalletLoadPricing(100000n, config, "INSTANT");
+  assert.equal(delayed.payablePaise, "100000");
+  assert.equal(delayed.serviceChargePaise, "2000");
+  assert.equal(delayed.instantChargePaise, "0");
+  assert.equal(delayed.walletCreditPaise, "98000");
+  assert.equal(instant.instantChargePaise, "500");
+  assert.equal(instant.totalChargePaise, "2500");
+  assert.equal(instant.walletCreditPaise, "97500");
+  assert.equal(instant.coinsEarned, "500.000000");
+  assert.equal(delayed.coinsEarned, instant.coinsEarned);
+  assert.equal(Object.hasOwn(instant, "commissionPaise"), false);
+  assert.throws(() => calculateWalletLoadPricing(100000n, config), { statusCode: 400 });
+});
+
+test("flat instant charges, disabled charges, historical commission and invalid credit", () => {
+  const config = parsePricing({ charge: disabled, cashback: disabled, commission: {type:"flat", value:"3"},
+    instantCharge: { type: "flat", value: "5" }, coinsMultiplier: "1" });
+  assert.equal(calculateWalletLoadPricing(10000n, config, "INSTANT").walletCreditPaise, "9500");
+  assert.equal(calculateWalletLoadPricing(10000n, config, "T_PLUS_1").walletCreditPaise, "10000");
+  assert.throws(() => calculateWalletLoadPricing(500n, config, "INSTANT"), { statusCode: 409 });
+  assert.throws(() => parseActivePricing({charge:disabled, cashback:disabled, commission:{type:"flat", value:"3"}}), {code:"COMMISSION_UNSUPPORTED"});
 });

@@ -16,7 +16,7 @@
     "test": "node --import ./src/modules/auth/setupEnv.js --test --test-timeout=30000",
     "check:db": "node src/config/check-db-connection.js",
     "check:cloudinary": "node scripts/check-cloudinary-connection.js",
-    "test:pg5-mysql": "node --test src/modules/payments/silverPg5.mysql.integration.test.js"
+    "test:pg5-mysql": "node --test src/modules/payments/silver-pg/silverPg5.mysql.integration.test.js"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMysqlPaymentRepository } from "./mysqlPayment.repository.js";
+import { createMysqlPaymentRepository } from "../mysqlPayment.repository.js";
 
 function createFakePool() {
   const rows = new Map();

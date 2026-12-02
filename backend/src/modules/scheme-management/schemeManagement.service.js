@@ -3,13 +3,14 @@ import { createHash, randomUUID } from "node:crypto";
 import ApiError from "../../utils/ApiError.js";
 import model from "./schemeManagement.model.js";
 import pricingModel, { CONFIGURATION_OPERATOR_PREFIX } from "./schemePricing.model.js";
-import { parsePricing } from "./schemePricing.validator.js";
+import { parsePricing, parseActivePricing } from "./schemePricing.validator.js";
 import { requireDefaultScheme, resolveCustomerScheme } from "./schemeResolution.js";
 import { parseId, parsePagination, parseSchemeListQuery, parseServiceOptions, parseCreate, parseUpdate, parseConfiguration, validateEmptyAction, parseAssignment } from "./schemeManagement.validator.js";
 import { parseAddMoneyConfiguration } from "./addMoneyConfiguration.validator.js";
 import { createAddMoneyConfigurationRepository } from "./addMoneyConfiguration.repository.js";
 import { createAddMoneyCalculationService } from "./addMoneyCalculation.service.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
+import { isConfirmedPg5Operator, readCheckoutPolicy, assertMappedMethods } from "../payments/silver-pg/pg5CheckoutPolicy.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 import { assertNoMonetaryCashback, comparePricingVersions, hasMonetaryCashback, parseWorkspaceSave, revisionFor, validRevision } from "./pricingWorkspace.js";
 
@@ -541,13 +542,17 @@ function addSchemeServiceOperator(rawId, uuid, body, actor) {
     if (ambiguous) throw new ApiError(409, "Multiple catalogue operators have this name.");
     const operator = existing ?? await pricingModel.ensureConfigurationOperator(connection, name);
     if (!operator) throw new ApiError(409, "This name conflicts with another catalogue operator.");
+    const confirmed = identity.serviceCode === "Silver 5" && isConfirmedPg5Operator(operator.code);
     if (operator.status !== 1 && !operator.code.startsWith(CONFIGURATION_OPERATOR_PREFIX)) {
       throw new ApiError(409, "This operator is inactive in the master catalogue.");
     }
-    const added = await pricingModel.addInactiveMapping(connection, identity.serviceId, operator.id);
-    if (added) await model.appendAudit(connection, { schemeId, actor, action: "SERVICE_OPERATOR_LINKED",
-      after: { serviceId: identity.serviceId, operatorId: operator.id, status: 0 } });
-    return { uuid: identity.uuid, serviceId: identity.serviceId, operatorId: operator.id, added };
+    const linked = await pricingModel.addInactiveMapping(connection, identity.serviceId, operator.id);
+    const approved = confirmed ? await pricingModel.approvePg5Mapping(connection, identity.serviceId, operator.id) : false;
+    if (approved === null) throw new ApiError(409, "This operator is not a payment method.");
+    const added = linked || approved;
+    if (added) await model.appendAudit(connection, { schemeId, actor, action: confirmed ? "SERVICE_OPERATOR_APPROVED" : "SERVICE_OPERATOR_LINKED",
+      after: { serviceId: identity.serviceId, operatorId: operator.id, status: confirmed ? 1 : 0 } });
+    return { uuid: identity.uuid, serviceId: identity.serviceId, operatorId: operator.id, operatorCode: operator.code, added, approved: confirmed };
   });
 }
 
@@ -623,6 +628,9 @@ async function validateServiceEnable(connection, versionId, serviceId, code, cat
   if (!approved.length || approved.some(({ pricing }) => !pricing)) {
     throw new ApiError(409, "Configure pricing for every approved operator before enabling this service");
   }
+  if (code === "Silver 5") {
+    assertMappedMethods(approved.map(operator => ({ operator: { code: operator.code } })), readCheckoutPolicy());
+  }
   approved.forEach(({ pricing }) => parsePricing(pricing));
 }
 
@@ -670,10 +678,10 @@ function configurePricing(rawId, rawVersionId, rawServiceId, rawOperatorId, body
   const schemeId = parseId(rawId, "scheme");
   const versionId = parseId(rawVersionId, "version");
   const operatorId = parseId(rawOperatorId, "operator");
-  if (!body || !Object.hasOwn(body, "commission") || !Object.hasOwn(body, "instantCharge") || !Object.hasOwn(body, "coinsMultiplier")) {
-    throw new ApiError(400, "Commission, instant charge, and Coins settings are required.");
+  if (!body || !Object.hasOwn(body, "instantCharge") || !Object.hasOwn(body, "coinsMultiplier")) {
+    throw new ApiError(400, "Instant charge and Coins settings are required.");
   }
-  const pricing = parsePricing(body);
+  const pricing = parseActivePricing(body);
   return write(async (connection) => {
     await requireScheme(schemeId, connection, true);
     const serviceId = await resolveServiceId(schemeId, rawServiceId, connection);
@@ -725,6 +733,13 @@ async function validatePricingPublication(connection, schemeId, versionId) {
     }
     if (unconfigured.size) {
       throw new ApiError(409, `${unconfigured.values().next().value} has no approved operator mappings`);
+    }
+    const silverMethods = rows.filter(row => row.serviceCode === "Silver 5" && row.approved === 1);
+    if (silverMethods.length) {
+      let policy;
+      try { policy = readCheckoutPolicy(); }
+      catch { throw new ApiError(409, "Confirm the Silver 5 payment method configuration before publication"); }
+      assertMappedMethods(silverMethods.map(row => ({ operator: { code: row.operatorCode } })), policy);
     }
     return rows;
 }

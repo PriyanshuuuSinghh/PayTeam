@@ -31,7 +31,7 @@ test("accepts exactly the documented four-field initiation response, never marks
   assert.equal(calls[0].options.method, "POST");
   assert.equal(calls[0].options.headers.apiToken, env.NIXASOFT_SILVER_PG_5_API_TOKEN);
   assert.equal(calls[0].options.redirect, "error");
-  assert.deepEqual(JSON.parse(calls[0].options.body), { beneficiaryName: input.customer.name, mobileNumber: input.customer.mobile, emailId: input.customer.email, amount: order.amount, redirectUrl: env.NIXASOFT_ADD_MONEY_REDIRECT_URL, requestId: order.requestId });
+  assert.deepEqual(JSON.parse(calls[0].options.body), { beneficiaryName: input.customer.name, mobileNumber: input.customer.mobile, emailId: input.customer.email, amount: order.amount, redirectUrl: `${env.NIXASOFT_ADD_MONEY_REDIRECT_URL}?requestId=${order.requestId}`, requestId: order.requestId });
 });
 test("TXF with empty checkout is initiation failure, not pending or paid", async () => {
   const { provider } = fake({ ...success, statuscode: "TXF", payment_link: "" });
@@ -86,6 +86,24 @@ test("status API sends only stored request ID; matches all identifiers and proje
   assert.equal(calls[0].url, "https://api.nixasoft.in/api/service/check-status");
   assert.deepEqual(JSON.parse(calls[0].options.body), { requestId: order.requestId });
 });
+test("missing local order ID can be recovered only from matching provider evidence", async () => {
+  const { provider, calls } = fake(statusResponse);
+  assert.deepEqual(await provider.checkStatus({ ...order, orderId: null }), {
+    ...order, status: "SUCCESS", charges: "2.00", settlementAmount: "98.00", utr: "TESTUTR", paymentMode: "UPI",
+  });
+  assert.equal(calls.length, 1);
+  for (const [patch, code] of [[{ requestId: "OTHER_REQUEST" }, "PG5_REFERENCE_MISMATCH"],
+      [{ orderId: "" }, "PG5_INVALID_RESPONSE"], [{ amount: "101" }, "PG5_AMOUNT_MISMATCH"],
+      [{ service: "UPI-Payout" }, "PG5_STATUS_SERVICE_MISMATCH"]]) {
+    await rejects(fake({ ...statusResponse, ...patch }).provider.checkStatus({ ...order, orderId: null }), code);
+  }
+});
+test("provider 404 is not a failed payment and preserves safe HTTP diagnostics", async () => {
+  await assert.rejects(fake({ status: "ERR", message: "Transaction not found" }, { httpStatus: 404 }).provider.checkStatus({ ...order, orderId: null }),
+    { code: "PG5_ORDER_NOT_FOUND", details: { httpStatus: 404 } });
+  await assert.rejects(fake({ status: "ERR", message: "Invalid redirect URL: sensitive details" }, { httpStatus: 400 }).provider.initiate(input),
+    { code: "PG5_PROVIDER_OUTCOME_UNKNOWN", details: { httpStatus: 400, providerStatus: "ERR", reason: "RETURN_URL_REJECTED" } });
+});
 test("pending and failed status remain distinct; existing orders can be checked while initiation disabled", async () => {
   for (const status of ["PENDING", "FAILED"]) {
     const { provider } = fake({ ...statusResponse, status }, { settings: { ...env, NIXASOFT_SILVER_PG_5_ENABLED: "false" } });
@@ -115,7 +133,7 @@ test("explicit development permits HTTP loopback browser redirects only", async 
     const { provider, calls } = fake(success, { settings: { ...env, APP_ENV: "development", NODE_ENV: "development", NIXASOFT_ADD_MONEY_REDIRECT_URL: url } });
     provider.assertReady();
     assert.equal((await provider.initiate(input)).status, "PENDING");
-    assert.equal(JSON.parse(calls[0].options.body).redirectUrl, url);
+    assert.equal(JSON.parse(calls[0].options.body).redirectUrl, `${url}?requestId=${order.requestId}`);
   }
 });
 test("HTTP returns fail closed outside explicit development or outside loopback", async () => {

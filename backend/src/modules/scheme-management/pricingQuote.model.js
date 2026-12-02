@@ -2,7 +2,7 @@ import pool from "../../config/db.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
 
-async function findPublishedPricing(connection, schemeId, serviceId, operatorId) {
+async function findPublishedPricing(connection, schemeId, serviceId, operatorId, { lock = false } = {}) {
   const [rows] = await connection.execute(`
     SELECT CAST(version.id AS CHAR) AS versionId, version.version_number AS versionNumber,
       service.code AS serviceCode, op.code AS operatorCode, link.status AS configured,
@@ -18,7 +18,7 @@ async function findPublishedPricing(connection, schemeId, serviceId, operatorId)
       AND pricing.service_id = link.service_id AND pricing.operator_id = mapping.operator_id
     WHERE version.scheme_id = ${ID} AND version.status = 'published'
       AND version.published_at IS NOT NULL AND version.published_by IS NOT NULL
-    LIMIT 2
+    LIMIT 2${lock ? " FOR SHARE" : ""}
   `, [serviceId, operatorId, schemeId]);
   return rows.length === 1 ? rows[0] : null;
 }
