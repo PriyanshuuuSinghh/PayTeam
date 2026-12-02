@@ -1,6 +1,15 @@
 
 import adminKycService from "./adminKyc.service.js";
 
+async function getKycReviewSummaryController(_req, res, next) {
+  try {
+    const data = await adminKycService.getKycReviewSummary();
+    return res.set("Cache-Control", "no-store").status(200).json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function getKycQueueSummaryController(_req, res, next) {
   try {
     const data = await adminKycService.getKycQueueSummary();
@@ -16,10 +25,11 @@ async function getKycQueueSummaryController(_req, res, next) {
  */
 async function getKycApplicationsController(req, res, next) {
   try {
-    const { status, page, limit, from, to, step } = req.query;
+    const { status, view, page, limit, from, to, step } = req.query;
 
     const result = await adminKycService.getKycApplications({
       status,
+      view,
       page,
       limit,
       from,
@@ -128,6 +138,7 @@ async function rejectKycApplicationController(req, res, next) {
 }
 
 const adminKycController = {
+  getKycReviewSummaryController,
   getKycQueueSummaryController,
   getKycApplicationsController,
   getKycApplicationDetailsController,

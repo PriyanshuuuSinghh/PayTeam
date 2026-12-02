@@ -16,19 +16,47 @@ function recordFilters(filters = {}) {
   return { sql, params };
 }
 
-/**
- * Fetch KYC applications with pagination and status filtering.
- */
-async function findKycApplications({ statuses, limit, offset, filters }) {
+const visibleCases = `FROM kyc_cases kc
+       INNER JOIN users u ON u.id = kc.user_id`;
+const latestDecisionMatch = "d.case_id = kc.id AND d.decision_rank = 1";
+const dailyDecisions = `WITH daily_decisions AS (
+       SELECT case_id, new_status,
+              ROW_NUMBER() OVER (PARTITION BY case_id ORDER BY created_at DESC, id DESC) AS decision_rank
+         FROM kyc_status_history
+        WHERE old_status IN (?, ?) AND new_status IN ('approved', 'rejected')
+          AND created_at >= FROM_UNIXTIME(?) AND created_at < FROM_UNIXTIME(?)
+     )`;
+
+function applicationScope(statuses, filters) {
   if (!Array.isArray(statuses) || statuses.length === 0) {
     throw new Error("At least one KYC status is required");
   }
 
+  if (filters?.decisionWindow) {
+    const { start, end } = filters.decisionWindow;
+    return {
+      cte: dailyDecisions,
+      sql: `${visibleCases} INNER JOIN daily_decisions d ON ${latestDecisionMatch}`,
+      params: [...statuses, start, end],
+    };
+  }
+
   const placeholders = statuses.map(() => "?").join(", ");
   const additional = recordFilters(filters);
+  return {
+    cte: "",
+    sql: `${visibleCases} WHERE kc.status IN (${placeholders})${additional.sql}`,
+    params: [...statuses, ...additional.params],
+  };
+}
+
+async function findKycApplications({ statuses, limit, offset, filters }) {
+  const scope = applicationScope(statuses, filters);
+  const decisionColumn = filters?.decisionWindow ? "d.new_status AS decision_status," : "";
 
   const [rows] = await pool.execute(
-    `SELECT
+    `${scope.cte}
+     SELECT
        kc.id AS case_id,
        u.id AS user_id,
        u.name,
@@ -36,15 +64,14 @@ async function findKycApplications({ statuses, limit, offset, filters }) {
        u.mobile,
        u.status AS user_status,
        kc.status AS kyc_status,
+       ${decisionColumn}
        kc.submitted_at,
        kc.reviewed_at,
        kc.created_at
-     FROM kyc_cases kc
-     INNER JOIN users u ON u.id = kc.user_id
-     WHERE kc.status IN (${placeholders})${additional.sql}
+     ${scope.sql}
      ORDER BY kc.submitted_at DESC, kc.id DESC
      LIMIT ? OFFSET ?`,
-    [...statuses, ...additional.params, limit, offset],
+    [...scope.params, limit, offset],
   );
 
   return rows;
@@ -54,18 +81,10 @@ async function findKycApplications({ statuses, limit, offset, filters }) {
  * Count KYC applications matching the selected statuses.
  */
 async function countKycApplications(statuses, filters) {
-  if (!Array.isArray(statuses) || statuses.length === 0) {
-    throw new Error("At least one KYC status is required");
-  }
-
-  const placeholders = statuses.map(() => "?").join(", ");
-  const additional = recordFilters(filters);
-
+  const scope = applicationScope(statuses, filters);
   const [rows] = await pool.execute(
-    `SELECT COUNT(*) AS total
-     FROM kyc_cases kc
-     WHERE status IN (${placeholders})${additional.sql}`,
-    [...statuses, ...additional.params],
+    `${scope.cte} SELECT COUNT(*) AS total ${scope.sql}`,
+    scope.params,
   );
 
   return Number(rows[0].total);
@@ -99,6 +118,30 @@ async function getKycQueueSummary(statuses) {
       overSixHours: Number(row.over_six_hours),
       unknownWait: Number(row.unknown_wait),
     },
+  };
+}
+
+async function getKycReviewSummary([submitted, inReview], { start, end }) {
+  const [[row]] = await pool.execute(
+    `${dailyDecisions}
+     SELECT COUNT(CASE WHEN kc.status = ? THEN 1 END) AS new_submissions,
+            COUNT(CASE WHEN kc.status = ? THEN 1 END) AS in_review,
+            COUNT(CASE WHEN d.new_status = 'approved' THEN 1 END) AS approved_today,
+            COUNT(CASE WHEN d.new_status = 'rejected' THEN 1 END) AS rejected_today
+       ${visibleCases}
+       LEFT JOIN daily_decisions d ON ${latestDecisionMatch}
+      WHERE kc.status IN (?, ?) OR d.case_id IS NOT NULL`,
+    [submitted, inReview, start, end, submitted, inReview, submitted, inReview],
+  );
+  const newSubmissions = Number(row.new_submissions ?? 0);
+  const inReviewCount = Number(row.in_review ?? 0);
+  const approved = Number(row.approved_today ?? 0);
+  const rejected = Number(row.rejected_today ?? 0);
+  return {
+    awaitingReview: newSubmissions + inReviewCount,
+    newSubmissions,
+    inReview: inReviewCount,
+    reviewedToday: { total: approved + rejected, approved, rejected },
   };
 }
 
@@ -346,6 +389,7 @@ async function insertStatusHistory(
 
 const adminKycModel = {
   getKycQueueSummary,
+  getKycReviewSummary,
   findKycApplications,
   countKycApplications,
   findKycCaseById,
