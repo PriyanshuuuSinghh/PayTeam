@@ -14,6 +14,7 @@ import { createSilverPg5Router } from "./modules/payments/silverPg5.routes.js";
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
 
+const { environment } = getAppConfig();
 const app = express();
 
 app.use(measureApiLatency);
@@ -37,7 +38,7 @@ app.use(
 
       // In development, allow any localhost or 127.0.0.1 port (e.g. 5173, 5174, 5175, etc.)
       if (
-        getAppConfig().environment === "development" &&
+        environment === "development" &&
         /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
       ) {
         return callback(null, true);

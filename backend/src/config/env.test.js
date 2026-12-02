@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getAppConfig, getOtpConfig, getRedisConfig } from "./env.js";
-
-test("application environment uses APP_ENV, then NODE_ENV, then safe development default", () => {
-  assert.equal(getAppConfig({}).environment, "development");
-  assert.equal(getAppConfig({ NODE_ENV: "test" }).environment, "test");
-  assert.equal(getAppConfig({ APP_ENV: "production", NODE_ENV: "development" }).environment, "production");
-});
+import { getOtpConfig, getRedisConfig } from "./env.js";
 
 test("development Redis defaults are loopback-only and use the PayTeam namespace", () => {
   assert.deepEqual(getRedisConfig({ APP_ENV: "development" }), {

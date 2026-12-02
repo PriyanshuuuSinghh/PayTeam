@@ -32,17 +32,31 @@ function positiveInteger(env, name, fallback, min, max = 10000) {
   return value;
 }
 
-function getAppConfig(env = process.env) {
-  const appName = env.APP_NAME?.trim() || "PayTeam";
-  // APP_ENV is preferred. NODE_ENV is supported for local compatibility; an
-  // unset environment is safe to treat as development, never production.
-  const appEnv = env.APP_ENV?.trim() || env.NODE_ENV?.trim() || "development";
-  if (!VALID_APP_ENVS.has(appEnv)) {
-    throw new Error("APP_ENV must be development, test, or production");
+function getRuntimeEnvironment(env = process.env) {
+  const app = env.APP_ENV?.trim();
+  const node = env.NODE_ENV?.trim();
+  if ([app, node].some((value) => value && !VALID_APP_ENVS.has(value))) {
+    throw new Error("APP_ENV and NODE_ENV must be development, test, or production when set");
   }
+  if (app && node && app !== node) {
+    throw new Error("APP_ENV and NODE_ENV must match when both are set");
+  }
+  return app || node || "development";
+}
+
+function isDevelopmentEnvironment(env = process.env) {
+  if (!env.APP_ENV?.trim() && !env.NODE_ENV?.trim()) return false;
+  try {
+    return getRuntimeEnvironment(env) === "development";
+  } catch {
+    return false;
+  }
+}
+
+function getAppConfig(env = process.env) {
   return Object.freeze({
-    name: appName,
-    environment: appEnv,
+    name: env.APP_NAME?.trim() || "PayTeam",
+    environment: getRuntimeEnvironment(env),
     port: positiveInteger(env, "APP_PORT", 3000, 1, 65535),
   });
 }
@@ -121,6 +135,7 @@ export {
   getAppConfig,
   getOtpConfig,
   getRedisConfig,
+  isDevelopmentEnvironment,
   positiveInteger,
   requiredString,
   validateProductionIntegrations,
