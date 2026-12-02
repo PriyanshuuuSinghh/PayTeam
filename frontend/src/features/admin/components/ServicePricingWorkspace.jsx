@@ -39,19 +39,6 @@ function InstantChargeFields({ operator, rule, setRule, disabled }) {
       onChange={event => setRule(newRule(event.target.value))}>
       <option value="disabled">No Charge</option><option value="flat">Flat</option><option value="percentage">Percentage</option>
     </select></td>
-    <td><input aria-label={`${label} charge`} inputMode="decimal" value={rule.type === "disabled" ? "0" : rule.value}
-      disabled={valueDisabled} placeholder={rule.type === "percentage" ? "%" : "INR"}
-      onChange={event => setRule({ ...rule, value: event.target.value })} /></td>
-  </>;
-}
-
-function InstantChargeFields({ operator, rule, setRule, disabled }) {
-  const valueDisabled = disabled || rule.type === "disabled";
-  return <>
-    <td><select aria-label={`${operator} Instant Charge Type`} value={rule.type} disabled={disabled}
-      onChange={event => setRule(newRule(event.target.value))}>
-      <option value="disabled">No Charge</option><option value="flat">Flat</option><option value="percentage">Percentage</option>
-    </select></td>
     <td><input aria-label={`${operator} Instant Charge`} inputMode="decimal"
       value={rule.type === "disabled" ? "0" : rule.value} disabled={valueDisabled}
       placeholder={rule.type === "percentage" ? "%" : "INR"}
