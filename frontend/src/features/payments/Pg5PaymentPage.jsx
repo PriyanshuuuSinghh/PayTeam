@@ -204,6 +204,8 @@ export default function Pg5PaymentPage() {
         <p className="text-sm break-all">Reference: {data.request_id}</p>
         <p role="status" className="font-semibold">Payment: {invoiceStatus(data)}</p>
         <p className="text-sm">Settlement: {invoiceSettlement(data)}</p>
+        {invoiceStatus(data) === "SUCCESS" && data.settlementType === "T_PLUS_1" && data.settlementStatus === "AWAITING_FUNDS" && !data.reconciliation_required && data.walletCredit != null &&
+          <p className="text-sm">Settlement Wallet: ₹{data.walletCredit} from this payment. Available to spend only after settlement.</p>}
         {invoiceStatus(data) === "PENDING" && <p>Payment is pending verification. Closing or cancelling checkout does not by itself confirm failure.</p>}
         {data.reconciliation_required && <p className="text-sm">This transaction requires verification or reconciliation. Do not pay again for this order.</p>}
         {data.providerLookup === "NOT_FOUND" && <p role="status">The provider cannot locate this order yet. No payment or wallet credit has been confirmed. Keep this reference for reconciliation.</p>}
@@ -217,7 +219,13 @@ export default function Pg5PaymentPage() {
           <button type="button" className="ptg-pill" onClick={() => window.print()}>Print invoice</button>
         </div>
       </> : <p role="status">{error ? "Payment not confirmed." : "Loading payment…"}</p>}</> : history ? <>
-        {overview ? <><p>Wallet balance: ₹{overview.balance}</p>{overview.transactions.length ? <div className="space-y-2">{overview.transactions.map(row => <Link key={row.transactionId} className="ptg-pill flex justify-between gap-2" to={invoicePath(row.request_id)}><span>₹{row.amount}</span><span>{invoiceStatus(row)} · {invoiceSettlement(row)}</span></Link>)}</div> : <p>No Add Money transactions yet.</p>}</> : <p>{error ? "History unavailable." : "Loading history…"}</p>}
+        {overview ? <>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-400/40 p-3"><p className="text-sm">Main Wallet</p><strong>{overview.balance == null ? "—" : "₹" + overview.balance}</strong><p className="text-xs">Available to spend</p></div>
+            <div className="rounded-xl border border-slate-400/40 p-3"><p className="text-sm">Settlement Wallet</p><strong>{overview.settlementBalance == null ? "—" : "₹" + overview.settlementBalance}</strong><p className="text-xs">T+1 · not yet spendable</p></div>
+          </div>
+          {overview.transactions.length ? <div className="space-y-2">{overview.transactions.map(row => <Link key={row.transactionId} className="ptg-pill flex justify-between gap-2" to={invoicePath(row.request_id)}><span>₹{row.amount}</span><span>{invoiceStatus(row)} · {invoiceSettlement(row)}</span></Link>)}</div> : <p>No Add Money transactions yet.</p>}
+        </> : <p>{error ? "History unavailable." : "Loading history…"}</p>}
       </> : attempt ? <>
         <p>There is an existing payment attempt for ₹{attempt.amount}. Check it before creating another order.</p>
         <button type="button" className="ptg-pill" disabled={busy} onClick={pay}>{busy ? "Checking…" : "Resume existing payment"}</button>

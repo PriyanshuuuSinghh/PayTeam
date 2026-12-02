@@ -189,14 +189,25 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
   async function overview(userId) {
     // Read access to an owner's wallet and recent PG5 orders does not initiate
     // payments. Active customer/role validation is independent of gateway readiness.
-    const [[wallet]] = await db.execute(`SELECT CAST(w.mainbalance AS CHAR) AS balance
+    // Pending T+1 is a read model of verified, unreleased payments. Read both
+    // balances in one statement so an atomic release cannot be counted twice.
+    // The existing settlementwallet column is not mutated or added to this PG5 view.
+    const [[wallet]] = await db.execute(`SELECT CAST(w.mainbalance AS CHAR) AS balance,
+      CAST(COALESCE((SELECT SUM(p.wallet_credit_paise) FROM payment_transactions p
+        WHERE p.user_id=u.id AND p.gateway_code=? AND p.status='SUCCESS'
+          AND p.reconciliation_required=0 AND p.wallet_credit_paise>0
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.policy'))=?
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.settlementType'))='T_PLUS_1'
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.source'))='check-status'
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.status'))='SUCCESS'
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.settlementStatus'))='AWAITING_FUNDS'), 0) AS CHAR) AS settlementPaise
       FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
-      WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`, [userId]);
+      WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`, [GATEWAY, HOSTED_POLICY, userId]);
     if (!wallet) throw denied();
     const [payments] = await db.execute(`SELECT ${fields} FROM payment_transactions
       WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND gateway_code=?
       ORDER BY id DESC LIMIT 20`, [userId, GATEWAY]);
-    return { balance: wallet.balance, payments };
+    return { balance: wallet.balance, settlementBalance: formatPaise(wallet.settlementPaise), payments };
   }
   async function findByKey(userId, key) {
     // Do not filter gateway here: the DB's unique user/key constraint covers all gateways.
