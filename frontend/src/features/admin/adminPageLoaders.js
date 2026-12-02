@@ -5,11 +5,13 @@ export const loadAdminUserTable = () => import("./components/AdminUserTable")
   .then(module => ({ default: module.AdminUserTable }));
 export const loadAdminDirectory = () => import("../../pages/dashboard/AdminDashboardPage");
 export const loadAdminOverview = () => import("./components/AdminOverviewPage");
+export const loadAdminAnalytics = () => import("./components/Analytics");
 
 export function preloadAdminPage(path) {
   const load = path === "/admin/kyc" ? loadAdminKycReview :
     path === "/admin/users" ? loadAdminDirectory : path === "/admin/schemes" ? loadAdminSchemeManager :
-      path === "/admin/dashboard" || path === "/admin/reports" ? loadAdminOverview : null;
+      path === "/admin/dashboard" || path === "/admin/reports" ? loadAdminOverview :
+        path === "/admin/analytics" ? loadAdminAnalytics : null;
   // React.lazy still handles errors on actual navigation.
   load?.().catch(() => {});
 }
