@@ -18,11 +18,11 @@ const FAILED_COLOR = "#df8076";
 const UNRESOLVED_COLOR = "#e3b24e";
 const compactInr = new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 2 });
 
-function ChartFrame({ title, subtitle, children }) {
+function ChartFrame({ title, subtitle, sample, children }) {
   return (
     <Card className="analytics-panel">
       <CardContent className="analytics-panel-body">
-        <h2 className="analytics-section-title">{title}</h2>
+        <h2 className="analytics-section-title">{title}{sample && <span className="analytics-sample-inline">Sample data</span>}</h2>
         <p className="analytics-chart-caption">{subtitle}</p>
         {children}
       </CardContent>
@@ -106,7 +106,7 @@ function DailyDetails({ label, children }) {
   );
 }
 
-function VolumePanel({ daily }) {
+function VolumePanel({ daily, sample }) {
   const gradientId = useId().replace(/[^a-zA-Z0-9]/g, "");
   const maximum = maxVolumePaise(daily);
   const ceiling = scaleFor(maximum);
@@ -117,6 +117,7 @@ function VolumePanel({ daily }) {
     <ChartFrame
       title="Successful top-up volume"
       subtitle="Top-up principal by request date"
+      sample={sample}
     >
       <div className="analytics-chart-plot">
       <ScaleLabels ceiling={ceiling} hasActivity={maximum > 0n} format={(value) => `₹${compactInr.format(Number(value) / 100)}`} />
@@ -173,7 +174,7 @@ function VolumePanel({ daily }) {
   );
 }
 
-function OutcomesPanel({ daily }) {
+function OutcomesPanel({ daily, sample }) {
   const ceiling = scaleFor(BigInt(Math.max(0, ...daily.map((day) => day.requestCount))));
   const geometry = buildOutcomeGeometry(daily, { width: WIDTH, height: HEIGHT, top: 8, bottom: 8, ceiling: Number(ceiling) });
   const legend = [
@@ -186,6 +187,7 @@ function OutcomesPanel({ daily }) {
     <ChartFrame
       title="Top-up outcomes"
       subtitle="Latest outcome by request date"
+      sample={sample}
     >
       <div className="analytics-chart-plot">
       <ScaleLabels ceiling={ceiling} hasActivity={geometry.peak > 0} format={(value) => count.format(value)} />
@@ -240,12 +242,12 @@ function OutcomesPanel({ daily }) {
   );
 }
 
-export function AnalyticsCharts({ daily }) {
+export function AnalyticsCharts({ daily, sample }) {
   if (!Array.isArray(daily) || daily.length === 0) return null;
   return (
     <div className="analytics-charts">
-      <VolumePanel daily={daily} />
-      <OutcomesPanel daily={daily} />
+      <VolumePanel daily={daily} sample={sample} />
+      <OutcomesPanel daily={daily} sample={sample} />
     </div>
   );
 }
