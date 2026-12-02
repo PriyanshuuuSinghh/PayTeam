@@ -19,6 +19,9 @@ test("B2C charge saves preserve explicit zero and reject monetary cashback or un
     assert.throws(() => parseWorkspaceSave({ revision, rows: [{ ...row, coinsMultiplier }] }), { statusCode: 400 });
   }
   assert.throws(() => parseWorkspaceSave({ revision, rows: [{ operatorId: "1", charge: row.charge }] }), { statusCode: 400 });
+  const { commission, ...withoutCommission } = row;
+  assert.deepEqual(parseWorkspaceSave({ revision, rows: [withoutCommission] }).rows.get("1").commission, { type: "disabled" });
+  assert.throws(() => parseWorkspaceSave({ revision, rows: [{ ...row, commission: { type: "percentage", value: "2" } }] }), { code: "COMMISSION_UNSUPPORTED" });
   assert.throws(() => parseWorkspaceSave({ revision, rows: [{ ...row, commission: { type: "percentage", value: "100.0001" } }] }), { statusCode: 400 });
   assert.throws(() => parseWorkspaceSave({ revision, rows: [{ ...row, instantCharge: { type: "slab", slabs: [] } }] }), { statusCode: 400 });
   assert.throws(() => assertNoMonetaryCashback({ cashback: { type: "disabled" } }, { type: "percentage", value: "0.1000" }), {

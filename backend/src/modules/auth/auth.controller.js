@@ -1,6 +1,7 @@
 import authService from "./auth.service.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 import ApiError from "../../utils/ApiError.js";
+import { isDevelopmentEnvironment } from "../../config/env.js";
 
 const register = asyncHandler(async (req, res) => {
   const data = await authService.register(req.validatedBody);
@@ -33,7 +34,7 @@ const getCurrentUser = asyncHandler(async (req, res) => {
 
 const forgotPassword = asyncHandler(async (req, res) => {
   const result = await authService.forgotPassword(req.validatedBody);
-  const data = process.env.APP_ENV === "development" && result.developmentResetToken
+  const data = isDevelopmentEnvironment() && result.developmentResetToken
     ? { resetToken: result.developmentResetToken }
     : null;
   res.status(200).json({ success: true, message: result.message, data });

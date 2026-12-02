@@ -1,11 +1,12 @@
 import React, { useEffect, useId, useState } from "react";
-import { Link, useLocation, useOutletContext } from "react-router-dom";
+import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { Wallet, Plus, ArrowDownUp, IndianRupee, Gift, ChartNoAxesColumnIncreasing, LayoutGrid, History, ArrowRight, ArrowUpRight, ShieldAlert, Clock, RefreshCw, Check, X } from "lucide-react";
 import { services } from "../../components/workspace/catalog";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import { resolveAddMoneyAvailability } from "../../features/payments/addMoneyAvailability";
+import { getPaymentOverview } from "../../features/payments/pg5Api";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
 const quickServices = ["Mobile recharge", "DTH", "Electricity", "Water", "Broadband", "BBPS"].map(name => services.find(service => service.name === name));
@@ -163,7 +164,7 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
     <Panel className="ptg-transactions-panel" id="transactions" tabIndex={-1} reduced={reduced} order={7}>
       <header className="ptg-panel-head"><History aria-hidden="true" /><div><h2>Recent Transactions</h2><p>Your latest payment activities</p></div><button className="ptg-pill" type="button" onClick={() => openAction("transactions")}>View All Transactions <ArrowUpRight aria-hidden="true" /></button></header>
       <div className="ptg-table-scroll"><table><thead><tr><th scope="col">Date &amp; Time</th><th scope="col">Service</th><th scope="col">Description</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>
-        {Array.isArray(f.transactions) && f.transactions.length ? f.transactions.slice(0, 3).map((row, index) => <tr key={row.id ?? index}><td>{row.date}</td><td><span className="ptg-table-service">{quickServices.filter(item => item.name === row.service).map(({ icon: Icon, color }) => <Icon key={row.service} aria-hidden="true" style={{ color: serviceColors[color] }} />)}{row.service}</span></td><td>{row.description}</td><td className="ptg-amount">{formatAmount(row.amount)}</td><td><span className="ptg-status" data-status={row.status}>{row.status === "Successful" && <Check aria-hidden="true" />}{row.status}</span></td></tr>) : <tr><td colSpan={5} className="ptg-table-empty"><History aria-hidden="true" /><strong>{Array.isArray(f.transactions) ? "No transactions yet" : "Transaction history unavailable"}</strong><span>{Array.isArray(f.transactions) ? "Your payments will appear here." : "Transaction reporting is not enabled yet."}</span></td></tr>}
+        {Array.isArray(f.transactions) && f.transactions.length ? f.transactions.slice(0, 3).map((row, index) => <tr key={row.id ?? index}><td>{row.date}</td><td><span className="ptg-table-service">{quickServices.filter(item => item.name === row.service).map(({ icon: Icon, color }) => <Icon key={row.service} aria-hidden="true" style={{ color: serviceColors[color] }} />)}{row.service}</span></td><td>{row.requestId ? <Link to={`/user/payments/add-money?requestId=${encodeURIComponent(row.requestId)}`}>{row.description}</Link> : row.description}</td><td className="ptg-amount">{formatAmount(row.amount)}</td><td><span className="ptg-status" data-status={row.status}>{row.status === "Successful" && <Check aria-hidden="true" />}{row.status}</span></td></tr>) : <tr><td colSpan={5} className="ptg-table-empty"><History aria-hidden="true" /><strong>{Array.isArray(f.transactions) ? "No transactions yet" : "Transaction history unavailable"}</strong><span>{Array.isArray(f.transactions) ? "Your payments will appear here." : "Transaction reporting is not enabled yet."}</span></td></tr>}
       </tbody></table></div>
     </Panel>
   </div>;
@@ -173,7 +174,23 @@ export default function UserDashboard() {
   const result = useOutletContext();
   const status = result.failed || result.stale ? "error" : result.loading ? "loading" : result.data?.view === "approved" ? "approved" : result.data?.status || "error";
   const kyc = { status };
+  const navigate = useNavigate();
+  const [financials, setFinancials] = useState(unavailableFinancials);
   const [action, setAction] = useState(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const token = localStorage.getItem("accessToken");
+    setFinancials(unavailableFinancials);
+    if (status === "approved") getPaymentOverview(controller.signal).then(data => {
+      if (controller.signal.aborted || token !== localStorage.getItem("accessToken")) return;
+      setFinancials({ ...unavailableFinancials, balance: data.balance, transactions: data.transactions.map(row => ({
+        id: row.transactionId, requestId: row.request_id, date: row.createdAt ? new Date(row.createdAt).toLocaleString("en-IN") : "—",
+        service: "Add Money", description: row.request_id, amount: row.amount,
+        status: row.status === "SUCCESS" ? "Successful" : row.status === "FAILED" ? "Failed" : row.status,
+      })) });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [status]);
   const location = useLocation();
   useEffect(() => {
     // The shared workspace search also contains services outside the six tiles.
@@ -186,12 +203,16 @@ export default function UserDashboard() {
     const extra = name && services.some(service => service.name === name) && !quickServices.some(service => service.name === name);
     setAction(extra ? { kind: "service", name } : null);
   }, [location.pathname, location.hash]);
-  const openAction = (kind, name) => setAction({ kind, name });
+  const openAction = (kind, name) => {
+    if (kind === "addMoney" && status === "approved") return navigate("/user/payments/add-money");
+    if (kind === "transactions" && status === "approved") return navigate("/user/payments/add-money?history=1");
+    setAction({ kind, name });
+  };
   const close = () => setAction(null);
   const addMoney = action?.kind === "addMoney" ? resolveAddMoneyAvailability(status) : null;
   const title = action?.kind === "addMoney" ? "Add Money" : action?.kind === "services" ? "Payment services" : action?.kind === "transactions" ? "Transaction history" : action?.name;
   return <>
-    <DashboardContent kyc={kyc} retryKyc={result.retry} openAction={openAction} />
+    <DashboardContent financials={financials} kyc={kyc} retryKyc={result.retry} openAction={openAction} />
     {action && <FormDialog title={title} close={close}>
       <div className="ptg-dialog-inner">
         <header><h2>{title}</h2><button className="gw-round" type="button" aria-label="Close dialog" onClick={close}><X size={18}/></button></header>

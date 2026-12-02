@@ -44,7 +44,10 @@ test("registered gateways remain assignable for inactive setup when runtime conf
 
 test("only Silver PG 5 can be runtime configured after legacy adapter removal", () => {
   const silver = { ...gateway, code: "SILVER_PG_5", endpoint: "nixa-silver-5" };
-  const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token", NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test" };
+  const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token", NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
+    NIXASOFT_ADD_MONEY_REDIRECT_URL:"https://merchant.test/invoice", NIXASOFT_SILVER_PG_5_STATUS_SERVICE:"Silver-5",
+    PAYTEAM_SILVER_PG5_ROUTES_ENABLED:"true", PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED:"true", PAYTEAM_PG5_MIN_AMOUNT:"10", PAYTEAM_PG5_MAX_AMOUNT:"1000",
+    PAYTEAM_PG5_T1_MIN_DELAY_HOURS:"24", PAYTEAM_PG5_PROVIDER_MODE_MAP:'{"synthetic-upi":"UPI"}' };
   assert.equal(serviceIntegration("Silver 5", silver, env).status, "configured");
   assert.equal(serviceIntegration("Silver 5", silver, {}).status, "unavailable");
   assert.equal(serviceIntegration("Diamond 4", gateway, configured).status, "unavailable");

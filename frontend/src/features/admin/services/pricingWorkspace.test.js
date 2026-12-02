@@ -17,44 +17,16 @@ test("slab payloads preserve exact decimal limits and display the reviewed upper
   assert.equal(describePricing(rule), "from ₹0 to ₹100.25: ₹1.20 · above ₹100.25: 0.1250% · Min ₹0.00");
 });
 
-test("commission and instant charge keep independent operator defaults and serialize separately", () => {
-  const first = newOperatorPricing();
+test("service and instant charges are independent and commission is not submitted", () => {
+  const first = newOperatorPricing({commission:{type:"flat", value:"3"}});
   const second = newOperatorPricing();
-  first.commission = { type: "percentage", value: "2" };
-  first.charge = { type: "flat", value: "3.00" };
-  first.instantCharge = { type: "flat", value: "1.25" };
-  assert.deepEqual(second, { charge: { type: "" }, commission: { type: "disabled" }, instantCharge: { type: "disabled" }, coinsMultiplier: "0.0000" });
-  assert.deepEqual(operatorPricingPayload(first), {
-    charge: { type: "flat", value: "3.00" }, commission: { type: "percentage", value: "2" },
-    instantCharge: { type: "flat", value: "1.25" }, coinsMultiplier: "0.0000",
-  });
-  assert.deepEqual(operatorPricingPayload(second), {
-    charge: { type: "" }, commission: { type: "disabled" }, instantCharge: null, coinsMultiplier: "0.0000",
-  });
-});
-
-test("No Charge, Flat, and Percentage remain independent across service, commission, and instant charge", () => {
-  const pricing = newOperatorPricing();
-  pricing.charge = { type: "percentage", value: "1.5" };
-  pricing.commission = { type: "disabled" };
-  pricing.instantCharge = { type: "flat", value: "2.25" };
-
-  assert.deepEqual(operatorPricingPayload(pricing), {
-    charge: { type: "percentage", value: "1.5" },
-    commission: { type: "disabled" },
-    instantCharge: { type: "flat", value: "2.25" },
-    coinsMultiplier: "0.0000",
-  });
-
-  pricing.charge = { type: "disabled" };
-  pricing.commission = { type: "percentage", value: "2" };
-  pricing.instantCharge = { type: "disabled" };
-  assert.deepEqual(operatorPricingPayload(pricing), {
-    charge: { type: "disabled" },
-    commission: { type: "percentage", value: "2" },
-    instantCharge: null,
-    coinsMultiplier: "0.0000",
-  });
+  first.charge = {type:"percentage", value:"1.5"};
+  first.instantCharge = {type:"flat", value:"2.25"};
+  assert.deepEqual(operatorPricingPayload(first), {charge:{type:"percentage", value:"1.5"}, instantCharge:{type:"flat", value:"2.25"}, coinsMultiplier:"0.0000"});
+  assert.deepEqual(operatorPricingPayload(second), {charge:{type:""}, instantCharge:null, coinsMultiplier:"0.0000"});
+  assert.equal(Object.hasOwn(first,"commission"),false);
+  first.instantCharge = {type:"percentage",value:"0.5"};
+  assert.deepEqual(operatorPricingPayload(first).instantCharge,{type:"percentage",value:"0.5"});
 });
 
 test("Coins multipliers allow zero and positive decimals independently per operator", () => {

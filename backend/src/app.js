@@ -9,11 +9,12 @@ import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
-import { createSilverPg5Router } from "./modules/payments/silverPg5.routes.js";
+import { createSilverPg5Router } from "./modules/payments/silver-pg/silverPg5.routes.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
 
+const { environment } = getAppConfig();
 const app = express();
 
 app.use(measureApiLatency);
@@ -37,7 +38,7 @@ app.use(
 
       // In development, allow any localhost or 127.0.0.1 port (e.g. 5173, 5174, 5175, etc.)
       if (
-        getAppConfig().environment === "development" &&
+        environment === "development" &&
         /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
       ) {
         return callback(null, true);

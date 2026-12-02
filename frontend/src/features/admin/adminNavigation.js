@@ -6,7 +6,7 @@ import {
 export const adminNavigationGroups = [
   { items: [
     { label: "Dashboard", icon: LayoutGrid, path: "/admin/dashboard" },
-    { label: "Analytics", icon: ChartNoAxesColumnIncreasing, path: "/admin/analytics", unavailable: true },
+    { label: "Analytics", icon: ChartNoAxesColumnIncreasing, path: "/admin/analytics" },
   ] },
   { label: "Customer Management", items: [
     { label: "Customers", icon: Users, path: "/admin/users" },

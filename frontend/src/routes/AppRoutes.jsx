@@ -1,6 +1,6 @@
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Link, useParams, useSearchParams } from "react-router-dom";
-import { loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager } from "../features/admin/adminPageLoaders";
+import { loadAdminAnalytics, loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager } from "../features/admin/adminPageLoaders";
 import { adminNavigationGroups } from "../features/admin/adminNavigation";
 
 // Route Guards
@@ -16,10 +16,12 @@ const AdminOverview = lazy(loadAdminOverview);
 const AdminDirectory = lazy(loadAdminDirectory);
 const AdminKycReview = lazy(loadAdminKycReview);
 const AdminSchemeManager = lazy(loadAdminSchemeManager);
+const Analytics = lazy(loadAdminAnalytics);
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
+const Pg5PaymentPage = lazy(() => import("../features/payments/Pg5PaymentPage"));
 const UserKyc = lazy(() => import("../pages/user/UserKyc"));
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
@@ -65,6 +67,8 @@ export function AppRoutes() {
           <Route path="/user/profile" element={<Suspense fallback={<p role="status">Loading profile…</p>}><UserProfile /></Suspense>} />
           <Route path="/user/settings" element={<Suspense fallback={<p role="status">Loading settings…</p>}><UserSettings /></Suspense>} />
           <Route path="/user/dashboard" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><UserDashboard /></Suspense>} />
+          <Route path="/user/payments/add-money" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
+          <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
           <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
         </Route>
         <Route path="/dashboard" element={<Navigate to="/user/dashboard" replace />} />
@@ -83,6 +87,7 @@ export function AppRoutes() {
           <Route path="settings" element={<UserSettings />} />
           <Route path="kyc" element={<AdminKycPage />} />
           <Route path="schemes/*" element={<AdminSchemeManager />} />
+          <Route path="analytics" element={<Analytics />} />
           {adminNavigationGroups.flatMap(group => group.items.filter(item => item.unavailable).map(item =>
             <Route key={item.path} path={item.path} element={<AdminUnavailable label={item.label} />} />))}
           <Route path="*" element={<AdminUnavailable />} />

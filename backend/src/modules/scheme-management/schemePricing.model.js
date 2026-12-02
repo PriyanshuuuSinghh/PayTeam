@@ -70,6 +70,16 @@ async function addInactiveMapping(connection, serviceId, operatorId) {
   return true;
 }
 
+// Called only for Silver 5 operators explicitly mapped to a confirmed provider method.
+async function approvePg5Mapping(connection, serviceId, operatorId) {
+  const [[operator]] = await connection.execute(`SELECT operator_type, status FROM operators WHERE id = ${ID} FOR UPDATE`, [operatorId]);
+  if (!operator || !["PAYMENT_METHOD", "CARD_NETWORK", "TRANSFER_CHANNEL"].includes(operator.operator_type)) return null;
+  if (operator.status !== 1) await connection.execute(`UPDATE operators SET status = 1 WHERE id = ${ID}`, [operatorId]);
+  const [updated] = await connection.execute(`UPDATE service_operators SET status = 1
+    WHERE service_id = ${ID} AND operator_id = ${ID} AND status = 0`, [serviceId, operatorId]);
+  return updated.affectedRows === 1 || operator.status !== 1;
+}
+
 async function findOperator(connection, versionId, serviceId, operatorId) {
   const [[row]] = await connection.execute(`
     SELECT ${APPROVED} AS approved, pricing.charge, pricing.cashback, pricing.commission,
@@ -106,7 +116,7 @@ async function clonePricing(connection, sourceVersionId, targetVersionId) {
 
 async function publicationRows(connection, versionId) {
   const [rows] = await connection.execute(`
-    SELECT CAST(link.service_id AS CHAR) AS serviceId, service.name AS serviceName,
+    SELECT CAST(link.service_id AS CHAR) AS serviceId, service.name AS serviceName, service.code AS serviceCode,
       op.code AS operatorCode, ${APPROVED} AS approved, pricing.charge, pricing.cashback,
       pricing.commission, pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${JOIN_OPERATORS}
@@ -145,5 +155,5 @@ async function publishVersion(connection, schemeId, versionId, actor) {
 }
 
 export { CONFIGURATION_OPERATOR_PREFIX };
-export default { listOperators, findOperatorsByName, ensureConfigurationOperator, addInactiveMapping, findOperator, savePricing, clonePricing,
+export default { listOperators, findOperatorsByName, ensureConfigurationOperator, addInactiveMapping, approvePg5Mapping, findOperator, savePricing, clonePricing,
   publicationRows, versionConfiguration, publishVersion };

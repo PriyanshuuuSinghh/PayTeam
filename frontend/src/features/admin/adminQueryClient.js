@@ -16,8 +16,8 @@ export function createAdminQueryClient({ maxInactive = 75 } = {}) {
   return client;
 }
 
-export async function refreshAdminQueries(client, filters) {
+export async function refreshAdminQueries(client, filters, options) {
   // A read started before the write may finish afterward, including a first read without cached data.
   await client.cancelQueries(filters);
-  return client.invalidateQueries(filters);
+  return client.invalidateQueries(filters, options);
 }

@@ -1,4 +1,4 @@
-import { invalid } from "./payment.errors.js";
+import { invalid } from "../payment.errors.js";
 
 function createReconciliationService(repository) {
   async function listCandidates({ olderThanMinutes = 15, limit = 100 } = {}) {

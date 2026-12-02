@@ -5,6 +5,7 @@ import { start } from "./server.js";
 test("application startup rejects development signature bypass in production", async () => {
   const names = [
     "APP_ENV",
+    "NODE_ENV",
     "IDTO_PROVIDER_MODE",
     "IDTO_SKIP_XML_SIGNATURE_VERIFICATION",
     "IDTO_DEV_UNVERIFIED_DATABASE",
@@ -15,6 +16,7 @@ test("application startup rejects development signature bypass in production", a
   const previousExitCode = process.exitCode;
   Object.assign(process.env, {
     APP_ENV: "production",
+    NODE_ENV: "production",
     IDTO_PROVIDER_MODE: "idto",
     IDTO_SKIP_XML_SIGNATURE_VERIFICATION: "true",
     IDTO_DEV_UNVERIFIED_DATABASE: "true",
@@ -32,4 +34,21 @@ test("application startup rejects development signature bypass in production", a
     }
     process.exitCode = previousExitCode;
   }
+});
+
+test("startup rejects conflicting production and development settings", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const previous = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
+  const exitCode = process.exitCode;
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    process.exitCode = exitCode;
+  });
+  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "production" });
+  assert.equal(await start(), null);
+  assert.equal(process.exitCode, 1);
+  assert.match(console.error.mock.calls[0].arguments[1], /APP_ENV and NODE_ENV must match/);
 });

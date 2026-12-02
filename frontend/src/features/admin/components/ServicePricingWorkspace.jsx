@@ -32,10 +32,10 @@ function PricingFields({ operator, rule, setRule, disabled, advanced }) {
   </>;
 }
 
-function CommissionFields({ label, rule, setRule, disabled }) {
+function InstantChargeFields({ operator, rule, setRule, disabled }) {
   const valueDisabled = disabled || rule.type === "disabled";
   return <>
-    <td><select aria-label={`${label} type`} value={rule.type} disabled={disabled}
+    <td><select aria-label={`${operator} Instant Charge Type`} value={rule.type} disabled={disabled}
       onChange={event => setRule(newRule(event.target.value))}>
       <option value="disabled">No Charge</option><option value="flat">Flat</option><option value="percentage">Percentage</option>
     </select></td>
@@ -74,7 +74,7 @@ function VersionChanges({ review }) {
       <strong>{service.serviceName}</strong>
       <ul className="mt-2 space-y-2">{service.changes.map(change => <li key={change.operatorId ?? "status"}>
         {change.operatorId ? <><strong>{change.operatorName}</strong>
-          <div>Commission: {describePricing(change.from?.commission ?? newRule("disabled"))} → {describePricing(change.to?.commission ?? newRule("disabled"))}</div>
+          {change.from?.commission?.type && change.from.commission.type !== "disabled" && change.to?.commission?.type === "disabled" && <div>Legacy commission removed</div>}
           <div>Service charge: {describePricing(change.from?.charge)} → {describePricing(change.to?.charge)}</div>
           <div>Instant charge: {describePricing(change.from?.instantCharge ?? newRule("disabled"))} → {describePricing(change.to?.instantCharge ?? newRule("disabled"))}</div>
           <div>Coins value: {change.from?.coinsMultiplier ?? "0.0000"} → {change.to?.coinsMultiplier ?? "0.0000"}</div>
@@ -102,7 +102,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   const focusOperator = useRef(null);
   const addButton = useRef(null);
   const approved = service.operators.filter(operator => operator.approved);
-  const operators = historical ? service.operators.filter(operator => operator.approved || operator.pricing) : service.operators;
+  const operators = historical ? service.operators.filter(operator => operator.approved || operator.pricing) : service.operators.filter(operator => operator.code !== "PG5_CHECKOUT");
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;
@@ -162,7 +162,6 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   }
   const configurationFor = operator => editing?.rows[operator.id] ?? newOperatorPricing(operator.pricing);
   const chargeFor = operator => configurationFor(operator).charge;
-  const commissionFor = operator => configurationFor(operator).commission;
   const instantChargeFor = operator => configurationFor(operator).instantCharge;
   const coinsMultiplierFor = operator => configurationFor(operator).coinsMultiplier;
 
@@ -227,8 +226,8 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
 
   function save({ status, operatorId } = {}) {
     const rows = Object.entries(editing?.rows ?? {}).filter(([id]) => !operatorId || id === operatorId);
-    if (rows.some(([, config]) => !config.charge.type || !config.commission.type || !config.instantCharge.type)) {
-      setError({ message: "Choose a service, commission, and instant charge type for each edited operator." });
+    if (rows.some(([, config]) => !config.charge.type || !config.instantCharge.type)) {
+      setError({ message: "Choose a service and instant charge type for each edited operator." });
       return;
     }
     if (rows.some(([, config]) => !validCoinsMultiplier(config.coinsMultiplier))) {
@@ -251,8 +250,9 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     });
     focusOperator.current = result.operatorId;
     setDialog(null);
-    if (localStorage.getItem("accessToken") === credential) toast.success(result.added ?
-      "Operator linked for configuration. Customer availability requires gateway approval." : "Operator is already linked to this service.");
+    if (localStorage.getItem("accessToken") === credential) toast.success(result.approved ?
+      "Payment method approved. Save its pricing and publish the scheme." : result.added ?
+      `Operator linked for configuration (${result.operatorCode ?? "unapproved"}). Customer availability requires gateway approval.` : "Operator is already linked to this service.");
   }
 
   const enabled = service.status === 1;
@@ -290,15 +290,12 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         </details></th><th scope="col">Action</th></tr></thead>
       <tbody>{operators.map(operator => {
         const charge = chargeFor(operator);
-        const commission = commissionFor(operator);
         const instantCharge = instantChargeFor(operator);
         const canEdit = editable && operator.configurable && !hasLegacyCashback(operator);
         return <tr key={operator.id} id={`operator-${operator.id}`}>
           <th scope="row">{operator.name}
             {!operator.approved && <small className="scheme-manager__muted block">Unavailable to customers</small>}
           </th>
-          <CommissionFields label={`${operator.name} commission`} rule={commission}
-            setRule={rule => change(operator, "commission", rule)} disabled={!canEdit || disabled} />
           <PricingFields operator={operator.name} rule={charge}
             setRule={rule => change(operator, "charge", rule)} disabled={!canEdit || disabled}
             advanced={() => setDialog({ type: "advanced", operatorId: operator.id })} />

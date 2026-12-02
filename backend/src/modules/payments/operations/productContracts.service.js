@@ -1,7 +1,7 @@
-import { createPayoutService } from "./payout/payout.service.js";
-import { createPayoutProvider } from "./payout/payout.provider.js";
-import { createCreditCardBill2Service } from "./credit-card-bill-2/creditCardBill2.service.js";
-import { createCreditCardBillProvider } from "./credit-card-bill-2/bill.provider.js";
+import { createPayoutService } from "../payout/payout.service.js";
+import { createPayoutProvider } from "../payout/payout.provider.js";
+import { createCreditCardBill2Service } from "../credit-card-bill-2/creditCardBill2.service.js";
+import { createCreditCardBillProvider } from "../credit-card-bill-2/bill.provider.js";
 
 function createProductContracts(repository, { payoutProvider = createPayoutProvider(), billProvider = createCreditCardBillProvider() } = {}) {
   const payout = createPayoutService({ repository, provider: payoutProvider });

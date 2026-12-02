@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import ApiError from "../../utils/ApiError.js";
 import { parseId } from "./schemeManagement.validator.js";
-import { parsePricing } from "./schemePricing.validator.js";
+import { parseActivePricing } from "./schemePricing.validator.js";
 
 export const revisionFor = (...parts) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 
@@ -31,12 +31,12 @@ export function parseWorkspaceSave(body) {
     const { operatorId, ...pricing } = row;
     const id = parseId(operatorId, "operator");
     if (rows.has(id)) throw new ApiError(400, "Each operator can be included only once.");
-    if (!Object.hasOwn(pricing, "commission") || !Object.hasOwn(pricing, "instantCharge") ||
+    if (!Object.hasOwn(pricing, "instantCharge") ||
         !Object.hasOwn(pricing, "coinsMultiplier")) {
-      throw new ApiError(400, "Each operator row must include commission, instant charge, and Coins settings.");
+      throw new ApiError(400, "Each operator row must include instant charge and Coins settings.");
     }
     try {
-      const parsed = parsePricing({ cashback: { type: "disabled" }, ...pricing });
+      const parsed = parseActivePricing({ cashback: { type: "disabled" }, ...pricing });
       assertNoMonetaryCashback(parsed);
       rows.set(id, parsed);
     }

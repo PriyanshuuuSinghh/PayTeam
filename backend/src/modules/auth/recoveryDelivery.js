@@ -1,3 +1,5 @@
+import { isDevelopmentEnvironment } from "../../config/env.js";
+
 function providerConfig(type) {
   if (type !== "email" && type !== "mobile") return null;
   const prefix = type === "email" ? "AUTH_RECOVERY_EMAIL" : "AUTH_RECOVERY_SMS";
@@ -49,7 +51,7 @@ async function send(type, payload) {
 }
 
 async function sendPasswordReset({ destination, type, token, otp }) {
-  if (process.env.APP_ENV === "development") {
+  if (isDevelopmentEnvironment()) {
     console.info(`[PayTeam DEVELOPMENT OTP] ${otp}`);
     return;
   }

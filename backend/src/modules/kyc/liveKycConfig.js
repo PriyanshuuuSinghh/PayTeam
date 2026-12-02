@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { X509Certificate } from "node:crypto";
+import { isDevelopmentEnvironment } from "../../config/env.js";
 
 const steps = ["aadhaar", "pan", "bank", "media"];
 const validVersion = v => typeof v === "string" && /^[A-Za-z0-9._-]{1,50}$/.test(v);
@@ -34,7 +35,7 @@ function verifyCertificate(path) {
 // Live development only. Provider trust is an explicit approved alternative to local signature verification.
 export function readLiveKycConfig(env = process.env, read = readFileSync, checkCertificate = verifyCertificate) {
   if (env.PAYTEAM_LIVE_KYC_ENABLED !== "true") return null;
-  if (env.APP_ENV !== "development" || env.NODE_ENV === "production" || env.IDTO_PROVIDER_MODE !== "idto" || String(env.IDTO_SKIP_XML_SIGNATURE_VERIFICATION || "false").toLowerCase() !== "false") {
+  if (!isDevelopmentEnvironment(env) || env.IDTO_PROVIDER_MODE !== "idto" || String(env.IDTO_SKIP_XML_SIGNATURE_VERIFICATION || "false").toLowerCase() !== "false") {
     throw new Error("Live KYC testing requires development, IDTO mode and no global XML signature bypass");
   }
   for (const key of ["IDTO_CLIENT_ID", "IDTO_API_KEY", "IDTO_BASE_URL", "IDTO_REDIRECT_URL"]) {
