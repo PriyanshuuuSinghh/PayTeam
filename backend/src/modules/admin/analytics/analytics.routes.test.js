@@ -44,6 +44,9 @@ test("analytics summary denies unauthenticated and non-admin callers", async (t)
   assert.equal(body.success, true);
   assert.equal(body.data.daily.length, 7);
   assert.equal(body.data.totals.topUpRequests, 0);
+  assert.deepEqual(body.data.gatewayPerformance, [
+    { code: "SILVER_PG_5", name: "Silver PG 5", totals: body.data.totals },
+  ]);
   assert.equal(body.data.operatorAttribution, "unavailable");
   assert.equal(await request("2", { search: "?startDate=2026-11-21&endDate=2026-11-21" }).then(r => r.status), 403);
   assert.equal(await request("1", { search: "?startDate=2026-11-21" }).then(r => r.status), 400);
