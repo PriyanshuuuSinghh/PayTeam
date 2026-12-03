@@ -34,8 +34,11 @@ function activeUser(overrides = {}) {
     name: "Example User",
     email: "user@example.com",
     mobile: "+14155552671",
+    email_verified_at: new Date("2026-01-01T00:00:00Z"),
+    mobile_verified_at: new Date("2026-01-01T00:00:00Z"),
     password_hash:
       "$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy",
+    token_version: 0,
     role_id: 1,
     company_id: null,
     parent_id: null,
@@ -46,10 +49,19 @@ function activeUser(overrides = {}) {
   };
 }
 
+function resetDestinationHash(email) {
+  return crypto.createHmac("sha256", getAuthConfig().secret)
+    .update(JSON.stringify(["payteam:recovery-destination", "email", email])).digest("hex");
+}
+
 // Mock the Redis boundary, not login/verification or JWT issuance. The store's
 // Lua contract is tested separately in loginOtpStore.test.js.
 function mockLoginOtp(t) {
-  const env = { APP_ENV: "development", NODE_ENV: "development", REDIS_HOST: "127.0.0.1", REDIS_KEY_PREFIX: "payteam:unit-test" };
+  const env = {
+    APP_ENV: "development", NODE_ENV: "development", REDIS_HOST: "127.0.0.1",
+    REDIS_KEY_PREFIX: "payteam:unit-test", CORS_ORIGINS: "http://localhost:5173",
+    BROWSER_SESSION_SECURE: "false",
+  };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   t.after(() => {
@@ -59,6 +71,8 @@ function mockLoginOtp(t) {
     }
   });
   const records = new Map();
+  const sessions = new Map();
+  let failLogout = false;
   let otp;
   t.mock.method(console, "info", (message) => {
     const match = /^\[PayTeam DEVELOPMENT LOGIN OTP\] (\d{6})$/.exec(message);
@@ -66,6 +80,13 @@ function mockLoginOtp(t) {
   });
   t.mock.method(redisConnection, "getRedisClient", async () => ({
     async set(key, value, options) {
+      if (options.NX) {
+        assert.equal(options.EX, 3600);
+        assert.match(key, /:browser-session:[a-f0-9]{64}$/);
+        if (sessions.has(key)) return null;
+        sessions.set(key, value);
+        return "OK";
+      }
       assert.equal(options.EX, 300);
       records.set(key, JSON.parse(value));
       return "OK";
@@ -86,8 +107,17 @@ function mockLoginOtp(t) {
       records.delete(keys[0]);
       return [1, challenge.passwordBinding];
     },
+    async get(key) { return sessions.get(key) ?? null; },
+    async del(key) {
+      if (failLogout) throw new Error("local test Redis error");
+      return Number(sessions.delete(key));
+    },
   }));
-  return { get otp() { assert.match(otp, /^\d{6}$/); return otp; } };
+  return {
+    get otp() { assert.match(otp, /^\d{6}$/); return otp; },
+    sessions,
+    setLogoutFailure(value) { failLogout = value; },
+  };
 }
 
 function validate(middleware, body) {
@@ -267,6 +297,7 @@ test("both roles require OTP before a JWT is issued; admins retain mobile login"
         algorithms: ["HS256"], issuer: JWT_ISSUER, audience: JWT_AUDIENCE,
       });
       assert.equal(payload.sub, "42");
+      assert.equal(payload.ver, 0);
       assert.equal(result.user.role_id, roleId);
       assert.equal(JSON.stringify(result).includes(hash), false);
       await assert.rejects(authService.verifyLoginOtp(credentials), { code: "INVALID_LOGIN_OTP" });
@@ -458,7 +489,7 @@ test("authentication database failures return a safe service-unavailable error",
 test("JWT middleware enforces signature, expiry, and active account status", async () => {
   const originalActive = authModel.isUserActive;
   authModel.isUserActive = async () => true;
-  const expired = jwt.sign({}, getAuthConfig().secret, {
+  const expired = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
     algorithm: "HS256",
     issuer: JWT_ISSUER,
     audience: JWT_AUDIENCE,
@@ -475,14 +506,14 @@ test("JWT middleware enforces signature, expiry, and active account status", asy
       const { error } = await runAuth(header);
       assert.equal(error.statusCode, 401);
     }
-    const token = jwt.sign({}, getAuthConfig().secret, {
+    const token = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
       algorithm: "HS256",
       issuer: JWT_ISSUER,
       audience: JWT_AUDIENCE,
       expiresIn: "1h",
       subject: "42",
     });
-    const missingExpiry = jwt.sign({}, getAuthConfig().secret, {
+    const missingExpiry = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
       algorithm: "HS256",
       issuer: JWT_ISSUER,
       audience: JWT_AUDIENCE,
@@ -492,7 +523,7 @@ test("JWT middleware enforces signature, expiry, and active account status", asy
       (await runAuth(`Bearer ${missingExpiry}`)).error.statusCode,
       401,
     );
-    const missingSubject = jwt.sign({}, getAuthConfig().secret, {
+    const missingSubject = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
       algorithm: "HS256",
       issuer: JWT_ISSUER,
       audience: JWT_AUDIENCE,
@@ -537,7 +568,7 @@ test("health and auth endpoints respond with the documented authorization and sa
   pool.execute = async (sql, params) => {
     if (sql.includes("AS is_admin")) {
       dashboardAccessQueries++;
-      assert.deepEqual(params, [String(account.id)]);
+      assert.deepEqual(params, [String(account.id), account.token_version]);
       assert.match(sql, /r\.id = 1 AND r\.slug = 'AD'/);
       assert.match(sql, /u\.status = 'active'/);
       if (dashboardAccess === "unavailable") throw new Error("Database unavailable");
@@ -617,11 +648,17 @@ test("health and auth endpoints respond with the documented authorization and sa
     dashboardAccess = "admin";
     const beforeHealthQueries = dashboardAccessQueries;
     // The read-only dashboard path must use only the combined lookup.
-    const activeCheck = t.mock.method(authModel, "isUserActive", async () => { throw new Error("Unexpected active check"); });
-    const roleCheck = t.mock.method(authModel, "isAdmin", async () => { throw new Error("Unexpected role check"); });
-    const platformHealth = await fetch(healthPath, { headers });
-    activeCheck.mock.restore();
-    roleCheck.mock.restore();
+    const activeCheck = authModel.isUserActive;
+    const roleCheck = authModel.isAdmin;
+    let platformHealth;
+    try {
+      authModel.isUserActive = async () => { throw new Error("Unexpected active check"); };
+      authModel.isAdmin = async () => { throw new Error("Unexpected role check"); };
+      platformHealth = await fetch(healthPath, { headers });
+    } finally {
+      authModel.isUserActive = activeCheck;
+      authModel.isAdmin = roleCheck;
+    }
     assert.equal(dashboardAccessQueries, beforeHealthQueries + 1);
     assert.equal(platformHealth.status, 200);
     assert.equal(platformHealth.headers.get("cache-control"), "no-store");
@@ -775,6 +812,9 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
         .digest("hex"),
     );
     assert.equal(stored.otpTtlMinutes, 5);
+    assert.equal(stored.destination, "user@example.com");
+    assert.equal(stored.channel, "email");
+    assert.equal(stored.version, 0);
     assert.match(delivered.otp, /^\d{6}$/);
     assert.equal(JSON.stringify(result).includes(delivered.token), false);
     assert.equal(JSON.stringify(result).includes(delivered.otp), false);
@@ -1133,10 +1173,14 @@ test("password-reset OTP failures increment a token-scoped counter and stop at f
     async beginTransaction() {},
     async execute(sql, params) {
       if (sql.includes("SELECT user_id")) return [[{ user_id: 42 }], []];
-      if (sql.startsWith("SELECT id FROM users")) return [[{ id: 42 }], []];
+      if (sql.includes("FROM users WHERE id = ? FOR UPDATE")) return [[activeUser()], []];
       if (sql.includes("SELECT id, user_id, expires_at")) {
         return active && params[0] === tokenHash
-          ? [[{ id: 10, user_id: 42, expires_at: new Date(Date.now() + 60000) }], []]
+          ? [[{
+              id: 10, user_id: 42, expires_at: new Date(Date.now() + 60000),
+              recovery_channel: "email", destination_hash: resetDestinationHash(activeUser().email),
+              token_version_snapshot: 0,
+            }], []]
           : [[], []];
       }
       if (sql.includes("SELECT request_count")) {
@@ -1208,6 +1252,7 @@ test("password-reset transaction failures roll back and release the connection",
     async execute(sql) {
       calls.push(sql.startsWith("INSERT") ? "insert" : "execute");
       if (sql.startsWith("INSERT")) throw new Error("simulated insert failure");
+      if (sql.includes("FROM users WHERE id = ? FOR UPDATE")) return [[activeUser()]];
       return [[], []];
     },
     async commit() {
@@ -1224,6 +1269,9 @@ test("password-reset transaction failures roll back and release the connection",
     await assert.rejects(
       authModel.createPasswordReset({
         userId: 42,
+        channel: "email",
+        destination: activeUser().email,
+        version: 0,
         tokenHash: "a".repeat(64),
         otpHash: "b".repeat(64),
         ttlMinutes: 15,
@@ -1387,6 +1435,267 @@ test("self-service password change verifies current password and updates only au
     authModel.updatePasswordHash = originalUpdatePassword;
   }
 });
+
+for (const path of ["change-password", "reset-password", "admin-reset"]) {
+  test(`mounted ${path} revokes sessions only after a successful password write`, async (t) => {
+    const delivery = mockLoginOtp(t);
+    const oldPassword = "original-password";
+    const newPassword = "replacement-password";
+    const passwordHash = await bcrypt.hash(oldPassword, 4);
+    const admin = activeUser({ password_hash: passwordHash });
+    const customer = activeUser({
+      id: "43", email: "customer@example.com", role_id: 2, parent_id: admin.id,
+      password_hash: passwordHash,
+    });
+    const target = path === "admin-reset" ? customer : admin;
+    const users = new Map([[admin.id, admin], [customer.id, customer]]);
+    const resetToken = "A".repeat(43);
+    const resetOtp = "123456";
+    const tokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
+    const otpHash = crypto.createHmac("sha256", getAuthConfig().secret)
+      .update(`payteam:password-reset:otp:${resetToken}:${resetOtp}`).digest("hex");
+
+    t.mock.method(pool, "execute", async (sql, params) => {
+      if (sql.includes("INSERT INTO auth_rate_limits")) return [{ affectedRows: 1 }];
+      if (sql.includes("SELECT request_count")) return [[{ request_count: 1 }]];
+      if (sql.includes("WHERE u.email = ?")) {
+        return [[...users.values()].filter(user => user.email === params[0])];
+      }
+      const user = users.get(String(params[0]));
+      if (sql.includes("SELECT id, role_id, password_hash, token_version, status")) return [user ? [{ ...user }] : []];
+      assert.match(sql, /token_version = \?/);
+      if (user?.status !== "active" || user.token_version !== params[1]) return [[]];
+      return [[{ ...user, is_admin: Number(user.role_id === 1) }]];
+    });
+
+    let failCommit = true;
+    let rollbacks = 0;
+    t.mock.method(pool, "getConnection", async () => {
+      let pendingWrite;
+      return {
+        async beginTransaction() {},
+        async execute(sql, params) {
+          const user = users.get(String(params[0]));
+          if (sql.includes("UPDATE users SET password_hash")) {
+            assert.match(sql, /token_version = token_version \+ 1/);
+            assert.equal(String(params[1]), target.id);
+            pendingWrite = params[0];
+            return [{ affectedRows: 1 }];
+          }
+          if (sql.includes("SELECT user_id")) {
+            assert.equal(params[0], tokenHash);
+            return [[{ user_id: target.id, email: target.email, mobile: target.mobile }]];
+          }
+          if (sql.includes("SELECT id, user_id, expires_at")) {
+            assert.deepEqual(params, [tokenHash, target.id]);
+            return [[{
+              id: 7, user_id: target.id, recovery_channel: "email",
+              destination_hash: resetDestinationHash(target.email), token_version_snapshot: 0,
+            }]];
+          }
+          if (sql.includes("SELECT id, token_hash")) return [[{ id: 8, token_hash: otpHash }]];
+          if (sql.includes("SELECT request_count")) return [[]];
+          if (sql.includes("UPDATE auth_password_reset_tokens")) return [{ affectedRows: 2 }];
+          if (sql.includes("INSERT INTO account_security_events")) {
+            assert.deepEqual(params.map(String), [admin.id, customer.id, "admin_password_reset"]);
+            return [{ affectedRows: 1 }];
+          }
+          if (sql.includes("WITH RECURSIVE descendants")) {
+            assert.deepEqual(params.map(String), [admin.id, customer.id]);
+            return [[{ permitted: 1 }]];
+          }
+          assert.match(sql, /FROM users\s+WHERE id = \?/);
+          return [[{ ...user }]];
+        },
+        async commit() {
+          if (!pendingWrite) return;
+          if (failCommit) throw new Error("simulated password transaction failure");
+          target.password_hash = pendingWrite;
+          target.token_version++;
+        },
+        async rollback() {
+          assert.ok(pendingWrite, "failure occurs after the password UPDATE");
+          pendingWrite = undefined;
+          rollbacks++;
+        },
+        release() {},
+      };
+    });
+
+    const server = app.listen(0, "127.0.0.1");
+    try {
+      await new Promise((resolve, reject) => {
+        server.once("listening", resolve);
+        server.once("error", reject);
+      });
+      const base = `http://127.0.0.1:${server.address().port}/api`;
+      async function request(route, { bearer, body, headers = {} } = {}) {
+        headers = { ...headers };
+        if (bearer) headers.authorization = `Bearer ${bearer}`;
+        if (body) headers["content-type"] = "application/json";
+        const response = await fetch(base + route, {
+          headers, method: body ? "POST" : "GET", body: JSON.stringify(body),
+        });
+        return { status: response.status, headers: response.headers, body: response.status === 204 ? null : await response.json() };
+      }
+      async function challenge(user, password) {
+        const result = await request("/auth/login", { body: { email: user.email, password } });
+        assert.equal(result.status, 200, JSON.stringify(result.body));
+        return { loginToken: result.body.data.loginToken, otp: delivery.otp };
+      }
+      const verify = (body) => request("/auth/login/verify-otp", { body });
+      async function login(user, password) {
+        const result = await verify(await challenge(user, password));
+        assert.equal(result.status, 200);
+        return result.body.data.accessToken;
+      }
+      const origin = "http://localhost:5173";
+      const browserHeaders = { Origin: origin, "X-PayTeam-Browser": "1" };
+      async function browserLogin(user, password, previousCookie) {
+        const result = await request("/auth/login/verify-otp", {
+          body: await challenge(user, password),
+          headers: { ...browserHeaders, ...(previousCookie && { Cookie: previousCookie }) },
+        });
+        assert.equal(result.status, 200);
+        assert.equal(result.body.data, null);
+        assert.equal(result.headers.get("cache-control"), "no-store");
+        const setCookie = result.headers.get("set-cookie");
+        assert.match(setCookie, /^payteam_session=[A-Za-z0-9_-]{43};/);
+        assert.match(setCookie, /HttpOnly/);
+        assert.match(setCookie, /SameSite=Lax/);
+        assert.match(setCookie, /Path=\/api/);
+        assert.doesNotMatch(setCookie, /Domain=/);
+        const Cookie = setCookie.split(";")[0];
+        const me = await request("/auth/me", { headers: { Cookie } });
+        assert.equal(me.status, 200);
+        assert.equal(me.body.data.id, user.id);
+        const secret = Cookie.split("=")[1];
+        assert.notEqual(me.body.session.tag, secret);
+        const hash = crypto.createHash("sha256").update(secret).digest("hex");
+        assert.ok([...delivery.sessions.keys()].some(key => key.endsWith(hash)));
+        assert.ok([...delivery.sessions.values()].every(value => !value.includes(secret)));
+        return { Cookie, "X-PayTeam-Session": me.body.session.tag };
+      }
+      async function checkGuards(bearer, accepted) {
+        assert.equal((await request("/auth/me", { bearer })).status, accepted ? 200 : 401);
+        assert.equal((await request("/users/me", { bearer })).status, accepted ? 200 : 401);
+        const normal = await request("/auth/change-password", { bearer, body: {} });
+        assert.equal(normal.status, accepted ? 400 : 401);
+        const privileged = await request("/admin/platform-health", { bearer });
+        assert.equal(privileged.status, accepted ? (target === admin ? 200 : 403) : 401);
+      }
+
+      const oldToken = await login(target, oldPassword);
+      await checkGuards(oldToken, true);
+      const browser = await browserLogin(target, oldPassword);
+      assert.equal((await request("/admin/platform-health", { headers: browser })).status, target === admin ? 200 : 403);
+      if (path === "change-password") {
+        const preflight = (Origin) => fetch(base + "/auth/logout", {
+          method: "OPTIONS", headers: { Origin, "Access-Control-Request-Method": "POST" },
+        });
+        const allowed = await preflight(origin);
+        assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
+        assert.equal(allowed.headers.get("access-control-allow-credentials"), "true");
+        const denied = await preflight("http://unapproved.invalid");
+        assert.equal(denied.headers.get("access-control-allow-origin"), null);
+        assert.equal(denied.headers.get("access-control-allow-credentials"), null);
+
+        process.env.BROWSER_SESSION_SECURE = "true";
+        try {
+          const secure = await request("/auth/login/verify-otp", {
+            body: await challenge(admin, oldPassword), headers: browserHeaders,
+          });
+          assert.equal(secure.status, 200);
+          const header = secure.headers.get("set-cookie");
+          assert.match(header, /^__Host-payteam_session=/);
+          assert.match(header, /; Path=\/;/);
+          assert.match(header, /; Secure(?:;|$)/);
+          assert.match(header, /; HttpOnly(?:;|$)/);
+          assert.doesNotMatch(header, /Domain=/);
+        } finally {
+          process.env.BROWSER_SESSION_SECURE = "false";
+        }
+
+        const legacy = jwt.sign({}, getAuthConfig().secret, {
+          subject: target.id, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h",
+        });
+        await checkGuards(legacy, false);
+        const second = await browserLogin(target, oldPassword);
+        const post = (headers) => request("/auth/logout", { body: {}, headers });
+        for (const headers of [
+          second,
+          { ...second, ...browserHeaders, Origin: "http://unapproved.invalid" },
+          { ...second, ...browserHeaders, "Sec-Fetch-Site": "cross-site" },
+        ]) assert.equal((await post(headers)).status, 403);
+        assert.equal((await post({ ...browserHeaders, Cookie: second.Cookie })).status, 409);
+        assert.equal((await request("/auth/change-password", { body: {}, headers: second })).status, 403);
+        delivery.setLogoutFailure(true);
+        const failed = await post({ ...second, ...browserHeaders });
+        assert.equal(failed.status, 503);
+        assert.equal(failed.headers.get("set-cookie"), null);
+        assert.equal((await request("/auth/me", { headers: second })).status, 200);
+        delivery.setLogoutFailure(false);
+        const loggedOut = await post({ ...second, ...browserHeaders });
+        assert.equal(loggedOut.status, 204);
+        assert.match(loggedOut.headers.get("set-cookie"), /^payteam_session=;/);
+        assert.equal((await request("/auth/me", { headers: second })).status, 401);
+        assert.equal((await request("/auth/me", { headers: browser })).status, 200);
+
+        const beforeSwitch = await browserLogin(admin, oldPassword);
+        const switched = await browserLogin(customer, oldPassword, beforeSwitch.Cookie);
+        assert.equal((await request("/auth/me", { headers: beforeSwitch })).status, 401);
+        assert.equal((await request("/admin/platform-health", { headers: switched })).status, 403);
+        assert.equal((await request("/auth/me", {
+          headers: { ...beforeSwitch, Cookie: switched.Cookie },
+        })).status, 409);
+        const switchedHash = crypto.createHash("sha256").update(switched.Cookie.split("=")[1]).digest("hex");
+        const switchedKey = [...delivery.sessions.keys()].find(key => key.endsWith(switchedHash));
+        const expired = { ...JSON.parse(delivery.sessions.get(switchedKey)), expiresAt: Date.now() - 1 };
+        delivery.sessions.set(switchedKey, JSON.stringify(expired));
+        assert.equal((await request("/auth/me", { headers: switched })).status, 401);
+
+        const unsupported = await request("/auth/login/verify-otp", {
+          body: await challenge(admin, oldPassword), headers: { Origin: "http://unapproved.invalid" },
+        });
+        assert.equal(unsupported.status, 403);
+        assert.equal(unsupported.headers.get("set-cookie"), null);
+      }
+      const outstanding = await challenge(target, oldPassword);
+      const actorToken = path === "admin-reset" ? await login(admin, oldPassword) : oldToken;
+      const replacement = { newPassword, confirmPassword: newPassword };
+      const write = path === "change-password"
+        ? () => request("/auth/change-password", { bearer: oldToken, body: { ...replacement, currentPassword: oldPassword } })
+        : path === "reset-password"
+          ? () => request("/auth/reset-password", { body: { token: resetToken, otp: resetOtp, password: newPassword } })
+          : () => request(`/users/${target.id}/reset-password`, { bearer: actorToken, body: replacement });
+
+      assert.equal((await write()).status, path === "admin-reset" ? 500 : 503);
+      assert.equal(rollbacks, 1);
+      assert.equal(target.token_version, 0);
+      assert.equal(target.password_hash, passwordHash);
+      await checkGuards(oldToken, true);
+      assert.equal((await request("/auth/me", { headers: browser })).status, 200);
+
+      failCommit = false;
+      assert.equal((await write()).status, 200);
+      assert.equal(target.token_version, 1);
+      await checkGuards(oldToken, false);
+      assert.equal((await request("/auth/me", { headers: browser })).status, 401);
+      assert.equal((await request("/admin/platform-health", { headers: browser })).status, 401);
+      assert.equal((await request("/auth/change-password", {
+        body: {}, headers: { ...browser, ...browserHeaders },
+      })).status, 401);
+      const staleChallenge = await verify(outstanding);
+      assert.equal(staleChallenge.status, 401);
+      assert.equal(staleChallenge.body.code, "INVALID_LOGIN_OTP");
+      await checkGuards(await login(target, newPassword), true);
+      await browserLogin(target, newPassword);
+      if (path === "admin-reset") assert.equal((await request("/auth/me", { bearer: actorToken })).status, 200);
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+  });
+}
 
 test("mounted self-service password endpoint rejects unauthenticated requests", async () => {
   const server = app.listen(0);

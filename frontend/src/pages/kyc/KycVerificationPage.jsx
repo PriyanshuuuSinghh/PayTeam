@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { parseApiError } from "../../utils/errorHandler";
 import { isAdminRole } from "../../constants/roles";
+import { useAuth } from "../../context/AuthContext";
 import { getCurrentUser } from "../../api/auth.api";
 import api from "../../api/axios";
 
@@ -120,13 +121,7 @@ export function KycVerificationPage() {
     try { if (popup && !popup.closed) popup.close(); } catch { /* Cross-origin window may be detached. */ }
   }, []);
 
-  const storedUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      return null;
-    }
-  })();
+  const { user: storedUser, updateUser, logout } = useAuth();
 
   const [currentStep, setCurrentStep] = useState(
     1
@@ -275,16 +270,7 @@ export function KycVerificationPage() {
       aadhaarMasked: formattedMasked,
     }));
 
-    if (finalName) {
-      try {
-        const stored = JSON.parse(localStorage.getItem("user") || "{}");
-        stored.name = finalName;
-        localStorage.setItem("user", JSON.stringify(stored));
-        window.dispatchEvent(new CustomEvent("payteam:user_updated", { detail: stored }));
-      } catch (e) {
-        console.error("Failed to update user in localStorage", e);
-      }
-    }
+    if (finalName) updateUser({ name: finalName });
 
     setAadhaarVerifiedData({
       verifiedName: finalName || "Verified User",
@@ -293,7 +279,7 @@ export function KycVerificationPage() {
     });
 
     return finalName;
-  }, [storedUser?.id]);
+  }, [updateUser]);
 
   // Polling cleanup helper
   const stopAadhaarPolling = useCallback(() => {
@@ -591,16 +577,7 @@ export function KycVerificationPage() {
       }));
       setIsRestartFlow(true);
       if (restartFlagKey) localStorage.setItem(restartFlagKey, "true");
-      try {
-        const user = JSON.parse(localStorage.getItem("user") || "null");
-        if (user) {
-          user.kyc = { ...(user.kyc || {}), status: "pending", currentStep: 5 };
-          localStorage.setItem("user", JSON.stringify(user));
-          window.dispatchEvent(new CustomEvent("payteam:user_updated", { detail: user }));
-        }
-      } catch {
-        // The next server check remains the source of truth.
-      }
+      updateUser({ kyc: { ...storedUser?.kyc, status: "pending", currentStep: 5 } });
       toast.success("KYC reopened. Please upload all three fresh media files.");
       window.scrollTo({ top: 0, behavior: "smooth" });
       handleRefreshStatus();
@@ -1140,10 +1117,7 @@ export function KycVerificationPage() {
         setReferenceId(`AQP-${String(caseId).padStart(6, "0")}`);
       }
 
-      if (storedUser) {
-        storedUser.kyc = { ...(storedUser.kyc || {}), status: "submitted" };
-        localStorage.setItem("user", JSON.stringify(storedUser));
-      }
+      updateUser({ kyc: { ...storedUser?.kyc, status: "submitted" } });
 
       setIsSubmitted(true);
       setKycStatus("submitted");
@@ -1156,13 +1130,6 @@ export function KycVerificationPage() {
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-    localStorage.removeItem("adminUser");
-    navigate("/login");
   };
 
   if (isLoadingKycStatus) {
@@ -1193,7 +1160,7 @@ export function KycVerificationPage() {
         onRestart={handleRestartRejectedKyc}
         isRestarting={isRestarting}
         onRefresh={handleRefreshStatus}
-        onLogout={handleLogout}
+        onLogout={logout}
       />
     );
   }

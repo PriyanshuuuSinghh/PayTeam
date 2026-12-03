@@ -221,21 +221,19 @@ function mockUpdateUserDependencies({
     getConnection: pool.getConnection,
     findUserForAuth: userModel.findUserForAuth,
     findUserSafeById: userModel.findUserSafeById,
+    lockUserContacts: userModel.lockUserContacts,
     checkDuplicateUser: userModel.checkDuplicateUser,
     updateUserFields: userModel.updateUserFields,
   };
 
-  let profileFetchCount = 0;
   let updateArguments = null;
 
   pool.getConnection = async () => mock.connection;
 
   userModel.findUserForAuth = async () => actor;
 
-  userModel.findUserSafeById = async () => {
-    profileFetchCount += 1;
-    return profileFetchCount === 1 ? currentUser : updatedUser;
-  };
+  userModel.lockUserContacts = async () => currentUser;
+  userModel.findUserSafeById = async () => updatedUser;
 
   userModel.checkDuplicateUser = async () => duplicate;
 
@@ -260,6 +258,7 @@ function mockUpdateUserDependencies({
       pool.getConnection = originals.getConnection;
       userModel.findUserForAuth = originals.findUserForAuth;
       userModel.findUserSafeById = originals.findUserSafeById;
+      userModel.lockUserContacts = originals.lockUserContacts;
       userModel.checkDuplicateUser = originals.checkDuplicateUser;
       userModel.updateUserFields = originals.updateUserFields;
     },
@@ -388,24 +387,16 @@ test("update-user service: updates permitted fields and commits", async () => {
   }
 });
 
-test("update-user service: rejects an unchanged email", async () => {
+test("update-user service: skips unchanged normalized contacts", async () => {
   const mock = mockUpdateUserDependencies();
 
   try {
-    await assert.rejects(
-      updateUserService.updateUser({
-        actorId: 1,
-        targetUserId: 10,
-        fields: { email: "OLD@example.com" },
-      }),
-      (error) => {
-        assert.equal(error.statusCode, 400);
-        assert.equal(error.code, "VALIDATION_ERROR");
-        return true;
-      },
-    );
-
-    assert.deepEqual(mock.calls, ["begin", "rollback", "release"]);
+    await updateUserService.updateUser({
+      actorId: 1, targetUserId: 10,
+      fields: { email: " OLD@example.com ", mobile: "9876543210" },
+    });
+    assert.equal(mock.updateArguments, null);
+    assert.deepEqual(mock.calls, ["begin", "commit", "release"]);
   } finally {
     mock.restore();
   }

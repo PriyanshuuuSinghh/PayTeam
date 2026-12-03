@@ -2,7 +2,6 @@ import React, { memo, useCallback, useEffect } from "react";
 import { LogOut } from "lucide-react";
 import { adminNavigationGroups } from "../../features/admin/adminNavigation";
 import { Link, NavLink, useLocation, useSearchParams } from "react-router-dom";
-import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
 import { Sheet, SheetContent, SheetTitle } from "../ui/sheet";
 function SidebarContents({ compact = false, permittedRoles, onNavigate }) {
@@ -14,7 +13,6 @@ function SidebarContents({ compact = false, permittedRoles, onNavigate }) {
 
   function signOut() {
     onNavigate();
-    toast.info("Signed out successfully from Admin Console");
     adminLogout();
   }
 

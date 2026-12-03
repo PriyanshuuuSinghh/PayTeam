@@ -69,23 +69,30 @@ async function sendPasswordReset({ destination, type, token, otp }) {
   await send(type, message);
 }
 
-async function sendPasswordChanged(account) {
-  const type = providerConfig("email") ? "email" : "mobile";
-  if (!isConfigured(type)) return;
-  const destination = type === "email" ? account.email : account.mobile;
+async function sendSecurityNotice({ type, destination, subject, text }) {
+  if (!destination || isDevelopmentEnvironment() || !isConfigured(type)) return;
   const message = type === "email"
-    ? {
-        to: destination,
-        subject: "Your PayTeam password was changed",
-        text: "Your PayTeam password was changed. If this was not you, contact support.",
-      }
-    : {
-        to: destination,
-        message: "Your PayTeam password was changed. If this was not you, contact support.",
-      };
+    ? { to: destination, subject, text }
+    : { to: destination, message: text };
   await send(type, message);
 }
 
-export { isConfigured, sendPasswordReset, sendPasswordChanged };
+function sendPasswordChanged(recovery) {
+  return sendSecurityNotice({
+    ...recovery,
+    subject: "Your PayTeam password was changed",
+    text: "Your PayTeam password was changed. If this was not you, contact support.",
+  });
+}
 
-export default { isConfigured, sendPasswordReset, sendPasswordChanged };
+function sendContactChanged(previous) {
+  return sendSecurityNotice({
+    ...previous,
+    subject: "Your PayTeam contact details were changed",
+    text: "A contact on your PayTeam account was changed. If this was not you, contact support.",
+  });
+}
+
+export { isConfigured, sendPasswordReset, sendPasswordChanged, sendContactChanged };
+
+export default { isConfigured, sendPasswordReset, sendPasswordChanged, sendContactChanged };

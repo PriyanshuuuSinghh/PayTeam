@@ -138,15 +138,19 @@ async function login({ identifier, type, password }) {
   return challengeResponse(await withDatabase(() => store.issue(user)));
 }
 
-async function verifyLoginOtp({ loginToken, otp }) {
+async function verifyLoginOtp({ loginToken, otp }, { browser = false } = {}) {
   const store = developmentLoginOtpStore();
   const verified = await withDatabase(() => store.verify(loginToken, otp));
   if (!verified) throw invalidLoginOtp();
   const account = await withDatabase(() => authModel.findLoginAccountById(verified.userId));
   if (!account || ![1, 2].includes(Number(account.role_id)) || account.status !== "active" || !store.matchesPassword(account, verified.passwordBinding)) throw invalidLoginOtp();
-  const user = await withDatabase(() => authModel.findActiveUserById(verified.userId));
+  // Keep issuance tied to the same credential read that matched the OTP binding.
+  // A password write between the reads must not upgrade an old challenge.
+  const version = account.token_version;
+  if (!Number.isInteger(version) || version < 0 || version > 0xffffffff) throw invalidLoginOtp();
+  const user = await withDatabase(() => authModel.findActiveUserById(verified.userId, version));
   if (!user || Number(user.role_id) !== Number(account.role_id) || user.status !== "active") throw invalidLoginOtp();
-  return issueAccessToken(user);
+  return browser ? { subject: String(user.id), version } : issueAccessToken(user, version);
 }
 
 async function resendLoginOtp({ loginToken }) {
@@ -161,9 +165,9 @@ async function resendLoginOtp({ loginToken }) {
   return challengeResponse(challenge);
 }
 
-function issueAccessToken(user) {
+function issueAccessToken(user, version) {
   const config = getAuthConfig();
-  const accessToken = jwt.sign({}, config.secret, {
+  const accessToken = jwt.sign({ ver: version }, config.secret, {
     algorithm: "HS256",
     audience: JWT_AUDIENCE,
     expiresIn: config.expiresIn,
@@ -179,8 +183,8 @@ function issueAccessToken(user) {
   };
 }
 
-async function getCurrentUser(userId) {
-  const user = await withDatabase(() => authModel.findActiveUserById(userId));
+async function getCurrentUser(userId, version) {
+  const user = await withDatabase(() => authModel.findActiveUserById(userId, version));
 
   if (!user) {
     throw new ApiError(401, "Invalid or expired access token", "UNAUTHORIZED");
@@ -191,6 +195,10 @@ async function getCurrentUser(userId) {
 
 async function forgotPassword({ identifier, type }) {
   const localDevelopment = isDevelopmentEnvironment();
+  const genericResponse = () => ({
+    message: RECOVERY_MESSAGE,
+    ...(localDevelopment && { developmentResetToken: crypto.randomBytes(32).toString("base64url") }),
+  });
 
   // In development, recoveryDelivery logs the OTP locally.
   // In other environments, a configured provider is required.
@@ -205,21 +213,9 @@ async function forgotPassword({ identifier, type }) {
     authModel.findUserByIdentifier(lookupIdentifier, type),
   );
 
-  if (!user || user.status !== "active") {
-    return {
-      message: RECOVERY_MESSAGE,
-      ...(localDevelopment
-        ? {
-            developmentResetToken: crypto.randomBytes(32).toString("base64url"),
-          }
-        : {}),
-    };
-  }
-
-  if (Number(user.role_id) === 2 && !localDevelopment &&
-      !(type === "email" ? user.email_verified_at : user.mobile_verified_at)) {
-    return { message: RECOVERY_MESSAGE };
-  }
+  const destination = type === "email" ? user?.email : user?.mobile;
+  if (!destination || user.status !== "active" ||
+      !(type === "email" ? user.email_verified_at : user.mobile_verified_at)) return genericResponse();
 
   const config = getAuthConfig();
 
@@ -234,16 +230,20 @@ async function forgotPassword({ identifier, type }) {
   const expiresAt = await withDatabase(() =>
     authModel.createPasswordReset({
       userId: user.id,
+      channel: type,
+      destination,
+      version: user.token_version,
       tokenHash,
       otpHash,
       ttlMinutes: config.resetTokenTtlMinutes,
       otpTtlMinutes: RESET_OTP_TTL_MINUTES,
     }),
   );
+  if (!expiresAt) return genericResponse();
 
   try {
     await recoveryDelivery.sendPasswordReset({
-      destination: type === "email" ? user.email : user.mobile,
+      destination,
       type,
       token,
       otp,
@@ -251,7 +251,7 @@ async function forgotPassword({ identifier, type }) {
     });
   } catch {
     await authModel.invalidatePasswordReset(tokenHash).catch(() => {});
-    return { message: RECOVERY_MESSAGE };
+    return genericResponse();
   }
 
   return {
@@ -321,9 +321,7 @@ async function resetPassword({ token, otp, password }) {
     );
   }
 
-  if (recoveryDelivery.isConfigured()) {
-    await recoveryDelivery.sendPasswordChanged(account).catch(() => {});
-  }
+  await recoveryDelivery.sendPasswordChanged(account).catch(() => {});
 
   return {
     message: "Password reset successfully",

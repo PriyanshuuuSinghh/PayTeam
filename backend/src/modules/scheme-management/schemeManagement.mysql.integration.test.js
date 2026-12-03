@@ -72,7 +72,7 @@ test("scheme management on the disposable MySQL upgrade fixture", {
   async function request(path, expectedStatus, { method = "GET", body, subject = actor, base = "/api/admin/schemes" } = {}) {
     const headers = { "Content-Type": "application/json" };
     if (subject) {
-      const token = jwt.sign({}, getAuthConfig().secret, {
+      const token = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
         subject, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h",
       });
       headers.Authorization = `Bearer ${token}`;

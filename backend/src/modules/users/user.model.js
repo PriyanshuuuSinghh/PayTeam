@@ -179,21 +179,24 @@ async function updateUserFields(userId, fields, connection) {
     );
   }
 
-  const setClause = entries
-    .map(([field]) => `\`${field}\` = ?`)
-    .join(", ");
+  const assignments = entries.map(([field]) => `\`${field}\` = ?`);
+  if (fields.email !== undefined) assignments.push("email_verified_at = NULL");
+  if (fields.mobile !== undefined) assignments.push("mobile_verified_at = NULL");
+  if (fields.email !== undefined || fields.mobile !== undefined) {
+    assignments.push("token_version = token_version + 1");
+  }
 
   const values = entries.map(([, value]) => value);
 
   const [result] = await getDb(connection).execute(
-    `UPDATE users SET ${setClause} WHERE id = ?`,
+    `UPDATE users SET ${assignments.join(", ")} WHERE id = ?`,
     [...values, userId],
   );
 
   return result.affectedRows > 0;
 }
 
-async function findUserSafeById(userId, connection) {
+async function findUserSafeById(userId, connection, { current = false } = {}) {
   const [rows] = await getDb(connection).execute(
     `SELECT u.id, u.name, u.email, u.mobile, u.shopname, u.address, u.state, u.city, u.pincode, u.role_id, u.company_id, u.parent_id, u.status, u.created_at, u.updated_at,
             r.name AS role_name, r.slug AS role_slug,
@@ -204,10 +207,19 @@ async function findUserSafeById(userId, connection) {
      LEFT JOIN users p ON p.id = u.parent_id
      LEFT JOIN companies c ON c.id = u.company_id
      WHERE u.id = ?
-     LIMIT 1`,
+     LIMIT 1${current ? " FOR SHARE OF u" : ""}`,
     [userId],
   );
   return rows[0] || null;
+}
+
+async function lockUserContacts(userId, connection) {
+  const [[user]] = await connection.execute(
+    `SELECT id, email, mobile, email_verified_at, mobile_verified_at
+       FROM users WHERE id = ? FOR UPDATE`,
+    [userId],
+  );
+  return user;
 }
 
 
@@ -255,6 +267,7 @@ const userModel = {
   insertUser,
   updateUserFields,
   findUserSafeById,
+  lockUserContacts,
   initKycCaseForUser,
 };
 

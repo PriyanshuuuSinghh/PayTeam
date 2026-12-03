@@ -24,7 +24,7 @@ test("analytics summary denies unauthenticated and non-admin callers", async (t)
   t.mock.method(pool, "execute", async () => [[]]);
 
   function request(id, { expiresIn = "1h", search = "" } = {}) {
-    const token = id && jwt.sign({}, getAuthConfig().secret, {
+    const token = id && jwt.sign({ ver: 0 }, getAuthConfig().secret, {
       subject: id, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn,
     });
     return fetch(`http://127.0.0.1:${server.address().port}/api/admin/analytics-summary${search}`, {

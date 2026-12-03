@@ -3,6 +3,9 @@ import pool from "../../../config/db.js";
 import userModel from "../user.model.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
+import { normalizeEmail, normalizeMobile } from "../../../utils/validationHelper.js";
+import { invalidateUserResetCredentials, recordAccountSecurityEvent } from "../../auth/auth.model.js";
+import recoveryDelivery from "../../auth/recoveryDelivery.js";
 
 async function updateUser({ actorId, targetUserId, fields }) {
   if (!actorId) {
@@ -26,133 +29,81 @@ async function updateUser({ actorId, targetUserId, fields }) {
   }
 
   const connection = await pool.getConnection();
-
+  const notices = [];
+  let updatedUser;
   try {
     await connection.beginTransaction();
-
-    // 1. Fetch the authenticated actor from the database.
     const actor = await userModel.findUserForAuth(actorId, connection);
-
     if (!actor) {
-      throw new ApiError(
-        httpStatus.UNAUTHORIZED,
-        "Active authenticated user not found",
-        [],
-        "UNAUTHORIZED",
-      );
+      throw new ApiError(httpStatus.UNAUTHORIZED, "Active authenticated user not found", [], "UNAUTHORIZED");
     }
-
-    // 2. Only role ID 1 (Admin) may use this endpoint.
     if (Number(actor.role_id) !== 1) {
-      throw new ApiError(
-        httpStatus.FORBIDDEN,
-        "Only administrators can update users",
-        [],
-        "FORBIDDEN",
-      );
+      throw new ApiError(httpStatus.FORBIDDEN, "Only administrators can update users", [], "FORBIDDEN");
     }
 
-    // 3. Ensure the target user exists.
-    const currentUser = await userModel.findUserSafeById(
-      targetId,
-      connection,
-    );
+    // Recovery issuance, consumption and password writes take this same user lock.
+    const current = await userModel.lockUserContacts(targetId, connection);
+    if (!current) throw new ApiError(httpStatus.NOT_FOUND, "User not found", [], "NOT_FOUND");
 
-    if (!currentUser) {
-      throw new ApiError(
-        httpStatus.NOT_FOUND,
-        "User not found",
-        [],
-        "NOT_FOUND",
-      );
+    const changes = { ...fields };
+    const contactChanges = [];
+    for (const [type, normalize] of [["email", normalizeEmail], ["mobile", normalizeMobile]]) {
+      if (fields[type] === undefined) continue;
+      const normalized = normalize(fields[type]);
+      if (normalized === normalize(current[type])) {
+        delete changes[type];
+      } else {
+        changes[type] = normalized;
+        contactChanges.push(type);
+        if (current[`${type}_verified_at`]) notices.push({ type, destination: current[type] });
+      }
     }
 
-    // 4. Reject an email that is unchanged from the current email.
-    if (fields.email !== undefined) {
-      const newEmail = fields.email.trim().toLowerCase();
-      const currentEmail = String(currentUser.email || "")
-        .trim()
-        .toLowerCase();
-
-      if (newEmail === currentEmail) {
+    if (contactChanges.length) {
+      const email = changes.email ?? current.email;
+      const mobile = changes.mobile ?? current.mobile;
+      const duplicate = await userModel.checkDuplicateUser({ email, mobile, excludeUserId: targetId }, connection);
+      if (duplicate) {
         throw new ApiError(
-          httpStatus.BAD_REQUEST,
-          "New email must be different from the current email",
+          httpStatus.CONFLICT,
+          normalizeEmail(duplicate.email) === normalizeEmail(email)
+            ? "Email already belongs to another user"
+            : "Mobile number already belongs to another user",
           [],
-          "VALIDATION_ERROR",
+          "DUPLICATE_ENTRY",
         );
       }
     }
 
-    // 5. Check email and mobile uniqueness, excluding this user.
-    const emailForCheck =
-      fields.email !== undefined ? fields.email : currentUser.email;
-
-    const mobileForCheck =
-      fields.mobile !== undefined ? fields.mobile : currentUser.mobile;
-
-    const duplicate = await userModel.checkDuplicateUser(
-      {
-        email: emailForCheck,
-        mobile: mobileForCheck,
-        excludeUserId: targetId,
-      },
-      connection,
-    );
-
-    if (duplicate) {
-      const emailDuplicate =
-        duplicate.email?.toLowerCase() === emailForCheck?.toLowerCase();
-
-      throw new ApiError(
-        httpStatus.CONFLICT,
-        emailDuplicate
-          ? "Email already belongs to another user"
-          : "Mobile number already belongs to another user",
-        [],
-        "DUPLICATE_ENTRY",
-      );
+    if (Object.keys(changes).length) {
+      const updated = await userModel.updateUserFields(targetId, changes, connection);
+      if (contactChanges.length) {
+        if (!updated) throw new Error("Contact update did not affect one user");
+        await invalidateUserResetCredentials(connection, targetId);
+        await recordAccountSecurityEvent(connection, {
+          actorId: actor.id, targetId, eventType: "contacts_changed",
+        });
+      }
     }
 
-    // 6. Update only the fields supplied by the administrator.
-    await userModel.updateUserFields(targetId, fields, connection);
-
-    // 7. Fetch a safe profile for the response.
-    const updatedUser = await userModel.findUserSafeById(
-      targetId,
-      connection,
-    );
-
+    updatedUser = await userModel.findUserSafeById(targetId, connection, { current: true });
     await connection.commit();
-    connection.release();
-    return updatedUser;
-
-} catch (error) {
-  let rollbackFailed = false;
-
-  try {
-    await connection.rollback();
-  } catch {
-    rollbackFailed = true;
+  } catch (error) {
+    try {
+      await connection.rollback();
+      connection.release();
+    } catch {
+      connection.destroy();
+    }
+    if (error?.code === "ER_DUP_ENTRY") {
+      throw new ApiError(httpStatus.CONFLICT, "Email or mobile number already belongs to another user", [], "DUPLICATE_ENTRY");
+    }
+    throw error;
   }
+  connection.release();
 
-  if (rollbackFailed) {
-    connection.destroy();
-  } else {
-    connection.release();
-  }
-
-  if (error?.code === "ER_DUP_ENTRY") {
-    throw new ApiError(
-      httpStatus.CONFLICT,
-      "Email or mobile number already belongs to another user",
-      [],
-      "DUPLICATE_ENTRY",
-    );
-  }
-
-  throw error;
-  }
+  await Promise.allSettled(notices.map(notice => recoveryDelivery.sendContactChanged(notice)));
+  return updatedUser;
 }
 
 export { updateUser };

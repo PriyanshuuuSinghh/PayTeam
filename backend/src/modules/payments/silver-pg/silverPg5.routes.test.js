@@ -28,7 +28,7 @@ test("PG5 routes require JWT, accept amount and settlement type, and use owner-s
   try {
     await once(server, "listening");
     const base = `http://127.0.0.1:${server.address().port}/api/payments`;
-    const token = jwt.sign({}, getAuthConfig().secret, { subject: "52", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m" });
+    const token = jwt.sign({ ver: 0 }, getAuthConfig().secret, { subject: "52", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m" });
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json", "Idempotency-Key": "test-pg5-key" };
     const send = (path, body, h = headers) => fetch(`${base}${path}`, { method: "POST", headers: h, body: JSON.stringify(body) });
     assert.equal((await send("/add-money", { amount: "100.00" }, { "Content-Type": "application/json" })).status, 401);

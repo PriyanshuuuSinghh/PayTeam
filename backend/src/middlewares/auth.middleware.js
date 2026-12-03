@@ -5,6 +5,7 @@ import authService from "../modules/auth/auth.service.js";
 import ApiError from "../utils/ApiError.js";
 import logKycReadFailure from "../utils/logKycReadFailure.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../config/auth.js";
+import { resolveBrowserSession } from "../modules/auth/browserSession.js";
 
 function unauthorized(message = "Authentication required") {
   return new ApiError(401, message, [], "UNAUTHORIZED");
@@ -14,7 +15,7 @@ function forbidden(message = "Admin access required") {
   return new ApiError(403, message, [], "FORBIDDEN");
 }
 
-function verifiedBearerSubject(req) {
+function verifiedBearer(req) {
   const header = req.get("authorization");
   const match =
     typeof header === "string"
@@ -41,26 +42,39 @@ function verifiedBearerSubject(req) {
     typeof payload.sub !== "string" ||
     !/^[1-9]\d*$/.test(payload.sub) ||
     !Number.isFinite(payload.iat) ||
-    !Number.isFinite(payload.exp)
+    !Number.isFinite(payload.exp) ||
+    // Pre-S01 tokens are rejected, including for accounts still at version zero.
+    !Number.isInteger(payload.ver) ||
+    payload.ver < 0 ||
+    payload.ver > 0xffffffff
   ) {
     throw unauthorized("Invalid or expired access token");
   }
 
-  return payload.sub;
+  return { subject: payload.sub, version: payload.ver };
+}
+
+async function resolveCredentials(req) {
+  if (req.get("authorization") !== undefined) return verifiedBearer(req);
+  const session = await resolveBrowserSession(req);
+  if (!session) throw unauthorized();
+  req.browserSession = { tag: session.tag, expiresAt: session.expiresAt };
+  return session;
 }
 
 async function authenticate(req, res, next, adminOnly) {
-  let subject;
+  let credentials;
   try {
-    subject = verifiedBearerSubject(req);
+    credentials = await resolveCredentials(req);
   } catch (error) {
     return next(error);
   }
 
+  const { subject, version } = credentials;
   try {
     const access = adminOnly
-      ? await authModel.getAdminAccess(subject)
-      : (await authModel.isUserActive(subject) ? "active" : "inactive");
+      ? await authModel.getAdminAccess(subject, version)
+      : (await authModel.isUserActive(subject, version) ? "active" : "inactive");
     if (access === "inactive") {
       return next(unauthorized("Invalid or expired access token"));
     }
@@ -80,6 +94,7 @@ async function authenticate(req, res, next, adminOnly) {
   }
 
   req.user = { id: subject };
+  if (req.browserSession) res.set("Cache-Control", "no-store");
   return next();
 }
 
@@ -90,8 +105,9 @@ async function requireCurrentUser(req, res, next) {
   let subject;
   let profile;
   try {
-    subject = verifiedBearerSubject(req);
-    profile = await authService.getCurrentUser(subject);
+    const credentials = await resolveCredentials(req);
+    subject = credentials.subject;
+    profile = await authService.getCurrentUser(subject, credentials.version);
   } catch (error) {
     return next(error);
   }

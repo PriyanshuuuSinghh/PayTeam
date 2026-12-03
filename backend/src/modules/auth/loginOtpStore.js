@@ -48,7 +48,9 @@ function createLoginOtpStore({ getClient, keyPrefix, secret, now = () => Date.no
     return match ? { userId: match[1], tokenHash: hmac("token", loginToken) } : null;
   }
   function key(userId) { return `${keyPrefix}:auth:login:${userId}`; }
-  function bindPassword(userId, passwordHash) { return hmac("password-binding", `${userId}:${passwordHash}`); }
+  function bindCredentials(user) {
+    return hmac("credential-binding", JSON.stringify([String(user.id), user.password_hash, user.token_version]));
+  }
   function generateOtp() { return String(randomInt(0, 1_000_000)).padStart(6, "0"); }
   async function issue(user) {
     const userId = String(user.id);
@@ -58,7 +60,7 @@ function createLoginOtpStore({ getClient, keyPrefix, secret, now = () => Date.no
     const client = await getClient();
     await client.set(key(userId), JSON.stringify({
       tokenHash, otpHash: hmac("otp", `${loginToken}:${otp}`),
-      passwordBinding: bindPassword(userId, user.password_hash),
+      passwordBinding: bindCredentials(user),
       attempts: 0, resends: 0, sentAt: Math.floor(now() / 1000),
     }), { EX: TTL_SECONDS });
     return { loginToken, otp, expiresIn: TTL_SECONDS };
@@ -80,13 +82,13 @@ function createLoginOtpStore({ getClient, keyPrefix, secret, now = () => Date.no
     const client = await getClient();
     const result = await client.eval(RESEND_SCRIPT, {
       keys: [key(parsed.userId)],
-      arguments: [parsed.tokenHash, bindPassword(parsed.userId, user.password_hash), hmac("otp", `${loginToken}:${otp}`), String(RESEND_COOLDOWN_SECONDS), String(MAX_RESENDS)],
+      arguments: [parsed.tokenHash, bindCredentials(user), hmac("otp", `${loginToken}:${otp}`), String(RESEND_COOLDOWN_SECONDS), String(MAX_RESENDS)],
     });
     if (Number(result[0]) === 2) return { rateLimited: true };
     return Number(result[0]) === 1 ? { loginToken, otp, expiresIn: Number(result[1]) } : null;
   }
   function matchesPassword(user, passwordBinding) {
-    const expected = bindPassword(String(user.id), user.password_hash);
+    const expected = bindCredentials(user);
     return typeof passwordBinding === "string" && /^[a-f0-9]{64}$/.test(passwordBinding) && crypto.timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(passwordBinding, "hex"));
   }
   return { issue, verify, resend, parseToken, matchesPassword };

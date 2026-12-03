@@ -48,7 +48,7 @@ test("scheme creation is authorized, atomic and idempotent on isolated MySQL", {
   async function request(body, { key, actor = "30001", path = "", method = "POST" } = {}) {
     const headers = { "Content-Type": "application/json" };
     if (key !== undefined) headers["Idempotency-Key"] = key;
-    if (actor) headers.Authorization = `Bearer ${jwt.sign({}, getAuthConfig().secret, {
+    if (actor) headers.Authorization = `Bearer ${jwt.sign({ ver: 0 }, getAuthConfig().secret, {
       subject: actor, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m",
     })}`;
     const response = await fetch(root + path, { method, headers, body: JSON.stringify(body) });

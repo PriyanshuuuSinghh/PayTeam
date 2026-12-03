@@ -1,3 +1,4 @@
+import { getSessionTag } from "../../../api/sessionState";
 import { useEffect, useId, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBlocker } from "react-router-dom";
@@ -20,7 +21,7 @@ export default function CreateSchemeModal({ onClose, onCreated, returnFocusRef }
   const attempt = useRef(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [credential] = useState(() => localStorage.getItem("accessToken"));
+  const [credential] = useState(() => getSessionTag());
   const [notice, setNotice] = useState(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const dirty = Boolean(name || description);
@@ -31,7 +32,7 @@ export default function CreateSchemeModal({ onClose, onCreated, returnFocusRef }
   });
   const busy = mutation.isPending;
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) =>
-    !allowLeave.current && localStorage.getItem("accessToken") === credential && (dirty || pending.current) &&
+    !allowLeave.current && getSessionTag() === credential && (dirty || pending.current) &&
       (historyAction === "POP" || currentLocation.pathname !== nextLocation.pathname));
   const blocked = blocker.state === "blocked";
   const discarding = confirmDiscard || (blocked && !busy);
@@ -39,7 +40,7 @@ export default function CreateSchemeModal({ onClose, onCreated, returnFocusRef }
   useEffect(() => {
     if (!dirty && !busy) return;
     const beforeUnload = (event) => {
-      if (allowLeave.current || localStorage.getItem("accessToken") !== credential) return;
+      if (allowLeave.current || getSessionTag() !== credential) return;
       event.preventDefault();
       event.returnValue = "";
     };

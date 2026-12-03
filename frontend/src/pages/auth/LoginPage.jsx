@@ -7,7 +7,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
-import { authenticateWithMe, getCurrentUser, verifyLoginOtp, resendLoginOtp } from "../../api/auth.api";
+import { authenticateWithMe, verifyLoginOtp, resendLoginOtp } from "../../api/auth.api";
 import { useAuth } from "../../context/AuthContext";
 import { isAdminRole, isNormalUserRole } from "../../constants/roles";
 import { canOpenCustomerDashboard } from "../../features/kyc/utils/kycAccess";
@@ -78,18 +78,14 @@ export const LoginPage = () => {
   const busyRef = useRef(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const { verifySession, clearSession } = useAuth();
+  const { user, acceptLogin } = useAuth();
   const { register, handleSubmit, resetField, formState: { errors } } = useForm({ resolver: zodResolver(schema), defaultValues: { email: typeof location.state?.email === "string" ? location.state.email : "", password: "" } });
 
   useEffect(() => {
-    if (!localStorage.getItem("accessToken")) return;
-    let cancelled = false;
-    getCurrentUser().then(response => {
-      const user = response?.data || response;
-      if (!cancelled && (isAdminRole(user) || isNormalUserRole(user))) navigate(routeFor(user), { replace: true });
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [navigate]);
+    if (!challenge && !busyRef.current && (isAdminRole(user) || isNormalUserRole(user))) {
+      navigate(routeFor(user), { replace: true });
+    }
+  }, [challenge, navigate, user]);
 
   useEffect(() => {
     if (!challenge) return;
@@ -114,15 +110,13 @@ export const LoginPage = () => {
     setChallenge({ loginToken: data.loginToken, deadline: Date.now() + duration * 1000, duration, resendAt: Date.now() + 30000 });
     setRemaining(duration); setResendWait(30); setOtp("");
   };
-  const completeLogin = async ({ accessToken, user }) => {
-    if (!accessToken || (!isAdminRole(user) && !isNormalUserRole(user))) throw new Error("Access denied: unrecognized account role");
-    localStorage.setItem("accessToken", accessToken);
-    localStorage.setItem("user", JSON.stringify(user));
-    if (isAdminRole(user)) localStorage.setItem("adminUser", JSON.stringify(user));
-    else localStorage.removeItem("adminUser");
-    await verifySession();
+  const completeLogin = async () => {
+    const verifiedUser = await acceptLogin();
+    if (!isAdminRole(verifiedUser) && !isNormalUserRole(verifiedUser)) {
+      throw new Error("Could not verify the authenticated account. Sign in again.");
+    }
     toast.success("Signed in successfully.");
-    setOtp(""); setSuccessRoute(routeFor(user));
+    setOtp(""); setSuccessRoute(routeFor(verifiedUser));
   };
   const reportError = err => {
     const parsed = parseApiError(err);
@@ -137,13 +131,13 @@ export const LoginPage = () => {
   };
   const onSubmit = data => execute(async () => {
     const result = await authenticateWithMe({ identifier: data.email.trim(), password: data.password });
-    if (result.otpRequired) { clearSession(); resetField("password"); startChallenge(result); return; }
-    resetField("password"); await completeLogin(result);
+    resetField("password");
+    startChallenge(result);
   });
   const onVerifyOtp = event => {
     event.preventDefault();
     if (!challenge || Date.now() >= challenge.deadline || !/^\d{6}$/.test(otp)) return;
-    return execute(async () => { await completeLogin(await verifyLoginOtp({ loginToken: challenge.loginToken, otp })); });
+    return execute(async () => { await verifyLoginOtp({ loginToken: challenge.loginToken, otp }); await completeLogin(); });
   };
   const onResendOtp = () => {
     if (!challenge || Date.now() < challenge.resendAt || Date.now() >= challenge.deadline) return;

@@ -1,3 +1,4 @@
+import { getSessionTag } from "../../../api/sessionState";
 import { lazy, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Info, Plus } from "lucide-react";
@@ -29,19 +30,6 @@ function PricingFields({ operator, rule, setRule, disabled, advanced }) {
         placeholder={rule.type === "slab" ? `${rule.slabs.length} ranges` : "Not set"} />}
       {rule.type && rule.type !== "disabled" && <button type="button" className="scheme-text-action" aria-label={`Advanced settings for ${operator} service charge`}
         disabled={disabled} onClick={advanced}>{rule.type === "slab" ? "Edit ranges" : "Limits"}</button>}</div></td>
-  </>;
-}
-
-function InstantChargeFields({ operator, rule, setRule, disabled }) {
-  const valueDisabled = disabled || rule.type === "disabled";
-  return <>
-    <td><select aria-label={`${operator} Instant Charge Type`} value={rule.type} disabled={disabled}
-      onChange={event => setRule(newRule(event.target.value))}>
-      <option value="disabled">No Charge</option><option value="flat">Flat</option><option value="percentage">Percentage</option>
-    </select></td>
-    <td><input aria-label={`${label} charge`} inputMode="decimal" value={rule.type === "disabled" ? "0" : rule.value}
-      disabled={valueDisabled} placeholder={rule.type === "percentage" ? "%" : "INR"}
-      onChange={event => setRule({ ...rule, value: event.target.value })} /></td>
   </>;
 }
 
@@ -96,7 +84,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [credential] = useState(() => localStorage.getItem("accessToken"));
+  const [credential] = useState(() => getSessionTag());
   const pending = useRef(false);
   const operatorPending = useRef(false);
   const focusOperator = useRef(null);
@@ -115,7 +103,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     staleTime: 0, refetchOnWindowFocus: false,
   });
   const write = useMutation({ mutationFn: ({ method, url, body }) => writeSchemeManager(method, url, body), networkMode: "always" });
-  const blocker = useBlocker(() => localStorage.getItem("accessToken") === credential && (dirty || pending.current || operatorPending.current));
+  const blocker = useBlocker(() => getSessionTag() === credential && (dirty || pending.current || operatorPending.current));
   useEffect(() => {
     if (!location.state?.openAvailability || historical) return;
     const { pathname, search, hash, state } = location;
@@ -135,7 +123,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   useEffect(() => {
     if (!dirty && !busy) return;
     const unload = event => {
-      if (localStorage.getItem("accessToken") !== credential) return;
+      if (getSessionTag() !== credential) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -175,10 +163,10 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       const workspace = request.method === "PUT";
       if (workspace ? typeof result?.revision !== "string" || result.uuid !== service.uuid :
         !["published", "retired"].includes(result?.status)) throw new Error("The write could not be confirmed.");
-      if (localStorage.getItem("accessToken") !== credential) return;
+      if (getSessionTag() !== credential) return;
       if (workspace) {
         await client.cancelQueries({ queryKey: schemeReadKey(path), exact: true });
-        if (localStorage.getItem("accessToken") !== credential) return;
+        if (getSessionTag() !== credential) return;
         client.setQueryData(schemeReadKey(path), result);
       }
       setRetry(null);
@@ -203,7 +191,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         if (route.startsWith(`/${schemeId}/services/`)) return !query && result.version?.id !== service.version?.id;
         return !route.endsWith("/service-options");
       } });
-      if (localStorage.getItem("accessToken") === credential) toast.success(workspace ? "Changes saved." : "Publication confirmed.");
+      if (getSessionTag() === credential) toast.success(workspace ? "Changes saved." : "Publication confirmed.");
     } catch (failure) {
       const status = failure.response?.status;
       const uncertain = !status || status === 408 || status >= 500;
@@ -242,7 +230,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   }
 
   async function operatorAdded(result) {
-    if (localStorage.getItem("accessToken") !== credential) return;
+    if (getSessionTag() !== credential) return;
     await refreshAdminQueries(client, {
       predicate: ({ queryKey, state }) => queryKey[0] === "schemes" &&
         (state.data?.serviceId === result.serviceId || queryKey[2] === path ||
@@ -250,7 +238,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     });
     focusOperator.current = result.operatorId;
     setDialog(null);
-    if (localStorage.getItem("accessToken") === credential) toast.success(result.approved ?
+    if (getSessionTag() === credential) toast.success(result.approved ?
       "Payment method approved. Save its pricing and publish the scheme." : result.added ?
       `Operator linked for configuration (${result.operatorCode ?? "unapproved"}). Customer availability requires gateway approval.` : "Operator is already linked to this service.");
   }

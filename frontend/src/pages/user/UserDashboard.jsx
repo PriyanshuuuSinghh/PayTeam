@@ -1,3 +1,4 @@
+import { getSessionTag } from "../../api/sessionState";
 import React, { useEffect, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
@@ -179,10 +180,10 @@ export default function UserDashboard() {
   const [action, setAction] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
-    const token = localStorage.getItem("accessToken");
+    const token = getSessionTag();
     setFinancials(unavailableFinancials);
     if (status === "approved") getPaymentOverview(controller.signal).then(data => {
-      if (controller.signal.aborted || token !== localStorage.getItem("accessToken")) return;
+      if (controller.signal.aborted || token !== getSessionTag()) return;
       setFinancials({ ...unavailableFinancials, balance: data.balance, transactions: data.transactions.map(row => ({
         id: row.transactionId, requestId: row.request_id, date: row.createdAt ? new Date(row.createdAt).toLocaleString("en-IN") : "—",
         service: "Add Money", description: row.request_id, amount: row.amount,
