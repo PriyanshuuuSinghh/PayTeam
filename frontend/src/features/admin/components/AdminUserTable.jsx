@@ -32,12 +32,11 @@ const CUSTOMER_STAT_STYLES = [
   },
 ];
 
-function AnimatedStatCard({ label, value, index, chartValues }) {
+function AnimatedStatCard({ label, value, index, chartValues, chartMode = "composition" }) {
   const [displayValue, setDisplayValue] = useState(0);
   const previousValue = useRef(0);
   const animationFrame = useRef(null);
   const style = CUSTOMER_STAT_STYLES[index] || CUSTOMER_STAT_STYLES[0];
-  const chartMaximum = Math.max(1, ...(chartValues || []).map((item) => Number(item.value) || 0));
 
   useEffect(() => {
     const target = Math.max(0, Number(value) || 0);
@@ -82,35 +81,69 @@ function AnimatedStatCard({ label, value, index, chartValues }) {
 
   return (
     <div
-      className={`customer-stat-card group flex min-h-[130px] min-w-0 items-center justify-between gap-3 rounded-[20px] px-5 py-4 transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-1 ${style.card} motion-safe:animate-[customerStatEnter_420ms_ease-out_both]`}
+      className={`customer-stat-card group flex min-h-[146px] min-w-0 items-center justify-between gap-4 rounded-[20px] px-5 py-[18px] transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-1 ${style.card} motion-safe:animate-[customerStatEnter_420ms_ease-out_both]`}
       style={{ animationDelay: `${index * 85}ms` }}
     >
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-bold leading-5 tracking-tight text-slate-900">{label}</p>
-        <p className="mt-1 text-[32px] leading-[1.05] font-extrabold tabular-nums tracking-tight text-slate-950" aria-live="polite">
+        <p className="mt-1 text-[34px] leading-[1.05] font-extrabold tabular-nums tracking-tight text-slate-950" aria-live="polite">
           {displayValue.toLocaleString("en-IN")}
         </p>
         <p className="mt-2 text-[13px] font-medium leading-4 text-slate-700">Current directory</p>
       </div>
-      <svg
-        className="h-12 w-[76px] shrink-0 self-center"
-        viewBox="0 0 76 48"
+      <div
+        className="w-[116px] shrink-0 self-center sm:w-[124px]"
         role="img"
-        aria-label={`${chartValues?.[0]?.label || label}: ${Number(chartValues?.[0]?.value || 0).toLocaleString("en-IN")}; ${chartValues?.[1]?.label || "Other"}: ${Number(chartValues?.[1]?.value || 0).toLocaleString("en-IN")}`}
+        aria-label={(chartValues || []).map((item) => `${item.label}: ${Number(item.value || 0).toLocaleString("en-IN")}`).join(", ")}
       >
-        <line x1="3" y1="43" x2="73" y2="43" stroke="#cbd5e1" strokeWidth="1" />
-        {(chartValues || []).slice(0, 2).map((item, barIndex) => {
-          const amount = Math.max(0, Number(item.value) || 0);
-          const height = (amount / chartMaximum) * 35;
-          const x = barIndex === 0 ? 18 : 44;
-          return (
-            <g key={item.label}>
-              <title>{`${item.label}: ${amount.toLocaleString("en-IN")}`}</title>
-              <rect x={x} y={43 - height} width="15" height={height} rx="2.5" fill={barIndex === 0 ? style.chart : "#cbd5e1"} />
-            </g>
-          );
-        })}
-      </svg>
+        {chartMode === "progress" ? (
+          <>
+            <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-600">
+              <span className="truncate">{chartValues?.[0]?.label || label}</span>
+              <span className="tabular-nums">{Number(chartValues?.[0]?.value || 0).toLocaleString("en-IN")}</span>
+            </div>
+            <div className="h-[11px] w-full overflow-hidden rounded-full bg-white/85 shadow-inner ring-1 ring-slate-200/70" aria-hidden="true">
+              <span
+                className="block h-full rounded-full transition-[width] duration-700 ease-out"
+                style={{ width: `${Math.max(0, Math.min(100, Number(chartValues?.[0]?.percentage) || 0))}%`, backgroundColor: style.chart }}
+              />
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-2 text-[10px] font-medium text-slate-500">
+              <span className="truncate">of {Number(chartValues?.[1]?.value || 0).toLocaleString("en-IN")} total</span>
+              <span className="tabular-nums">{Math.round(Number(chartValues?.[0]?.percentage) || 0)}%</span>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-600">
+              <span className="truncate">{chartValues?.[0]?.label || "Included"}</span>
+              <span className="tabular-nums">{Number(chartValues?.[0]?.value || 0).toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex h-[11px] w-full overflow-hidden rounded-full bg-white/80 shadow-inner ring-1 ring-slate-200/70" aria-hidden="true">
+              {(chartValues || []).slice(0, 2).map((item, barIndex) => {
+                const amount = Math.max(0, Number(item.value) || 0);
+                const totalAmount = (chartValues || []).slice(0, 2).reduce((sum, entry) => sum + Math.max(0, Number(entry.value) || 0), 0);
+                const width = totalAmount > 0 ? (amount / totalAmount) * 100 : 0;
+                return (
+                  <span
+                    key={item.label}
+                    title={`${item.label}: ${amount.toLocaleString("en-IN")}`}
+                    className="h-full transition-[width] duration-700 ease-out"
+                    style={{ width: `${width}%`, backgroundColor: barIndex === 0 ? style.chart : "#cbd5e1" }}
+                  />
+                );
+              })}
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-2 text-[10px] font-medium text-slate-500">
+              <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                <span className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: style.chart }} />
+                {chartValues?.[1]?.label || "Other"}
+              </span>
+              <span className="tabular-nums">{Number(chartValues?.[1]?.value || 0).toLocaleString("en-IN")}</span>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -178,12 +211,15 @@ export function AdminUserTable({
               const active = values["Active Customers"] || 0;
               const underReview = values["KYC Under Review"] || 0;
               const verified = values["KYC Verified"] || 0;
-              const chartValues = stat.label === "Total Customers" || stat.label === "Active Customers"
+              const chartMode = stat.label === "Active Customers" || stat.label === "KYC Verified" ? "progress" : "composition";
+              const chartValues = stat.label === "Total Customers"
                 ? [{ label: "Active", value: active }, { label: "Inactive", value: Math.max(0, total - active) }]
+                : stat.label === "Active Customers"
+                ? [{ label: "Active", value: active, percentage: total > 0 ? (active / total) * 100 : 0 }, { label: "Total", value: total }]
                 : stat.label === "KYC Under Review"
                 ? [{ label: "Under review", value: underReview }, { label: "Other KYC", value: Math.max(0, total - underReview) }]
-                : [{ label: "Verified", value: verified }, { label: "Not verified", value: Math.max(0, total - verified) }];
-              return <AnimatedStatCard key={stat.label} label={stat.label} value={stat.value} index={index} chartValues={chartValues} />;
+                : [{ label: "Verified", value: verified, percentage: total > 0 ? (verified / total) * 100 : 0 }, { label: "Total", value: total }];
+              return <AnimatedStatCard key={stat.label} label={stat.label} value={stat.value} index={index} chartValues={chartValues} chartMode={chartMode} />;
             })}
           </section>
         </>
