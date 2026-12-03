@@ -48,8 +48,8 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
   }
   async function overview({ userId }) {
     validateOwner(userId);
-    const { balance, payments } = await repository.overview(userId);
-    return { balance, transactions: payments.map(row => project(row)) };
+    const { balance, settlementBalance, payments } = await repository.overview(userId);
+    return { balance, settlementBalance, transactions: payments.map(row => project(row)) };
   }
   async function initiate({ userId, amount, idempotencyKey, pricingFingerprint, settlementType }) {
     validateOwner(userId);

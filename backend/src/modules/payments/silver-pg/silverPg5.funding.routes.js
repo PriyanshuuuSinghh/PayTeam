@@ -15,6 +15,9 @@ function fundingBody(body) {
   }
   return {amount:body.amount,reference:body.reference};
 }
+router.get("/instant-funding",asyncHandler(async(_req,res)=>{
+  res.json(new ApiResponse(200,await repository.getInstantFunding()));
+}));
 // Administrative recording of already confirmed company funds, NOT a deposit or transfer API.
 router.post("/instant-funding",asyncHandler(async(req,res)=>{
   res.status(201).json(new ApiResponse(201,await repository.fundInstant({actorId:req.user.id,...fundingBody(req.body)})));

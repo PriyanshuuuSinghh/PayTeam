@@ -13,6 +13,7 @@ export function invoiceSettlement(payment) {
   if (payment.reconciliation_required || payment.settlementStatus === "HELD") return "Held for reconciliation";
   if (payment.walletCredited === true || payment.settlementStatus === "SETTLED") return "Wallet credited";
   if (payment.settlementStatus === "AWAITING_FUNDS") return "Awaiting settlement funds";
+  if (payment.settlementStatus === "AWAITING_RELEASE") return "T+1 holding period — awaiting automatic release";
   // Legacy records do not always expose a separate settlement state.
   if (!payment.settlementType && payment.status === "SUCCESS" && payment.walletCredit != null && payment.walletCredited !== false) return "Wallet credited";
   return "Wallet credit pending";

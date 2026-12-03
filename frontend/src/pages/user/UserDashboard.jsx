@@ -20,8 +20,8 @@ const spendingCategories = [
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 
 // Presentation-only contract. No fabricated balances, transactions or analytics.
-// Current API does not expose customer financial read models. Null means unavailable.
-const unavailableFinancials = Object.freeze({ balance: null, transactionCount: null, monthSpent: null, savings: null, trend: null, categories: null, transactions: null });
+// Null means unavailable; balances come from the owner-scoped payment overview.
+const unavailableFinancials = Object.freeze({ balance: null, settlementBalance: null, transactionCount: null, monthSpent: null, savings: null, trend: null, categories: null, transactions: null });
 
 const formatAmount = (value) => value == null ? "—" : money.format(value);
 const formatCount = (value) => value == null ? "—" : count.format(Math.round(value));
@@ -148,7 +148,16 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
     <KycNotice kyc={kyc} retryKyc={retryKyc} />
     <div className="ptg-metrics">
       <Panel reduced={reduced} order={0} className="ptg-wallet" id="wallet" tabIndex={-1}>
-        <div className="ptg-wallet-copy"><div className="ptg-metric-label"><Wallet aria-hidden="true" /><h2>Wallet Balance</h2></div><strong className="ptg-wallet-value"><AnimatedValue value={f.balance} format={formatAmount} reduced={reduced} /></strong>{f.balance == null && <p className="ptg-wallet-caption">Balance unavailable</p>}</div>
+        <div className="ptg-wallet-copy">
+          <div className="ptg-metric-label"><Wallet aria-hidden="true" /><h2>Main Wallet</h2></div>
+          <strong className="ptg-wallet-value"><AnimatedValue value={f.balance} format={formatAmount} reduced={reduced} /></strong>
+          <p className="ptg-wallet-caption">{f.balance == null ? "Balance unavailable" : "Available to spend"}</p>
+          <div className="mt-3 border-t border-white/30 pt-3">
+            <div className="ptg-metric-label"><Clock aria-hidden="true" /><h2>Settlement Wallet</h2></div>
+            <strong className="ptg-metric-value mt-1">{formatAmount(f.settlementBalance)}</strong>
+            <p className="ptg-wallet-caption">{f.settlementBalance == null ? "Balance unavailable" : "T+1 · not yet spendable"}</p>
+          </div>
+        </div>
         <button type="button" className="ptg-add-money" onClick={() => openAction("addMoney")}><Plus aria-hidden="true" /> Add Money</button>
       </Panel>
       <Metric reduced={reduced} order={1} title="Total Transactions" icon={ArrowDownUp} value={f.transactionCount} format={formatCount} caption={f.transactionCount == null ? "Data unavailable" : "All recorded transactions"} />
@@ -182,15 +191,24 @@ export default function UserDashboard() {
     const controller = new AbortController();
     const token = getSessionTag();
     setFinancials(unavailableFinancials);
-    if (status === "approved") getPaymentOverview(controller.signal).then(data => {
-      if (controller.signal.aborted || token !== getSessionTag()) return;
-      setFinancials({ ...unavailableFinancials, balance: data.balance, transactions: data.transactions.map(row => ({
+    let timer;
+    const active = () => !controller.signal.aborted && token === localStorage.getItem("accessToken");
+    async function load() {
+      if (!active()) return;
+      try {
+        if (document.visibilityState === "hidden") return;
+        const data = await getPaymentOverview(controller.signal);
+        if (!active()) return;
+      setFinancials({ ...unavailableFinancials, balance: data.balance, settlementBalance: data.settlementBalance ?? null, transactions: data.transactions.map(row => ({
         id: row.transactionId, requestId: row.request_id, date: row.createdAt ? new Date(row.createdAt).toLocaleString("en-IN") : "—",
         service: "Add Money", description: row.request_id, amount: row.amount,
         status: row.status === "SUCCESS" ? "Successful" : row.status === "FAILED" ? "Failed" : row.status,
       })) });
-    }).catch(() => {});
-    return () => controller.abort();
+      } catch { /* Keep the last confirmed balances during a transient refresh failure. */ }
+      finally { if (active()) timer = setTimeout(load, 30000); }
+    }
+    if (status === "approved") void load();
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [status]);
   const location = useLocation();
   useEffect(() => {

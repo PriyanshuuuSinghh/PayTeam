@@ -14,7 +14,7 @@ export const adminNavigationGroups = [
   ] },
   { label: "Financial Operations", items: [
     { label: "Transactions", icon: ArrowLeftRight, path: "/admin/transactions", unavailable: true },
-    { label: "Wallet Management", icon: Wallet, path: "/admin/wallet", unavailable: true },
+    { label: "Wallet Management", icon: Wallet, path: "/admin/wallet" },
     { label: "Withdrawals", icon: SquarePlus, path: "/admin/withdrawals", unavailable: true },
     { label: "Refunds", icon: RotateCcw, path: "/admin/refunds", unavailable: true },
     { label: "Reconciliation", icon: ClipboardList, path: "/admin/reconciliation", unavailable: true },
