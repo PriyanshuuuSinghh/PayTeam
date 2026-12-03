@@ -59,7 +59,7 @@ test("admin catalogue uses existing authentication, validation and response enve
   ], options));
 
   function request(path, id, { prefix = "", ...options } = {}) {
-    const token = id && jwt.sign({}, getAuthConfig().secret, {
+    const token = id && jwt.sign({ ver: 0 }, getAuthConfig().secret, {
       subject: id, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h", ...options,
     });
     return fetch(`http://127.0.0.1:${server.address().port}${prefix}${adminPath}${path}`, {

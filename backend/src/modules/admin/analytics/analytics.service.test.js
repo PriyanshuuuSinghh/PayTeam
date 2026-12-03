@@ -86,6 +86,9 @@ test("SQL groups the same cohort by IST initiation date with every persisted sta
   assert.equal(result.daily.length, 7);
   assert.equal(result.daily[0].date, "2026-11-21");
   assert.equal(result.daily[6].date, "2026-11-27");
+  assert.deepEqual(result.gatewayPerformance, [
+    { code: "SILVER_PG_5", name: "Silver PG 5", totals: result.totals },
+  ]);
 });
 
 test("unknown persisted outcomes cannot silently leave chart totals unreconciled", async () => {
@@ -115,6 +118,7 @@ test("fills missing days with zeros and derives totals from the same buckets", a
   });
 
   assert.equal(result.daily.length, 7);
+  assert.deepEqual(result.gatewayPerformance[0].totals, result.totals);
   // 22 and 23 Nov had no activity.
   assert.deepEqual(result.daily[1], {
     date: "2026-11-22",

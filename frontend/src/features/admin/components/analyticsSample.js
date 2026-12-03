@@ -10,24 +10,27 @@ const examples = [
 ];
 
 export function buildAnalyticsSample() {
-  const totals = { topUpRequests: 0, successfulRequests: 0, unresolvedRequests: 0 };
+  const totals = { topUpRequests: 0, successfulRequests: 0, failedRequests: 0, reversedRequests: 0, unresolvedRequests: 0 };
   let paise = 0n;
   const daily = examples.map(([date, rupees, successfulCount, failedCount, unresolvedCount]) => {
     const requestCount = successfulCount + failedCount + unresolvedCount;
     const volume = BigInt(rupees) * 100n;
     totals.topUpRequests += requestCount;
     totals.successfulRequests += successfulCount;
+    totals.failedRequests += failedCount;
     totals.unresolvedRequests += unresolvedCount;
     paise += volume;
     return { date, requestCount, successfulCount, failedCount, reversedCount: 0, unresolvedCount, successfulVolumePaise: String(volume) };
   });
+  const summary = {
+    ...totals,
+    successfulVolumePaise: String(paise),
+    successRate: totals.topUpRequests ? totals.successfulRequests / totals.topUpRequests * 100 : undefined,
+  };
   return {
     window: { startDate: daily[0].date, endDate: daily.at(-1).date, timezone: "Asia/Kolkata" },
     daily,
-    totals: {
-      ...totals,
-      successfulVolumePaise: String(paise),
-      successRate: totals.topUpRequests ? totals.successfulRequests / totals.topUpRequests * 100 : undefined,
-    },
+    totals: summary,
+    gatewayPerformance: [{ code: "SILVER_PG_5", name: "Silver PG 5", totals: summary }],
   };
 }

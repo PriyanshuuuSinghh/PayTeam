@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Menu, CheckCircle2, Search, CreditCard, Bell, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { getCurrentUser } from "../../api/auth.api";
+import { useAuth } from "../../context/AuthContext";
 
 // ─── Notification helpers (localStorage-backed until real API) ────────────────
 const NOTIF_STORAGE_KEY = "aquapay_notifications";
@@ -13,15 +13,10 @@ function getStoredNotifications() {
     if (raw) return JSON.parse(raw);
   } catch {}
 
-  // First-time seed: one real welcome notification
-  const user = (() => {
-    try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; }
-  })();
-
   const seed = [
     {
       id: "notif-welcome-1",
-      title: `Welcome, ${user.name || "User"}!`,
+      title: "Welcome to PayTeam!",
       body: "Your account is active. Complete KYC to unlock all services.",
       icon: "success",
       timestamp: new Date().toISOString(),
@@ -56,39 +51,7 @@ export function DashboardHeader({
   const [notifications] = useState(() => getStoredNotifications());
   const [unseenCount, setUnseenCount] = useState(() => getUnseenCount(getStoredNotifications()));
 
-  const [currentUser, setCurrentUser] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
-  });
-
-  useEffect(() => {
-    const handleUserUpdate = (e) => {
-      try {
-        const fresh = e?.detail || JSON.parse(localStorage.getItem("user") || "{}");
-        setCurrentUser(fresh);
-      } catch {}
-    };
-    window.addEventListener("payteam:user_updated", handleUserUpdate);
-    window.addEventListener("storage", handleUserUpdate);
-    return () => {
-      window.removeEventListener("payteam:user_updated", handleUserUpdate);
-      window.removeEventListener("storage", handleUserUpdate);
-    };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    getCurrentUser().then((response) => {
-      const fresh = response?.data || response;
-      if (!active || !fresh?.id) return;
-      setCurrentUser(fresh);
-      localStorage.setItem("user", JSON.stringify(fresh));
-    }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+  const { user: currentUser } = useAuth();
 
   // Searchable pages
   const searchablePages = [
@@ -266,7 +229,7 @@ export function DashboardHeader({
               className="flex items-center gap-2 cursor-pointer focus:outline-none"
             >
               <div className="w-9 h-9 rounded-full bg-blue-100 border border-blue-200 text-blue-700 font-bold flex items-center justify-center text-sm overflow-hidden shadow-2xs">
-                {currentUser.name ? currentUser.name.charAt(0).toUpperCase() : "U"}
+                {currentUser?.name ? currentUser.name.charAt(0).toUpperCase() : "U"}
               </div>
             </button>
 

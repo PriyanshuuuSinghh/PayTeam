@@ -31,7 +31,7 @@ async function withApi({ schemeRepository, paymentRepository, payoutProvider, bi
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const token = (userId) => jwt.sign({}, getAuthConfig().secret, { subject: String(userId), issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m" });
+  const token = (userId) => jwt.sign({ ver: 0 }, getAuthConfig().secret, { subject: String(userId), issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m" });
   try {
     await run({ base, token });
   } finally {

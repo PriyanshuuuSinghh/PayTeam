@@ -1,3 +1,4 @@
+import { getSessionTag } from "../../api/sessionState";
 import React, { useEffect, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
@@ -188,7 +189,7 @@ export default function UserDashboard() {
   const [action, setAction] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
-    const token = localStorage.getItem("accessToken");
+    const token = getSessionTag();
     setFinancials(unavailableFinancials);
     let timer;
     const active = () => !controller.signal.aborted && token === localStorage.getItem("accessToken");

@@ -3,7 +3,7 @@ import test from "node:test";
 import { QueryObserver } from "@tanstack/react-query";
 import { createAdminQueryClient, refreshAdminQueries } from "./adminQueryClient.js";
 import { affectsSchemeRead, schemeReadKey } from "./services/schemeQueryKeys.js";
-import { isCurrentRequestCredential, tokenExpiry } from "../../api/sessionState.js";
+import { getSessionTag, getSessionRevision, setSessionTag, clearLegacyBrowserData } from "../../api/sessionState.js";
 
 test("an admin cache shares in-flight reads, bounds inactive data and isolates another session", async () => {
   const client = createAdminQueryClient({ maxInactive: 2 });
@@ -41,7 +41,7 @@ test("clearing a session aborts its in-flight request and drops late data", asyn
   assert.equal(client.getQueryData(["private"]), undefined);
 });
 
-test("pricing writes invalidate affected scheme data, and old 401s cannot clear a new login", () => {
+test("pricing writes invalidate affected scheme data", () => {
   const write = "/1/versions/3/services/uuid/operators/4/pricing";
   assert.equal(affectsSchemeRead(write, schemeReadKey("/1/services/uuid?version=3")), true);
   assert.equal(affectsSchemeRead(write, schemeReadKey("/1/customers")), false);
@@ -50,9 +50,22 @@ test("pricing writes invalidate affected scheme data, and old 401s cannot clear 
   assert.equal(affectsSchemeRead("/1/deactivate", schemeReadKey("?limit=10")), true);
   assert.equal(affectsSchemeRead("/1/default", schemeReadKey("/2/customers?offset=0")), true);
   assert.equal(affectsSchemeRead("/1/deactivate", ["scheme-assignment-resolution", "9"]), true);
-  assert.equal(isCurrentRequestCredential("Bearer old", "new"), false);
-  assert.equal(isCurrentRequestCredential("Bearer new", "new"), true);
-  assert.equal(tokenExpiry("header." + btoa(JSON.stringify({ exp: 1000 })) + ".signature"), 1_000_000);
+});
+
+test("switching browser sessions invalidates late responses and legacy credential storage", () => {
+  setSessionTag("old");
+  const oldRequest = getSessionRevision();
+  setSessionTag("new");
+  assert.notEqual(getSessionRevision(), oldRequest);
+  assert.equal(getSessionTag(), "new");
+  const activeRequest = getSessionRevision();
+  setSessionTag("new");
+  assert.equal(getSessionRevision(), activeRequest);
+  setSessionTag(null);
+  assert.notEqual(getSessionRevision(), activeRequest);
+  const storage = new Map([["accessToken", "token"], ["user", "{}"], ["adminUser", "{}"], ["theme", "dark"]]);
+  clearLegacyBrowserData({ removeItem: key => storage.delete(key) });
+  assert.deepEqual([...storage], [["theme", "dark"]]);
 });
 
 test("mutation invalidation replaces a pre-write request without refreshing unrelated queries", async () => {

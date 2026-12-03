@@ -20,8 +20,8 @@ import {
   QrCode,
   Landmark
 } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { toast } from "sonner";
 import { getRoleNavigation } from "../../config/roleNavigation";
 import { getRoleMeta } from "../../constants/roles";
 import { RoleNavigationSection } from "../common/RoleNavigationSection";
@@ -35,13 +35,7 @@ export function UserSidebar({
   const navigate = useNavigate();
   const location = useLocation();
 
-  const currentUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "{}");
-    } catch {
-      return {};
-    }
-  })();
+  const { user: currentUser = {}, logout } = useAuth();
 
   const roleMeta = getRoleMeta(currentUser) || {
     name: currentUser.role_name || "User",
@@ -62,14 +56,6 @@ export function UserSidebar({
 
   const toggleGroup = (groupId) => {
     setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-    localStorage.removeItem("adminUser");
-    toast.info("Signed out successfully");
-    navigate("/login", { replace: true });
   };
 
   const isCurrentActive = (item) => {
@@ -262,7 +248,7 @@ export function UserSidebar({
           </span>
         )}
         <button
-          onClick={handleLogout}
+          onClick={logout}
           title="Sign Out"
           className="flex items-center gap-1.5 text-slate-500 hover:text-rose-600 font-medium transition-colors cursor-pointer"
         >

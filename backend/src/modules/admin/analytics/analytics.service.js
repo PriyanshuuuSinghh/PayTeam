@@ -121,9 +121,8 @@ export function summarizeDaily(daily) {
  * transaction as the payment row. Require that marker as well as the gateway
  * code. EXISTS cannot multiply requests even when they have multiple events.
  *
- * wallet_credit_paise is the wallet top-up principal: requested_amount =
- * wallet_credit + charges + taxes, so summing wallet_credit_paise excludes
- * gateway fees and rewards.
+ * wallet_credit_paise records the top-up principal, excluding fees and
+ * rewards. For T+1, the principal can be recorded before wallet funding.
  *
  * Statuses (payment_transactions.status):
  *   SUCCESS           -> successful
@@ -175,6 +174,7 @@ export async function getAddMoneySummary({ startDate: from, endDate: to, operato
     window: { startDate, endDate, timezone: "Asia/Kolkata", start, end },
     totals,
     daily,
+    gatewayPerformance: [{ code: "SILVER_PG_5", name: "Silver PG 5", totals }],
     operatorAttribution: "unavailable",
   };
 }

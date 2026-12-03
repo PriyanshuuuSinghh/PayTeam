@@ -44,7 +44,7 @@ test("scheme service catalogue and assignment on isolated MySQL", {
 
   async function request(path, { body, method = "GET", actor = "30001" } = {}) {
     const headers = { "Content-Type": "application/json" };
-    if (actor) headers.Authorization = `Bearer ${jwt.sign({}, getAuthConfig().secret, {
+    if (actor) headers.Authorization = `Bearer ${jwt.sign({ ver: 0 }, getAuthConfig().secret, {
       subject: actor, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m",
     })}`;
     const response = await fetch(`http://127.0.0.1:${http.address().port}/api/admin/schemes${path}`, {

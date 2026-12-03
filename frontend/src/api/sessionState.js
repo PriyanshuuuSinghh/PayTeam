@@ -1,14 +1,23 @@
-export function isCurrentRequestCredential(authorization, currentToken) {
-  return (authorization || "") === (currentToken ? `Bearer ${currentToken}` : "");
+let sessionTag = null;
+let revision = 0;
+
+export function getSessionTag() {
+  return sessionTag;
 }
 
-// This is a revalidation hint. The backend still verifies the token and role.
-export function tokenExpiry(token) {
-  try {
-    const payload = token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/");
-    const { exp } = JSON.parse(atob(payload));
-    return Number.isFinite(exp) ? exp * 1000 : null;
-  } catch {
-    return null;
+export function getSessionRevision() {
+  return revision;
+}
+
+export function setSessionTag(tag) {
+  if (sessionTag !== tag || tag === null) revision++;
+  sessionTag = tag;
+}
+
+export const SESSION_SIGNAL = "payteam:session-change";
+
+export function clearLegacyBrowserData(storage) {
+  for (const key of ["accessToken", "user", "adminUser", "aquapay_notifications", "aquapay_notif_last_seen"]) {
+    storage.removeItem(key);
   }
 }

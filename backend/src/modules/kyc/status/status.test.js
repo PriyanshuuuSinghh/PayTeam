@@ -532,7 +532,7 @@ test("Aadhaar details HTTP endpoint is authenticated, owner-scoped and not cache
     const url = `http://127.0.0.1:${server.address().port}/api/kyc/aadhaar/details?userId=99`;
     const unauthorized = await fetch(url); assert.equal(unauthorized.status, 401); await unauthorized.text();
     assert.equal(calls, 0);
-    const token = jwt.sign({}, getAuthConfig().secret, { subject: "52", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h" });
+    const token = jwt.sign({ ver: 0 }, getAuthConfig().secret, { subject: "52", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h" });
     const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
     assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal((await response.json()).data.verifiedName, "Synthetic Customer");

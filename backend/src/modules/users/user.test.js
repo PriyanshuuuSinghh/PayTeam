@@ -353,6 +353,7 @@ test("admin password reset is restricted to Admin and returns no password materi
     findTargetForUpdate: model.findTargetForUpdate,
     isDescendant: model.isDescendant,
     updatePasswordHash: model.updatePasswordHash,
+    recordAccountSecurityEvent: model.recordAccountSecurityEvent,
     hash: bcrypt.hash,
   };
   let actorRoleId = 2;
@@ -377,6 +378,10 @@ test("admin password reset is restricted to Admin and returns no password materi
       assert.equal(targetId, 52);
       return true;
     };
+    model.recordAccountSecurityEvent = async (_connection, event) => {
+      assert.deepEqual(event, { actorId: 1, targetId: 52, eventType: "admin_password_reset" });
+      calls.push("audit");
+    };
 
     await assert.rejects(
       service.resetSubordinatePassword({ actorId: 20, targetUserId: 52, newPassword: "NewSecurePassword123" }),
@@ -391,12 +396,14 @@ test("admin password reset is restricted to Admin and returns no password materi
     assert.equal(JSON.stringify(result).includes("NewSecurePassword123"), false);
     assert.equal(JSON.stringify(result).includes("bcrypt-hash-only"), false);
     assert.equal(calls.at(-1), "release");
+    assert.deepEqual(calls.slice(-3), ["audit", "commit", "release"]);
   } finally {
     model.getConnection = originals.getConnection;
     model.findActiveUserForUpdate = originals.findActiveUserForUpdate;
     model.findTargetForUpdate = originals.findTargetForUpdate;
     model.isDescendant = originals.isDescendant;
     model.updatePasswordHash = originals.updatePasswordHash;
+    model.recordAccountSecurityEvent = originals.recordAccountSecurityEvent;
     bcrypt.hash = originals.hash;
   }
 });

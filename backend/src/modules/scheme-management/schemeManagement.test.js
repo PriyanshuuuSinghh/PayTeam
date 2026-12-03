@@ -244,7 +244,7 @@ test("scheme admin routes enforce existing authentication and the feature flag",
   function request(path, { id, method = "GET", body, prefix = "", expiresIn = "1h" } = {}) {
     const headers = { "Content-Type": "application/json" };
     if (id) {
-      const token = jwt.sign({}, getAuthConfig().secret, {
+      const token = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
         subject: id, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn,
       });
       headers.Authorization = `Bearer ${token}`;
