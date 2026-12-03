@@ -28,12 +28,6 @@ function RuleDetails({ title, rule, change }) {
       <button type="button" className="scheme-button scheme-button--secondary" disabled={rule.slabs.length >= 20}
         onClick={() => change({ ...rule, slabs: [...rule.slabs.slice(0, -1), emptySlab(), rule.slabs.at(-1)] })}>Add slab</button>
     </>}
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label className="scheme-field">Minimum limit (₹)<input inputMode="decimal" value={rule.minimum ?? ""}
-        onChange={event => change({ ...rule, minimum: event.target.value })} /></label>
-      <label className="scheme-field">Maximum limit (₹)<input inputMode="decimal" value={rule.maximum ?? ""}
-        onChange={event => change({ ...rule, maximum: event.target.value })} /></label>
-    </div>
   </fieldset>;
 }
 
@@ -43,9 +37,9 @@ export default function SchemePricingEditor({ operator, charge, onApply, onClose
     onDirty();
     setDetails(value);
   }
-  return <FormDialog title={`Advanced pricing for ${operator.name}`} close={onClose} wide>
+  return <FormDialog title={`Service charge ranges for ${operator.name}`} close={onClose} wide>
     <div className="scheme-manager__surface scheme-service-modal">
-      <h2 className="text-lg font-semibold">Advanced pricing for {operator.name}</h2>
+      <h2 className="text-lg font-semibold">Service charge ranges for {operator.name}</h2>
       <RuleDetails title="Service charge" rule={details} change={edit} />
       <div className="scheme-form__actions">
         <button type="button" className="scheme-button scheme-button--secondary" onClick={onClose}>Cancel</button>

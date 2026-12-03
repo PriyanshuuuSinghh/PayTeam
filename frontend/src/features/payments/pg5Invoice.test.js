@@ -43,3 +43,12 @@ test("instant invoice uses exact server charges and credit; references are encod
   assert.ok(lines.includes("Wallet credit: INR 11.30"));
   assert.equal(invoicePath("PG5-abc&status=SUCCESS"), "/user/payments/invoice?requestId=PG5-abc%26status%3DSUCCESS");
 });
+
+test("provider-confirmed T+1 invoice displays automatic holding period rather than unavailable funds", () => {
+  const row = {...base, status:"SUCCESS", settlementStatus:"AWAITING_RELEASE", walletCredit:"11.50", walletCredited:false};
+  assert.equal(invoiceStatus(row), "SUCCESS");
+  assert.equal(invoiceSettlement(row), "T+1 holding period — awaiting automatic release");
+  assert.equal(invoiceIsFinal(row), true);
+  assert.ok(invoiceLines(row).includes("Expected wallet credit: INR 11.50"));
+  assert.equal(invoiceSettlement({...row, settlementStatus:"SETTLED", walletCredited:true}), "Wallet credited");
+});

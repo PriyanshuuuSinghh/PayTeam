@@ -3,11 +3,14 @@ import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { parsePricing } from "../../scheme-management/schemePricing.validator.js";
 import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod, requiredInstantReserve } from "./pg5CheckoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod } from "./pg5CheckoutPolicy.js";
 import { availableFunding, reserveInstant, finishInstant, depositConfirmedFunding, recordT1Funding, validateFundingReference } from "./pg5Funding.js";
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 
 const GATEWAY = "SILVER_PG_5";
+const PROVIDER_SETTLEMENT_POLICY = "PG5_PROVIDER_SETTLED_V1";
+const T1_DELAY_HOURS = 24;
+const isProviderSettled = snapshot => snapshot?.policy === HOSTED_POLICY && snapshot.fundingPolicy === PROVIDER_SETTLEMENT_POLICY;
 const SERVICE = "Silver 5";
 const OPERATOR = "PG5_CHECKOUT";
 const MAX_WALLET_PAISE = 999999999999999999n;
@@ -165,16 +168,14 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
     }
     assertMappedMethods(methods, checkoutPolicy);
     assertUniformPricing(methods, checkoutPolicy);
-    const reservedPaise = settlementType === "INSTANT" ? requiredInstantReserve(methods) : 0n;
-    if (reservedPaise > 0n && await availableFunding(connection) < reservedPaise) {
-      throw new ApiError(503, "Instant wallet loading is temporarily unavailable", [], "PG5_INSTANT_FUNDING_UNAVAILABLE");
-    }
-    return { policy: HOSTED_POLICY, settlementType, scheme: { id: String(schemeId) }, schemeVersion: version,
+    // New orders use the provider-confirmed settlement contract, not merchant prefunding.
+    // Persist the policy in the immutable snapshot; legacy orders retain their original rules.
+    return { policy: HOSTED_POLICY, fundingPolicy: PROVIDER_SETTLEMENT_POLICY, settlementType, scheme: { id: String(schemeId) }, schemeVersion: version,
       service: { id: rows[0].serviceId, code: SERVICE }, selectedGateway: { code: GATEWAY, operationallyAvailable: true },
       currency: "INR", requestedAmount: formatPaise(amountPaise), totalCustomerPayable: formatPaise(amountPaise), methods,
-      modeMappings: checkoutPolicy.modeMappings, t1MinimumDelayHours: checkoutPolicy.t1MinimumDelayHours,
+      modeMappings: checkoutPolicy.modeMappings, t1MinimumDelayHours: T1_DELAY_HOURS,
       ...(checkoutPolicy.uniformOperatorCodes ? { uniformOperatorCodes: checkoutPolicy.uniformOperatorCodes } : {}),
-      reservedPaise: reservedPaise.toString() };
+      reservedPaise: "0" };
   }
 
   async function calculate({ customerId, serviceCode, requestedAmount, context }) {
@@ -200,7 +201,7 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
           AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.settlementType'))='T_PLUS_1'
           AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.source'))='check-status'
           AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.status'))='SUCCESS'
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.settlementStatus'))='AWAITING_FUNDS'), 0) AS CHAR) AS settlementPaise
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.settlementStatus')) IN ('AWAITING_FUNDS','AWAITING_RELEASE')), 0) AS CHAR) AS settlementPaise
       FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
       WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`, [GATEWAY, HOSTED_POLICY, userId]);
     if (!wallet) throw denied();
@@ -340,18 +341,26 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
         if (previous?.status === "SUCCESS") return row;
         if (next === "SUCCESS") {
           const method = resolveVerifiedMethod(hosted, evidence.paymentMode);
+          const providerSettled = isProviderSettled(hosted);
+          // A SUCCESS response alone must still match the immutable pricing and cover the net credit.
+          // Invalid or incomplete evidence leaves a new order pending for reconciliation/retry.
+          if (providerSettled && (!method || hosted.reservedPaise !== "0" ||
+              !["INSTANT", "T_PLUS_1"].includes(hosted.settlementType))) throw mismatch();
           let settlementStatus = "HELD", reason = "UNMAPPED_PROVIDER_METHOD";
           let credit = 0n, coins = "0.000000", appliedPricing = null;
           if (method) {
             credit = decimalPaise(method.walletCredit);
             coins = decimalCoins(method.coinsEarned);
             if (credit <= 0n || credit + decimalPaise(method.totalCharges) !== unsigned(row.payable_amount_paise)) throw mismatch();
+            if (providerSettled) assertProviderSettlement(row, evidence, credit);
             appliedPricing = { operator: method.operator, serviceCharge: method.serviceCharge, instantCharge: method.instantCharge,
               totalCharges: method.totalCharges, walletCredit: method.walletCredit, coinsEarned: coins };
             if (hosted.settlementType === "INSTANT") {
-              await finishInstant(connection, row.id, BigInt(hosted.reservedPaise), credit);
+              if (!providerSettled) await finishInstant(connection, row.id, BigInt(hosted.reservedPaise), credit);
               await creditWallet(connection, { ...row, wallet_credit_paise: credit.toString(), coins_earned: coins }, evidence);
               settlementStatus = "SETTLED"; reason = "INSTANT_WALLET_CREDITED";
+            } else if (providerSettled) {
+              settlementStatus = "AWAITING_RELEASE"; reason = "T1_PROVIDER_SETTLED";
             } else { settlementStatus = "AWAITING_FUNDS"; reason = "T1_AWAITING_CONFIRMED_FUNDS"; }
           } else if (hosted.policy === LEGACY_HOSTED_POLICY) { reason = "LEGACY_SETTLEMENT_REVIEW"; }
           const storedEvidence = { ...safeEvidence, settlementStatus, reason, appliedPricing,
@@ -409,6 +418,9 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
     if (updated.affectedRows !== 1) throw unavailable();
   }
 
+  async function getInstantFunding() {
+    return { available: formatPaise(await availableFunding(db)) };
+  }
   async function fundInstant({ actorId, amount, reference }) {
     const paise = parsePaise(amount);
     validateFundingReference(reference);
@@ -417,6 +429,53 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
       return { available: formatPaise(available) };
     });
   }
+  function assertProviderSettlement(row, evidence, credit) {
+    if (evidence.status !== "SUCCESS" || typeof evidence.settlementAmount !== "string") throw mismatch();
+    const received = decimalPaise(evidence.settlementAmount);
+    if (credit <= 0n || received < credit || received > unsigned(row.payable_amount_paise)) throw mismatch();
+  }
+
+  // Cursor-based, bounded scans. Persisted rows survive browser closure and backend restart.
+  // No network I/O while a database transaction or payment lock is held.
+  async function listProviderSettlementJobs(kind, afterId = "0") {
+    if (!["verify", "release"].includes(kind) || typeof afterId !== "string" || !/^\d{1,20}$/.test(afterId) ||
+        BigInt(afterId) > 18446744073709551615n) throw unavailable();
+    const filter = kind === "verify" ? `(p.status='PENDING' OR (p.status='INITIATED' AND p.provider_order_id IS NULL
+        AND p.created_at <= UTC_TIMESTAMP(3) - INTERVAL 2 MINUTE))` : `p.status='SUCCESS' AND p.reconciliation_required=0
+        AND p.wallet_credit_paise>0 AND p.completed_at <= UTC_TIMESTAMP(3) - INTERVAL 24 HOUR
+        AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.settlementType'))='T_PLUS_1'
+        AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.source'))='check-status'
+        AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.status'))='SUCCESS'
+        AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.settlementStatus'))='AWAITING_RELEASE'`;
+    const [rows] = await db.execute(`SELECT CAST(p.id AS CHAR) AS id, CAST(p.user_id AS CHAR) AS userId, p.request_id AS requestId
+      FROM payment_transactions p WHERE p.gateway_code=? AND p.id>CAST(? AS UNSIGNED)
+      AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.policy'))=?
+      AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.fundingPolicy'))=? AND ${filter}
+      ORDER BY p.id LIMIT 10`, [GATEWAY, afterId, HOSTED_POLICY, PROVIDER_SETTLEMENT_POLICY]);
+    return rows;
+  }
+
+  async function releaseProviderT1({ requestId }) {
+    return transaction(async connection => {
+      const [[row]] = await connection.execute(`SELECT ${fields}, TIMESTAMPDIFF(SECOND, completed_at, UTC_TIMESTAMP(3)) AS elapsedSeconds
+        FROM payment_transactions WHERE request_id=? AND gateway_code=? FOR UPDATE`, [requestId, GATEWAY]);
+      if (!row) return false;
+      const snapshot = storedHostedCalculation(row);
+      const evidence = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
+      // Re-check every condition under the payment lock. Repeated workers are harmless.
+      if (!isProviderSettled(snapshot) || snapshot.settlementType !== "T_PLUS_1" || snapshot.reservedPaise !== "0" ||
+          snapshot.t1MinimumDelayHours !== T1_DELAY_HOURS || row.status !== "SUCCESS" || Number(row.reconciliation_required) !== 0 ||
+          evidence?.source !== "check-status" || evidence?.status !== "SUCCESS" || evidence.settlementStatus !== "AWAITING_RELEASE" ||
+          row.elapsedSeconds == null || Number(row.elapsedSeconds) < T1_DELAY_HOURS * 3600) return false;
+      assertProviderSettlement(row, evidence, unsigned(row.wallet_credit_paise));
+      await creditWallet(connection, row, { utr: row.utr });
+      const settled = { ...evidence, settlementStatus: "SETTLED", reason: "T1_WALLET_CREDITED", settledAt: new Date().toISOString() };
+      await connection.execute(`UPDATE payment_transactions SET provider_response=? WHERE id=CAST(CAST(? AS CHAR) AS UNSIGNED)`, [JSON.stringify(settled), row.id]);
+      await stateEvent(connection, row.id, "SUCCESS", "SUCCESS", "T1_WALLET_CREDITED", { fundingPolicy: PROVIDER_SETTLEMENT_POLICY });
+      return true;
+    });
+  }
+
   async function releaseT1({ actorId, requestId, amount, reference }) {
     if (typeof requestId !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(requestId)) throw new ApiError(400, "Invalid payment reference");
     const received = parsePaise(amount);
@@ -427,7 +486,7 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
       if (!row) throw new ApiError(404, "Payment not found");
       const snapshot = storedHostedCalculation(row);
       const evidence = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
-      if (snapshot?.policy !== HOSTED_POLICY || snapshot.settlementType !== "T_PLUS_1" || row.status !== "SUCCESS" ||
+      if (isProviderSettled(snapshot) || snapshot?.policy !== HOSTED_POLICY || snapshot.settlementType !== "T_PLUS_1" || row.status !== "SUCCESS" ||
           evidence?.source !== "check-status" || evidence?.status !== "SUCCESS") throw mismatch();
       if (evidence.settlementStatus === "SETTLED") {
         if (evidence.fundingReference !== reference || evidence.fundingAmount !== formatPaise(received)) throw mismatch();
@@ -450,6 +509,6 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
       return { requestId, settlementStatus: "SETTLED", replayed: false };
     });
   }
-  return Object.freeze({ customerFor, calculate, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, fundInstant, releaseT1 });
+  return Object.freeze({ customerFor, calculate, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, getInstantFunding, fundInstant, releaseT1, listProviderSettlementJobs, releaseProviderT1 });
 }
 export { createSilverPg5Repository, formatPaise, buildPg5Calculation };

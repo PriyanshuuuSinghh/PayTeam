@@ -190,15 +190,24 @@ export default function UserDashboard() {
     const controller = new AbortController();
     const token = localStorage.getItem("accessToken");
     setFinancials(unavailableFinancials);
-    if (status === "approved") getPaymentOverview(controller.signal).then(data => {
-      if (controller.signal.aborted || token !== localStorage.getItem("accessToken")) return;
+    let timer;
+    const active = () => !controller.signal.aborted && token === localStorage.getItem("accessToken");
+    async function load() {
+      if (!active()) return;
+      try {
+        if (document.visibilityState === "hidden") return;
+        const data = await getPaymentOverview(controller.signal);
+        if (!active()) return;
       setFinancials({ ...unavailableFinancials, balance: data.balance, settlementBalance: data.settlementBalance ?? null, transactions: data.transactions.map(row => ({
         id: row.transactionId, requestId: row.request_id, date: row.createdAt ? new Date(row.createdAt).toLocaleString("en-IN") : "—",
         service: "Add Money", description: row.request_id, amount: row.amount,
         status: row.status === "SUCCESS" ? "Successful" : row.status === "FAILED" ? "Failed" : row.status,
       })) });
-    }).catch(() => {});
-    return () => controller.abort();
+      } catch { /* Keep the last confirmed balances during a transient refresh failure. */ }
+      finally { if (active()) timer = setTimeout(load, 30000); }
+    }
+    if (status === "approved") void load();
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [status]);
   const location = useLocation();
   useEffect(() => {

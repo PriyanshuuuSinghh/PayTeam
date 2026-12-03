@@ -9,6 +9,7 @@ import { assertBankAccountEncryptionConfiguration } from "./modules/kyc/bank-det
 
 let pool;
 let redisConnection;
+let settlementWorker;
 
 async function start() {
   try {
@@ -55,12 +56,23 @@ async function start() {
       console.warn("PAN XML verification results will be marked development-only and cryptographically unverified");
     }
 
+    if (process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true" && process.env.NIXASOFT_SILVER_PG_5_ENABLED === "true") {
+      const { createSilverPg5Repository } = await import("./modules/payments/silver-pg/silverPg5.repository.js");
+      const { createSilverPg5Provider } = await import("./modules/payments/silver-pg/silverPg5.provider.js");
+      const { createSilverPg5Service } = await import("./modules/payments/silver-pg/silverPg5.service.js");
+      const { createPg5SettlementWorker } = await import("./modules/payments/silver-pg/pg5SettlementWorker.js");
+      const repository = createSilverPg5Repository(pool);
+      const service = createSilverPg5Service({ repository, provider: createSilverPg5Provider() });
+      settlementWorker = createPg5SettlementWorker({ repository, service });
+    }
     const server = app.listen(port, () => {
+      settlementWorker?.start();
       console.log(
         `${appConfig.name} API listening on port ${port}; database connection verified`,
       );
     });
 
+    server.once("close", () => { void settlementWorker?.stop(); });
     return server;
   } catch (error) {
     console.error(`${process.env.APP_NAME || "PayTeam"} startup failed:`, error.message);
@@ -77,7 +89,9 @@ function installGracefulShutdown(server) {
     if (shuttingDown) return;
     shuttingDown = true;
     console.info(`${process.env.APP_NAME || "PayTeam"} received ${signal}; shutting down`);
+    const stoppedWorker = settlementWorker?.stop();
     server.close(async (serverError) => {
+      await stoppedWorker;
       const results = await Promise.allSettled([
         pool?.end(),
         redisConnection?.closeRedisConnection(),

@@ -16,19 +16,28 @@ const AddOperator = lazy(() => import("../modals/AddSchemeOperatorModal"));
 const hasLegacyCashback = ({ pricing }) => Boolean(pricing?.cashback && pricing.cashback.type !== "disabled");
 
 function PricingFields({ operator, rule, setRule, disabled, advanced }) {
+  // Previously saved caps still affect the server calculation. Show them only
+  // when present; this UI cleanup must not silently change existing rates.
+  const savedCaps = rule.type && rule.type !== "disabled" ? [
+    rule.minimum != null && rule.minimum !== "" ? `Min ₹${rule.minimum}` : null,
+    rule.maximum != null && rule.maximum !== "" ? `Max ₹${rule.maximum}` : null,
+  ].filter(Boolean).join(" · ") : "";
   return <>
     <td><select aria-label={`${operator} Service Charge Type`} value={rule.type} disabled={disabled} onChange={event => setRule(newRule(event.target.value))}>
       <option value="" disabled>Not set</option>
       <option value="disabled">No charge</option>
       <option value="flat">Flat</option><option value="percentage">Percentage</option><option value="slab">Slab</option>
     </select></td>
-    <td><div className="scheme-charge-cell">{["flat", "percentage"].includes(rule.type) ?
+    <td><div className="scheme-charge-cell">{rule.type === "slab" ?
+      <button type="button" className="scheme-button scheme-button--secondary scheme-range-button"
+        aria-label={`Edit service charge ranges for ${operator}`} disabled={disabled} onClick={advanced}>
+        Edit ranges ({rule.slabs.length})
+      </button> : ["flat", "percentage"].includes(rule.type) ?
       <input aria-label={`${operator} Service Charge (${rule.type === "flat" ? "INR" : "%"})`} inputMode="decimal"
         value={rule.value} disabled={disabled} onChange={event => setRule({ ...rule, value: event.target.value })} /> :
-      <input aria-label={`${operator} Service Charge`} disabled value={rule.type === "disabled" ? "0" : ""}
-        placeholder={rule.type === "slab" ? `${rule.slabs.length} ranges` : "Not set"} />}
-      {rule.type && rule.type !== "disabled" && <button type="button" className="scheme-text-action" aria-label={`Advanced settings for ${operator} service charge`}
-        disabled={disabled} onClick={advanced}>{rule.type === "slab" ? "Edit ranges" : "Limits"}</button>}</div></td>
+      <input aria-label={`${operator} Service Charge`} disabled value={rule.type === "disabled" ? "0" : ""} placeholder="Not set" />}
+      {savedCaps && <small className="scheme-manager__muted scheme-saved-caps">{savedCaps}</small>}
+    </div></td>
   </>;
 }
 
@@ -61,7 +70,6 @@ function VersionChanges({ review }) {
       <strong>{service.serviceName}</strong>
       <ul className="mt-2 space-y-2">{service.changes.map(change => <li key={change.operatorId ?? "status"}>
         {change.operatorId ? <><strong>{change.operatorName}</strong>
-          {change.from?.commission?.type && change.from.commission.type !== "disabled" && change.to?.commission?.type === "disabled" && <div>Legacy commission removed</div>}
           <div>Service charge: {describePricing(change.from?.charge)} → {describePricing(change.to?.charge)}</div>
           <div>Instant charge: {describePricing(change.from?.instantCharge ?? newRule("disabled"))} → {describePricing(change.to?.instantCharge ?? newRule("disabled"))}</div>
           <div>Coins value: {change.from?.coinsMultiplier ?? "0.0000"} → {change.to?.coinsMultiplier ?? "0.0000"}</div>
@@ -269,7 +277,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     {!dialog && errorNotice}
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">
-      <thead><tr><th scope="col">Operator</th><th scope="col">Commission Type</th><th scope="col">Commission Charge</th>
+      <thead><tr><th scope="col">Operator</th>
         <th scope="col">Service Charge Type</th><th scope="col">Service Charge</th><th scope="col">Instant Charge Type</th>
         <th scope="col">Instant Charge</th><th scope="col">Coins <details className="scheme-coins-help">
           <summary aria-label="Coins information" title={COINS_HELP}><Info size={14} aria-hidden="true" /></summary>
