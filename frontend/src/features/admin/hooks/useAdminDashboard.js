@@ -11,7 +11,7 @@ import {
 
 const noRows = [];
 
-export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: memberSearch, status: statusFilter }) {
+export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: memberSearch, status: statusFilter, page = 1 }) {
   const client = useQueryClient();
   const roles = useQuery({
     queryKey: ['admin-directory', 'roles'],
@@ -31,13 +31,13 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
     ? { roleId: selectedRoleId }
     : {
         customers: 'directory',
-        page: 1,
+        page,
         pageSize: 20,
         ...(memberSearch.trim() ? { search: memberSearch.trim() } : {}),
         ...(normalizedStatus ? { status: normalizedStatus } : {}),
       });
   const directory = useQuery({
-    queryKey: ['admin-directory', 'users', key, isCustomerDirectory ? 1 : null,
+    queryKey: ['admin-directory', 'users', key, isCustomerDirectory ? page : null,
       isCustomerDirectory ? 20 : null, isCustomerDirectory ? memberSearch.trim() : null,
       isCustomerDirectory ? normalizedStatus : null],
     enabled: !requestedRoleId || Boolean(selectedRoleId || metricParams),
@@ -145,12 +145,12 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
       try {
         let exportRows = dataRows || [];
         if (isCustomerDirectory && directory.data?.pagination) {
-          exportRows = [...(directory.data.items || [])];
           const { totalPages } = directory.data.pagination;
-          for (let page = 2; page <= totalPages; page += 1) {
+          exportRows = [];
+          for (let exportPage = 1; exportPage <= totalPages; exportPage += 1) {
             const response = await fetchBackendUsers({
               ...directoryParams,
-              page,
+              page: exportPage,
               pageSize: 20,
             });
             if (!Array.isArray(response?.data?.items)) {

@@ -187,6 +187,77 @@ function AnimatedStatCard({ label, value, index, chartValues, chartMode = "compo
   );
 }
 
+function CustomerDirectoryPagination({ pagination, onPageChange }) {
+  const currentPage = Math.max(1, Number(pagination.page) || 1);
+  const pageSize = Math.max(1, Number(pagination.pageSize) || 20);
+  const total = Math.max(0, Number(pagination.total) || 0);
+  const totalPages = Math.max(1, Number(pagination.totalPages) || 1);
+  const start = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const end = Math.min(currentPage * pageSize, total);
+  const pages = Array.from({ length: totalPages }, (_, index) => index + 1)
+    .filter((page) => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1);
+
+  const pageItems = [];
+  let previousPage = 0;
+  pages.forEach((page) => {
+    if (previousPage && page - previousPage > 1) pageItems.push({ type: "ellipsis", key: `ellipsis-${page}` });
+    pageItems.push({ type: "page", page, key: `page-${page}` });
+    previousPage = page;
+  });
+
+  return (
+    <nav
+      aria-label="Customer directory pagination"
+      className="flex flex-col gap-3 border-t border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+    >
+      <p className="text-xs font-medium text-slate-500" aria-live="polite">
+        Showing <span className="font-semibold text-slate-700">{start.toLocaleString("en-IN")}</span>
+        {"–"}
+        <span className="font-semibold text-slate-700">{end.toLocaleString("en-IN")}</span>
+        {" of "}
+        <span className="font-semibold text-slate-700">{total.toLocaleString("en-IN")}</span> customers
+      </p>
+      <div className="flex flex-wrap items-center gap-1.5" aria-label="Pagination controls">
+        <button
+          type="button"
+          onClick={() => onPageChange(currentPage - 1)}
+          disabled={currentPage <= 1}
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Previous
+        </button>
+        {pageItems.map((item) => item.type === "ellipsis" ? (
+          <span key={item.key} className="px-1.5 text-xs text-slate-400" aria-hidden="true">…</span>
+        ) : (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => onPageChange(item.page)}
+            disabled={item.page === currentPage}
+            aria-current={item.page === currentPage ? "page" : undefined}
+            aria-label={`Page ${item.page}`}
+            className={`min-w-9 rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+              item.page === currentPage
+                ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-blue-50"
+            }`}
+          >
+            {item.page}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => onPageChange(currentPage + 1)}
+          disabled={currentPage >= totalPages}
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          Next
+        </button>
+      </div>
+    </nav>
+  );
+}
+
 export function AdminUserTable({
   getCurrentRoleTitle = () => "All Users",
   memberSearch = "",
@@ -203,6 +274,8 @@ export function AdminUserTable({
   onRefresh,
   isRefreshing = false,
   customerStats = null,
+  directoryPagination = null,
+  onPageChange = () => {},
 }) {
   const navigate = useNavigate();
   return (
@@ -469,6 +542,12 @@ export function AdminUserTable({
             </tbody>
           </table>
         </div>
+        {directoryPagination && (
+          <CustomerDirectoryPagination
+            pagination={directoryPagination}
+            onPageChange={onPageChange}
+          />
+        )}
       </div>
     </div>
   );

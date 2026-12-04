@@ -18,6 +18,7 @@ export default function AdminDashboardPage() {
   const versionId = schemeQueryId(searchParams.get('fromVersion'));
   if (versionId) schemeReturnParams.set('version', versionId);
   const requestedRoleId = searchParams.get('roleId') || '';
+  const requestedPage = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
   const showRoles = searchParams.get('roles') === '1';
   const customerMetric = searchParams.get('customers');
   const from = searchParams.get('from');
@@ -33,6 +34,7 @@ export default function AdminDashboardPage() {
     permittedRoles,
     // Real Data & Stats
     filteredMembers,
+    directoryPagination,
     directorySummary,
     isLoadingUsers,
     isRefreshingUsers,
@@ -47,7 +49,7 @@ export default function AdminDashboardPage() {
     // Actions
     handleOnboardAgent,
     handleExportCSV,
-  } = useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: searchParams.get('search') || '', status: searchParams.get('status') || 'All' });
+  } = useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: searchParams.get('search') || '', status: searchParams.get('status') || 'All', page: requestedPage });
 
   const selectedRole = permittedRoles.find((role) => String(role.id) === requestedRoleId);
   const directoryRoleId = selectedRole ? String(selectedRole.id) : '';
@@ -85,6 +87,7 @@ export default function AdminDashboardPage() {
         const next = new URLSearchParams(currentParams);
         if (normalized) next.set('search', normalized);
         else next.delete('search');
+        next.delete('page');
         return next;
       }, { replace: true });
     }, 300);
@@ -101,6 +104,7 @@ export default function AdminDashboardPage() {
       const next = new URLSearchParams(current);
       if (value && value !== 'All') next.set(key, value);
       else next.delete(key);
+      if (key === 'status') next.delete('page');
       return next;
     }, { replace: true });
   }
@@ -126,6 +130,8 @@ export default function AdminDashboardPage() {
               selectedRoleId={metricParams ? '' : directoryRoleId}
               metricView={Boolean(metricParams) || defaultDirectory}
               customerStats={customerStats}
+              directoryPagination={defaultDirectory ? directoryPagination : null}
+              onPageChange={(nextPage) => filter('page', nextPage > 1 ? String(nextPage) : '')}
             /></>
 
       </Suspense>
