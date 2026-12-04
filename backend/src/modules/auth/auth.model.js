@@ -79,7 +79,6 @@ async function findUserByIdentifier(identifier, type) {
   };
 }
 
-
 async function findLoginAccountById(userId) {
   const [rows] = await pool.execute(
     `SELECT id, role_id, mobile, password_hash, token_version, status FROM users WHERE id = ? LIMIT 1`,
@@ -93,22 +92,44 @@ async function registerCustomer({ name, email, mobile, passwordHash }) {
   try {
     await connection.beginTransaction();
     const schemeId = await requireDefaultScheme(connection);
-    const duplicate = await userModel.checkDuplicateUser({ email, mobile }, connection);
+    const duplicate = await userModel.checkDuplicateUser(
+      { email, mobile },
+      connection,
+    );
     if (duplicate) {
-      throw new ApiError(409, "An account with this email or mobile already exists", "DUPLICATE_ENTRY");
+      throw new ApiError(
+        409,
+        "An account with this email or mobile already exists",
+        "DUPLICATE_ENTRY",
+      );
     }
-    const userId = await userModel.insertUser({
-      name, email, mobile, passwordHash,
-      roleId: 2, companyId: 1, schemeId, parentId: null,
-    }, connection);
-    await connection.execute("INSERT INTO user_wallets (user_id) VALUES (?)", [userId]);
+    const userId = await userModel.insertUser(
+      {
+        name,
+        email,
+        mobile,
+        passwordHash,
+        roleId: 2,
+        companyId: 1,
+        schemeId,
+        parentId: null,
+      },
+      connection,
+    );
+    await connection.execute("INSERT INTO user_wallets (user_id) VALUES (?)", [
+      userId,
+    ]);
     await userModel.initKycCaseForUser({ userId, actorId: userId }, connection);
     await connection.commit();
     return { id: userId };
   } catch (error) {
     await connection.rollback().catch(() => {});
     if (error.code === "ER_DUP_ENTRY") {
-      throw new ApiError(409, "An account with this email or mobile already exists", "DUPLICATE_ENTRY");
+      throw new ApiError(
+        409,
+        "An account with this email or mobile already exists",
+        "DUPLICATE_ENTRY",
+      );
     }
     throw error;
   } finally {
@@ -161,7 +182,7 @@ async function findActiveUserById(userId, version) {
   } = row;
 
   const completedSteps = kyc_completed_steps_csv
-    ? kyc_completed_steps_csv.split(',').map(Number)
+    ? kyc_completed_steps_csv.split(",").map(Number)
     : [];
 
   return {
@@ -177,7 +198,6 @@ async function findActiveUserById(userId, version) {
       : null,
   };
 }
-
 
 async function isUserActive(userId, version) {
   const [rows] = await pool.execute(
@@ -264,8 +284,11 @@ function verifiedDestination(account, channel) {
 }
 
 function hashDestination(channel, destination) {
-  return crypto.createHmac("sha256", getAuthConfig().secret)
-    .update(JSON.stringify(["payteam:recovery-destination", channel, destination]))
+  return crypto
+    .createHmac("sha256", getAuthConfig().secret)
+    .update(
+      JSON.stringify(["payteam:recovery-destination", channel, destination]),
+    )
     .digest("hex");
 }
 
@@ -295,7 +318,10 @@ function secureHashEquals(storedHash, expectedHash) {
   }
   const stored = Buffer.from(storedHash, "hex");
   const expected = Buffer.from(expectedHash, "hex");
-  return stored.length === expected.length && crypto.timingSafeEqual(stored, expected);
+  return (
+    stored.length === expected.length &&
+    crypto.timingSafeEqual(stored, expected)
+  );
 }
 
 async function lockActiveResetOtp(connection, userId, resetTokenId, otpHash) {
@@ -338,7 +364,10 @@ async function invalidateUserResetCredentials(connection, userId) {
   );
 }
 
-export async function recordAccountSecurityEvent(connection, { actorId, targetId, eventType }) {
+export async function recordAccountSecurityEvent(
+  connection,
+  { actorId, targetId, eventType },
+) {
   await connection.execute(
     `INSERT INTO account_security_events (actor_user_id, target_user_id, event_type, outcome)
      VALUES (?, ?, ?, 'succeeded')`,
@@ -360,8 +389,11 @@ async function createPasswordReset({
   try {
     await connection.beginTransaction();
     const account = await lockRecoveryAccount(connection, userId);
-    if (!destination || verifiedDestination(account, channel) !== destination ||
-        account.token_version !== version) {
+    if (
+      !destination ||
+      verifiedDestination(account, channel) !== destination ||
+      account.token_version !== version
+    ) {
       await connection.commit();
       return null;
     }
@@ -370,7 +402,14 @@ async function createPasswordReset({
       `INSERT INTO auth_password_reset_tokens
          (user_id, token_hash, expires_at, recovery_channel, destination_hash, token_version_snapshot)
        VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE), ?, ?, ?)`,
-      [userId, tokenHash, ttlMinutes, channel, hashDestination(channel, destination), version],
+      [
+        userId,
+        tokenHash,
+        ttlMinutes,
+        channel,
+        hashDestination(channel, destination),
+        version,
+      ],
     );
     await connection.execute(
       `INSERT INTO auth_password_reset_tokens (user_id, token_hash, expires_at)
@@ -393,7 +432,10 @@ async function createPasswordReset({
 
 // The initial token lookup only locates the user. Both the account and token
 // must be read under locks before checking their current state.
-async function lockVerifiedReset(connection, { tokenHash, otpHash, attemptBucketHash }) {
+async function lockVerifiedReset(
+  connection,
+  { tokenHash, otpHash, attemptBucketHash },
+) {
   const candidate = await findResetTokenCandidate(connection, tokenHash);
   if (!candidate) return null;
   const userId = candidate.user_id;
@@ -401,12 +443,23 @@ async function lockVerifiedReset(connection, { tokenHash, otpHash, attemptBucket
   if (account?.status !== "active") return null;
 
   const token = await lockActiveResetToken(connection, userId, tokenHash);
-  if (!token || token.token_version_snapshot !== account.token_version) return null;
+  if (!token || token.token_version_snapshot !== account.token_version)
+    return null;
   const type = token.recovery_channel;
   const destination = verifiedDestination(account, type);
-  if (!destination || !secureHashEquals(token.destination_hash, hashDestination(type, destination))) return null;
+  if (
+    !destination ||
+    !secureHashEquals(
+      token.destination_hash,
+      hashDestination(type, destination),
+    )
+  )
+    return null;
 
-  const previousAttempts = await getResetOtpAttemptCount(connection, attemptBucketHash);
+  const previousAttempts = await getResetOtpAttemptCount(
+    connection,
+    attemptBucketHash,
+  );
   if (previousAttempts >= RESET_OTP_MAX_ATTEMPTS) {
     await invalidateUserResetCredentials(connection, userId);
     return null;
@@ -415,9 +468,13 @@ async function lockVerifiedReset(connection, { tokenHash, otpHash, attemptBucket
     return { userId, type, destination };
   }
   const attempts = await incrementRateLimitCounter(
-    attemptBucketHash, RESET_OTP_ATTEMPT_WINDOW_START, token.expires_at, connection,
+    attemptBucketHash,
+    RESET_OTP_ATTEMPT_WINDOW_START,
+    token.expires_at,
+    connection,
   );
-  if (attempts >= RESET_OTP_MAX_ATTEMPTS) await invalidateUserResetCredentials(connection, userId);
+  if (attempts >= RESET_OTP_MAX_ATTEMPTS)
+    await invalidateUserResetCredentials(connection, userId);
   return null;
 }
 
@@ -426,8 +483,11 @@ async function runPasswordResetTransaction(credentials, passwordHash) {
   try {
     await connection.beginTransaction();
     const recovery = await lockVerifiedReset(connection, credentials);
-    if (recovery && passwordHash !== undefined &&
-        !(await updatePasswordHash(connection, recovery.userId, passwordHash))) {
+    if (
+      recovery &&
+      passwordHash !== undefined &&
+      !(await updatePasswordHash(connection, recovery.userId, passwordHash))
+    ) {
       throw new Error("Password update did not affect one user");
     }
     await connection.commit();
