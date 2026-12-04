@@ -50,6 +50,7 @@ export const ForgotPasswordPage = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [requestMessage, setRequestMessage] = useState("");
 
   // Auto slideshow
   useEffect(() => {
@@ -71,6 +72,7 @@ export const ForgotPasswordPage = () => {
   // Handle Step 1: Request OTP
   const handleRequestOtp = async (e) => {
     e.preventDefault();
+    if (resendCooldown > 0) return;
     const cleanId = identifier.trim();
 
     if (!cleanId) {
@@ -85,13 +87,13 @@ export const ForgotPasswordPage = () => {
 
       if (res?.data?.resetToken) {
         setResetToken(res.data.resetToken);
+        setStep(2);
       }
 
-      toast.success(
-        res?.message || "Recovery code sent to your registered contact."
-      );
+      const message = res?.message || "If recovery is available, check your registered contact for instructions.";
+      setRequestMessage(message);
+      toast.info(message);
       setResendCooldown(45);
-      setStep(2);
     } catch (err) {
       const parsed = parseApiError(err);
       setApiError(parsed);
@@ -112,9 +114,13 @@ export const ForgotPasswordPage = () => {
 
       if (res?.data?.resetToken) {
         setResetToken(res.data.resetToken);
+      } else {
+        setResetToken("");
+        setOtp("");
+        setStep(1);
       }
 
-      toast.success("A fresh verification OTP has been sent.");
+      toast.info(res?.message || "If recovery is available, check your registered contact for instructions.");
       setResendCooldown(45);
     } catch (err) {
       const parsed = parseApiError(err);
@@ -138,7 +144,7 @@ export const ForgotPasswordPage = () => {
         type: "VALIDATION_ERROR",
         title: "Missing Security Token",
         message:
-          "Reset security token is missing. Please re-enter your email to get a new code.",
+          "Open the reset link from your recovery message, or request a new link.",
       };
       setApiError(err);
       toast.error(err.message);
@@ -239,13 +245,14 @@ export const ForgotPasswordPage = () => {
                     FORGOT PASSWORD
                   </h1>
                   <p className="text-[#64748b] text-[13px] mt-1.5 leading-relaxed font-normal">
-                    Enter your registered email address or mobile number. We'll send you a 6-digit OTP to reset your password.
+                    Enter your registered email address or mobile number to request a reset link and verification code.
                   </p>
                 </div>
 
                 <form onSubmit={handleRequestOtp} className="space-y-4">
                   {/* API Error Notification */}
                   <ErrorAlert error={apiError} onDismiss={() => setApiError(null)} />
+                  {requestMessage && <p role="status" className="text-sm text-slate-600">{requestMessage}</p>}
 
                   <div>
                     <label
@@ -274,16 +281,16 @@ export const ForgotPasswordPage = () => {
 
                   <button
                     type="submit"
-                    disabled={isLoading}
+                    disabled={isLoading || resendCooldown > 0}
                     className="w-full bg-black hover:bg-neutral-800 active:scale-[0.99] text-white font-semibold text-[14px] rounded-xl py-3.5 transition-all duration-150 shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer mt-2"
                   >
                     {isLoading ? (
                       <>
                         <Loader2 className="animate-spin" size={17} />
-                        Sending Code...
+                        Requesting recovery...
                       </>
                     ) : (
-                      "Send Recovery OTP"
+                      resendCooldown > 0 ? `Request again in ${resendCooldown}s` : "Request recovery"
                     )}
                   </button>
 
@@ -314,11 +321,7 @@ export const ForgotPasswordPage = () => {
                     SET NEW PASSWORD
                   </h1>
                   <p className="text-[#64748b] text-[13px] mt-1.5 leading-relaxed font-normal">
-                    Enter the 6-digit OTP sent to{" "}
-                    <span className="font-semibold text-slate-800">
-                      {identifier || "your registered contact"}
-                    </span>
-                    .
+                    Enter the six-digit code from your recovery message. For local development, use the code shown in the backend terminal.
                   </p>
                 </div>
 
@@ -337,7 +340,12 @@ export const ForgotPasswordPage = () => {
                       </label>
                       <button
                         type="button"
-                        onClick={handleResend}
+                        onClick={identifier ? handleResend : () => {
+                          setResetToken("");
+                          setOtp("");
+                          setStep(1);
+                          navigate("/forgot-password", { replace: true });
+                        }}
                         disabled={resendCooldown > 0 || isLoading}
                         className="text-xs font-medium text-blue-600 hover:text-blue-700 disabled:text-slate-400 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
                       >
@@ -347,7 +355,7 @@ export const ForgotPasswordPage = () => {
                         />
                         {resendCooldown > 0
                           ? `Resend in ${resendCooldown}s`
-                          : "Resend OTP"}
+                          : identifier ? "Request another code" : "Request a new link"}
                       </button>
                     </div>
                     <input

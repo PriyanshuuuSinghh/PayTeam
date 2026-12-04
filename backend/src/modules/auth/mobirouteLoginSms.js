@@ -4,9 +4,14 @@ import {
 } from "../../utils/validationHelper.js";
 
 const OTP_MARKER = "{{OTP}}";
+const RESET_URL_MARKER = "{{RESET_URL}}";
 const purposeSettings = {
   login: ["MOBIROUTE_TEMPLATE_ID", "MOBIROUTE_OTP_TEMPLATE"],
   kyc: ["MOBIROUTE_KYC_TEMPLATE_ID", "MOBIROUTE_KYC_OTP_TEMPLATE"],
+  recovery: [
+    "MOBIROUTE_RECOVERY_TEMPLATE_ID",
+    "MOBIROUTE_RECOVERY_OTP_TEMPLATE",
+  ],
 };
 
 function hasMobiroutePurposeConfig(purpose, env = process.env) {
@@ -41,6 +46,11 @@ function createMobirouteOtpSender({
   if (template?.split(OTP_MARKER).length !== 2) {
     throw new Error(`${templateName} must contain exactly one {{OTP}} marker`);
   }
+  if (purpose === "recovery" && template.split(RESET_URL_MARKER).length !== 2) {
+    throw new Error(
+      `${templateName} must contain exactly one {{RESET_URL}} marker`,
+    );
+  }
   const params = {
     username: required("MOBIROUTE_USERNAME"),
     password: required("MOBIROUTE_PASSWORD"),
@@ -50,10 +60,21 @@ function createMobirouteOtpSender({
     templateId: required(templateIdName),
   };
 
-  return async ({ mobile, otp }) => {
+  return async ({ mobile, otp, resetUrl }) => {
     if (!isValidMobile(mobile) || !/^\d{6}$/.test(otp))
       throw new Error("Invalid OTP SMS destination or code");
-    const message = template.replace(OTP_MARKER, otp);
+    let message = template.replace(OTP_MARKER, otp);
+    if (purpose === "recovery") {
+      let link;
+      try {
+        link = new URL(resetUrl);
+      } catch {
+        throw new Error("Invalid recovery SMS reset link");
+      }
+      if (link.protocol !== "https:" || link.username || link.password)
+        throw new Error("Invalid recovery SMS reset link");
+      message = message.replace(RESET_URL_MARKER, () => resetUrl);
+    }
     const url = new URL(endpoint);
     url.search = new URLSearchParams({
       ...params,

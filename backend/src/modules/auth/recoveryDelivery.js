@@ -1,4 +1,5 @@
 import { isDevelopmentEnvironment } from "../../config/env.js";
+import { createMobirouteOtpSender, hasMobiroutePurposeConfig } from "./mobirouteLoginSms.js";
 
 function providerConfig(type) {
   if (type !== "email" && type !== "mobile") return null;
@@ -19,18 +20,35 @@ function providerConfig(type) {
   return { endpoint: url.toString(), apiKey };
 }
 
-function validBaseUrl() {
+function validBaseUrl({ httpsOnly = false } = {}) {
   try {
     const url = new URL(process.env.AUTH_RECOVERY_BASE_URL);
-    return url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost");
+    return !url.username && !url.password && (url.protocol === "https:" ||
+      (!httpsOnly && url.protocol === "http:" && url.hostname === "localhost"));
   } catch {
     return false;
   }
 }
 
 function isConfigured(type) {
+  if (type === "mobile" && hasMobiroutePurposeConfig("recovery")) {
+    if (!validBaseUrl({ httpsOnly: true })) return false;
+    try {
+      createMobirouteOtpSender({ purpose: "recovery" });
+      return true;
+    } catch {
+      return false;
+    }
+  }
   if (type) return Boolean(providerConfig(type) && validBaseUrl());
-  return Boolean((providerConfig("email") || providerConfig("mobile")) && validBaseUrl());
+  return isConfigured("email") || isConfigured("mobile");
+}
+
+function usesDevelopmentConsole(type) {
+  if (!isDevelopmentEnvironment()) return false;
+  if (type !== "mobile") return true;
+  return !hasMobiroutePurposeConfig("recovery") &&
+    !process.env.AUTH_RECOVERY_SMS_URL?.trim() && !process.env.AUTH_RECOVERY_SMS_API_KEY?.trim();
 }
 
 async function send(type, payload) {
@@ -51,7 +69,7 @@ async function send(type, payload) {
 }
 
 async function sendPasswordReset({ destination, type, token, otp }) {
-  if (isDevelopmentEnvironment()) {
+  if (usesDevelopmentConsole(type)) {
     console.info(`[PayTeam DEVELOPMENT OTP] ${otp}`);
     return;
   }
@@ -59,6 +77,12 @@ async function sendPasswordReset({ destination, type, token, otp }) {
 
   const resetUrl = new URL("/reset-password", process.env.AUTH_RECOVERY_BASE_URL);
   resetUrl.searchParams.set("token", token);
+  if (type === "mobile" && hasMobiroutePurposeConfig("recovery")) {
+    await createMobirouteOtpSender({ purpose: "recovery" })({
+      mobile: destination, otp, resetUrl: resetUrl.toString(),
+    });
+    return;
+  }
   const message = type === "email"
     ? {
         to: destination,
@@ -70,7 +94,7 @@ async function sendPasswordReset({ destination, type, token, otp }) {
 }
 
 async function sendSecurityNotice({ type, destination, subject, text }) {
-  if (!destination || isDevelopmentEnvironment() || !isConfigured(type)) return;
+  if (!destination || isDevelopmentEnvironment() || !providerConfig(type) || !validBaseUrl()) return;
   const message = type === "email"
     ? { to: destination, subject, text }
     : { to: destination, message: text };
@@ -95,4 +119,4 @@ function sendContactChanged(previous) {
 
 export { isConfigured, sendPasswordReset, sendPasswordChanged, sendContactChanged };
 
-export default { isConfigured, sendPasswordReset, sendPasswordChanged, sendContactChanged };
+export default { isConfigured, usesDevelopmentConsole, sendPasswordReset, sendPasswordChanged, sendContactChanged };

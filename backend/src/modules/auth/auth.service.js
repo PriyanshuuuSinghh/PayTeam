@@ -202,7 +202,7 @@ async function getCurrentUser(userId, version) {
 }
 
 async function forgotPassword({ identifier, type }) {
-  const localDevelopment = isDevelopmentEnvironment();
+  const localDevelopment = recoveryDelivery.usesDevelopmentConsole(type);
   const genericResponse = () => ({
     message: RECOVERY_MESSAGE,
     ...(localDevelopment && { developmentResetToken: crypto.randomBytes(32).toString("base64url") }),

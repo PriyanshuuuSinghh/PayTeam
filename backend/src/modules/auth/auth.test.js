@@ -1045,6 +1045,43 @@ test("production recovery delivery requires secure provider URLs and never logs 
   }
 });
 
+test("mobile recovery submits through its own adapter and keeps acceptance, rejection and timeout responses generic", async (t) => {
+  const env = {
+    APP_ENV: "test", NODE_ENV: "test", AUTH_RECOVERY_BASE_URL: "https://app.example.test",
+    AUTH_RECOVERY_SMS_URL: "https://recovery.example.test/send", AUTH_RECOVERY_SMS_API_KEY: "unit-provider-key",
+  };
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const account = activeUser({ mobile: "+919876543210" });
+  t.mock.method(authModel, "findUserByIdentifier", async () => account);
+  const issue = t.mock.method(authModel, "createPasswordReset", async () => new Date());
+  const invalidate = t.mock.method(authModel, "invalidatePasswordReset", async () => {});
+  let outcome = "accepted";
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    assert.equal(options.method, "POST");
+    const body = JSON.parse(options.body);
+    assert.equal(body.to, account.mobile);
+    assert.match(body.message, /\/reset-password\?token=/);
+    assert.match(body.message, /Verification code: \d{6}$/);
+    if (outcome === "timeout") throw new DOMException("synthetic timeout", "TimeoutError");
+    return new Response(null, { status: outcome === "accepted" ? 204 : 502 });
+  });
+  const accepted = await authService.forgotPassword({ identifier: account.mobile, type: "mobile" });
+  assert.deepEqual(Object.keys(accepted), ["message"]);
+  assert.equal(invalidate.mock.callCount(), 0);
+  for (outcome of ["rejected", "timeout"]) {
+    assert.deepEqual(await authService.forgotPassword({ identifier: account.mobile, type: "mobile" }), accepted);
+    assert.equal(invalidate.mock.calls.at(-1).arguments[0], issue.mock.calls.at(-1).arguments[0].tokenHash);
+  }
+  assert.equal(invalidate.mock.callCount(), 2);
+});
+
 test("forgot-password controller exposes the reset token only in development", async () => {
   const previousNodeEnv = process.env.APP_ENV;
   const originalForgotPassword = authService.forgotPassword;
