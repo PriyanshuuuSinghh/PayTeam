@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { ArrowUpRight, ChartNoAxesCombined, ChevronLeft, LogOut, Menu, Moon, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { useTheme } from "../../context/ThemeContext";
 import { adminNavigationGroups } from "../../features/admin/adminNavigation";
 import { preloadAdminPage } from "../../features/admin/adminPageLoaders";
 import { services, workspaceLinks } from "./catalog";
@@ -11,11 +12,6 @@ import CustomerAccountMenu from "./CustomerAccountMenu";
 import "@fontsource-variable/manrope";
 import "./workspace.css";
 import "./workspace-pages.css";
-
-function preferredTheme() {
-  try { return localStorage.getItem("payteam.workspace.theme") === "dark" ? "dark" : "light"; }
-  catch { return "light"; }
-}
 
 function MenuToggleIcon({ open }) {
   return (
@@ -67,7 +63,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   const mainRef = useRef(null);
   const positions = useRef(new Map());
   const previousPath = useRef("");
-  const [theme, setTheme] = useState(preferredTheme);
+  const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [dialog, setDialog] = useState("");
   const [search, setSearch] = useState("");
@@ -91,11 +87,6 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   ];
   const results = searchItems.filter(item => item.label.toLowerCase().includes(search.trim().toLowerCase()));
   function openSearch() { setSearch(""); setDialog("search"); }
-  function toggleTheme() {
-    const next = theme === "light" ? "dark" : "light";
-    setTheme(next);
-    try { localStorage.setItem("payteam.workspace.theme", next); } catch { /* Theme still applies in this tab. */ }
-  }
   useEffect(() => {
     const onKey = event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {

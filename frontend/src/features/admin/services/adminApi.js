@@ -105,11 +105,18 @@ export async function fetchAnalyticsSummary(signal, params) {
     typeof payload.totals.successfulVolumePaise !== "string" ||
     !Array.isArray(payload.daily) ||
     payload.daily.length === 0 ||
-    !payload.daily.every(isDailyBucket)
+    !payload.daily.every(isDailyBucket) ||
+    (params?.period && !Number.isFinite(Date.parse(payload.asOf))) ||
+    (params?.period === "today" && (!Array.isArray(payload.hourly) || !payload.hourly.length))
   ) {
     throw new Error("Invalid analytics summary response");
   }
   return payload;
+}
+
+export async function fetchAnalyticsUnresolved(signal, params) {
+  const { data } = await api.get("/admin/analytics-summary/unresolved", { signal, params });
+  return data.data;
 }
 
 
