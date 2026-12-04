@@ -18,7 +18,7 @@ async function getConnection() {
 
 async function findPasswordHashForUpdate(connection, userId) {
   const [rows] = await connection.execute(
-    `SELECT id, password_hash FROM users
+    `SELECT id, role_id, password_hash FROM users
       WHERE id = ? AND status = 'active'
       LIMIT 1 FOR UPDATE`,
     [userId],

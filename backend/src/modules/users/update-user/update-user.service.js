@@ -40,6 +40,9 @@ async function updateUser({ actorId, targetUserId, fields }) {
     if (Number(actor.role_id) !== 1) {
       throw new ApiError(httpStatus.FORBIDDEN, "Only administrators can update users", [], "FORBIDDEN");
     }
+    if (String(actor.id) === String(targetId)) {
+      throw new ApiError(403, "Use the Admin Profile verification flow to edit your own account.", [], "ADMIN_OTP_REQUIRED");
+    }
 
     // Recovery issuance, consumption and password writes take this same user lock.
     const current = await userModel.lockUserContacts(targetId, connection);

@@ -94,6 +94,7 @@ async function authenticate(req, res, next, adminOnly) {
   }
 
   req.user = { id: subject };
+  req.authVersion = version;
   if (req.browserSession) res.set("Cache-Control", "no-store");
   return next();
 }

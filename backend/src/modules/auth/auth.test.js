@@ -1537,7 +1537,7 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
       id: "43", email: "customer@example.com", role_id: 2, parent_id: admin.id,
       password_hash: passwordHash,
     });
-    const target = path === "admin-reset" ? customer : admin;
+    const target = path === "reset-password" ? admin : customer;
     const users = new Map([[admin.id, admin], [customer.id, customer]]);
     const resetToken = "A".repeat(43);
     const resetOtp = "123456";

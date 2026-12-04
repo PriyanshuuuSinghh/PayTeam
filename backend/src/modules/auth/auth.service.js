@@ -355,6 +355,9 @@ async function changePassword(userId, { currentPassword, newPassword }) {
     await connection.beginTransaction();
     const account = await authModel.findPasswordHashForUpdate(connection, userId);
     if (!account) throw new ApiError(401, "Invalid or inactive user", "UNAUTHORIZED");
+    if (Number(account.role_id) === 1) {
+      throw new ApiError(403, "Use the Admin Profile password verification flow.", "ADMIN_OTP_REQUIRED");
+    }
     const matches = await bcrypt.compare(currentPassword, account.password_hash);
     if (!matches) {
       throw new ApiError(400, "Current password is incorrect", "CURRENT_PASSWORD_INVALID");
