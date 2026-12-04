@@ -32,10 +32,10 @@ const requestStep1Otp = asyncHandler(async (req, res) => {
     );
   }
 
-  await basicDetailsService.requestStep1Otp(userId, req.ip || req.socket?.remoteAddress);
+  const { deliveryMode, message } = await basicDetailsService.requestStep1Otp(userId, req.ip || req.socket?.remoteAddress);
   return res
     .status(httpStatus.OK)
-    .json(new ApiResponse(httpStatus.OK, null, "OTP requested successfully"));
+    .json(new ApiResponse(httpStatus.OK, { deliveryMode }, message));
 });
 
 const verifyStep1Otp = asyncHandler(async (req, res) => {

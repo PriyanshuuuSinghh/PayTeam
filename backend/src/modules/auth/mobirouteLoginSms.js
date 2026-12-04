@@ -6,6 +6,7 @@ import {
 const OTP_MARKER = "{{OTP}}";
 const purposeSettings = {
   login: ["MOBIROUTE_TEMPLATE_ID", "MOBIROUTE_OTP_TEMPLATE"],
+  kyc: ["MOBIROUTE_KYC_TEMPLATE_ID", "MOBIROUTE_KYC_OTP_TEMPLATE"],
 };
 
 function hasMobiroutePurposeConfig(purpose, env = process.env) {
