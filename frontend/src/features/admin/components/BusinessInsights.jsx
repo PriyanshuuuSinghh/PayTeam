@@ -119,13 +119,13 @@ export const BusinessInsights = memo(function BusinessInsights({ filter, refresh
             </button>
           </p>
         )}
-        <div className="grid items-start gap-2 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
-          <InsightCard title="KYC Funnel" tooltip="Each bar counts cases that have currently completed this step and every preceding step. The selected period filters when cases opened. Approval is a separate review outcome for the same cohort.">
+        <div className="admin-glass-insight-grid grid items-stretch gap-2 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.9fr)]">
+          <InsightCard title="KYC Funnel" appearance="admin-glass-kyc-card" tooltip="Each bar counts cases that have currently completed this step and every preceding step. The selected period filters when cases opened. Approval is a separate review outcome for the same cohort.">
             <KycFunnel funnel={data?.kycFunnel} status={status} window={data?.window} />
             <MetricFreshness {...current} />
           </InsightCard>
 
-          <InsightCard title="Revenue Trend" tooltip="Requires dated platform earnings postings for the selected period, including adjustments.">
+          <InsightCard title="Revenue Trend" appearance="admin-glass-revenue-card" tooltip="Requires dated platform earnings postings for the selected period, including adjustments.">
             <div className="admin-glass-inset rounded-xl border border-dashed p-4 text-sm">
               <p className="font-semibold text-slate-700">Unavailable</p>
               <p className="mt-1 text-slate-600">A platform earnings ledger is required to chart revenue.</p>
