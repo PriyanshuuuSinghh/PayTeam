@@ -420,10 +420,10 @@ export function AdminUserTable({
                       <td className="py-4 px-5 text-center align-middle">
                         <button
                           type="button"
-                          onClick={() => setActionModalUser(m)}
+                          onClick={() => navigate(`/admin/users/${m.id}`)}
                           className="admin-glass-control inline-flex size-10 items-center justify-center rounded-full border border-white text-slate-700 transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-blue-600"
-                          title="Edit customer details"
-                          aria-label={`Edit ${m.name || "customer"} details`}
+                          title="Open user profile"
+                          aria-label={`Open ${m.name || "customer"} profile`}
                         >
                           <Settings className="h-4 w-4 text-black" aria-hidden="true" />
                         </button>

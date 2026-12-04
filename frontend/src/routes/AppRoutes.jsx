@@ -18,6 +18,7 @@ const AdminKycReview = lazy(loadAdminKycReview);
 const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const Analytics = lazy(loadAdminAnalytics);
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
+const AdminCustomerProfile = lazy(() => import("../features/admin/components/AdminCustomerProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
@@ -34,7 +35,7 @@ function AdminKycPage() {
 
 function AdminUserProfile() {
   const { id } = useParams();
-  return <AdminProfile key={id} targetUserId={id} />;
+  return <AdminCustomerProfile key={id} userId={id} />;
 }
 
 function AdminUnavailable({ label }) {

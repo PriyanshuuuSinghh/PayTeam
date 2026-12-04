@@ -5,7 +5,6 @@ import { loadAdminUserTable } from '../../features/admin/adminPageLoaders';
 import { schemeQueryId } from '../../features/admin/services/schemeManagerApi';
 
 const AdminUserTable = lazy(loadAdminUserTable);
-const ActionModal = lazy(() => import('../../features/admin/modals/ActionModal').then(module => ({ default: module.ActionModal })));
 const AddAgentModal = lazy(() => import('../../features/admin/modals/AddAgentModal').then(module => ({ default: module.AddAgentModal })));
 
 export default function AdminDashboardPage() {
@@ -38,14 +37,11 @@ export default function AdminDashboardPage() {
     loadUsers,
 
     // Modals
-    actionModalUser,
-    setActionModalUser,
     addAgentModalOpen,
     setAddAgentModalOpen,
 
     // Actions
     handleOnboardAgent,
-    handleUpdateMemberDetails,
     handleExportCSV,
   } = useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: searchParams.get('search') || '', status: searchParams.get('status') || 'All' });
 
@@ -104,7 +100,6 @@ export default function AdminDashboardPage() {
               setStatusFilter={(value) => filter('status', value)}
               filteredMembers={lastUserLoad?.roleId !== directoryKey ? [] : defaultDirectory ? filteredMembers.filter(member => Number(member.role_id) === 2) : directoryKey ? filteredMembers : []}
               handleExportCSV={handleExportCSV}
-              setActionModalUser={setActionModalUser}
               onRefresh={loadUsers}
               isRefreshing={isLoadingUsers}
               isLoadingUsers={(defaultDirectory || Boolean(directoryKey)) && isLoadingUsers}
@@ -115,12 +110,6 @@ export default function AdminDashboardPage() {
             /></>
 
       </Suspense>
-      {actionModalUser && <Suspense fallback={null}><ActionModal
-        actionModalUser={actionModalUser}
-        setActionModalUser={setActionModalUser}
-        handleUpdateMemberDetails={handleUpdateMemberDetails}
-      /></Suspense>}
-
       {/* Add New Agent Modal */}
       {addAgentModalOpen && <Suspense fallback={null}><AddAgentModal
         addAgentModalOpen={addAgentModalOpen}
