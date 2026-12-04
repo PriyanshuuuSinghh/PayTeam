@@ -50,7 +50,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
   await import("./setupEnv.js");
   Object.assign(process.env, {
     DB_HOST: options.host, DB_PORT: String(port), DB_USER: "root",
-    DB_PASSWORD: "s06-fixture-password", DB_NAME: "payteam_kyc",
+    DB_PASSWORD: "s06-fixture-password", DB_NAME: "payteam_kyc", DB_SSL_CA: "",
     AUTH_RECOVERY_IDENTIFIER_LIMIT: "50", AUTH_RECOVERY_IP_LIMIT: "100",
   });
   await db.query("ALTER USER USER() IDENTIFIED BY 's06-fixture-password'");
@@ -62,14 +62,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
   const migrated = spawnSync(process.execPath, ["database/migrate.js"], {
     cwd: backend, env: process.env, windowsHide: true, encoding: "utf8", timeout: 30_000,
   });
-  if (migrated.status !== 0) {
-    assert.match(migrated.stderr, /Duplicate migration number 14: 014_admin_bootstrap.sql, 014_silver_pg5_checkout_operator.sql/);
-    t.diagnostic("Stock migration runner blocked by the existing duplicate 014. Applying unmodified SQL in sorted order on the disposable schemas.");
-    await db.query("USE payteam_kyc");
-    const [tables] = await db.query("SHOW TABLES");
-    assert.deepEqual(tables, []);
-    for (const name of names) await runSql(db, name);
-  }
+  assert.equal(migrated.status, 0, migrated.error?.message || migrated.stderr);
   await db.query("USE payteam_kyc");
   const [[version]] = await db.query("SELECT VERSION() AS version");
   t.diagnostic("Oracle MySQL " + version.version);
