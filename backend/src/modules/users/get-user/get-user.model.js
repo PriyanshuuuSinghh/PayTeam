@@ -166,6 +166,88 @@ async function findUsersInDescendantScope(actorId, roleId, options = {}) {
   return rows.map(formatUserRow);
 }
 
+
+async function findAllUsersPaginated(options = {}) {
+  const conditions = [];
+  const params = [];
+
+  if (options.customers) conditions.push("r.slug = 'US'");
+  if (options.customers === "active") conditions.push("u.status = 'active'");
+  if (options.metricWindow) {
+    conditions.push("u.created_at >= FROM_UNIXTIME(?) AND u.created_at < FROM_UNIXTIME(?)");
+    params.push(options.metricWindow.start, options.metricWindow.end);
+  }
+  if (options.kycStatus) {
+    conditions.push("k.status = ?");
+    params.push(options.kycStatus);
+  }
+  if (options.roleId) {
+    conditions.push("u.role_id = ?");
+    params.push(options.roleId);
+  }
+  if (options.status) {
+    conditions.push("u.status = ?");
+    params.push(options.status);
+  }
+  if (options.search) {
+    conditions.push("(u.name LIKE ? OR u.mobile LIKE ? OR u.email LIKE ? OR u.shopname LIKE ? OR CAST(u.id AS CHAR) LIKE ?)");
+    const value = `%${options.search}%`;
+    params.push(value, value, value, value, value);
+  }
+
+  const where = conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "";
+  const [countRows] = await pool.execute(
+    `SELECT COUNT(DISTINCT u.id) AS total
+     FROM users u
+     JOIN roles r ON r.id = u.role_id
+     LEFT JOIN companies c ON c.id = u.company_id
+     LEFT JOIN users p ON p.id = u.parent_id
+     LEFT JOIN kyc_cases k ON k.user_id = u.id${where}`,
+    params,
+  );
+  const total = Number(countRows[0]?.total || 0);
+  let summary = null;
+  if (options.page === 1 && Number(options.roleId) === 2) {
+    const [summaryRows] = await pool.execute(
+      `SELECT
+         COUNT(DISTINCT u.id) AS total,
+         COUNT(DISTINCT CASE WHEN u.status = 'active' THEN u.id END) AS active,
+         COUNT(DISTINCT CASE WHEN k.status IN ('submitted', 'under_review') THEN u.id END) AS underReview,
+         COUNT(DISTINCT CASE WHEN k.status IN ('verified', 'completed', 'approved') THEN u.id END) AS verified
+       FROM users u
+       LEFT JOIN kyc_cases k ON k.user_id = u.id
+       WHERE u.role_id = 2 AND EXISTS (
+         SELECT 1 FROM roles customer_role WHERE customer_role.id = u.role_id AND customer_role.slug = 'US'
+       )`,
+    );
+    summary = {
+      total: Number(summaryRows[0]?.total || 0),
+      active: Number(summaryRows[0]?.active || 0),
+      underReview: Number(summaryRows[0]?.underReview || 0),
+      verified: Number(summaryRows[0]?.verified || 0),
+    };
+  }
+  const limit = options.pageSize;
+  const offset = (options.page - 1) * limit;
+  const [rows] = await pool.execute(
+    `${USER_PROJECTION}${where}
+     ORDER BY u.created_at ASC, u.id ASC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset],
+  );
+
+  return {
+    items: rows.map(formatUserRow),
+    summary,
+    pagination: {
+      page: options.page,
+      pageSize: limit,
+      total,
+      totalPages: Math.ceil(total / limit),
+    },
+  };
+}
+
 async function findUserById(userId) {
   const [rows] = await pool.execute(
     `${USER_PROJECTION}
@@ -242,6 +324,7 @@ export {
   findDescendantRoles,
   findUsersInDescendantScope,
   findAllUsers,
+  findAllUsersPaginated,
   findUserById,
   findChildrenByParentId,
   findChildByIdAndParentId,
@@ -254,6 +337,7 @@ export default {
   findDescendantRoles,
   findUsersInDescendantScope,
   findAllUsers,
+  findAllUsersPaginated,
   findUserById,
   findChildrenByParentId,
   findChildByIdAndParentId,

@@ -3,6 +3,7 @@ import pool from "../../../config/db.js";
 import userModel from "../user.model.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
+import { invalidateUsersDirectoryCache } from "../get-user/usersDirectoryCache.js";
 
 async function updateUser({ actorId, targetUserId, fields }) {
   if (!actorId) {
@@ -125,6 +126,7 @@ async function updateUser({ actorId, targetUserId, fields }) {
 
     await connection.commit();
     connection.release();
+    await invalidateUsersDirectoryCache();
     return updatedUser;
 
 } catch (error) {

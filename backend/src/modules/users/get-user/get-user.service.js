@@ -4,6 +4,7 @@ import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 import authorizationService from "../../authorization/authorization.service.js";
 import { parseMetricRecordWindow } from "../../../utils/metricRecordWindow.js";
+import { loadCachedPage } from "./usersDirectoryCache.js";
 
 const VALID_KYC_STATUSES = new Set([
   "pending",
@@ -47,6 +48,20 @@ async function getUsers(actorId, options = {}) {
   const actor = await getActor(actorId);
 
   const kycStatus = options.kycStatus;
+  const pageRequested = options.page !== undefined;
+  let page;
+  let pageSize;
+  if (pageRequested) {
+    if (!isAdmin(actor)) {
+      throw new ApiError(httpStatus.FORBIDDEN, "Admin access required for paginated directory", [], "FORBIDDEN");
+    }
+    page = Number(options.page);
+    pageSize = options.pageSize === undefined ? 20 : Number(options.pageSize);
+    if (!Number.isSafeInteger(page) || page < 1 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw new ApiError(httpStatus.BAD_REQUEST, "Invalid pagination parameters", [], "VALIDATION_ERROR");
+    }
+  }
 
   if (
     kycStatus !== undefined &&
@@ -64,6 +79,10 @@ async function getUsers(actorId, options = {}) {
     );
   }
 
+  if (options.status !== undefined && !["active", "inactive"].includes(options.status)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, "Invalid user status", [], "VALIDATION_ERROR");
+  }
+
   // Search by name, mobile number, or email
   const search = typeof options.search === "string" ? options.search.trim() : "";
   const userOptions = { ...options };
@@ -72,9 +91,10 @@ async function getUsers(actorId, options = {}) {
 
   if (options.customers !== undefined) {
     if (!isAdmin(actor)) throw new ApiError(403, "Admin access required", [], "FORBIDDEN");
-    if (options.roleId || !["active", "signups"].includes(options.customers)) {
+    if (options.roleId || !["directory", "active", "signups"].includes(options.customers)) {
       throw new ApiError(400, "Invalid customer record filter", [], "VALIDATION_ERROR");
     }
+    if (options.customers === "directory") userOptions.roleId = 2;
     if (options.customers === "signups") userOptions.metricWindow = parseMetricRecordWindow(options.from, options.to);
   }
 
@@ -87,7 +107,7 @@ async function getUsers(actorId, options = {}) {
   }
 
   let selectedRoleId;
-  if (options.roleId !== undefined && options.roleId !== null && options.roleId !== "") {
+  if (!options.customers && options.roleId !== undefined && options.roleId !== null && options.roleId !== "") {
     selectedRoleId = Number(options.roleId);
     if (!Number.isSafeInteger(selectedRoleId) || selectedRoleId <= 0) {
       throw new ApiError(httpStatus.BAD_REQUEST, "Invalid role ID", [], "VALIDATION_ERROR");
@@ -97,10 +117,36 @@ async function getUsers(actorId, options = {}) {
       throw new ApiError(httpStatus.FORBIDDEN, "You are not authorized to view users in this role", [], "FORBIDDEN");
     }
     userOptions.roleId = selectedRoleId;
+    if (pageRequested) {
+      throw new ApiError(httpStatus.BAD_REQUEST, "Pagination is currently supported for the admin customer directory only", [], "VALIDATION_ERROR");
+    }
     return getUserModel.findUsersInDescendantScope(actor.id, selectedRoleId, userOptions);
   }
 
   if (isAdmin(actor)) {
+    if (pageRequested) {
+      const filters = {
+        roleId: userOptions.roleId || null,
+        search: userOptions.search || "",
+        status: userOptions.status || null,
+        kycStatus: userOptions.kycStatus || null,
+        customers: userOptions.customers || null,
+        metricWindow: userOptions.metricWindow || null,
+        sort: "created_at_asc",
+      };
+      const loadPage = (requestedPage) => getUserModel.findAllUsersPaginated({
+        ...userOptions,
+        page: requestedPage,
+        pageSize,
+      });
+      return loadCachedPage({
+        scope: { actorId: actor.id, roleId: actor.role_id },
+        filters,
+        page,
+        pageSize,
+        loadPage,
+      });
+    }
     return getUserModel.findAllUsers(userOptions);
   }
 
