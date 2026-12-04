@@ -7,6 +7,7 @@ import {
   LockKeyhole, Mail, MapPin, Phone, ShieldCheck, Store, UserRound, Wallet,
 } from "lucide-react";
 import { fetchBackendUserById, fetchCustomerSchemeResolution } from "../services/adminApi";
+import { getAdminUserSelfie } from "../services/adminKycApi";
 import PasswordUpdateForm from "../../auth/components/PasswordUpdateForm";
 import SchemeAssignmentModal from "../modals/SchemeAssignmentModal";
 
@@ -81,6 +82,13 @@ export default function AdminCustomerProfile({ userId }) {
     enabled: Boolean(userId),
     retry: false,
   });
+  const selfieQuery = useQuery({
+    queryKey: ["admin-customer-selfie", String(userId)],
+    queryFn: ({ signal }) => getAdminUserSelfie(userId, signal),
+    enabled: Boolean(userId),
+    staleTime: 4 * 60 * 1000,
+    retry: false,
+  });
   const profile = profileQuery.data;
   const initials = useMemo(
     () => (profile?.name || "U").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(),
@@ -121,7 +129,19 @@ export default function AdminCustomerProfile({ userId }) {
       <div aria-hidden="true" className="absolute bottom-[-120px] left-[35%] -z-10 size-64 rounded-full bg-sky-200/35 blur-3xl" />
       <div className="flex flex-col justify-between gap-6 xl:flex-row xl:items-center">
         <div className="flex min-w-0 items-center gap-4 sm:gap-5">
-          <div className="grid size-[76px] shrink-0 place-items-center rounded-[24px] border-[5px] border-white/95 bg-gradient-to-br from-[#1684f8] to-[#5759e8] text-2xl font-black text-white shadow-[0_10px_24px_rgba(37,99,235,0.25)] sm:size-[92px] sm:text-3xl" aria-label="Customer profile photo placeholder">{initials}</div>
+          <div className="relative grid size-[76px] shrink-0 place-items-center overflow-hidden rounded-[24px] border-[5px] border-white/95 bg-gradient-to-br from-[#1684f8] to-[#5759e8] text-2xl font-black text-white shadow-[0_10px_24px_rgba(37,99,235,0.25)] sm:size-[92px] sm:text-3xl">
+            {initials}
+            {selfieQuery.data?.documentUrl && (
+              <img
+                src={selfieQuery.data.documentUrl}
+                alt={`${profile.name || "Customer"} profile`}
+                referrerPolicy="no-referrer"
+                decoding="async"
+                className="absolute inset-0 size-full object-cover"
+                onError={(event) => { event.currentTarget.style.display = "none"; }}
+              />
+            )}
+          </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-xl font-extrabold tracking-tight text-slate-950 sm:text-[26px]">{profile.name || "Customer"}</h2><StatusPill status={profile.status} /></div>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600"><span className="inline-flex items-center gap-1.5"><Phone className="size-3.5" />{profile.mobile || "Mobile not provided"}</span><span className="inline-flex items-center gap-1.5"><Mail className="size-3.5" />{profile.email || "Email not provided"}</span></p>

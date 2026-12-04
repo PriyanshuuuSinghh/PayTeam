@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { getAdminUserSelfie } from "../services/adminKycApi";
 import {
   Search,
   Download,
@@ -31,6 +33,43 @@ const CUSTOMER_STAT_STYLES = [
     chart: "#35b779",
   },
 ];
+
+function CustomerSelfieAvatar({ userId, name }) {
+  const initials = (name || "?").trim().split(/\s+/).filter(Boolean)
+    .slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  const selfie = useQuery({
+    queryKey: ["admin-customer-selfie", String(userId)],
+    queryFn: ({ signal }) => getAdminUserSelfie(userId, signal),
+    enabled: userId != null,
+    staleTime: 4 * 60 * 1000,
+    retry: false,
+  });
+  const [imageFailed, setImageFailed] = useState(false);
+  const photoUrl = selfie.data?.documentUrl;
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [photoUrl]);
+
+  return (
+    <span
+      className="relative grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full border border-white/90 bg-gradient-to-br from-indigo-100 to-blue-100 text-sm font-bold text-indigo-800 shadow-sm"
+      aria-label={`${name || "Customer"} profile photo`}
+    >
+      {initials}
+      {photoUrl && !imageFailed && (
+        <img
+          src={photoUrl}
+          alt=""
+          referrerPolicy="no-referrer"
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover"
+          onError={() => setImageFailed(true)}
+        />
+      )}
+    </span>
+  );
+}
 
 function AnimatedStatCard({ label, value, index, chartValues, chartMode = "composition" }) {
   const [displayValue, setDisplayValue] = useState(0);
@@ -351,12 +390,7 @@ export function AdminUserTable({
                       {/* Customer & contact */}
                       <td className="py-4 px-5 align-middle">
                         <div className="flex min-w-0 items-center gap-3">
-                          <div
-                            aria-hidden="true"
-                            className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-indigo-100 text-sm font-bold text-indigo-800"
-                          >
-                            {(m.name || "?").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}
-                          </div>
+                          <CustomerSelfieAvatar userId={m.id} name={m.name} />
                           <div className="min-w-0">
                             <div className="flex min-w-0 items-center gap-2">
                               <span className="truncate font-bold text-slate-900 text-sm">{m.name}</span>

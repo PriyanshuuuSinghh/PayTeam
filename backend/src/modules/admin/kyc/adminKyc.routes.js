@@ -30,6 +30,14 @@ router.get(
   adminKycController.getKycQueueSummaryController,
 );
 
+// Resolve a customer's active KYC selfie through the secure document flow.
+router.get(
+  "/users/:userId/selfie",
+  requireAuth,
+  requireAdmin,
+  adminKycController.getUserSelfieDocumentAccessController,
+);
+
 // Fetch details of one KYC application
 router.get(
   "/:caseId",
