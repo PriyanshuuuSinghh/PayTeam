@@ -2,6 +2,7 @@ import { Router } from "express";
 import * as controller from "./auth.controller.js";
 import { requireAuth, requireCurrentUser } from "../../middlewares/auth.middleware.js";
 import { rateLimit } from "../../middlewares/authRateLimit.middleware.js";
+import adminAccountOtp from "./adminAccountOtp.routes.js";
 import {
   validateRegister,
   validateLoginOtp,
@@ -13,6 +14,7 @@ import {
 } from "./auth.validator.js";
 
 const router = Router();
+router.use("/admin-account", adminAccountOtp);
 
 router.post("/register", rateLimit("register"), validateRegister, controller.register);
 router.post("/login", rateLimit("login"), validateLogin, controller.login);
@@ -31,6 +33,7 @@ router.post(
   controller.resetPassword
 );
 router.get("/me", requireCurrentUser, controller.getCurrentUser);
+router.post("/logout", controller.logout);
 router.post(
   "/change-password",
   requireAuth,

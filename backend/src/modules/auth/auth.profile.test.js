@@ -8,7 +8,7 @@ import authModel from "./auth.model.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../config/auth.js";
 
 function token(overrides = {}, claims = {}, secret = getAuthConfig().secret) {
-  return jwt.sign(claims, secret, {
+  return jwt.sign({ ver: 0, ...claims }, secret, {
     algorithm: "HS256", issuer: JWT_ISSUER, audience: JWT_AUDIENCE,
     subject: "42", expiresIn: "1h", ...overrides,
   });
@@ -39,7 +39,7 @@ test("profile endpoint uses exactly one active-owner SQL query for either role",
   t.mock.method(authModel, "isUserActive", async () => assert.fail("redundant active-account lookup"));
   t.mock.method(pool, "execute", async (sql, params) => {
     queries++;
-    assert.deepEqual(params, ["42"]);
+    assert.deepEqual(params, ["42", 0]);
     assert.match(sql, /WHERE u\.id = \? AND u\.status = 'active'/);
     assert.match(sql, /JOIN roles r ON r\.id = u\.role_id/);
     assert.doesNotMatch(sql, /password_hash|SELECT \*/i);
@@ -70,7 +70,9 @@ test("profile endpoint rejects invalid JWTs without any database read", async (t
   const invalid = [null, "malformed", token({ expiresIn: -1 }),
     token({ issuer: "invalid" }), token({ audience: "invalid" }), token({ subject: "0" }),
     token({ subject: "abc" }), token({}, {}, "different-unit-test-secret"),
-    token({ algorithm: "HS384" }), token({ noTimestamp: true })];
+    token({ algorithm: "HS384" }), token({ noTimestamp: true }),
+    token({}, { ver: undefined }), token({}, { ver: "0" }), token({}, { ver: -1 }),
+    token({}, { ver: 0.5 }), token({}, { ver: 0x100000000 })];
   await withServer(async request => {
     for (const bearer of invalid) {
       const response = await request(bearer);
@@ -86,7 +88,7 @@ test("profile endpoint checks active status on every request and fails closed on
   let state = "active";
   t.mock.method(pool, "execute", async (sql, params) => {
     queries++;
-    assert.deepEqual(params, ["42"]);
+    assert.deepEqual(params, ["42", 0]);
     assert.match(sql, /u\.status = 'active'/);
     if (state === "unavailable") throw new Error("private SQL diagnostic");
     return [state === "active" ? [{ id: "42", status: "active", role_id: 2 }] : []];

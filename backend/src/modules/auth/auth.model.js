@@ -2,7 +2,9 @@
 import pool from "../../config/db.js";
 import userModel from "../users/user.model.js";
 import ApiError from "../../utils/ApiError.js";
+import { getAuthConfig } from "../../config/auth.js";
 import { requireDefaultScheme } from "../scheme-management/schemeResolution.js";
+import { createLoginOtpStore } from "./loginOtpStore.js";
 
 const SAFE_USER_FIELDS = `u.id, u.name AS name, u.email, u.mobile,
   u.role_id, u.company_id, u.parent_id AS parent_id, u.status,
@@ -16,7 +18,7 @@ async function getConnection() {
 
 async function findPasswordHashForUpdate(connection, userId) {
   const [rows] = await connection.execute(
-    `SELECT id, password_hash FROM users
+    `SELECT id, role_id, password_hash FROM users
       WHERE id = ? AND status = 'active'
       LIMIT 1 FOR UPDATE`,
     [userId],
@@ -26,10 +28,12 @@ async function findPasswordHashForUpdate(connection, userId) {
 
 async function updatePasswordHash(connection, userId, passwordHash) {
   const [result] = await connection.execute(
-    "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+    "UPDATE users SET password_hash = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
     [passwordHash, userId],
   );
-  return Number(result.affectedRows) === 1;
+  if (Number(result.affectedRows) !== 1) return false;
+  await invalidateUserResetCredentials(connection, userId);
+  return true;
 }
 
 async function findUserByIdentifier(identifier, type) {
@@ -38,7 +42,7 @@ async function findUserByIdentifier(identifier, type) {
   const [rows] = await pool.execute(
     `SELECT
        ${SAFE_USER_FIELDS},
-       u.password_hash, u.email_verified_at, u.mobile_verified_at,
+       u.password_hash, u.token_version, u.email_verified_at, u.mobile_verified_at,
        k.id AS kyc_case_id,
        k.status AS kyc_status,
        k.steps_completed AS kyc_steps_completed,
@@ -75,10 +79,9 @@ async function findUserByIdentifier(identifier, type) {
   };
 }
 
-
 async function findLoginAccountById(userId) {
   const [rows] = await pool.execute(
-    `SELECT id, role_id, password_hash, status FROM users WHERE id = ? LIMIT 1`,
+    `SELECT id, role_id, mobile, password_hash, token_version, status FROM users WHERE id = ? LIMIT 1`,
     [userId],
   );
   return rows[0] || null;
@@ -89,22 +92,44 @@ async function registerCustomer({ name, email, mobile, passwordHash }) {
   try {
     await connection.beginTransaction();
     const schemeId = await requireDefaultScheme(connection);
-    const duplicate = await userModel.checkDuplicateUser({ email, mobile }, connection);
+    const duplicate = await userModel.checkDuplicateUser(
+      { email, mobile },
+      connection,
+    );
     if (duplicate) {
-      throw new ApiError(409, "An account with this email or mobile already exists", "DUPLICATE_ENTRY");
+      throw new ApiError(
+        409,
+        "An account with this email or mobile already exists",
+        "DUPLICATE_ENTRY",
+      );
     }
-    const userId = await userModel.insertUser({
-      name, email, mobile, passwordHash,
-      roleId: 2, companyId: 1, schemeId, parentId: null,
-    }, connection);
-    await connection.execute("INSERT INTO user_wallets (user_id) VALUES (?)", [userId]);
+    const userId = await userModel.insertUser(
+      {
+        name,
+        email,
+        mobile,
+        passwordHash,
+        roleId: 2,
+        companyId: 1,
+        schemeId,
+        parentId: null,
+      },
+      connection,
+    );
+    await connection.execute("INSERT INTO user_wallets (user_id) VALUES (?)", [
+      userId,
+    ]);
     await userModel.initKycCaseForUser({ userId, actorId: userId }, connection);
     await connection.commit();
     return { id: userId };
   } catch (error) {
     await connection.rollback().catch(() => {});
     if (error.code === "ER_DUP_ENTRY") {
-      throw new ApiError(409, "An account with this email or mobile already exists", "DUPLICATE_ENTRY");
+      throw new ApiError(
+        409,
+        "An account with this email or mobile already exists",
+        "DUPLICATE_ENTRY",
+      );
     }
     throw error;
   } finally {
@@ -112,7 +137,7 @@ async function registerCustomer({ name, email, mobile, passwordHash }) {
   }
 }
 
-async function findActiveUserById(userId) {
+async function findActiveUserById(userId, version) {
   const [rows] = await pool.execute(
     `SELECT
        ${SAFE_USER_FIELDS},
@@ -138,9 +163,9 @@ async function findActiveUserById(userId) {
      LEFT JOIN companies c ON c.id = u.company_id
      LEFT JOIN users p ON p.id = u.parent_id
      LEFT JOIN kyc_cases k ON k.user_id = u.id
-     WHERE u.id = ? AND u.status = 'active'
+     WHERE u.id = ? AND u.status = 'active' AND u.token_version = ?
      LIMIT 1`,
-    [userId],
+    [userId, version],
   );
 
   const row = rows[0];
@@ -157,7 +182,7 @@ async function findActiveUserById(userId) {
   } = row;
 
   const completedSteps = kyc_completed_steps_csv
-    ? kyc_completed_steps_csv.split(',').map(Number)
+    ? kyc_completed_steps_csv.split(",").map(Number)
     : [];
 
   return {
@@ -174,11 +199,10 @@ async function findActiveUserById(userId) {
   };
 }
 
-
-async function isUserActive(userId) {
+async function isUserActive(userId, version) {
   const [rows] = await pool.execute(
-    "SELECT id FROM users WHERE id = ? AND status = 'active' LIMIT 1",
-    [userId],
+    "SELECT id FROM users WHERE id = ? AND status = 'active' AND token_version = ? LIMIT 1",
+    [userId, version],
   );
   return rows.length > 0;
 }
@@ -199,14 +223,14 @@ async function isAdmin(userId) {
   return rows.length > 0;
 }
 
-async function getAdminAccess(userId) {
+async function getAdminAccess(userId, version) {
   const [[row]] = await pool.execute(
     `SELECT (r.id IS NOT NULL) AS is_admin
        FROM users u
        LEFT JOIN roles r ON r.id = u.role_id AND r.id = 1 AND r.slug = 'AD'
-      WHERE u.id = ? AND u.status = 'active'
+      WHERE u.id = ? AND u.status = 'active' AND u.token_version = ?
       LIMIT 1`,
-    [userId],
+    [userId, version],
   );
   if (!row) return "inactive";
   return Number(row.is_admin) === 1 ? "admin" : "forbidden";
@@ -243,9 +267,34 @@ async function findResetTokenCandidate(connection, tokenHash) {
   return rows[0] || null;
 }
 
+async function lockRecoveryAccount(connection, userId) {
+  const [[account]] = await connection.execute(
+    `SELECT id, status, token_version, email, mobile, email_verified_at, mobile_verified_at
+       FROM users WHERE id = ? FOR UPDATE`,
+    [userId],
+  );
+  return account;
+}
+
+function verifiedDestination(account, channel) {
+  if (account?.status !== "active") return null;
+  if (channel === "email" && account.email_verified_at) return account.email;
+  if (channel === "mobile" && account.mobile_verified_at) return account.mobile;
+  return null;
+}
+
+function hashDestination(channel, destination) {
+  return crypto
+    .createHmac("sha256", getAuthConfig().secret)
+    .update(
+      JSON.stringify(["payteam:recovery-destination", channel, destination]),
+    )
+    .digest("hex");
+}
+
 async function lockActiveResetToken(connection, userId, tokenHash) {
   const [rows] = await connection.execute(
-    `SELECT id, user_id, expires_at
+    `SELECT id, user_id, expires_at, recovery_channel, destination_hash, token_version_snapshot
        FROM auth_password_reset_tokens
       WHERE token_hash = ?
         AND user_id = ?
@@ -269,7 +318,10 @@ function secureHashEquals(storedHash, expectedHash) {
   }
   const stored = Buffer.from(storedHash, "hex");
   const expected = Buffer.from(expectedHash, "hex");
-  return stored.length === expected.length && crypto.timingSafeEqual(stored, expected);
+  return (
+    stored.length === expected.length &&
+    crypto.timingSafeEqual(stored, expected)
+  );
 }
 
 async function lockActiveResetOtp(connection, userId, resetTokenId, otpHash) {
@@ -278,6 +330,7 @@ async function lockActiveResetOtp(connection, userId, resetTokenId, otpHash) {
        FROM auth_password_reset_tokens
       WHERE user_id = ?
         AND id <> ?
+        AND recovery_channel IS NULL
         AND used_at IS NULL
         AND expires_at > UTC_TIMESTAMP()
       ORDER BY id
@@ -311,8 +364,22 @@ async function invalidateUserResetCredentials(connection, userId) {
   );
 }
 
+export async function recordAccountSecurityEvent(
+  connection,
+  { actorId, targetId, eventType },
+) {
+  await connection.execute(
+    `INSERT INTO account_security_events (actor_user_id, target_user_id, event_type, outcome)
+     VALUES (?, ?, ?, 'succeeded')`,
+    [actorId, targetId, eventType],
+  );
+}
+
 async function createPasswordReset({
   userId,
+  channel,
+  destination,
+  version,
   tokenHash,
   otpHash,
   ttlMinutes,
@@ -321,14 +388,28 @@ async function createPasswordReset({
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [
-      userId,
-    ]);
+    const account = await lockRecoveryAccount(connection, userId);
+    if (
+      !destination ||
+      verifiedDestination(account, channel) !== destination ||
+      account.token_version !== version
+    ) {
+      await connection.commit();
+      return null;
+    }
     await invalidateUserResetCredentials(connection, userId);
     const [result] = await connection.execute(
-      `INSERT INTO auth_password_reset_tokens (user_id, token_hash, expires_at)
-       VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))`,
-      [userId, tokenHash, ttlMinutes],
+      `INSERT INTO auth_password_reset_tokens
+         (user_id, token_hash, expires_at, recovery_channel, destination_hash, token_version_snapshot)
+       VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE), ?, ?, ?)`,
+      [
+        userId,
+        tokenHash,
+        ttlMinutes,
+        channel,
+        hashDestination(channel, destination),
+        version,
+      ],
     );
     await connection.execute(
       `INSERT INTO auth_password_reset_tokens (user_id, token_hash, expires_at)
@@ -349,62 +430,68 @@ async function createPasswordReset({
   }
 }
 
-async function checkPasswordResetCredentials({
-  tokenHash,
-  otpHash,
-  attemptBucketHash,
-}) {
+// The initial token lookup only locates the user. Both the account and token
+// must be read under locks before checking their current state.
+async function lockVerifiedReset(
+  connection,
+  { tokenHash, otpHash, attemptBucketHash },
+) {
+  const candidate = await findResetTokenCandidate(connection, tokenHash);
+  if (!candidate) return null;
+  const userId = candidate.user_id;
+  const account = await lockRecoveryAccount(connection, userId);
+  if (account?.status !== "active") return null;
+
+  const token = await lockActiveResetToken(connection, userId, tokenHash);
+  if (!token || token.token_version_snapshot !== account.token_version)
+    return null;
+  const type = token.recovery_channel;
+  const destination = verifiedDestination(account, type);
+  if (
+    !destination ||
+    !secureHashEquals(
+      token.destination_hash,
+      hashDestination(type, destination),
+    )
+  )
+    return null;
+
+  const previousAttempts = await getResetOtpAttemptCount(
+    connection,
+    attemptBucketHash,
+  );
+  if (previousAttempts >= RESET_OTP_MAX_ATTEMPTS) {
+    await invalidateUserResetCredentials(connection, userId);
+    return null;
+  }
+  if (await lockActiveResetOtp(connection, userId, token.id, otpHash)) {
+    return { userId, type, destination };
+  }
+  const attempts = await incrementRateLimitCounter(
+    attemptBucketHash,
+    RESET_OTP_ATTEMPT_WINDOW_START,
+    token.expires_at,
+    connection,
+  );
+  if (attempts >= RESET_OTP_MAX_ATTEMPTS)
+    await invalidateUserResetCredentials(connection, userId);
+  return null;
+}
+
+async function runPasswordResetTransaction(credentials, passwordHash) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const candidate = await findResetTokenCandidate(connection, tokenHash);
-    if (!candidate) {
-      await connection.commit();
-      return false;
-    }
-
-    const userId = candidate.user_id;
-    await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [
-      userId,
-    ]);
-    const resetToken = await lockActiveResetToken(connection, userId, tokenHash);
-    if (!resetToken) {
-      await connection.commit();
-      return false;
-    }
-
-    const previousAttempts = await getResetOtpAttemptCount(
-      connection,
-      attemptBucketHash,
-    );
-    if (previousAttempts >= RESET_OTP_MAX_ATTEMPTS) {
-      await invalidateUserResetCredentials(connection, userId);
-      await connection.commit();
-      return false;
-    }
-
-    const otp = await lockActiveResetOtp(
-      connection,
-      userId,
-      resetToken.id,
-      otpHash,
-    );
-    if (otp) {
-      await connection.commit();
-      return true;
-    }
-
-    const attempts = await incrementRateLimitCounter(
-      attemptBucketHash,
-      RESET_OTP_ATTEMPT_WINDOW_START,
-      resetToken.expires_at,
-      connection,
-    );
-    if (attempts >= RESET_OTP_MAX_ATTEMPTS) {
-      await invalidateUserResetCredentials(connection, userId);
+    const recovery = await lockVerifiedReset(connection, credentials);
+    if (
+      recovery &&
+      passwordHash !== undefined &&
+      !(await updatePasswordHash(connection, recovery.userId, passwordHash))
+    ) {
+      throw new Error("Password update did not affect one user");
     }
     await connection.commit();
-    return false;
+    return recovery;
   } catch (error) {
     await connection.rollback().catch(() => {});
     throw error;
@@ -413,80 +500,12 @@ async function checkPasswordResetCredentials({
   }
 }
 
-async function consumePasswordReset({
-  tokenHash,
-  otpHash,
-  attemptBucketHash,
-  passwordHash,
-}) {
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
-    const [candidates] = await connection.execute(
-      `SELECT token.user_id, account.email, account.mobile
-       FROM auth_password_reset_tokens token
-       JOIN users account ON account.id = token.user_id
-       WHERE token.token_hash = ? LIMIT 1`,
-      [tokenHash],
-    );
-    if (!candidates[0]) {
-      await connection.commit();
-      return null;
-    }
+async function checkPasswordResetCredentials(credentials) {
+  return Boolean(await runPasswordResetTransaction(credentials));
+}
 
-    const userId = candidates[0].user_id;
-    await connection.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", [
-      userId,
-    ]);
-    const validToken = await lockActiveResetToken(connection, userId, tokenHash);
-    if (!validToken) {
-      await connection.commit();
-      return null;
-    }
-
-    const previousAttempts = await getResetOtpAttemptCount(
-      connection,
-      attemptBucketHash,
-    );
-    if (previousAttempts >= RESET_OTP_MAX_ATTEMPTS) {
-      await invalidateUserResetCredentials(connection, userId);
-      await connection.commit();
-      return null;
-    }
-
-    const validOtp = await lockActiveResetOtp(
-      connection,
-      userId,
-      validToken.id,
-      otpHash,
-    );
-    if (!validOtp) {
-      const attempts = await incrementRateLimitCounter(
-        attemptBucketHash,
-        RESET_OTP_ATTEMPT_WINDOW_START,
-        validToken.expires_at,
-        connection,
-      );
-      if (attempts >= RESET_OTP_MAX_ATTEMPTS) {
-        await invalidateUserResetCredentials(connection, userId);
-      }
-      await connection.commit();
-      return null;
-    }
-
-    await connection.execute(
-      "UPDATE users SET password_hash = ? WHERE id = ?",
-      [passwordHash, userId],
-    );
-    await invalidateUserResetCredentials(connection, userId);
-    await connection.commit();
-    return { email: candidates[0].email, mobile: candidates[0].mobile };
-  } catch (error) {
-    await connection.rollback().catch(() => {});
-    throw error;
-  } finally {
-    connection.release();
-  }
+async function consumePasswordReset({ passwordHash, ...credentials }) {
+  return runPasswordResetTransaction(credentials, passwordHash);
 }
 
 async function invalidatePasswordReset(tokenHash) {
@@ -498,6 +517,8 @@ async function invalidatePasswordReset(tokenHash) {
 }
 
 const authModel = {
+  getLoginOtpStore: () =>
+    createLoginOtpStore({ db: pool, secret: getAuthConfig().secret }),
   getConnection,
   findPasswordHashForUpdate,
   updatePasswordHash,
@@ -513,6 +534,7 @@ const authModel = {
   checkPasswordResetCredentials,
   consumePasswordReset,
   invalidatePasswordReset,
+  invalidateUserResetCredentials,
 };
 
 export {
@@ -530,6 +552,7 @@ export {
   checkPasswordResetCredentials,
   consumePasswordReset,
   invalidatePasswordReset,
+  invalidateUserResetCredentials,
 };
 
 export default authModel;

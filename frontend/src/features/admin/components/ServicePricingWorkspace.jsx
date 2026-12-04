@@ -1,3 +1,4 @@
+import { getSessionTag } from "../../../api/sessionState";
 import { lazy, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Info, Plus } from "lucide-react";
@@ -16,13 +17,23 @@ const AddOperator = lazy(() => import("../modals/AddSchemeOperatorModal"));
 const hasLegacyCashback = ({ pricing }) => Boolean(pricing?.cashback && pricing.cashback.type !== "disabled");
 
 function PricingFields({ operator, rule, setRule, disabled, advanced }) {
+  // Previously saved caps still affect the server calculation. Show them only
+  // when present; this UI cleanup must not silently change existing rates.
+  const savedCaps = rule.type && rule.type !== "disabled" ? [
+    rule.minimum != null && rule.minimum !== "" ? `Min ₹${rule.minimum}` : null,
+    rule.maximum != null && rule.maximum !== "" ? `Max ₹${rule.maximum}` : null,
+  ].filter(Boolean).join(" · ") : "";
   return <>
     <td><select aria-label={`${operator} Service Charge Type`} value={rule.type} disabled={disabled} onChange={event => setRule(newRule(event.target.value))}>
       <option value="" disabled>Not set</option>
       <option value="disabled">No charge</option>
       <option value="flat">Flat</option><option value="percentage">Percentage</option><option value="slab">Slab</option>
     </select></td>
-    <td><div className="scheme-charge-cell">{["flat", "percentage"].includes(rule.type) ?
+    <td><div className="scheme-charge-cell">{rule.type === "slab" ?
+      <button type="button" className="scheme-button scheme-button--secondary scheme-range-button"
+        aria-label={`Edit service charge ranges for ${operator}`} disabled={disabled} onClick={advanced}>
+        Edit ranges ({rule.slabs.length})
+      </button> : ["flat", "percentage"].includes(rule.type) ?
       <input aria-label={`${operator} Service Charge (${rule.type === "flat" ? "INR" : "%"})`} inputMode="decimal"
         value={rule.value} disabled={disabled} onChange={event => setRule({ ...rule, value: event.target.value })} /> :
       <input aria-label={`${operator} Service Charge`} disabled value={rule.type === "disabled" ? "0" : ""}
@@ -61,7 +72,6 @@ function VersionChanges({ review }) {
       <strong>{service.serviceName}</strong>
       <ul className="mt-2 space-y-2">{service.changes.map(change => <li key={change.operatorId ?? "status"}>
         {change.operatorId ? <><strong>{change.operatorName}</strong>
-          {change.from?.commission?.type && change.from.commission.type !== "disabled" && change.to?.commission?.type === "disabled" && <div>Legacy commission removed</div>}
           <div>Service charge: {describePricing(change.from?.charge)} → {describePricing(change.to?.charge)}</div>
           <div>Instant charge: {describePricing(change.from?.instantCharge ?? newRule("disabled"))} → {describePricing(change.to?.instantCharge ?? newRule("disabled"))}</div>
           <div>Coins value: {change.from?.coinsMultiplier ?? "0.0000"} → {change.to?.coinsMultiplier ?? "0.0000"}</div>
@@ -83,7 +93,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [credential] = useState(() => localStorage.getItem("accessToken"));
+  const [credential] = useState(() => getSessionTag());
   const pending = useRef(false);
   const operatorPending = useRef(false);
   const focusOperator = useRef(null);
@@ -102,7 +112,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     staleTime: 0, refetchOnWindowFocus: false,
   });
   const write = useMutation({ mutationFn: ({ method, url, body }) => writeSchemeManager(method, url, body), networkMode: "always" });
-  const blocker = useBlocker(() => localStorage.getItem("accessToken") === credential && (dirty || pending.current || operatorPending.current));
+  const blocker = useBlocker(() => getSessionTag() === credential && (dirty || pending.current || operatorPending.current));
   useEffect(() => {
     if (!location.state?.openAvailability || historical) return;
     const { pathname, search, hash, state } = location;
@@ -122,7 +132,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   useEffect(() => {
     if (!dirty && !busy) return;
     const unload = event => {
-      if (localStorage.getItem("accessToken") !== credential) return;
+      if (getSessionTag() !== credential) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -162,10 +172,10 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       const workspace = request.method === "PUT";
       if (workspace ? typeof result?.revision !== "string" || result.uuid !== service.uuid :
         !["published", "retired"].includes(result?.status)) throw new Error("The write could not be confirmed.");
-      if (localStorage.getItem("accessToken") !== credential) return;
+      if (getSessionTag() !== credential) return;
       if (workspace) {
         await client.cancelQueries({ queryKey: schemeReadKey(path), exact: true });
-        if (localStorage.getItem("accessToken") !== credential) return;
+        if (getSessionTag() !== credential) return;
         client.setQueryData(schemeReadKey(path), result);
       }
       setRetry(null);
@@ -190,7 +200,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         if (route.startsWith(`/${schemeId}/services/`)) return !query && result.version?.id !== service.version?.id;
         return !route.endsWith("/service-options");
       } });
-      if (localStorage.getItem("accessToken") === credential) toast.success(workspace ? "Changes saved." : "Publication confirmed.");
+      if (getSessionTag() === credential) toast.success(workspace ? "Changes saved." : "Publication confirmed.");
     } catch (failure) {
       const status = failure.response?.status;
       const uncertain = !status || status === 408 || status >= 500;
@@ -229,7 +239,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   }
 
   async function operatorAdded(result) {
-    if (localStorage.getItem("accessToken") !== credential) return;
+    if (getSessionTag() !== credential) return;
     await refreshAdminQueries(client, {
       predicate: ({ queryKey, state }) => queryKey[0] === "schemes" &&
         (state.data?.serviceId === result.serviceId || queryKey[2] === path ||
@@ -237,7 +247,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     });
     focusOperator.current = result.operatorId;
     setDialog(null);
-    if (localStorage.getItem("accessToken") === credential) toast.success(result.approved ?
+    if (getSessionTag() === credential) toast.success(result.approved ?
       "Payment method approved. Save its pricing and publish the scheme." : result.added ?
       `Operator linked for configuration (${result.operatorCode ?? "unapproved"}). Customer availability requires gateway approval.` : "Operator is already linked to this service.");
   }
@@ -269,7 +279,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     {!dialog && errorNotice}
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">
-      <thead><tr><th scope="col">Operator</th><th scope="col">Commission Type</th><th scope="col">Commission Charge</th>
+      <thead><tr><th scope="col">Operator</th>
         <th scope="col">Service Charge Type</th><th scope="col">Service Charge</th><th scope="col">Instant Charge Type</th>
         <th scope="col">Instant Charge</th><th scope="col">Coins <details className="scheme-coins-help">
           <summary aria-label="Coins information" title={COINS_HELP}><Info size={14} aria-hidden="true" /></summary>

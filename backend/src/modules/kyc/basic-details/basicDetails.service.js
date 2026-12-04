@@ -4,6 +4,14 @@ import kycOtpStore from "./kycOtpStore.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 import { getOtpConfig, isDevelopmentEnvironment } from "../../../config/env.js";
+import {
+  createMobirouteOtpSender,
+  hasMobiroutePurposeConfig,
+} from "../../auth/mobirouteLoginSms.js";
+import {
+  isValidMobile,
+  normalizeMobile,
+} from "../../../utils/validationHelper.js";
 
 const BASIC_DETAILS_STEP = 1;
 
@@ -24,11 +32,15 @@ function logDevelopmentFailure(operation, error) {
     details.code = error.code;
   }
   if (Number.isInteger(error?.errno)) details.errno = error.errno;
-  if (typeof error?.sqlState === "string" && /^[A-Z0-9]{5}$/.test(error.sqlState)) {
+  if (
+    typeof error?.sqlState === "string" &&
+    /^[A-Z0-9]{5}$/.test(error.sqlState)
+  ) {
     details.sqlState = error.sqlState;
   }
   if (Object.keys(details).length === 0) {
-    details.errorType = typeof error?.name === "string" ? error.name : "UnknownError";
+    details.errorType =
+      typeof error?.name === "string" ? error.name : "UnknownError";
   }
 
   console.error(`[PayTeam KYC] ${operation} failed`, details);
@@ -49,15 +61,21 @@ function getKycOtpSecret() {
 
 function getSavedBasicDetails(user, kycCase) {
   const details = {
-    businessType: typeof kycCase.business_type === "string"
-      ? kycCase.business_type.trim()
-      : "",
+    businessType:
+      typeof kycCase.business_type === "string"
+        ? kycCase.business_type.trim()
+        : "",
     shopAddress: typeof user.address === "string" ? user.address.trim() : "",
+    mobile: normalizeMobile(user.mobile),
   };
 
   if (
     !details.businessType ||
-    !["Sole Proprietorship", "Private Limited Company", "Partnership / LLP"].includes(details.businessType) ||
+    ![
+      "Sole Proprietorship",
+      "Private Limited Company",
+      "Partnership / LLP",
+    ].includes(details.businessType) ||
     !details.shopAddress ||
     details.shopAddress.length > 255
   ) {
@@ -74,26 +92,31 @@ function getSavedBasicDetails(user, kycCase) {
 function detailsFingerprint(secret, userId, caseId, details) {
   return crypto
     .createHmac("sha256", secret)
-    .update(`payteam:kyc:step1:details:${JSON.stringify([
-      String(userId),
-      String(caseId),
-      BASIC_DETAILS_STEP,
-      details.businessType,
-      details.shopAddress,
-    ])}`)
+    .update(
+      `payteam:kyc:step1:details:${JSON.stringify([
+        String(userId),
+        String(caseId),
+        BASIC_DETAILS_STEP,
+        details.businessType,
+        details.shopAddress,
+        details.mobile,
+      ])}`,
+    )
     .digest("hex");
 }
 
 function hashOtp(secret, userId, caseId, fingerprint, otp) {
   return crypto
     .createHmac("sha256", secret)
-    .update(`payteam:kyc:step1:otp:${JSON.stringify([
-      String(userId),
-      String(caseId),
-      BASIC_DETAILS_STEP,
-      fingerprint,
-      otp,
-    ])}`)
+    .update(
+      `payteam:kyc:step1:otp:${JSON.stringify([
+        String(userId),
+        String(caseId),
+        BASIC_DETAILS_STEP,
+        fingerprint,
+        otp,
+      ])}`,
+    )
     .digest("hex");
 }
 
@@ -115,11 +138,17 @@ function secureHashEquals(storedHash, expectedHash) {
   }
   const stored = Buffer.from(storedHash, "hex");
   const expected = Buffer.from(expectedHash, "hex");
-  return stored.length === expected.length && crypto.timingSafeEqual(stored, expected);
+  return (
+    stored.length === expected.length &&
+    crypto.timingSafeEqual(stored, expected)
+  );
 }
 
 async function findStep1Context(connection, userId) {
-  const user = await basicDetailsModel.findActiveUserForUpdate(connection, userId);
+  const user = await basicDetailsModel.findActiveUserForUpdate(
+    connection,
+    userId,
+  );
   if (!user || user.status !== "active") {
     throw new ApiError(
       httpStatus.UNAUTHORIZED,
@@ -129,7 +158,10 @@ async function findStep1Context(connection, userId) {
     );
   }
 
-  const cases = await basicDetailsModel.findCasesByUserIdForUpdate(connection, userId);
+  const cases = await basicDetailsModel.findCasesByUserIdForUpdate(
+    connection,
+    userId,
+  );
   if (cases.length === 0) {
     throw new ApiError(
       httpStatus.NOT_FOUND,
@@ -218,12 +250,26 @@ async function requestStep1Otp(userId, ipAddress) {
   let otp;
   let challengeId;
   let issuedChallenge;
+  let sendSms;
+  let mobile;
   try {
     await connection.beginTransaction();
     const { user, kycCase } = await findStep1Context(connection, userId);
     const details = getSavedBasicDetails(user, kycCase);
     if (!isDevelopmentEnvironment()) {
       throw serviceUnavailable();
+    }
+    if (hasMobiroutePurposeConfig("kyc")) {
+      sendSms = createMobirouteOtpSender({ purpose: "kyc" });
+      mobile = details.mobile;
+      if (!isValidMobile(mobile)) {
+        throw new ApiError(
+          httpStatus.BAD_REQUEST,
+          "A valid registered mobile number is required",
+          [],
+          "KYC_MOBILE_REQUIRED",
+        );
+      }
     }
     const secret = getKycOtpSecret();
     const fingerprint = detailsFingerprint(secret, userId, kycCase.id, details);
@@ -256,7 +302,8 @@ async function requestStep1Otp(userId, ipAddress) {
         "RATE_LIMITED",
       );
     }
-    if (result.status !== "issued") throw new Error("KYC OTP challenge could not be stored");
+    if (result.status !== "issued")
+      throw new Error("KYC OTP challenge could not be stored");
 
     issuedChallenge = { caseId: kycCase.id, challengeId };
     await connection.commit();
@@ -264,11 +311,13 @@ async function requestStep1Otp(userId, ipAddress) {
     await releaseConnection(connection, true);
     connection = null;
     if (issuedChallenge) {
-      await kycOtpStore.discardChallenge({
-        caseId: issuedChallenge.caseId,
-        stepNumber: BASIC_DETAILS_STEP,
-        challengeId: issuedChallenge.challengeId,
-      }).catch(() => {});
+      await kycOtpStore
+        .discardChallenge({
+          caseId: issuedChallenge.caseId,
+          stepNumber: BASIC_DETAILS_STEP,
+          challengeId: issuedChallenge.challengeId,
+        })
+        .catch(() => {});
     }
     if (error instanceof ApiError) throw error;
     logDevelopmentFailure("Step 1 OTP request", error);
@@ -277,14 +326,38 @@ async function requestStep1Otp(userId, ipAddress) {
     if (connection) await releaseConnection(connection);
   }
 
-  if (isDevelopmentEnvironment()) {
-    try {
-      console.info(`[PayTeam KYC DEVELOPMENT OTP] ${otp}`);
-    } catch {
-      // The committed challenge remains usable if terminal output is unavailable.
+  try {
+    if (sendSms) await sendSms({ mobile, otp });
+    else console.info(`[PayTeam KYC DEVELOPMENT OTP] ${otp}`);
+    if (
+      !(await kycOtpStore.confirmDelivery({
+        ...issuedChallenge,
+        stepNumber: BASIC_DETAILS_STEP,
+      }))
+    ) {
+      throw new Error(
+        "KYC OTP challenge was superseded before delivery confirmation",
+      );
     }
+  } catch (error) {
+    await kycOtpStore
+      .discardChallenge({
+        ...issuedChallenge,
+        stepNumber: BASIC_DETAILS_STEP,
+      })
+      .catch(() => {});
+    logDevelopmentFailure("Step 1 OTP delivery", error);
+    throw serviceUnavailable();
   }
-  return { message: "OTP requested successfully" };
+  if (sendSms)
+    return {
+      message: "Check your registered mobile for the verification code.",
+      deliveryMode: "sms",
+    };
+  return {
+    message: "Development code available in the backend terminal",
+    deliveryMode: "development_console",
+  };
 }
 
 async function verifyStep1Otp(userId, otp, ipAddress) {
@@ -326,7 +399,12 @@ async function verifyStep1Otp(userId, otp, ipAddress) {
     }
     if (verification.status !== "claimed") throw invalidOtp();
 
-    claim = { userId, caseId: kycCase.id, stepNumber: BASIC_DETAILS_STEP, claimId };
+    claim = {
+      userId,
+      caseId: kycCase.id,
+      stepNumber: BASIC_DETAILS_STEP,
+      claimId,
+    };
     const submittedHash = hashOtp(secret, userId, kycCase.id, fingerprint, otp);
     if (!secureHashEquals(verification.otpHash, submittedHash)) {
       await kycOtpStore.rejectClaim(claim);
@@ -334,7 +412,10 @@ async function verifyStep1Otp(userId, otp, ipAddress) {
       throw invalidOtp();
     }
 
-    const completed = await basicDetailsModel.completeStep1(connection, kycCase.id);
+    const completed = await basicDetailsModel.completeStep1(
+      connection,
+      kycCase.id,
+    );
     if (!completed) throw new Error("KYC Step 1 completion update failed");
     const stepsCompleted = await basicDetailsModel.updateCompletedStepsCount(
       connection,
@@ -342,14 +423,19 @@ async function verifyStep1Otp(userId, otp, ipAddress) {
     );
     await connection.commit();
     committed = true;
-    result = { message: "Step 1 verified successfully", steps_completed: stepsCompleted };
+    result = {
+      message: "Step 1 verified successfully",
+      steps_completed: stepsCompleted,
+    };
   } catch (error) {
     await releaseConnection(connection, true);
     connection = null;
 
     if (claim && !committed) {
       try {
-        const persistedState = await basicDetailsModel.findStepCompletionState(claim.caseId);
+        const persistedState = await basicDetailsModel.findStepCompletionState(
+          claim.caseId,
+        );
         if (persistedState?.status === "completed") {
           committed = true;
           result = {
@@ -377,7 +463,9 @@ async function verifyStep1Otp(userId, otp, ipAddress) {
     await kycOtpStore.consumeClaim(claim);
   } catch {
     // MySQL is authoritative; completed Step 1 blocks retries if Redis finalization fails.
-    console.error("KYC OTP finalization failed after KYC progress was committed");
+    console.error(
+      "KYC OTP finalization failed after KYC progress was committed",
+    );
   }
   return result;
 }
@@ -394,7 +482,10 @@ async function saveBasicDetails(userId, { businessType, shopAddress }) {
   try {
     await connection.beginTransaction();
 
-    const user = await basicDetailsModel.findActiveUserForUpdate(connection, userId);
+    const user = await basicDetailsModel.findActiveUserForUpdate(
+      connection,
+      userId,
+    );
     if (!user || user.status !== "active") {
       throw new ApiError(
         httpStatus.UNAUTHORIZED,
@@ -404,7 +495,10 @@ async function saveBasicDetails(userId, { businessType, shopAddress }) {
       );
     }
 
-    const cases = await basicDetailsModel.findCasesByUserIdForUpdate(connection, userId);
+    const cases = await basicDetailsModel.findCasesByUserIdForUpdate(
+      connection,
+      userId,
+    );
     if (cases.length === 0) {
       throw new ApiError(
         httpStatus.NOT_FOUND,
@@ -503,7 +597,11 @@ async function saveBasicDetails(userId, { businessType, shopAddress }) {
   }
 }
 
-const basicDetailsService = { saveBasicDetails, requestStep1Otp, verifyStep1Otp };
+const basicDetailsService = {
+  saveBasicDetails,
+  requestStep1Otp,
+  verifyStep1Otp,
+};
 
 export { saveBasicDetails, requestStep1Otp, verifyStep1Otp };
 export default basicDetailsService;

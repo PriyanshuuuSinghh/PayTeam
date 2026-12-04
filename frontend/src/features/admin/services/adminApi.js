@@ -1,5 +1,5 @@
 import api from "../../../api/axios";
-import { authenticateWithMe, getCurrentUser } from "../../../api/auth.api";
+import { getCurrentUser } from "../../../api/auth.api";
 import { isAdminRole } from "../../../constants/roles";
 
 /**
@@ -13,53 +13,28 @@ export function isAdminUser(user) {
   return isAdminRole(user);
 }
 
-// 1. Admin Authentication Flow
-export const adminLogin = async ({ identifier, password }) => {
-  // Use existing backend auth endpoint POST /api/auth/login + GET /api/auth/me
-  const { accessToken, user } = await authenticateWithMe({
-    identifier: identifier.trim(),
-    password,
-  });
-
-  // Verify that the authenticated role is an authorized Admin role
-  if (!isAdminUser(user)) {
-    // Clear any temporary tokens/session
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-    localStorage.removeItem("adminUser");
-
-    throw new Error(
-      "You are not authorized to access the Admin Panel. Please use the User Login."
-    );
-  }
-
-  // Store credentials securely in localStorage
-  if (accessToken) {
-    localStorage.setItem("accessToken", accessToken);
-  }
-  if (user) {
-    localStorage.setItem("user", JSON.stringify(user));
-    localStorage.setItem("adminUser", JSON.stringify(user));
-  }
-
-  return { success: true, data: { accessToken, user } };
-};
-
-export const getAdminProfile = async () => {
-  return getCurrentUser();
-};
-
-export const adminLogout = () => {
-  localStorage.removeItem("accessToken");
-  localStorage.removeItem("user");
-  localStorage.removeItem("adminUser");
-};
+export const getAdminProfile = async () => getCurrentUser();
 
 // 2. Real Backend Users Management
 export const fetchBackendUsers = async (params = {}, { signal } = {}) => {
   const response = await api.get("/users", { params, signal });
   return response.data;
 };
+
+const instantFundingPath = "/admin/payments/silver-pg5/instant-funding";
+function fundingResponse(response) {
+  const value = response?.data?.data;
+  if (response?.data?.success !== true || typeof value?.available !== "string" || !/^\d{1,18}\.\d{2}$/.test(value.available)) {
+    throw new Error("Instant funding could not be confirmed.");
+  }
+  return value;
+}
+export async function fetchInstantFunding(signal) {
+  return fundingResponse(await api.get(instantFundingPath, { signal }));
+}
+export async function recordInstantFunding({ amount, reference, confirmed }) {
+  return fundingResponse(await api.post(instantFundingPath, { amount, reference, confirmed }));
+}
 
 export async function fetchAccountSummary(signal) {
   const { data } = await api.get("/admin/account-summary", { signal });
@@ -183,9 +158,7 @@ export async function assignCustomerSchemes(customerIds, schemeId) {
 }
 
 export default {
-  adminLogin,
   getAdminProfile,
-  adminLogout,
   isAdminUser,
   fetchBackendUsers,
   fetchBackendDescendantRoles,

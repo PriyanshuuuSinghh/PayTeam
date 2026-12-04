@@ -1,3 +1,4 @@
+import { getSessionTag } from "../../api/sessionState";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -84,9 +85,9 @@ export default function Pg5PaymentPage() {
   const [attempt, setAttempt] = useState(null);
   const lock = useRef(false);
   const current = useRef(null);
-  current.current = { owner, token: localStorage.getItem("accessToken"), requestId };
+  current.current = { owner, token: getSessionTag(), requestId };
   const sameSession = session => current.current.owner === session.owner && current.current.token === session.token &&
-    localStorage.getItem("accessToken") === session.token && current.current.requestId === session.requestId;
+    getSessionTag() === session.token && current.current.requestId === session.requestId;
   function remember(next) {
     if (!key) throw new Error("Customer unavailable");
     if (next) localStorage.setItem(key, JSON.stringify(next));
@@ -109,36 +110,39 @@ export default function Pg5PaymentPage() {
     if (!owner || (requestId && !invoiceRoute) || (invoiceRoute && !requestId)) return;
     const controller = new AbortController();
     const session = current.current;
-    let timer, wake, stopped = false;
+    let timer, stopped = false, firstRead = true;
     const active = () => !stopped && sameSession(session);
     async function load() {
+      if (!active()) return;
+      let again = Boolean(requestId || history);
       try {
+        if (lock.current || document.visibilityState === "hidden") return;
         if (!requestId) {
-          if (history) { const value = await getPaymentOverview(controller.signal); if (active()) setOverview(value); }
+          if (history) { const value = await getPaymentOverview(controller.signal); if (active()) { setOverview(value); setError(""); } }
           return;
         }
         let value = await getPayment(requestId, controller.signal);
-        if (!active()) return;
-        setData(value);
-        if (invoiceIsFinal(value)) {
-          if (readAttempt(key)?.requestId === requestId) remember(null);
-          return;
-        }
-        // Bounded provider checks; the server validates status and settles atomically.
-        for (let i = 0; i < 3 && invoiceCanVerify(value) && active(); i++) {
-          if (i > 0) await new Promise(resolve => { wake = resolve; timer = setTimeout(resolve, 12000); });
-          if (!active()) return;
+        if (!active() || lock.current) return;
+        // Do one immediate provider verification on entry. Afterwards read only the
+        // persisted status; the backend worker continues checking without this page.
+        if (firstRead && invoiceCanVerify(value)) {
+          firstRead = false;
+          setData(value);
           try { value = await verifyPayment(requestId, controller.signal); }
           catch (failure) { if (active()) setError(errorText(failure)); return; }
-          if (!active()) return;
-          setData(value); setError("");
-          if (invoiceIsFinal(value)) { if (readAttempt(key)?.requestId === requestId) remember(null); return; }
-          if (value.providerLookup === "NOT_FOUND") return;
         }
+        firstRead = false;
+        if (!active() || lock.current) return;
+        setData(previous => value.status === "INITIATED" && previous?.request_id === requestId && previous.providerLookup === "NOT_FOUND" && !value.providerLookup
+          ? { ...value, providerLookup: "NOT_FOUND" } : value);
+        setError("");
+        if (invoiceIsFinal(value) && readAttempt(key)?.requestId === requestId) remember(null);
+        again = invoiceCanVerify(value) || value.settlementStatus === "AWAITING_RELEASE" || value.settlementStatus === "AWAITING_FUNDS";
       } catch (failure) { if (active()) setError(errorText(failure)); }
+      finally { if (active() && again) timer = setTimeout(load, 15000); }
     }
     void load();
-    return () => { stopped = true; clearTimeout(timer); wake?.(); controller.abort(); };
+    return () => { stopped = true; clearTimeout(timer); controller.abort(); };
   }, [owner, requestId, history, invoiceRoute]);
   function updateAmount(value) { setAmount(value); setSuggestions(nearbyAmounts(value)); setQuote(null); setError(""); }
   function chooseSettlement(value) { setSettlementType(value); setAmount(""); setSuggestions([]); setQuote(null); setError(""); }
@@ -204,9 +208,9 @@ export default function Pg5PaymentPage() {
         <p className="text-sm break-all">Reference: {data.request_id}</p>
         <p role="status" className="font-semibold">Payment: {invoiceStatus(data)}</p>
         <p className="text-sm">Settlement: {invoiceSettlement(data)}</p>
-        {invoiceStatus(data) === "SUCCESS" && data.settlementType === "T_PLUS_1" && data.settlementStatus === "AWAITING_FUNDS" && !data.reconciliation_required && data.walletCredit != null &&
-          <p className="text-sm">Settlement Wallet: ₹{data.walletCredit} from this payment. Available to spend only after settlement.</p>}
-        {invoiceStatus(data) === "PENDING" && <p>Payment is pending verification. Closing or cancelling checkout does not by itself confirm failure.</p>}
+        {invoiceStatus(data) === "SUCCESS" && data.settlementType === "T_PLUS_1" && ["AWAITING_FUNDS", "AWAITING_RELEASE"].includes(data.settlementStatus) && !data.reconciliation_required && data.walletCredit != null &&
+          <p className="text-sm">Settlement Wallet: ₹{data.walletCredit} from this payment. {data.settlementStatus === "AWAITING_RELEASE" ? "Automatically released after the 24-hour holding period." : "Available to spend only after legacy settlement confirmation."}</p>}
+        {invoiceStatus(data) === "PENDING" && <p>Payment is awaiting Nixasoft confirmation. There is no guaranteed confirmation time. Closing or cancelling checkout does not by itself confirm failure.</p>}
         {data.reconciliation_required && <p className="text-sm">This transaction requires verification or reconciliation. Do not pay again for this order.</p>}
         {data.providerLookup === "NOT_FOUND" && <p role="status">The provider cannot locate this order yet. No payment or wallet credit has been confirmed. Keep this reference for reconciliation.</p>}
         {data.providerLookup === "NOT_FOUND" && data.status === "INITIATED" && attempt?.requestId === requestId &&
@@ -231,7 +235,7 @@ export default function Pg5PaymentPage() {
         <button type="button" className="ptg-pill" disabled={busy} onClick={pay}>{busy ? "Checking…" : "Resume existing payment"}</button>
       </> : <>
         <fieldset className="space-y-2"><legend className="font-medium">Choose wallet loading type</legend>
-          <div className="grid gap-3 sm:grid-cols-2">{[{id:"INSTANT",name:"Instant",detail:"Service charge + configured instant charge"},{id:"T_PLUS_1",name:"T+1",detail:"Service charge only"}].map(option =>
+          <div className="grid gap-3 sm:grid-cols-2">{[{id:"INSTANT",name:"Instant",detail:"Service + instant charge · spendable after provider success"},{id:"T_PLUS_1",name:"T+1",detail:"Service charge only · 24 hours after provider success"}].map(option =>
             <button key={option.id} type="button" disabled={busy} aria-pressed={settlementType === option.id}
               onClick={() => chooseSettlement(option.id)} className={`rounded-xl border p-4 text-left ${settlementType === option.id ? "border-blue-600 bg-blue-500/10" : "border-slate-400/40"}`}>
               <strong className="block">{option.name}</strong><span className="text-xs">{option.detail}</span></button>)}</div>

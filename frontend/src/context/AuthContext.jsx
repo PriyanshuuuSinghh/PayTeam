@@ -1,200 +1,143 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
-import { getCurrentUser } from "../api/auth.api";
+import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
+import { toast } from "sonner";
+import { getCurrentUser, logoutBrowser } from "../api/auth.api";
+import { clearLegacyBrowserData, getSessionRevision, getSessionTag, SESSION_SIGNAL, setSessionTag } from "../api/sessionState";
 import { isAdminRole, isNormalUserRole } from "../constants/roles";
 
-/**
- * PayTeam Canonical Authentication Context
- *
- * Single source of truth for authentication state.
- * - Validates JWT via GET /api/auth/me on every mount and tab focus.
- * - Never trusts role data stored only in localStorage.
- * - Clears all session data on logout or token invalidation.
- */
-
 const AuthContext = createContext(null);
+const profileFields = ["id", "name", "email", "mobile", "address", "role_id", "role_name", "kyc"];
+
+function inMemoryProfile(profile) {
+  return Object.fromEntries(profileFields.map(field => [field, profile[field]]));
+}
+
+function signalSessionChange() {
+  // This value only notifies other tabs. It carries no session data.
+  try { localStorage.setItem(SESSION_SIGNAL, crypto.randomUUID()); } catch { /* Focus still revalidates. */ }
+}
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const verifyingRef = useRef(null);
-
-  /**
-   * Clear all auth session data and reset state.
-   */
-  const clearSession = useCallback(() => {
-    verifyingRef.current = null;
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-    localStorage.removeItem("adminUser");
-    setUser(null);
-    setIsAuthenticated(false);
-    setIsLoading(false);
+  const [state, setState] = useState({ status: "checking" });
+  const verifying = useRef(null);
+  const loggingOut = useRef(false);
+  const clearSession = useCallback((status = "anonymous") => {
+    verifying.current = null;
+    setSessionTag(null);
+    setState({ status });
   }, []);
 
-  /**
-   * Verify the current JWT via GET /api/auth/me and update auth state.
-   */
-  const verifySession = useCallback(async () => {
-    const token = localStorage.getItem("accessToken");
-    if (token && verifyingRef.current?.token === token) return null;
-    if (!token) {
-      setUser(null);
-      setIsAuthenticated(false);
-      setIsLoading(false);
-      verifyingRef.current = null;
-      return null;
-    }
-    const request = { token };
-    verifyingRef.current = request;
-
-    try {
-      const res = await getCurrentUser(token);
-      if (verifyingRef.current !== request || localStorage.getItem("accessToken") !== token) return null;
-      const verifiedUser = res?.data || res;
-
-      if (verifiedUser && verifiedUser.id) {
-        const existing = (() => {
-          try { return JSON.parse(localStorage.getItem("user") || "{}"); } catch { return {}; }
-        })();
-        const merged = String(existing?.id) === String(verifiedUser.id) ? { ...existing, ...verifiedUser } : verifiedUser;
-        localStorage.setItem("user", JSON.stringify(merged));
-
-        if (isAdminRole(verifiedUser)) {
-          localStorage.setItem("adminUser", JSON.stringify(merged));
-        } else {
-          // Non-admin logged in: clear stale adminUser to prevent cross-contamination
-          localStorage.removeItem("adminUser");
+  const verifySession = useCallback(() => {
+    if (loggingOut.current) return Promise.resolve(null);
+    if (verifying.current) return verifying.current;
+    const revision = getSessionRevision();
+    const request = (async () => {
+      try {
+        const { data, session } = await getCurrentUser({ restoreSession: true });
+        if (revision !== getSessionRevision()) return null;
+        if (!data?.id || typeof session?.tag !== "string" || !Number.isFinite(session.expiresAt)) {
+          throw new Error("Invalid browser session response");
         }
-
-        setUser(merged);
-        setIsAuthenticated(true);
-        setIsLoading(false);
-        return merged;
-      } else {
-        clearSession();
-        return null;
-      }
-    } catch (err) {
-      const currentToken = localStorage.getItem("accessToken");
-      if (verifyingRef.current !== request || (currentToken && currentToken !== token)) return null;
-      if (err?.response?.status === 401 || err?.response?.status === 403) {
-        clearSession();
-      } else if (window.location.pathname.startsWith("/admin")) {
-        // The admin guard owns verification and retry. A network error does not invalidate the credential.
-        setUser(null);
-        setIsAuthenticated(false);
-      } else {
-        // Network error: use cached data temporarily
-        const cached = (() => {
-          try { return JSON.parse(localStorage.getItem("user") || "null"); } catch { return null; }
-        })();
-        if (cached && cached.id) {
-          setUser(cached);
-          setIsAuthenticated(true);
-        } else {
+        if (session.expiresAt <= Date.now()) {
           clearSession();
+          return null;
         }
+        const user = inMemoryProfile(data);
+        setSessionTag(session.tag);
+        setState({ status: "authenticated", user, session });
+        return user;
+      } catch (error) {
+        if (revision === getSessionRevision()) {
+          clearSession([401, 403].includes(error.response?.status) ? "anonymous" : "unavailable");
+        }
+        return null;
+      } finally {
+        if (verifying.current === request) verifying.current = null;
       }
-      setIsLoading(false);
-      return null;
+    })();
+    verifying.current = request;
+    return request;
+  }, [clearSession]);
+
+  const acceptLogin = useCallback(() => {
+    clearSession("checking");
+    signalSessionChange();
+    return verifySession();
+  }, [clearSession, verifySession]);
+
+  const logout = useCallback(async () => {
+    if (loggingOut.current) return;
+    loggingOut.current = true;
+    try {
+      await logoutBrowser();
+      clearSession();
+      signalSessionChange();
+      window.location.replace("/login");
+    } catch {
+      toast.error("Could not confirm sign-out. Check your connection and try again.");
     } finally {
-      if (verifyingRef.current === request) verifyingRef.current = null;
+      loggingOut.current = false;
     }
   }, [clearSession]);
 
-  const logout = useCallback(() => {
-    clearSession();
-    window.location.href = "/login";
-  }, [clearSession]);
+  const currentTag = state.session?.tag;
+  const updateUser = useCallback(fields => {
+    if (!currentTag || getSessionTag() !== currentTag) return;
+    setState(previous => previous.session?.tag === currentTag
+      ? { ...previous, user: inMemoryProfile({ ...previous.user, ...fields }) }
+      : previous);
+  }, [currentTag]);
 
-  const adminLogout = useCallback(() => {
-    clearSession();
-    window.location.href = "/login";
-  }, [clearSession]);
-
-  /**
-   * Update user state reactively after external mutations (e.g., KYC name sync).
-   */
-  const updateUser = useCallback((updatedFields) => {
-    setUser((prev) => {
-      if (!prev) return prev;
-      const merged = { ...prev, ...updatedFields };
-      localStorage.setItem("user", JSON.stringify(merged));
-      if (isAdminRole(merged)) {
-        localStorage.setItem("adminUser", JSON.stringify(merged));
-      }
-      return merged;
-    });
-  }, []);
-
-  // Verify session on initial mount
   useEffect(() => {
-    verifySession();
-  }, [verifySession]);
-
-  // Re-verify on tab focus / visibility change (handles multi-tab account switching)
-  useEffect(() => {
-    const handleFocus = () => {
-      const token = localStorage.getItem("accessToken");
-      if (!token && isAuthenticated) {
-        clearSession();
-      } else if (token) {
-        verifySession();
-      }
+    for (const storageName of ["localStorage", "sessionStorage"]) {
+      try { clearLegacyBrowserData(window[storageName]); } catch { /* Storage may be disabled. */ }
+    }
+    const recheck = () => { if (!document.hidden) void verifySession(); };
+    const invalidate = () => {
+      if (loggingOut.current) return;
+      clearSession("checking");
+      void verifySession();
     };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === "visible") {
-        handleFocus();
-      }
-    };
-
-    // Listen for user update events from other components (e.g., KYC name sync)
-    const handleUserUpdate = (e) => {
-      if (e?.detail) {
-        setUser((prev) => {
-          if (!prev) return prev;
-          return { ...prev, ...e.detail };
-        });
-      }
-    };
-
-    window.addEventListener("focus", handleFocus);
-    const handleStorage = (event) => { if (!event.key || event.key === "accessToken") handleFocus(); };
-    window.addEventListener("storage", handleStorage);
-    document.addEventListener("visibilitychange", handleVisibility);
-    window.addEventListener("payteam:user_updated", handleUserUpdate);
-
+    const storage = event => { if (event.key === SESSION_SIGNAL) invalidate(); };
+    void verifySession();
+    const timer = setInterval(recheck, 60_000);
+    window.addEventListener("focus", recheck);
+    window.addEventListener("pageshow", recheck);
+    window.addEventListener("storage", storage);
+    window.addEventListener("payteam:session-check", recheck);
+    window.addEventListener("payteam:session-invalidated", invalidate);
+    document.addEventListener("visibilitychange", recheck);
     return () => {
-      window.removeEventListener("focus", handleFocus);
-      window.removeEventListener("storage", handleStorage);
-      document.removeEventListener("visibilitychange", handleVisibility);
-      window.removeEventListener("payteam:user_updated", handleUserUpdate);
+      clearInterval(timer);
+      window.removeEventListener("focus", recheck);
+      window.removeEventListener("pageshow", recheck);
+      window.removeEventListener("storage", storage);
+      window.removeEventListener("payteam:session-check", recheck);
+      window.removeEventListener("payteam:session-invalidated", invalidate);
+      document.removeEventListener("visibilitychange", recheck);
     };
-  }, [isAuthenticated, clearSession, verifySession]);
+  }, [clearSession, verifySession]);
 
-  const value = {
-    user,
-    isLoading,
-    isAuthenticated,
-    isAdmin: user ? isAdminRole(user) : false,
-    isNormalUser: user ? isNormalUserRole(user) : false,
-    verifySession,
-    updateUser,
-    logout,
-    adminLogout,
-    clearSession,
-  };
+  useEffect(() => {
+    if (!state.session) return;
+    const timer = setTimeout(() => {
+      clearSession("checking");
+      void verifySession();
+    }, Math.max(0, state.session.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [state.session, clearSession, verifySession]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  const { user, status, session } = state;
+  return <AuthContext.Provider value={{
+    user, status, sessionTag: session?.tag, isLoading: status === "checking",
+    isAuthenticated: status === "authenticated", isAdmin: isAdminRole(user),
+    isNormalUser: isNormalUserRole(user), verifySession, acceptLogin, updateUser,
+    logout, adminLogout: logout,
+  }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error("useAuth must be used inside <AuthProvider>");
-  }
+  if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
   return ctx;
 }
 

@@ -1,4 +1,5 @@
 import pool from "../../../config/db.js";
+import { updatePasswordHash, recordAccountSecurityEvent } from "../../auth/auth.model.js";
 
 async function getConnection() {
   return pool.getConnection();
@@ -35,12 +36,4 @@ async function isDescendant(connection, actorId, targetId) {
   return rows.length > 0;
 }
 
-async function updatePasswordHash(connection, userId, passwordHash) {
-  const [result] = await connection.execute(
-    "UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-    [passwordHash, userId],
-  );
-  return Number(result.affectedRows) === 1;
-}
-
-export default { getConnection, findActiveUserForUpdate, findTargetForUpdate, isDescendant, updatePasswordHash };
+export default { getConnection, findActiveUserForUpdate, findTargetForUpdate, isDescendant, updatePasswordHash, recordAccountSecurityEvent };

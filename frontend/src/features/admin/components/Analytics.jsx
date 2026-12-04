@@ -14,12 +14,13 @@ import "./analytics.css";
 
 const SHOW_ANALYTICS_SAMPLE_DATA = true;
 const refreshInterval = 60_000;
+const formatSuccessRate = (rate) => rate == null ? "—" : `${rate.toFixed(1)}%`;
 const metrics = [
   { title: "Successful volume", Icon: IndianRupee, tone: "teal", value: (t) => formatInrPaise(t.successfulVolumePaise),
-    detail: () => "Add Money principal credited to wallets" },
+    detail: () => "Top-up principal on successful requests" },
   { title: "Top-up requests", Icon: ArrowUpRight, tone: "blue", value: (t) => count.format(t.topUpRequests),
     detail: () => "Requests created in this period" },
-  { title: "Success rate", Icon: Percent, tone: "teal", value: (t) => t.successRate === undefined ? "—" : `${t.successRate.toFixed(1)}%`,
+  { title: "Success rate", Icon: Percent, tone: "teal", value: (t) => formatSuccessRate(t.successRate),
     detail: (t) => `${count.format(t.successfulRequests)} successful of ${count.format(t.topUpRequests)} requests` },
   { title: "Unresolved requests", Icon: Clock3, tone: "amber", value: (t) => count.format(t.unresolvedRequests),
     detail: () => "Awaiting a final outcome" },
@@ -115,6 +116,51 @@ function Metrics({ totals, sample }) {
   );
 }
 
+const gatewayColumns = ["Gateway", "Requests", "Successful", "Failed or reversed", "Unresolved", "Success rate", "Successful volume"];
+
+function GatewayPerformance({ gateways, sample }) {
+  return (
+    <Card className="analytics-panel">
+      <CardContent className="analytics-panel-body">
+        <div className="analytics-gateway-heading">
+          <h2 id="analytics-gateway-heading" className="analytics-section-title">
+            Payment gateway performance{sample && <span className="analytics-sample-inline">Sample data</span>}
+          </h2>
+          {gateways?.length > 0 && (
+            <span>{count.format(gateways.length)} {gateways.length === 1 ? "gateway" : "gateways"}</span>
+          )}
+        </div>
+        <p className="analytics-chart-caption">Add Money requests by gateway for the selected period.</p>
+        {gateways?.length ? (
+          <div className="analytics-table-scroll" role="region" tabIndex={0} aria-labelledby="analytics-gateway-heading">
+            <table className="analytics-gateway-table" aria-labelledby="analytics-gateway-heading">
+              <thead>
+                <tr>{gatewayColumns.map((label) => <th key={label} scope="col">{label}</th>)}</tr>
+              </thead>
+              <tbody>
+                {gateways.map(({ code, name, totals }) => (
+                  <tr key={code}>
+                    <th scope="row"><span className="analytics-gateway-name">
+                      <span className="analytics-gateway-mark" aria-hidden="true">{name.slice(0, 1)}</span>{name}
+                    </span></th>
+                    <td>{count.format(totals.topUpRequests)}</td>
+                    <td>{count.format(totals.successfulRequests)}</td>
+                    <td>{count.format(totals.failedRequests + totals.reversedRequests)}</td>
+                    <td>{count.format(totals.unresolvedRequests)}</td>
+                    <td>{totals.successRate == null ? "—" : <span className="analytics-gateway-rate">{formatSuccessRate(totals.successRate)}</span>}</td>
+                    <td>{formatInrPaise(totals.successfulVolumePaise)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="analytics-gateway-note">Success rate = successful requests ÷ all requests, including unresolved requests.</p>
+          </div>
+        ) : <p className="analytics-chart-caption">Gateway performance is unavailable for this response.</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Analytics() {
   const [applied, setApplied] = useState(undefined);
   const [preview, setPreview] = useState(null);
@@ -184,15 +230,7 @@ export default function Analytics() {
         <div className="analytics-content">
           <Metrics totals={figures.totals} sample={sample} />
           <AnalyticsCharts daily={figures.daily} sample={sample} />
-          {(sample || figures.operatorAttribution === "unavailable") && (
-            <Card className="analytics-panel">
-              <CardContent className="analytics-panel-body">
-                <h2 className="analytics-section-title">Operator performance</h2>
-                <p className="analytics-muted mt-1 text-sm">{sample ? "Operator breakdowns are unavailable in sample data." :
-                  "Operator breakdowns are unavailable because Add Money requests do not store historical operator attribution."}</p>
-              </CardContent>
-            </Card>
-          )}
+          <GatewayPerformance gateways={figures.gatewayPerformance} sample={sample} />
           {!sample && <MetricFreshness at={at} stale={stale} />}
         </div>
       )}

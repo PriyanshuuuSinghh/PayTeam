@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
-import { User, Mail, Phone, Store, MapPin, ShieldCheck, Building, KeyRound } from "lucide-react";
+import { User, Mail, Phone, Store, MapPin, ShieldCheck, Building, KeyRound, Pencil } from "lucide-react";
 import { getCurrentUser } from "../../api/auth.api";
 import { fetchBackendUserById } from "../../features/admin/services/adminApi";
 import { getRoleMeta, isAdminRole } from "../../constants/roles";
 import { useAuth } from "../../context/AuthContext";
 import PasswordUpdateForm from "../../features/auth/components/PasswordUpdateForm";
+import AdminAccountOtpDialog from "../../features/admin/components/AdminAccountOtpDialog";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
@@ -35,7 +36,7 @@ export default function UserProfile({ targetUserId, resource }) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const id = targetUserId || params.id;
-  const { user: authenticatedUser } = useAuth();
+  const { user: authenticatedUser, verifySession } = useAuth();
   const [localProfile, setProfile] = useState(null);
   const [localLoading, setLoading] = useState(true);
   const [localError, setError] = useState("");
@@ -44,6 +45,7 @@ export default function UserProfile({ targetUserId, resource }) {
   const loading = usingCache ? resource.isPending : localLoading;
   const error = usingCache ? resource.error && (resource.error.response?.data?.message || "Could not load this profile.") : localError;
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [adminAction, setAdminAction] = useState(null);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -67,6 +69,16 @@ export default function UserProfile({ targetUserId, resource }) {
   const status = String(profile.kyc?.status || "Not started").toLowerCase();
   const ownProfile = !id || String(authenticatedUser?.id) === String(profile.id);
   const admin = Number(authenticatedUser?.role_id) === 1;
+  const ownAdmin = ownProfile && admin && Number(profile.role_id) === 1;
+  function adminChangeSaved({ sessionsRevoked }) {
+    if (sessionsRevoked) {
+      window.dispatchEvent(new Event("payteam:session-invalidated"));
+      return;
+    }
+    if (resource) void resource.refetch();
+    else void loadProfile();
+    void verifySession();
+  }
   const directoryBase = location.pathname.startsWith("/admin/users/")
     ? "/admin/users"
     : location.pathname.startsWith("/user/team/")
@@ -112,6 +124,9 @@ export default function UserProfile({ targetUserId, resource }) {
             <ShieldCheck className="w-4 h-4" /> KYC: {status.replaceAll("_", " ")}
             {profile.kyc?.steps_completed !== undefined && <span>· {profile.kyc.steps_completed} steps</span>}
           </div>}
+          {ownAdmin && <Button type="button" variant="outline" onClick={() => setAdminAction("profile")}>
+            <Pencil aria-hidden="true" /> Edit details
+          </Button>}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 text-xs">
@@ -128,7 +143,18 @@ export default function UserProfile({ targetUserId, resource }) {
         </div>
       </div>
 
-      {ownProfile && <PasswordUpdateForm />}
+      {ownAdmin && <section className="admin-glass-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">Password &amp; security</h2>
+          <p className="mt-1 text-xs text-slate-500">Verify with your current password and registered mobile.</p>
+        </div>
+        <Button type="button" variant="outline" onClick={() => setAdminAction("password")}>
+          <KeyRound aria-hidden="true" /> Change password
+        </Button>
+      </section>}
+      {ownProfile && !ownAdmin && <PasswordUpdateForm />}
+      {ownAdmin && adminAction && <AdminAccountOtpDialog purpose={adminAction} profile={profile}
+        onClose={() => setAdminAction(null)} onSaved={adminChangeSaved} />}
       {!ownProfile && admin && Number(profile.role_id) !== 1 && (
         <div className="admin-glass-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
           <Button type="button" onClick={() => setResetDialogOpen(true)} className="bg-blue-600 text-white hover:bg-blue-700">
