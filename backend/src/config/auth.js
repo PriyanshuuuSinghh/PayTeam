@@ -49,6 +49,7 @@ function getAuthConfig() {
         ip: positiveInteger(process.env, "AUTH_RECOVERY_IP_LIMIT", 30, 1),
         identifier: positiveInteger(process.env, "AUTH_RESET_TOKEN_LIMIT", 10, 1)
       },
+      adminAccountOtp: { windowSeconds: 900, ip: 60, identifier: 30 },
       changePassword: {
         windowSeconds: 900,
         ip: 60,

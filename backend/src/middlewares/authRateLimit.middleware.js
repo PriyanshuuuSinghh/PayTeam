@@ -21,7 +21,7 @@ function createRateLimiter({ incrementCounter = authModel.incrementRateLimitCoun
       const expiresAt = sqlDate(new Date(windowStartMs + windowMs * 2));
       const buckets = [{ kind: "ip", value: req.ip || req.socket?.remoteAddress || "unknown", maximum: policy.ip }];
 
-      if (scope === "changePassword" && req.user?.id) {
+      if ((scope === "changePassword" || scope === "adminAccountOtp") && req.user?.id) {
         buckets.push({ kind: "user", value: req.user.id, maximum: policy.identifier });
       } else if (scope === "loginOtp" || scope === "loginOtpResend") {
         const token = req.body?.loginToken;

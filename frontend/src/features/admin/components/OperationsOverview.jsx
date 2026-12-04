@@ -8,7 +8,6 @@ import { fetchAnalyticsSummary, fetchBusinessPerformance, fetchPlatformHealth } 
 import { getKycQueueSummary } from "../services/adminKycApi";
 import { formatInrPaise } from "./analyticsChartModel";
 import { analyticsToday } from "./analyticsDateRange";
-import { DashboardOverview } from "./DashboardOverview";
 import { MetricFreshness } from "./MetricFreshness";
 import "./operationsOverview.css";
 
@@ -118,7 +117,6 @@ function MetricErrors({ metrics }) {
 
 export function OperationsOverview() {
   const [sample, setSample] = useState(false);
-  const [showDetails, setShowDetails] = useState(false);
   const dayStart = useKycReviewDay();
   const today = analyticsToday(new Date(dayStart));
   const dayFilter = { startDate: today, endDate: today };
@@ -160,7 +158,7 @@ export function OperationsOverview() {
           </div>
           <div className="ops-controls">
             {sample && <span className="ops-badge ops-badge--sample" role="status">Sample data</span>}
-            <button type="button" className="ops-control" onClick={() => { setShowDetails(false); setSample(current => !current); }}>
+            <button type="button" className="ops-control" onClick={() => setSample(current => !current)}>
               {sample ? "Back to live data" : "Show sample data"}
             </button>
             <span className="ops-control" title="Asia/Kolkata"><CalendarDays aria-hidden="true" size={14} />Today · IST</span>
@@ -243,12 +241,6 @@ export function OperationsOverview() {
 
         {!sample && <MetricErrors metrics={[["Add Money", analytics], ["Customer signups", performance], ["API health", health], ["KYC queue", queue]]} />}
       </section>
-      {!sample && (
-        <details className="ops-details" onToggle={event => setShowDetails(event.currentTarget.open)}>
-          <summary>More dashboard details</summary>
-          {showDetails && <DashboardOverview />}
-        </details>
-      )}
     </div>
   );
 }

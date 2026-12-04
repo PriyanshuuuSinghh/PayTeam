@@ -21,7 +21,7 @@ const routeFor = (user) => isAdminRole(user) ? "/admin/dashboard" :
   canOpenCustomerDashboard(user) ? "/user/dashboard" : "/kyc";
 const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-function OtpDialog({ otp, setOtp, remaining, duration, resendWait, busy, error, dismissError, onVerify, onResend, onBack, success }) {
+function OtpDialog({ otp, setOtp, remaining, duration, resendWait, busy, error, dismissError, onVerify, onResend, onBack, success, deliveryMode }) {
   const dialog = useRef(null);
   const input = useRef(null);
   const [closing, setClosing] = useState(false);
@@ -60,7 +60,8 @@ function OtpDialog({ otp, setOtp, remaining, duration, resendWait, busy, error, 
           <div className="pt-otp-progress" aria-hidden="true"><span style={{width:`${Math.min(100, Math.max(0, remaining / Math.max(duration, 1) * 100))}%`}} /></div>
           <AuthButton busy={busy} disabled={closing || remaining === 0 || otp.length !== 6}>{busy ? "Verifying…" : "Verify and sign in"}</AuthButton>
           <div className="pt-otp-actions"><button type="button" disabled={busy || closing} onClick={requestClose}>← Back to login</button><button type="button" disabled={busy || closing || resendWait > 0 || remaining === 0} onClick={onResend}><RotateCw size={14}/> {resendWait ? `Resend in ${resendWait}s` : "Resend code"}</button></div>
-          {import.meta.env.DEV && <p className="pt-note">Development only: use the OTP generated in your backend terminal.</p>}
+          {deliveryMode === "development_console" && <p className="pt-note">Use the code from the backend terminal for this development session.</p>}
+          {deliveryMode === "sms" && <p className="pt-note">Check the mobile number registered to your account.</p>}
         </form>
       </>}
     </dialog>
@@ -107,7 +108,7 @@ export const LoginPage = () => {
   const startChallenge = data => {
     const duration = Number(data.expiresIn);
     if (!data.loginToken || !Number.isFinite(duration) || duration <= 0) throw new Error("Invalid login challenge");
-    setChallenge({ loginToken: data.loginToken, deadline: Date.now() + duration * 1000, duration, resendAt: Date.now() + 30000 });
+    setChallenge({ loginToken: data.loginToken, deliveryMode: data.deliveryMode, deadline: Date.now() + duration * 1000, duration, resendAt: Date.now() + 30000 });
     setRemaining(duration); setResendWait(30); setOtp("");
   };
   const completeLogin = async () => {
@@ -157,7 +158,7 @@ export const LoginPage = () => {
       </form>
       <p className="pt-switch">New to PayTeam? <Link to="/register" className="pt-link">Create an account</Link></p>
     </>}
-    {challenge && <OtpDialog otp={otp} setOtp={setOtp} remaining={remaining} duration={challenge.duration} resendWait={resendWait} busy={isLoading} error={apiError} dismissError={() => setApiError(null)} onVerify={onVerifyOtp} onResend={onResendOtp} onBack={onBack} success={Boolean(successRoute)} />}
+    {challenge && <OtpDialog otp={otp} setOtp={setOtp} remaining={remaining} duration={challenge.duration} resendWait={resendWait} busy={isLoading} error={apiError} dismissError={() => setApiError(null)} onVerify={onVerifyOtp} onResend={onResendOtp} onBack={onBack} success={Boolean(successRoute)} deliveryMode={challenge.deliveryMode} />}
   </AuthShell>;
 };
 export default LoginPage;

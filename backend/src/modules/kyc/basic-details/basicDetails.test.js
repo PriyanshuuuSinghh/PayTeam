@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { after, test } from "node:test";
+import { once } from "node:events";
+import jwt from "jsonwebtoken";
 
 import "../../auth/setupEnv.js";
 
 import app from "../../../app.js";
+import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../../config/auth.js";
+import authModel from "../../auth/auth.model.js";
 import redisConnection from "../../../config/redis.js";
 import { errorHandler } from "../../../middlewares/error.middleware.js";
 import ApiError from "../../../utils/ApiError.js";
@@ -151,11 +155,18 @@ function createFakeOtpStore() {
       state.challenge = {
         ...values,
         attempts: 0,
-        status: "active",
+        status: "pending_delivery",
         expiresAt: Date.now() + 300000,
       };
       state.cooldownUntil = Date.now() + 60000;
       return { status: "issued" };
+    },
+    confirmDelivery: async ({ caseId, challengeId }) => {
+      const challenge = state.challenge;
+      if (challenge?.caseId !== caseId || challenge.challengeId !== challengeId ||
+          challenge.status !== "pending_delivery" || challenge.expiresAt <= Date.now()) return false;
+      challenge.status = "active";
+      return true;
     },
     claimChallenge: async (values) => {
       state.verificationCount += 1;
@@ -333,6 +344,7 @@ test("KYC OTP request stores a bound hash and prints only the OTP in development
         1,
         "Sole Proprietorship",
         "12 Market Road",
+        "",
       ])}`)
       .digest("hex");
     const expectedOtpHash = crypto
@@ -346,7 +358,10 @@ test("KYC OTP request stores a bound hash and prints only the OTP in development
       ])}`)
       .digest("hex");
 
-    assert.deepEqual(result, { message: "OTP requested successfully" });
+    assert.deepEqual(result, {
+      message: "Development code available in the backend terminal", deliveryMode: "development_console",
+    });
+    assert.equal(store.state.challenge.status, "active");
     assert.equal(store.state.challenge.otpHash, expectedOtpHash);
     assert.equal(store.state.challenge.detailsFingerprint, fingerprint);
     assert.equal(store.state.challenge.userId, "52");
@@ -362,6 +377,31 @@ test("KYC OTP request stores a bound hash and prints only the OTP in development
     console.info = originalInfo;
     scenario.restore();
     store.restore();
+  }
+});
+
+test("KYC OTP fails closed when console delivery and cleanup fail", async (t) => {
+  t.mock.method(crypto, "randomInt", () => 123456);
+  t.mock.method(console, "info", () => { throw new Error("synthetic console failure"); });
+  const previous = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
+  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
+  const scenario = setupOtpContext();
+  const store = createFakeOtpStore();
+  const restore = replaceStoreMethods({
+    discardChallenge: async () => { throw new Error("synthetic cleanup failure"); },
+  });
+  try {
+    await assert.rejects(basicDetailsService.requestStep1Otp("52", "203.0.113.10"), { statusCode: 503 });
+    assert.equal(store.state.challenge.status, "pending_delivery");
+    await assert.rejects(basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"), {
+      code: "INVALID_OR_EXPIRED_OTP",
+    });
+    assert.equal(scenario.state.completedCalls, 0);
+  } finally {
+    Object.assign(process.env, previous);
+    restore();
+    store.restore();
+    scenario.restore();
   }
 });
 
@@ -393,6 +433,64 @@ test("KYC OTP request fails closed outside development without logging or return
     scenario.restore();
     store.restore();
   }
+});
+
+test("KYC SMS request and resend use the stored mobile and only activate after acceptance", async (t) => {
+  const userOverrides = { mobile: "+919876543210" };
+  const scenario = setupOtpContext({ userOverrides });
+  const store = createFakeOtpStore();
+  const env = {
+    APP_ENV: "development", NODE_ENV: "development",
+    MOBIROUTE_API_URL: "https://sms.example.test/domestic/sendsms/bulksms.php",
+    MOBIROUTE_USERNAME: "fixture", MOBIROUTE_PASSWORD: "fixture", MOBIROUTE_TYPE: "TEXT",
+    MOBIROUTE_SENDER_ID: "SENDER", MOBIROUTE_ENTITY_ID: "fixture-entity",
+    MOBIROUTE_KYC_TEMPLATE_ID: "kyc-template", MOBIROUTE_KYC_OTP_TEMPLATE: "KYC code: {{OTP}}",
+  };
+  const previous = Object.fromEntries(Object.keys(env).map(name => [name, process.env[name]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    scenario.restore();
+    store.restore();
+  });
+  let code = 100000;
+  let outcome = "rejected";
+  t.mock.method(crypto, "randomInt", () => ++code);
+  const log = t.mock.method(console, "info", () => {});
+  const request = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(store.state.challenge.status, "pending_delivery");
+    assert.deepEqual(scenario.connections.at(-1).calls, ["begin", "commit", "release"]);
+    assert.equal(options.method, "GET");
+    assert.equal(url.searchParams.get("mobile"), "919876543210");
+    assert.equal(url.searchParams.get("templateId"), "kyc-template");
+    assert.equal(url.searchParams.get("message"), `KYC code: ${code}`);
+    if (outcome === "timeout") throw new DOMException("synthetic timeout", "TimeoutError");
+    return new Response(outcome === "accepted" ? "SUCCESS|fixture-reference" : "ERR_PARAMETER");
+  });
+  const issue = () => basicDetailsService.requestStep1Otp("52", "203.0.113.10");
+  const verify = (otp) => basicDetailsService.verifyStep1Otp("52", otp, "203.0.113.10");
+  for (outcome of ["rejected", "timeout"]) {
+    await assert.rejects(issue(), { statusCode: 503 });
+    assert.equal(store.state.challenge, null);
+    await assert.rejects(verify(String(code)), { code: "INVALID_OR_EXPIRED_OTP" });
+    store.state.cooldownUntil = 0;
+  }
+  outcome = "accepted";
+  assert.equal((await issue()).deliveryMode, "sms");
+  assert.equal(store.state.challenge.status, "active");
+  const initialCode = String(code);
+  await assert.rejects(issue(), { statusCode: 429 });
+  store.state.cooldownUntil = 0;
+  assert.equal((await issue()).deliveryMode, "sms");
+  await assert.rejects(verify(initialCode), { code: "INVALID_OR_EXPIRED_OTP" });
+  userOverrides.mobile = "+919876543211";
+  await assert.rejects(verify(String(code)), { code: "INVALID_OR_EXPIRED_OTP" });
+  assert.equal(scenario.state.completedCalls, 0);
+  assert.equal(request.mock.callCount(), 4);
+  assert.equal(log.mock.callCount(), 0);
 });
 
 test("KYC OTP request requires one saved case and valid saved details", async () => {
@@ -576,6 +674,34 @@ test("KYC OTP verification rejects incorrect and expired codes without completin
   }
 });
 
+test("KYC cannot validate a login or recovery challenge hash even with matching digits and key", async (t) => {
+  t.mock.method(crypto, "randomInt", () => 123456);
+  t.mock.method(console, "info", () => {});
+  const previous = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
+  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
+  const scenario = setupOtpContext();
+  const store = createFakeOtpStore();
+  try {
+    await basicDetailsService.requestStep1Otp("52", "203.0.113.10");
+    const original = store.state.challenge.otpHash;
+    for (const purpose of ["payteam:login:otp", "payteam:password-reset:otp"]) {
+      store.state.challenge.otpHash = crypto.createHmac("sha256", process.env.KYC_OTP_SECRET)
+        .update(`${purpose}:fixture-token:123456`).digest("hex");
+      await assert.rejects(basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"), {
+        code: "INVALID_OR_EXPIRED_OTP",
+      });
+    }
+    assert.equal(scenario.state.completedCalls, 0);
+    store.state.challenge.otpHash = original;
+    await basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10");
+    assert.equal(scenario.state.completedCalls, 1);
+  } finally {
+    Object.assign(process.env, previous);
+    store.restore();
+    scenario.restore();
+  }
+});
+
 test("KYC OTP challenge is scoped to the authenticated user's KYC case", async () => {
   const previousNodeEnv = process.env.APP_ENV;
   const originalRandomInt = crypto.randomInt;
@@ -682,20 +808,57 @@ test("concurrent KYC OTP verification requests complete Step 1 only once", async
   }
 });
 
-test("updating saved Basic Details invalidates any existing Step 1 OTP", async () => {
+test("updating saved Basic Details invalidates the issued Step 1 OTP and rejects it on verify", async (t) => {
+  t.mock.method(crypto, "randomInt", () => 123456);
+  t.mock.method(console, "info", () => {});
+  const previous = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
+  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
   const connection = createConnection();
-  const { modelCalls, restore } = mockExistingCase(connection, { stepStatus: "in_progress" });
-  const invalidations = [];
-  const storeRestore = replaceStoreMethods({
-    invalidateChallenge: async (challenge) => { invalidations.push(challenge); return true; },
+  let address = validBody.shopAddress;
+  const { modelCalls, restore } = mockExistingCase(connection, {
+    stepStatus: "in_progress",
+    kycCase: { business_type: validBody.businessType },
+    model: {
+      findActiveUserForUpdate: async (_, id) => ({ id, status: "active", address }),
+      updateUserAddress: async (_, id, nextAddress) => {
+        assert.equal(id, "52");
+        address = nextAddress;
+        return true;
+      },
+      completeStep1: async () => assert.fail("the stale code advanced KYC"),
+    },
+  });
+  const store = createFakeOtpStore();
+  t.mock.method(authModel, "isUserActive", async (id, version) => id === "52" && version === 0);
+  const bearer = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
+    subject: "52", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m",
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const route = `http://127.0.0.1:${server.address().port}/api/kyc/basic-details`;
+  const request = (suffix, body, method = "POST") => fetch(route + suffix, {
+    method,
+    headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
   });
   try {
-    await basicDetailsService.saveBasicDetails("52", validBody);
-    assert.deepEqual(invalidations, [{ userId: "52", caseId: 13, stepNumber: 1 }]);
-    assert.equal(modelCalls.findIndex(([name]) => name === "resetStep1") > -1, true);
+    const issued = await request("/request-otp", {});
+    assert.equal(issued.status, 200);
+    assert.deepEqual((await issued.json()).data, { deliveryMode: "development_console" });
+    assert.equal(store.state.challenge.status, "active");
+    const saved = await request("", { ...validBody, shopAddress: "14 Market Road" }, "PUT");
+    assert.equal(saved.status, 200);
+    assert.equal(address, "14 Market Road");
+    assert.equal(store.state.challenge, null);
+    assert.ok(modelCalls.some(([name]) => name === "resetStep1"));
+    const stale = await request("/verify-otp", { otp: "123456" });
+    assert.equal(stale.status, 400);
+    assert.equal((await stale.json()).code, "INVALID_OR_EXPIRED_OTP");
   } finally {
+    Object.assign(process.env, previous);
     restore();
-    storeRestore();
+    store.restore();
   }
 });
 
@@ -730,14 +893,18 @@ test("Redis scripts perform challenge lifecycle operations atomically through EV
       userRateHash: "d".repeat(64),
       ipRateHash: "e".repeat(64),
     });
+    await kycOtpStore.confirmDelivery({ caseId: 13, stepNumber: 1, challengeId: "internal-id" });
 
-    assert.equal(calls.length, 2);
+    assert.equal(calls.length, 3);
     assert.equal(calls[0].options.arguments[9], "60");
     assert.equal(calls[0].options.arguments[10], "300");
     assert.match(calls[0].script, /redis\.call\('DEL', KEYS\[1\]\)/);
     assert.match(calls[0].script, /redis\.call\('EXPIRE', KEYS\[1\]/);
+    assert.match(calls[0].script, /'state', 'pending_delivery'/);
     assert.match(calls[1].script, /redis\.call\('HINCRBY', KEYS\[1\], 'attempts', 1\)/);
     assert.match(calls[1].script, /'state', 'verifying'/);
+    assert.match(calls[2].script, /'state'\) ~= 'pending_delivery'/);
+    assert.deepEqual(calls[2].options.arguments, ["internal-id"]);
     assert.equal(calls[1].options.arguments.includes("123456"), false);
     assert.equal(JSON.stringify(calls).includes("203.0.113.10"), false);
   } finally {

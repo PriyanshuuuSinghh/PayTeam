@@ -153,6 +153,7 @@ export function KycVerificationPage() {
 
   // Step 1 OTP sub-phase states
   const [step1OtpPhase, setStep1OtpPhase] = useState(false);
+  const [step1OtpMode, setStep1OtpMode] = useState(null);
   const [step1OtpValue, setStep1OtpValue] = useState(["", "", "", "", "", ""]);
   const [step1OtpTimer, setStep1OtpTimer] = useState(0);
   const [isRequestingStep1Otp, setIsRequestingStep1Otp] = useState(false);
@@ -605,12 +606,11 @@ export function KycVerificationPage() {
     setIsRequestingStep1Otp(true);
     setStep1OtpError("");
     try {
-      await requestBasicDetailsOtp();
+      const response = await requestBasicDetailsOtp();
+      setStep1OtpMode(response.data?.deliveryMode ?? null);
       setStep1OtpTimer(60);
       setStep1OtpValue(["", "", "", "", "", ""]);
-      toast.success(
-        "OTP sent! In development mode the OTP is printed in the backend server console."
-      );
+      toast.info(response.message || "Verification code requested.");
     } catch (err) {
       const parsed = parseApiError(err);
       if (parsed.type === "RATE_LIMIT") {
@@ -918,16 +918,19 @@ export function KycVerificationPage() {
           shopAddress: formData.shopAddress || formData.address,
         });
 
-        toast.success("Basic details saved. Enter the verification code to complete Step 1.");
+        toast.success("Basic details saved.");
         setStep1OtpPhase(true);
+        setStep1OtpMode(null);
+        setStep1OtpTimer(0);
         setStep1OtpValue(["", "", "", "", "", ""]);
         setStep1OtpError("");
         window.scrollTo({ top: 0, behavior: "smooth" });
 
         try {
-          await requestBasicDetailsOtp();
+          const response = await requestBasicDetailsOtp();
+          setStep1OtpMode(response.data?.deliveryMode ?? null);
           setStep1OtpTimer(60);
-          toast.info("A verification code has been requested.");
+          toast.info(response.message || "Verification code requested.");
         } catch (otpErr) {
           const parsedOtp = parseApiError(otpErr);
           if (parsedOtp.type !== "RATE_LIMIT") {
@@ -1239,6 +1242,7 @@ export function KycVerificationPage() {
             {currentStep === 1 && step1OtpPhase && (
               <Step1OtpVerification
                 otpValue={step1OtpValue}
+                deliveryMode={step1OtpMode}
                 onOtpChange={setStep1OtpValue}
                 otpTimer={step1OtpTimer}
                 onRequestOtp={handleRequestStep1Otp}

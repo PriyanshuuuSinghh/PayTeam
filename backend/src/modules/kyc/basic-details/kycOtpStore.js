@@ -42,11 +42,20 @@ redis.call('HSET', KEYS[1],
   'otp_hash', ARGV[5],
   'details_fingerprint', ARGV[6],
   'attempts', '0',
-  'state', 'active',
+  'state', 'pending_delivery',
   'created_at', tostring(redis.call('TIME')[1]))
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[11]))
 redis.call('SET', KEYS[2], '1', 'EX', tonumber(ARGV[10]))
 return {1, 'ISSUED'}
+`;
+
+const CONFIRM_DELIVERY_SCRIPT = `
+if redis.call('HGET', KEYS[1], 'challenge_id') ~= ARGV[1]
+  or redis.call('HGET', KEYS[1], 'state') ~= 'pending_delivery' then
+  return 0
+end
+redis.call('HSET', KEYS[1], 'state', 'active')
+return 1
 `;
 
 const CLAIM_CHALLENGE_SCRIPT = `
@@ -280,6 +289,15 @@ async function claimChallenge({
   return { status: "invalid" };
 }
 
+async function confirmDelivery({ caseId, stepNumber, challengeId }) {
+  const client = await redisConnection.getRedisClient();
+  const result = await client.eval(CONFIRM_DELIVERY_SCRIPT, {
+    keys: [challengeKey(caseId, stepNumber)],
+    arguments: [String(challengeId)],
+  });
+  return Number(result) === 1;
+}
+
 async function rejectClaim({ userId, caseId, stepNumber, claimId }) {
   const { maxAttempts } = getOtpConfig();
   const client = await redisConnection.getRedisClient();
@@ -328,6 +346,7 @@ async function invalidateChallenge({ userId, caseId, stepNumber }) {
 
 const kycOtpStore = {
   issueChallenge,
+  confirmDelivery,
   claimChallenge,
   rejectClaim,
   releaseClaim,

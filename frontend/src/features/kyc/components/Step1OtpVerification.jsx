@@ -8,11 +8,11 @@ import { ShieldCheck, RefreshCw, AlertCircle, ArrowLeft, Loader2 } from "lucide-
  * Calls real backend: POST /api/kyc/basic-details/request-otp
  *                     POST /api/kyc/basic-details/verify-otp
  *
- * In development mode the OTP is printed to the backend server console,
- * NOT sent via SMS (no SMS carrier configured).
+ * Delivery guidance reflects the mode returned by the backend.
  */
 export function Step1OtpVerification({
   otpValue,          
+  deliveryMode,
   onOtpChange,       
   otpTimer,         
   onRequestOtp,      
@@ -52,7 +52,6 @@ export function Step1OtpVerification({
     }
   };
 
-  const canResend = !isRequesting && otpTimer === 0;
   const otpFull = otpValue.join("").length === 6;
 
   return (
@@ -63,10 +62,12 @@ export function Step1OtpVerification({
       </div>
 
       <div className="space-y-1">
-        <h3 className="text-base font-semibold text-slate-900">Verify Your Identity</h3>
+        <h3 className="text-base font-semibold text-slate-900">Verify Basic Details</h3>
         <p className="text-xs text-slate-500 leading-relaxed">
-          An OTP has been dispatched to verify your contact details.
-          <br />
+          {deliveryMode === "sms" ? "Check your registered mobile for the verification code."
+            : deliveryMode === "development_console"
+            ? "Use the development code from the backend terminal."
+            : "Request a verification code or enter a code you already received."}
         </p>
       </div>
 
@@ -115,7 +116,7 @@ export function Step1OtpVerification({
             disabled={isRequesting}
             className="text-blue-600 hover:text-blue-700 font-medium underline underline-offset-2 disabled:opacity-50 cursor-pointer"
           >
-            {isRequesting ? "Sending OTP…" : "Resend OTP"}
+            {isRequesting ? "Requesting code…" : deliveryMode ? "Resend OTP" : "Request OTP"}
           </button>
         )}
       </div>

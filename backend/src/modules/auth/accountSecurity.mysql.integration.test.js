@@ -50,7 +50,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
   await import("./setupEnv.js");
   Object.assign(process.env, {
     DB_HOST: options.host, DB_PORT: String(port), DB_USER: "root",
-    DB_PASSWORD: "s06-fixture-password", DB_NAME: "payteam_kyc",
+    DB_PASSWORD: "s06-fixture-password", DB_NAME: "payteam_kyc", DB_SSL_CA: "",
     AUTH_RECOVERY_IDENTIFIER_LIMIT: "50", AUTH_RECOVERY_IP_LIMIT: "100",
   });
   await db.query("ALTER USER USER() IDENTIFIED BY 's06-fixture-password'");
@@ -62,14 +62,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
   const migrated = spawnSync(process.execPath, ["database/migrate.js"], {
     cwd: backend, env: process.env, windowsHide: true, encoding: "utf8", timeout: 30_000,
   });
-  if (migrated.status !== 0) {
-    assert.match(migrated.stderr, /Duplicate migration number 14: 014_admin_bootstrap.sql, 014_silver_pg5_checkout_operator.sql/);
-    t.diagnostic("Stock migration runner blocked by the existing duplicate 014. Applying unmodified SQL in sorted order on the disposable schemas.");
-    await db.query("USE payteam_kyc");
-    const [tables] = await db.query("SHOW TABLES");
-    assert.deepEqual(tables, []);
-    for (const name of names) await runSql(db, name);
-  }
+  assert.equal(migrated.status, 0, migrated.error?.message || migrated.stderr);
   await db.query("USE payteam_kyc");
   const [[version]] = await db.query("SELECT VERSION() AS version");
   t.diagnostic("Oracle MySQL " + version.version);
@@ -106,6 +99,10 @@ test("S06 migrations and account security routes on disposable MySQL", {
       const [[verified]] = await upgrade.query("SELECT email_verified_at, mobile_verified_at FROM users WHERE id = 2");
       assert.ok(verified.email_verified_at && verified.mobile_verified_at);
       await upgrade.query("SELECT * FROM account_security_events");
+      await runSql(upgrade, "018_login_otp_delivery.sql");
+      await runSql(upgrade, "019_admin_account_otp.sql");
+      const [[table]] = await upgrade.query("SELECT COUNT(*) AS count FROM admin_account_otp_challenges");
+      assert.equal(table.count, 0);
     } finally {
       await upgrade.end();
     }
@@ -114,7 +111,6 @@ test("S06 migrations and account security routes on disposable MySQL", {
 
   const { default: pool } = await import("../../config/db.js");
   const { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } = await import("../../config/auth.js");
-  const { default: redis } = await import("../../config/redis.js");
   const { default: recoveryDelivery } = await import("./recoveryDelivery.js");
   process.env.APP_ENV = process.env.NODE_ENV = "development";
   process.env.AUTH_BCRYPT_SALT_ROUNDS = "10";
@@ -126,16 +122,6 @@ test("S06 migrations and account security routes on disposable MySQL", {
     notices.push({ ...value, committedContact: (await readUser())[value.type] });
   });
   t.mock.method(console, "info", message => { loginOtp = /^\[PayTeam DEVELOPMENT LOGIN OTP\] (\d{6})$/.exec(message)?.[1]; });
-  const challenges = new Map();
-  t.mock.method(redis, "getRedisClient", async () => ({
-    async set(key, value) { challenges.set(key, JSON.parse(value)); return "OK"; },
-    async eval(_script, { keys, arguments: args }) {
-      const current = challenges.get(keys[0]);
-      if (current?.tokenHash !== args[0] || current?.otpHash !== args[1]) return [0];
-      challenges.delete(keys[0]);
-      return [1, current.passwordBinding];
-    },
-  }));
   const { default: app } = await import("../../app.js");
   const api = app.listen(0, "127.0.0.1");
   await once(api, "listening");
@@ -361,5 +347,133 @@ test("S06 migrations and account security routes on disposable MySQL", {
       contactCommit.resolve();
       await Promise.allSettled([reset, update]);
     }
+  });
+
+  await t.test("admin profile and password OTPs verify through mounted routes with mocked SMS and atomic MySQL writes", async (sub) => {
+    const settings = {
+      MOBIROUTE_API_URL: "https://sms.example.test/domestic/sendsms/bulksms.php",
+      MOBIROUTE_USERNAME: "fixture", MOBIROUTE_PASSWORD: "fixture",
+      MOBIROUTE_TYPE: "TEXT", MOBIROUTE_SENDER_ID: "SENDER", MOBIROUTE_ENTITY_ID: "entity",
+      MOBIROUTE_ADMIN_PROFILE_TEMPLATE_ID: "profile-test", MOBIROUTE_ADMIN_PROFILE_OTP_TEMPLATE: "Profile {{OTP}}",
+      MOBIROUTE_ADMIN_PASSWORD_TEMPLATE_ID: "password-test", MOBIROUTE_ADMIN_PASSWORD_OTP_TEMPLATE: "Password {{OTP}}",
+    };
+    Object.assign(process.env, settings);
+    sub.after(() => { for (const key of Object.keys(settings)) delete process.env[key]; });
+    const localFetch = globalThis.fetch;
+    const sent = [];
+    let outcome = "accept";
+    sub.mock.method(globalThis, "fetch", async (url, options) => {
+      const parsed = new URL(url);
+      if (parsed.origin === new URL(origin).origin) return localFetch(url, options);
+      assert.equal(parsed.hostname, "sms.example.test");
+      const text = parsed.searchParams.get("message");
+      assert.match(text, /^(Profile|Password) \d{6}$/);
+      sent.push({ template: parsed.searchParams.get("templateId"), mobile: parsed.searchParams.get("mobile"), code: text.slice(-6) });
+      if (outcome === "timeout") throw new DOMException("fixture timeout", "TimeoutError");
+      return new Response(outcome === "accept" ? "SUCCESS|fixture-reference" : "REJECTED");
+    });
+
+    let token = admin;
+    const post = (purpose, action, body, caller = token) =>
+      request("/auth/admin-account/" + purpose + "/" + action, { bearer: caller, body });
+    const issueOtp = (purpose, changes) => post(purpose, "request", { changes });
+    const confirm = (purpose, challengeId, otp, changes) => post(purpose, "verify", { challengeId, otp, changes });
+    const unlock = purpose => db.execute(
+      "UPDATE admin_account_otp_challenges SET attempted_at = TIMESTAMPADD(SECOND, -35, UTC_TIMESTAMP(3)) WHERE user_id = 1 AND purpose = ?",
+      [purpose],
+    );
+    const profileChange = { name: "Updated Admin", mobile: "9999999995" };
+    const passwordChange = {
+      currentPassword: password, newPassword: "Verified-fixture-password", confirmPassword: "Verified-fixture-password",
+    };
+    assert.equal((await post("profile", "request", { changes: profileChange }, bearer(await readUser(2)))).status, 403);
+    assert.equal((await request("/users/1", { method: "PATCH", bearer: token, body: profileChange })).body.code, "ADMIN_OTP_REQUIRED");
+    assert.equal((await request("/auth/change-password", { bearer: token, body: passwordChange })).body.code, "ADMIN_OTP_REQUIRED");
+    assert.equal((await issueOtp("profile", { role_id: 2 })).status, 400);
+    assert.equal((await issueOtp("profile", { mobile: "9999999993" })).body.code, "DUPLICATE_ENTRY");
+    assert.equal((await issueOtp("password", { ...passwordChange, currentPassword: "wrong" })).body.code, "CURRENT_PASSWORD_INVALID");
+    assert.equal((await issueOtp("password", { ...passwordChange, confirmPassword: "different" })).status, 400);
+    await db.query("UPDATE users SET mobile = 'not-registered' WHERE id = 1");
+    assert.equal((await issueOtp("profile", profileChange)).body.code, "ADMIN_MOBILE_REQUIRED");
+    await db.query("UPDATE users SET mobile = '+919999999991' WHERE id = 1");
+    assert.equal(sent.length, 0);
+
+    outcome = "rejected";
+    assert.equal((await issueOtp("profile", profileChange)).status, 503);
+    assert.equal((await readUser(1)).name, "Admin");
+    await unlock("profile");
+    outcome = "accept";
+    const issued = await issueOtp("profile", profileChange);
+    assert.equal(issued.status, 200);
+    assert.deepEqual(Object.keys(issued.body.data).sort(), ["challengeId", "expiresIn", "maskedMobile", "resendAfter"]);
+    assert.equal(issued.body.data.maskedMobile, "••••••9991");
+    assert.equal(sent.at(-1).mobile, "919999999991");
+    assert.equal(sent.at(-1).template, "profile-test");
+    const profileId = issued.body.data.challengeId;
+    const initialCode = sent.at(-1).code;
+    assert.equal((await post("profile", "resend", { challengeId: profileId })).status, 429);
+
+    await unlock("profile");
+    outcome = "timeout";
+    assert.equal((await post("profile", "resend", { challengeId: profileId })).status, 503);
+    assert.equal((await confirm("profile", profileId, sent.at(-1).code, profileChange)).status, 400);
+    assert.equal((await readUser(1)).name, "Admin");
+    outcome = "accept";
+    for (let i = 0; i < 2; i++) {
+      await unlock("profile");
+      assert.equal((await post("profile", "resend", { challengeId: profileId })).status, 200);
+    }
+    const profileCode = sent.at(-1).code;
+    const incorrect = profileCode === "000000" ? "000001" : "000000";
+    await unlock("profile");
+    assert.equal((await post("profile", "resend", { challengeId: profileId })).status, 429);
+    assert.equal((await confirm("profile", profileId, incorrect, profileChange)).status, 400);
+    assert.equal((await confirm("profile", profileId, profileCode, { ...profileChange, name: "Wrong Change" })).status, 400);
+
+    const passwordIssued = await issueOtp("password", passwordChange);
+    assert.equal(passwordIssued.status, 200);
+    const passwordId = passwordIssued.body.data.challengeId;
+    const passwordCode = sent.at(-1).code;
+    assert.equal(sent.at(-1).template, "password-test");
+    assert.equal((await confirm("profile", passwordId, passwordCode, profileChange)).status, 400);
+    assert.equal((await confirm("password", profileId, initialCode, passwordChange)).status, 400);
+
+    const pair = await Promise.all([
+      confirm("profile", profileId, profileCode, profileChange),
+      confirm("profile", profileId, profileCode, profileChange),
+    ]);
+    assert.deepEqual(pair.map(item => item.status).sort(), [200, 401]);
+    token = bearer(await readUser(1));
+    assert.equal((await readUser(1)).mobile, "+919999999995");
+    assert.equal((await readUser(1)).mobile_verified_at, null);
+    assert.equal((await readUser(1)).name, "Updated Admin");
+    assert.equal((await confirm("profile", profileId, profileCode, profileChange)).status, 400);
+    assert.equal((await confirm("password", passwordId, passwordCode, passwordChange)).status, 400);
+
+    // Reset only disposable rate counters before exercising the independent attempt budget.
+    await db.query("DELETE FROM auth_rate_limits");
+    await unlock("password");
+    const expiring = await issueOtp("password", passwordChange);
+    assert.equal(expiring.status, 200);
+    await db.query("UPDATE admin_account_otp_challenges SET expires_at = UTC_TIMESTAMP(3) WHERE user_id = 1 AND purpose = 'password'");
+    assert.equal((await confirm("password", expiring.body.data.challengeId, sent.at(-1).code, passwordChange)).status, 400);
+    await unlock("password");
+    const lockout = await issueOtp("password", passwordChange);
+    assert.equal(lockout.status, 200);
+    const liveCode = sent.at(-1).code;
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await confirm("password", lockout.body.data.challengeId, liveCode === "000000" ? "000001" : "000000", passwordChange)).status, 400);
+    }
+    assert.equal((await confirm("password", lockout.body.data.challengeId, liveCode, passwordChange)).status, 400);
+    assert.ok(await bcrypt.compare(password, (await readUser(1)).password_hash));
+    await unlock("password");
+    const final = await issueOtp("password", passwordChange);
+    assert.equal(final.status, 200);
+    assert.equal(sent.at(-1).mobile, "919999999995");
+    assert.deepEqual((await confirm("password", final.body.data.challengeId, sent.at(-1).code, passwordChange)).body.data, { sessionsRevoked: true });
+    assert.equal((await request("/auth/me", { method: "GET", bearer: token })).status, 401);
+    assert.ok(await bcrypt.compare(passwordChange.newPassword, (await readUser(1)).password_hash));
+    token = bearer(await readUser(1));
+    assert.equal((await confirm("password", final.body.data.challengeId, sent.at(-1).code, passwordChange)).status, 400);
   });
 });
