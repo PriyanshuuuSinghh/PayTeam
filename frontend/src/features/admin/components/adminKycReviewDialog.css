@@ -4,22 +4,21 @@
   max-height: var(--kyc-review-height);
   overflow: hidden;
   border-radius: 16px;
-  border-color: #dbe4ed;
-  background: #fff;
-  color: #17263b;
-  color-scheme: light;
+  border-color: var(--payteam-border);
+  background: var(--payteam-surface);
+  color: var(--payteam-text);
 }
 
 .gw-form-dialog:has(> .kyc-review-layout)::backdrop { background: rgb(15 23 42 / 54%); }
 
 .kyc-review-layout {
-  --color-slate-200: #e1e8ef;
-  --color-slate-300: #cbd5e1;
-  --color-slate-500: #56708a;
-  --color-slate-600: #43576c;
-  --color-slate-700: #334155;
-  --color-slate-800: #22334a;
-  --color-slate-900: #17263b;
+  --color-slate-200: var(--payteam-border);
+  --color-slate-300: var(--payteam-line);
+  --color-slate-500: var(--payteam-muted);
+  --color-slate-600: var(--payteam-muted);
+  --color-slate-700: var(--payteam-text);
+  --color-slate-800: var(--payteam-text);
+  --color-slate-900: var(--payteam-text);
   display: flex;
   flex-direction: column;
   max-height: calc(var(--kyc-review-height) - 2px);
@@ -28,14 +27,14 @@
 .kyc-review-header, .kyc-review-footer { flex: none; }
 .kyc-review-body { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
 
-.kyc-review-attachment { color: #08766c; }
+.kyc-review-attachment { color: var(--payteam-link); }
 .kyc-review-attachment:hover { text-decoration: underline; }
-.kyc-review-attachment:focus-visible { outline: 2px solid #08766c; outline-offset: 2px; }
+.kyc-review-attachment:focus-visible { outline: 2px solid var(--payteam-focus); outline-offset: 2px; }
 
-.kyc-review-approve { border: 1px solid #08766c; background: #08766c; color: #fff; }
+.kyc-review-approve { border: 1px solid var(--payteam-success-action); background: var(--payteam-success-action); color: #fff; }
 .kyc-review-approve:not(:disabled):hover { background: #065f57; }
-.kyc-review-layout button.kyc-review-reject { border: 1px solid #cb4450; background: #fff; color: #a22637; }
-.kyc-review-reject:not(:disabled):hover { background: #fff1f2; }
+.kyc-review-layout button.kyc-review-reject { border: 1px solid var(--payteam-error); background: var(--payteam-surface); color: var(--payteam-error); }
+.kyc-review-reject:not(:disabled):hover { background: var(--payteam-error-bg); }
 
 @media (max-width: 639px) {
   .gw-form-dialog:has(> .kyc-review-layout) {

@@ -7,6 +7,17 @@ const daySeconds = 24 * hour;
 const dayMs = 24 * 60 * 60 * 1000;
 const indiaOffsetSeconds = 5.5 * hour; // Asia/Kolkata is UTC+5:30
 const MAX_RANGE_DAYS = 31;
+const gatewayCode = "SILVER_PG_5";
+const initiationEpoch = "UNIX_TIMESTAMP(initiated_at)";
+const unresolved = "status IN ('INITIATED', 'PENDING')";
+const addMoneyCohort = `gateway_code = '${gatewayCode}'
+       AND EXISTS (
+         SELECT 1 FROM payment_state_events AS event
+         WHERE event.payment_id = payment.id AND event.reason = 'PG5_ORDER_CREATED'
+           AND event.previous_state IS NULL AND event.new_state = 'INITIATED'
+       )`;
+const isoTime = seconds => new Date(Math.round(seconds * 1000)).toISOString();
+const pageSize = 20;
 
 /**
  * Reporting window: the last seven IST calendar days including today.
@@ -133,49 +144,109 @@ export function summarizeDaily(daily) {
  * Requests are bucketed by initiation date: a request initiated Monday that
  * succeeds Tuesday contributes to Monday.
  */
-export async function getAddMoneySummary({ startDate: from, endDate: to, operator } = {}, { now } = {}) {
+export async function getAddMoneySummary({ startDate: from, endDate: to, operator, period } = {}, { now = Date.now() / 1000 } = {}) {
   if (operator !== undefined) {
     throw new ApiError(400, "Operator filtering is unavailable for Add Money", [], "VALIDATION_ERROR");
   }
-  const { start, end, startDate, endDate } = getAnalyticsWindow({ startDate: from, endDate: to, now });
+  if ((period !== undefined && period !== "today" && period !== "custom") ||
+      (period === "today" && (from !== undefined || to !== undefined)) ||
+      (period === "custom" && (from === undefined || to === undefined))) throw invalidRange();
+  const today = period === "today";
+  const todayDate = dateFromDayIndex(istDayIndex(now));
+  const { start, end, startDate, endDate } = getAnalyticsWindow({
+    startDate: today ? todayDate : from, endDate: today ? todayDate : to, now,
+  });
+  const cutoff = period ? Math.min(end, now) : end;
+  const bucketSeconds = today ? hour : daySeconds;
+  const bucketColumn = today ? "hour_index" : "day_index";
+  const withinWindow = `${initiationEpoch} >= ? AND ${initiationEpoch} < ?`;
 
   const [rows] = await pool.execute(
     `SELECT
-      FLOOR((UNIX_TIMESTAMP(initiated_at) + ${indiaOffsetSeconds}) / ${daySeconds}) AS day_index,
+      FLOOR((${initiationEpoch} + ${indiaOffsetSeconds}) / ${bucketSeconds}) AS ${bucketColumn},
       COUNT(*) AS request_count,
       COUNT(CASE WHEN status = 'SUCCESS' THEN 1 END) AS successful_count,
       COUNT(CASE WHEN status = 'FAILED' THEN 1 END) AS failed_count,
       COUNT(CASE WHEN status = 'REVERSED' THEN 1 END) AS reversed_count,
-      COUNT(CASE WHEN status IN ('INITIATED', 'PENDING') THEN 1 END) AS unresolved_count,
+      COUNT(CASE WHEN ${unresolved} THEN 1 END) AS unresolved_count,
+      MIN(CASE WHEN ${unresolved} THEN ${initiationEpoch} END) AS oldest_unresolved,
       CAST(COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN wallet_credit_paise ELSE 0 END), 0) AS CHAR)
         AS successful_volume_paise
      FROM payment_transactions AS payment
-     WHERE gateway_code = 'SILVER_PG_5'
-       AND UNIX_TIMESTAMP(initiated_at) >= ?
-       AND UNIX_TIMESTAMP(initiated_at) < ?
-       AND EXISTS (
-         SELECT 1 FROM payment_state_events AS event
-         WHERE event.payment_id = payment.id AND event.reason = 'PG5_ORDER_CREATED'
-           AND event.previous_state IS NULL AND event.new_state = 'INITIATED'
-       )
-     GROUP BY day_index
-     ORDER BY day_index ASC`,
-    [start, end],
+     WHERE ${addMoneyCohort}
+       AND (${withinWindow}${today ? ` OR (${withinWindow})` : ""})
+     GROUP BY ${bucketColumn}
+     ORDER BY ${bucketColumn} ASC`,
+    today ? [start, cutoff, start - daySeconds, cutoff - daySeconds] : [start, cutoff],
   );
 
-  const daily = buildDailySeries(rows, { startDate, endDate });
-  const totals = summarizeDaily(daily);
+  const firstHour = istDayIndex(start) * 24;
+  const currentRows = today ? rows.filter(row => Number(row.hour_index) >= firstHour) : rows;
+  const hourly = today ? buildHourlySeries(currentRows, firstHour, cutoff - start) : undefined;
+  const hourlyTotals = today ? summarizeDaily(hourly) : undefined;
+  const daily = today ? [{
+    date: startDate, requestCount: hourlyTotals.topUpRequests, successfulCount: hourlyTotals.successfulRequests,
+    failedCount: hourlyTotals.failedRequests, reversedCount: hourlyTotals.reversedRequests,
+    unresolvedCount: hourlyTotals.unresolvedRequests, successfulVolumePaise: hourlyTotals.successfulVolumePaise,
+  }] : buildDailySeries(rows, { startDate, endDate });
+  const totals = hourlyTotals ?? summarizeDaily(daily);
   if (totals.topUpRequests !== totals.successfulRequests + totals.failedRequests +
     totals.reversedRequests + totals.unresolvedRequests) {
     throw new Error("Add Money reporting cohort contains an unclassified payment status");
   }
 
+  const unresolvedStarts = currentRows.filter(row => row.oldest_unresolved != null).map(row => Number(row.oldest_unresolved));
+  const oldest = Math.min(...unresolvedStarts);
+  // The cutoff selects requests. Status and principal come from the current payment rows.
+  const baseline = today ? rows.filter(row => Number(row.hour_index) < firstHour)
+    .reduce((sum, row) => sum + BigInt(row.successful_volume_paise), 0n) : undefined;
   return {
     window: { startDate, endDate, timezone: "Asia/Kolkata", start, end },
     totals,
     daily,
-    gatewayPerformance: [{ code: "SILVER_PG_5", name: "Silver PG 5", totals }],
+    gatewayPerformance: [{ code: gatewayCode, name: "Silver PG 5", totals }],
     operatorAttribution: "unavailable",
+    ...(period && { asOf: isoTime(now), oldestUnresolvedAt: Number.isFinite(oldest) ? isoTime(oldest) : null }),
+    ...(today && { hourly, comparison: {
+      basis: "latest-status-matched-request-cohorts", yesterdayCutoff: isoTime(cutoff - daySeconds),
+      yesterdaySuccessfulVolumePaise: String(baseline),
+    } }),
+  };
+}
+
+function buildHourlySeries(rows, firstHour, elapsed) {
+  const byHour = new Map(rows.map(row => [Number(row.hour_index) - firstHour, row]));
+  return Array.from({ length: Math.min(24, Math.floor(elapsed / hour) + 1) }, (_, index) => {
+    const row = byHour.get(index);
+    return {
+      hour: index, requestCount: toCount(row?.request_count), successfulCount: toCount(row?.successful_count),
+      failedCount: toCount(row?.failed_count), reversedCount: toCount(row?.reversed_count),
+      unresolvedCount: toCount(row?.unresolved_count), successfulVolumePaise: String(row?.successful_volume_paise ?? "0"),
+    };
+  });
+}
+
+export async function getUnresolvedAddMoneyRequests({ startDate, endDate, asOf, page = "1" } = {}, { now = Date.now() / 1000 } = {}) {
+  if (startDate === undefined || endDate === undefined || typeof asOf !== "string" ||
+      typeof page !== "string" || !/^[1-9]\d{0,5}$/.test(page)) throw invalidRange();
+  const reportTime = Date.parse(asOf) / 1000;
+  const { start, end } = getAnalyticsWindow({ startDate, endDate, now });
+  if (!Number.isFinite(reportTime) || isoTime(reportTime) !== asOf || reportTime > now || reportTime < start) throw invalidRange();
+  const currentPage = Number(page);
+  const [rows] = await pool.execute(
+    `SELECT request_id, status, ${initiationEpoch} AS initiated_epoch
+     FROM payment_transactions AS payment
+     WHERE ${addMoneyCohort} AND ${unresolved}
+       AND ${initiationEpoch} >= ? AND ${initiationEpoch} < ?
+     ORDER BY initiated_at ASC, id ASC
+     LIMIT ${pageSize + 1} OFFSET ${(currentPage - 1) * pageSize}`,
+    [start, Math.min(end, reportTime)],
+  );
+  return {
+    page: currentPage, hasMore: rows.length > pageSize,
+    requests: rows.slice(0, pageSize).map(row => ({
+      requestId: row.request_id, status: row.status, initiatedAt: isoTime(Number(row.initiated_epoch)),
+    })),
   };
 }
 

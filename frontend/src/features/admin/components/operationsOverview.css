@@ -1,9 +1,9 @@
-﻿.ops-overview {
+.ops-overview {
   --ops-ink: var(--ad-ink, var(--ink));
-  --ops-muted: var(--ad-muted, var(--muted));
-  --ops-accent: var(--color-teal-700);
-  --ops-good: var(--color-emerald-700);
-  --ops-warning: var(--color-amber-800);
+  --ops-muted: var(--ad-muted, var(--muted-foreground));
+  --ops-accent: var(--payteam-link);
+  --ops-good: var(--payteam-success);
+  --ops-warning: var(--payteam-pending);
   --ops-rule: var(--ad-track, var(--line));
   display: grid;
   gap: .8rem;
@@ -12,10 +12,8 @@
   container-type: inline-size;
 }
 
-.gw[data-theme="dark"] .ops-overview {
-  --ops-accent: var(--color-teal-300);
-  --ops-good: var(--color-emerald-300);
-  --ops-warning: var(--color-amber-300);
+.gw[data-theme="light"] .ops-overview {
+  --ops-accent: var(--color-teal-700);
 }
 
 .ops-overview :is(h1, h2, h3, p, dl, dd, figure) { margin: 0; }
@@ -42,7 +40,7 @@
 }
 button.ops-control, .ops-info button { cursor: pointer; }
 button.ops-control:hover { border-color: var(--ops-accent); }
-.ops-overview :is(a, button):focus-visible { outline: 2px solid var(--ops-accent); outline-offset: 3px; }
+.ops-overview :is(a, button):focus-visible { outline: 2px solid var(--payteam-focus); outline-offset: 3px; }
 .ops-badge {
   display: inline-flex;
   align-items: center;
@@ -84,6 +82,7 @@ button.ops-control:hover { border-color: var(--ops-accent); }
   background: color-mix(in srgb, currentColor 20%, transparent);
 }
 .ops-icon--amber { color: var(--ops-warning); }
+.ops-icon--mint { color: var(--ops-good); }
 .ops-info { position: relative; color: var(--ops-muted); }
 .ops-info button { display: grid; width: 1.45rem; height: 1.45rem; place-items: center; border-radius: .3rem; }
 .ops-info [role="tooltip"] {

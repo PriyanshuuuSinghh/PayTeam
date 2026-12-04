@@ -1,10 +1,10 @@
 /* Account dropdown is portalled; theme is passed explicitly from the customer shell. */
 .ptg-account-menu[data-slot="dropdown-menu-content"] {
-  --ptg-menu-ink:#101d39;
-  --ptg-menu-muted:#435779;
+  --ptg-menu-ink:var(--payteam-text);
+  --ptg-menu-muted:var(--payteam-muted);
   --ptg-menu-hover:linear-gradient(145deg,#ffffffd9,#d6e5fb);
-  --ptg-menu-line:#819cc445;
-  --ptg-menu-danger:#a32c46;
+  --ptg-menu-line:var(--payteam-border);
+  --ptg-menu-danger:var(--payteam-error);
   width: min(288px, calc(100vw - 24px));
   min-width:0;
   padding:8px;
@@ -18,11 +18,7 @@
 }
 .ptg-account-menu[data-slot="dropdown-menu-content"][data-theme="dark"] {
   color-scheme:dark;
-  --ptg-menu-ink:#eff5ff;
-  --ptg-menu-muted:#b9c9e6;
   --ptg-menu-hover:linear-gradient(145deg,#526e96,#31486b);
-  --ptg-menu-line:#a6c8ff40;
-  --ptg-menu-danger:#ffadb8;
   background:radial-gradient(ellipse at 0% 0%,#a6c8ff26,transparent 60%),linear-gradient(145deg,#354e71,#1c3052);
   border-color:#a6c8ff60;
   box-shadow:inset 0 1px 2px #c1d9ff55,0 12px 30px #07132699;
@@ -51,7 +47,7 @@
 .ptg-account-menu .ptg-account-signout,
 .ptg-account-menu .ptg-account-signout:is(:hover,:focus-visible,[data-highlighted]) {color:var(--ptg-menu-danger);}
 .ptg-account-menu .ptg-account-signout svg {color:inherit;}
-.gw:not(.gw-admin-shell) .ptg-account-trigger[data-popup-open] {outline:2px solid #4388ed;outline-offset:2px;}
+.gw:not(.gw-admin-shell) .ptg-account-trigger[data-popup-open] {outline:2px solid var(--payteam-focus);outline-offset:2px;}
 
 /* Keep the original navigation padding, click transforms and shared Motion pill.
    Never animate grid-template-columns: doing so reflows every dashboard card

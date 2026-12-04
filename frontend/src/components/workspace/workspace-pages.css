@@ -1,27 +1,27 @@
 /* Existing forms, tables and review screens inherit workspace tokens. */
-.gw-internal:not(.gw-admin-shell[data-theme="dark"] .gw-internal) {
-  --color-slate-950:var(--ink);--color-slate-900:var(--ink);--color-slate-800:var(--ink);--color-slate-700:var(--ink);--color-slate-600:var(--muted);--color-slate-500:var(--muted);--color-slate-400:var(--muted);
+.gw-internal {
+  --color-slate-950:var(--ink);--color-slate-900:var(--ink);--color-slate-800:var(--ink);--color-slate-700:var(--ink);--color-slate-600:var(--muted-foreground);--color-slate-500:var(--muted-foreground);--color-slate-400:var(--muted-foreground);
   --color-slate-300:var(--grid);--color-slate-200:var(--line);--color-slate-100:var(--tint);--color-slate-50:var(--tint);
-  --color-blue-800:var(--mint-ink);--color-blue-700:var(--mint-ink);--color-blue-600:#147759;--color-blue-500:#24835f;--color-blue-100:var(--mint);--color-blue-50:var(--tint);
+  --color-blue-900:var(--payteam-link);--color-blue-800:var(--payteam-link);--color-blue-700:var(--payteam-link);--color-blue-600:var(--payteam-action);--color-blue-500:var(--payteam-focus);--color-blue-100:var(--payteam-selection);--color-blue-50:var(--payteam-subtle);
   --font-sans:"Manrope Variable",sans-serif;
 }
 .gw-internal {padding:clamp(3px,1vw,16px)}
-.gw-internal :is(.bg-white,[data-slot="card"],.gw-reports>section) {background:var(--glass);color:var(--ink);border-color:var(--line);box-shadow:var(--shadow)}
+.gw-internal :is(.bg-white,[data-slot="card"],.gw-reports>section) {background:var(--payteam-panel);color:var(--ink);border-color:var(--line);box-shadow:var(--payteam-panel-shadow)}
+.gw[data-theme="light"] .gw-internal :is(.bg-white,[data-slot="card"],.gw-reports>section) {border-color:var(--payteam-panel-rim)}
+.gw-internal .admin-glass-card.bg-white {background:var(--glass);box-shadow:var(--shadow)}
 .gw-internal :is(input,select,textarea).bg-white,.gw-internal select option {background:var(--sheet);color:var(--ink)}
 .gw-internal [class*="bg-[#f8fafc]"] {background:transparent;min-height:0}
 .gw-internal [class*="bg-[#fafbff]"] {background:var(--tint)}
-.gw-internal [class*="text-[#354875]"] {color:var(--muted)}
+.gw-internal [class*="text-[#354875]"] {color:var(--muted-foreground)}
 .gw-internal :is([role="dialog"],.fixed .bg-white) {background:var(--sheet)}
 .gw-internal table {border-collapse:collapse}
-.gw-internal .bg-linear-to-r {--tw-gradient-from:var(--green);--tw-gradient-to:#5eb28e}
+.gw-internal [aria-label="KYC step completion"] .bg-linear-to-r {--tw-gradient-from:var(--payteam-success);--tw-gradient-to:var(--payteam-success-action)}
 .gw-internal [aria-label="KYC step completion"] .h-full {animation:gw-bar .68s ease both;transform-origin:left}
 .gw-internal .text-white {color:white}
-.gw-internal:not(.gw-admin-shell[data-theme="dark"] .gw-internal) :is(.bg-blue-800,.bg-blue-700).text-white {background:#19694e}
-.gw[data-theme="dark"]:not(.gw-admin-shell) .gw-internal :is(.bg-blue-50,.bg-emerald-50,.bg-amber-50,.bg-rose-50,.bg-violet-50,.bg-orange-50,.bg-violet-100,.bg-emerald-100,.bg-indigo-50) {background:var(--tint);color:var(--ink)}
-.gw[data-theme="dark"]:not(.gw-admin-shell) .gw-internal :is(.text-emerald-700,.text-emerald-800,.text-rose-700,.text-amber-800,.text-violet-700,.text-blue-900) {color:var(--ink)}
+.gw-internal :is(.bg-blue-800,.bg-blue-700).text-white {background:var(--payteam-action)}
+.gw-internal :is(.bg-blue-800,.bg-blue-700,.bg-blue-600).text-white:hover:not(:disabled) {background:var(--payteam-action-hover)}
 .gw[data-theme="dark"] [data-tone="violet"] {color:#cc9af0}.gw[data-theme="dark"] [data-tone="green"] {color:#70d5a0}.gw[data-theme="dark"] [data-tone="aqua"] {color:#80c7ff}.gw[data-theme="dark"] [data-tone="amber"] {color:#f3c36b}
 .gw[data-theme="dark"] .gw-service svg {filter:none}
-.gw[data-theme="dark"] :focus-visible {outline-color:#87dfb5}
 @keyframes gw-bar {from {transform:scaleX(0)}to {transform:scaleX(1)}}
 @media(max-width:1140px) {
   .gw {padding:3vh 2vw}.gw-frame {height:94dvh;grid-template-columns:148px minmax(0,1fr)}
@@ -65,13 +65,14 @@
   min-height:0;
   padding:0;
   overflow:hidden;
+  background:var(--payteam-canvas);
 }
 /* The grid picks its final column width once. Only small sidebar details animate. */
 .gw.gw-admin-shell.gw-compact {grid-template-columns:70px minmax(0,1fr)}
 .gw-admin-shell > .gw-sidebar {
   padding-block:0 var(--gap);
-  background:var(--glass);
-  border-inline-end:1px solid var(--line);
+  background:var(--payteam-sidebar);
+  border-inline-end:1px solid var(--payteam-panel-rim);
 }
 .gw-admin-sidebar-top {
   display:flex;align-items:center;justify-content:space-between;gap:4px;
@@ -99,13 +100,14 @@
 .gw-admin-shell .gw-drawer:has(.gw-admin-nav) .gw-dialog-title {flex:none}
 .gw-admin-shell > .gw-header {
   padding-inline:clamp(12px,2vw,30px);
-  background:var(--glass);
-  border-bottom:1px solid var(--line);
+  background:var(--payteam-header);
+  border-bottom:1px solid var(--payteam-panel-rim);
 }
 .gw-admin-shell > .gw-header .gw-brand {display:none}
+.gw-admin-shell .gw-orb {animation:none}
 .gw-admin-shell > .gw-main {
-  padding:clamp(10px,1.5vw,24px);
-  border:0;border-radius:0;background:none;box-shadow:none;
+  padding:25px clamp(16px,2.4vw,35px) 20px;
+  border:0;border-radius:0;background:var(--payteam-workspace-layer);box-shadow:var(--payteam-workspace-shadow);
   overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
 }
 .gw-admin-shell > .gw-main [id][tabindex="-1"] {
@@ -125,6 +127,8 @@
 .gw-admin-shell .gw-panel,
 .gw-admin-shell .gw-dialog::backdrop,
 .gw-admin-shell .gw-form-dialog::backdrop {backdrop-filter:none}
+.gw-admin-shell .gw-panel {background:var(--payteam-panel);border-color:var(--payteam-panel-rim);box-shadow:var(--payteam-panel-shadow)}
+.gw-admin-shell[data-theme="light"] :is(.gw-header,.gw-admin-sidebar-top,.gw-admin-sidebar-footer) :is(.gw-logo,.gw-round,.gw-search,.gw-chip) {border-color:var(--payteam-panel-rim)}
 @media(max-width:900px) {
   .gw.gw-admin-shell,.gw.gw-admin-shell.gw-compact {
     --admin-header-height:68px;
@@ -135,6 +139,7 @@
 @media(max-width:650px) {
   .gw.gw-admin-shell {--admin-header-height:64px}
   .gw-admin-shell > .gw-header {height:var(--admin-header-height);padding-inline:12px}
+  .gw-admin-shell > .gw-main {padding:18px 12px}
 }
 
 .gw-form-dialog {margin:auto;width:min(512px,calc(100vw - 24px));max-height:88dvh;overflow:auto;border:1px solid var(--line);border-radius:18px;background:var(--sheet);color:var(--ink);box-shadow:0 16px 60px #19202d55}

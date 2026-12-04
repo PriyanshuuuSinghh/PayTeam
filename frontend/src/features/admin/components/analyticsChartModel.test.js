@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildOutcomeGeometry,
-  buildVolumeGeometry,
+  buildVolumeBars,
   chartTickIndices,
   formatDayLabel,
   formatInrPaise,
   maxVolumePaise,
+  volumeDelta,
 } from "./analyticsChartModel.js";
 
 const day = (date, {
@@ -39,49 +39,29 @@ test("volume geometry puts the period peak at the top and zero on the baseline",
     day("2026-11-22", { successfulVolumePaise: "1000000" }),
     day("2026-11-23", { successfulVolumePaise: "500000" }),
   ];
-  const geometry = buildVolumeGeometry(series, { width: 600, height: 160, top: 10, bottom: 20 });
+  const geometry = buildVolumeBars(series, { width: 600, height: 160, top: 10, bottom: 20, ceiling: 1000000n });
 
   assert.equal(maxVolumePaise(series), 1000000n);
-  assert.equal(geometry.max, 1000000n);
-  assert.equal(geometry.points[0].y, geometry.baseline);
-  assert.equal(geometry.points[1].y, 10);
-  assert.ok(geometry.points[2].y > geometry.points[1].y);
-  assert.ok(geometry.points[2].y < geometry.baseline);
-  assert.match(geometry.line, /^M /);
-  assert.match(geometry.area, / Z$/);
+  assert.equal(geometry.bars[0].y, geometry.baseline);
+  assert.equal(geometry.bars[1].y, 10);
+  assert.equal(geometry.bars[2].height, geometry.bars[1].height / 2);
+  assert.ok(geometry.bars[1].x + geometry.bars[1].width < geometry.bars[2].x);
 });
 
 test("an all-zero volume period stays flat on the baseline", () => {
-  const geometry = buildVolumeGeometry([
+  const geometry = buildVolumeBars([
     day("2026-11-21"),
     day("2026-11-22"),
-  ], { height: 160, top: 10, bottom: 20 });
+  ], { width: 600, height: 160, top: 10, bottom: 20, ceiling: 4n });
 
-  assert.equal(geometry.max, 0n);
-  for (const point of geometry.points) assert.equal(point.y, geometry.baseline);
+  for (const bar of geometry.bars) assert.equal(bar.y, geometry.baseline);
 });
 
-test("outcome bars stack successful, failed-or-reversed and unresolved without overlap", () => {
-  const series = [
-    day("2026-11-21", {
-      requestCount: 5, successfulCount: 2, failedCount: 1, reversedCount: 1, unresolvedCount: 1,
-    }),
-    day("2026-11-22"),
-  ];
-  const geometry = buildOutcomeGeometry(series, { height: 160, top: 10, bottom: 20 });
-
-  assert.equal(geometry.peak, 5);
-  assert.equal(geometry.scaleMax, 5);
-  const [busy, empty] = geometry.bars;
-  assert.equal(empty.rects.length, 0);
-  assert.deepEqual(busy.rects.map((rect) => rect.key), ["successful", "failed", "unresolved"]);
-  assert.equal(busy.rects.reduce((sum, rect) => sum + rect.value, 0), busy.total);
-
-  // Each segment sits directly above the previous one, bottom-up.
-  let cursor = geometry.baseline;
-  for (const rect of busy.rects) {
-    assert.ok(Math.abs(rect.y + rect.height - cursor) < 1e-9);
-    cursor = rect.y;
-  }
-  assert.ok(Math.abs(cursor - (geometry.baseline - geometry.plotHeight)) < 1e-9);
+test("compares integer paise and displays positive, negative, flat, and unavailable comparisons", () => {
+  assert.deepEqual(volumeDelta("8425000", "7502226"), { text: "↑ 12.3%", tone: "up", comparable: true });
+  assert.deepEqual(volumeDelta("7502226", "8425000"), { text: "↓ 11.0%", tone: "down", comparable: true });
+  assert.deepEqual(volumeDelta("8425000", "8425000"), { text: "No change", tone: "neutral", comparable: true });
+  assert.equal(volumeDelta("1", "0").tone, "neutral");
+  assert.equal(volumeDelta("1", null).tone, "neutral");
+  assert.equal(volumeDelta("9007199254740994", "9007199254740993").text, "↑ <0.1%");
 });
