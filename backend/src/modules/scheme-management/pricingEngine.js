@@ -21,8 +21,6 @@ function calculateRule(amountPaise, rule) {
 function calculatePricing(amountPaise, { charge, cashback, instantCharge, coinsMultiplier }) {
   const chargePaise = calculateRule(amountPaise, charge);
   const cashbackPaise = calculateRule(amountPaise, cashback);
-  // Compatibility field only; PayTeam no longer computes commission.
-  const commissionPaise = 0n;
   const instantChargePaise = calculateRule(amountPaise, instantCharge ?? { type: "disabled" });
   return {
     currency: "INR",
@@ -31,7 +29,7 @@ function calculatePricing(amountPaise, { charge, cashback, instantCharge, coinsM
     coinsMultiplier,
     coinsEarned: calculateCoins(amountPaise, coinsMultiplier),
     chargePaise: chargePaise.toString(),
-    commissionPaise: commissionPaise.toString(),
+    commissionPaise: "0", // Legacy response contract only; no commission calculation.
     instantChargePaise: instantChargePaise.toString(),
     cashbackPaise: cashbackPaise.toString(),
     payablePaise: (amountPaise + chargePaise).toString(),
@@ -53,7 +51,6 @@ function calculateWalletLoadPricing(amountPaise, configuration, settlementType) 
   const result = calculatePricing(amountPaise, {
     ...configuration,
     cashback: { type: "disabled" },
-    commission: { type: "disabled" },
     instantCharge: settlementType === "INSTANT" ? configuration.instantCharge : null,
   });
   const deductions = BigInt(result.chargePaise) + BigInt(result.instantChargePaise);

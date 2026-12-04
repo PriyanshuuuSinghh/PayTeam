@@ -5,8 +5,8 @@ export function createPg5SettlementWorker({ repository, service, intervalMs = 30
   const cursors = { verify: "0", release: "0" };
   let stopped = true, timer, running = null;
   function report(kind, error) {
-    const code = typeof error?.code === "string" && /^(?:PG5_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_JOB_ERROR";
-    try { onError("[PayTeam PG5 settlement worker]", { kind, code }); } catch { /* reporting must not stop processing */ }
+    const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_JOB_ERROR";
+    try { onError("[PayTeam pay-in settlement worker]", { kind, code }); } catch { /* reporting must not stop processing */ }
   }
   async function batch(kind) {
     let rows;

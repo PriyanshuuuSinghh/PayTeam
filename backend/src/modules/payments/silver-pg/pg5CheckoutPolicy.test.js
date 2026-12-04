@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod, requiredInstantReserve } from "./pg5CheckoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod } from "./pg5CheckoutPolicy.js";
 const env={PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED:"true",PAYTEAM_PG5_MIN_AMOUNT:"10",PAYTEAM_PG5_MAX_AMOUNT:"5000",PAYTEAM_PG5_T1_MIN_DELAY_HOURS:"24",PAYTEAM_PG5_PROVIDER_MODE_MAP:'{"actual-upi-mode":"UPI","actual-card-mode":"RUPAY"}'};
 const policy=readCheckoutPolicy(env);
 const methods=[{operator:{code:"UPI"},walletCredit:"98.00"},{operator:{code:"RUPAY"},walletCredit:"95.00"}];
@@ -19,7 +19,6 @@ test("every enabled checkout method must have a published price and actual mode 
  assert.equal(resolveVerifiedMethod(snapshot,"actual-card-mode"),methods[1]);
  assert.equal(resolveVerifiedMethod(snapshot,"unknown"),null);
  assert.equal(resolveVerifiedMethod(snapshot,"ACTUAL-CARD-MODE"),null);
- assert.equal(requiredInstantReserve(methods),9800n);
 });
 test("historical initiation-only orders are recognized but never matched to new settlement policy",()=>{
  const old={policy:LEGACY_HOSTED_POLICY,settlementType:"INSTANT",methods};

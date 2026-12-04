@@ -6,9 +6,8 @@ import { requireAuth } from "../../../middlewares/auth.middleware.js";
 import ApiError from "../../../utils/ApiError.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
-import { createSilverPg5Provider } from "./silverPg5.provider.js";
-import { createSilverPg5Repository } from "./silverPg5.repository.js";
-import { createSilverPg5Service } from "./silverPg5.service.js";
+import { createPayinService } from "../payin.service.js";
+import { getPayinGateway } from "../payinGateways.js";
 import { SETTLEMENT_TYPES } from "./pg5CheckoutPolicy.js";
 
 // Shared Redis, not an in-memory limiter: multiple app instances must observe
@@ -32,8 +31,7 @@ function createPg5Throttle({ getClient = getRedisClient, getPrefix = () => getRe
 }
 
 function createSilverPg5Router({
-  service = createSilverPg5Service({ repository: createSilverPg5Repository(pool),
-    provider: createSilverPg5Provider() }),
+  service = createPayinService(pool),
   throttle = createPg5Throttle(),
 } = {}) {
   const router = Router();
@@ -43,23 +41,28 @@ function createSilverPg5Router({
   router.get("/add-money/overview", asyncHandler(async (req, res) => {
     res.status(200).json(new ApiResponse(200, await service.overview({ userId: req.user.id })));
   }));
+  router.get("/add-money/gateways", asyncHandler(async (req, res) => {
+    res.status(200).json(new ApiResponse(200, await service.listGateways({ userId: req.user.id })));
+  }));
   router.post("/add-money/preview", asyncHandler(async (req, res) => {
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
-        Object.keys(req.body).length !== 2 || typeof req.body.amount !== "string" || !SETTLEMENT_TYPES.has(req.body.settlementType)) {
+        Object.keys(req.body).some(key => !["amount", "settlementType", "gatewayCode"].includes(key)) ||
+        (req.body.gatewayCode !== undefined && !getPayinGateway(req.body.gatewayCode)) || typeof req.body.amount !== "string" || !SETTLEMENT_TYPES.has(req.body.settlementType)) {
       throw new ApiError(400, "Amount and settlement type are required", [], "PG5_INVALID_REQUEST");
     }
     await throttle(req.user.id, "preview");
-    res.status(200).json(new ApiResponse(200, await service.preview({ userId: req.user.id, amount: req.body.amount, settlementType: req.body.settlementType })));
+    res.status(200).json(new ApiResponse(200, await service.preview({ userId: req.user.id, amount: req.body.amount, settlementType: req.body.settlementType, ...(req.body.gatewayCode === undefined ? {} : { gatewayCode: req.body.gatewayCode }) })));
   }));
   router.post("/add-money", asyncHandler(async (req, res) => {
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
-        Object.keys(req.body).length !== 3 || typeof req.body.amount !== "string" || !SETTLEMENT_TYPES.has(req.body.settlementType) ||
+        Object.keys(req.body).some(key => !["amount", "settlementType", "pricingFingerprint", "gatewayCode"].includes(key)) ||
+        (req.body.gatewayCode !== undefined && !getPayinGateway(req.body.gatewayCode)) || typeof req.body.amount !== "string" || !SETTLEMENT_TYPES.has(req.body.settlementType) ||
         typeof req.body.pricingFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(req.body.pricingFingerprint)) {
       throw new ApiError(400, "Amount and accepted pricing preview are required", [], "PG5_INVALID_REQUEST");
     }
     await throttle(req.user.id, "initiate");
     const data = await service.initiate({ userId: req.user.id, amount: req.body.amount,
-      idempotencyKey: req.get("Idempotency-Key"), pricingFingerprint: req.body.pricingFingerprint, settlementType: req.body.settlementType });
+      idempotencyKey: req.get("Idempotency-Key"), pricingFingerprint: req.body.pricingFingerprint, settlementType: req.body.settlementType, ...(req.body.gatewayCode === undefined ? {} : { gatewayCode: req.body.gatewayCode }) });
     const status = data.replayed ? 200 : 201;
     res.status(status).json(new ApiResponse(status, data));
   }));

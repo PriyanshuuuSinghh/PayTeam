@@ -23,7 +23,7 @@ function createMysqlPaymentRepository(db = pool) {
     }
   }
 
-  async function findSchemeConfiguration({ userId, serviceCode, operator, includeCommissions }) {
+  async function findSchemeConfiguration({ userId, serviceCode, operator }) {
     const [rows] = await db.execute(
       `SELECT s.id AS schemeId, c.id AS configurationId, c.configuration_version AS configurationVersion,
               c.service_charge_type AS serviceChargeType, CAST(c.service_charge_value AS CHAR) AS serviceChargeValue,
@@ -48,14 +48,6 @@ function createMysqlPaymentRepository(db = pool) {
       serviceCharge: { type: row.serviceChargeType, value: row.serviceChargeValue },
       instantCharge: row.instantChargeType === null ? null : { type: row.instantChargeType, value: row.instantChargeValue },
     };
-    if (includeCommissions) {
-      const [rates] = await db.execute(
-        `SELECT hierarchy_level AS hierarchyLevel, rate_type AS type, CAST(rate_value AS CHAR) AS value
-           FROM scheme_commission_rates WHERE configuration_id = ? ORDER BY hierarchy_level`,
-        [row.configurationId],
-      );
-      result.commissions = rates;
-    }
     return result;
   }
 
@@ -258,8 +250,7 @@ function createMysqlPaymentRepository(db = pool) {
       );
       return rows[0] || null;
     },
-    async findSafeConfigurationForUser(args) { return findSchemeConfiguration({ ...args, includeCommissions: false }); },
-    async findApplicableConfiguration(args) { return findSchemeConfiguration({ ...args, includeCommissions: true }); },
+    async findSafeConfigurationForUser(args) { return findSchemeConfiguration(args); },
     async setApplicableConfiguration({ schemeId, serviceCode, operator, configuration, createdBy }) {
       return transaction(async (connection) => {
         const [scheme] = await connection.execute("SELECT id FROM schemes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE", [schemeId]);
@@ -277,9 +268,6 @@ function createMysqlPaymentRepository(db = pool) {
           [schemeId, mapping[0].id, nextVersion, configuration.serviceCharge.type, configuration.serviceCharge.value,
             configuration.instantCharge?.type || null, configuration.instantCharge?.value || null, createdBy],
         );
-        for (const rate of configuration.commissions) {
-          await connection.execute("INSERT INTO scheme_commission_rates (configuration_id, hierarchy_level, rate_type, rate_value) VALUES (?, ?, ?, ?)", [created.insertId, rate.hierarchyLevel, rate.type, rate.value]);
-        }
         return { schemeId, serviceCode, operator, configurationId: created.insertId, configurationVersion: nextVersion, configuration };
       });
     },
@@ -488,36 +476,6 @@ function createMysqlPaymentRepository(db = pool) {
         return updated[0];
       });
     },
-    async listEligibleAncestors({ userId, hierarchyLevels = [] }) {
-      const wantedLevels = [...new Set(hierarchyLevels.map(Number))];
-      if (wantedLevels.some((n) => !Number.isSafeInteger(n) || n < 1)) throw invalid("Invalid eligible hierarchy levels", "HIERARCHY_CONFIGURATION_INVALID");
-      const [rows] = await db.execute(
-        `WITH RECURSIVE ancestors AS (
-           SELECT parent.id, parent.parent_id, parent.role_id, child.role_id AS child_role_id, 1 AS hierarchy_level,
-                  (rh.parent_role_id IS NOT NULL) AS edge_valid,
-                  CAST(CONCAT('/', child.id, '/', parent.id, '/') AS CHAR(4096)) AS id_path,
-                  (child.id = parent.id) AS cycle_found
-             FROM users child JOIN users parent ON parent.id = child.parent_id
-             LEFT JOIN role_hierarchy rh ON rh.parent_role_id = parent.role_id AND rh.child_role_id = child.role_id
-            WHERE child.id = ?
-           UNION ALL
-           SELECT parent.id, parent.parent_id, parent.role_id, a.role_id, a.hierarchy_level + 1,
-                  (rh.parent_role_id IS NOT NULL),
-                  CONCAT(a.id_path, parent.id, '/'),
-                  (LOCATE(CONCAT('/', parent.id, '/'), a.id_path) > 0)
-             FROM ancestors a JOIN users parent ON parent.id = a.parent_id
-             LEFT JOIN role_hierarchy rh ON rh.parent_role_id = parent.role_id AND rh.child_role_id = a.role_id
-            WHERE a.cycle_found = 0 AND a.hierarchy_level < 128
-         ) SELECT id, parent_id, role_id, hierarchy_level, edge_valid, cycle_found FROM ancestors ORDER BY hierarchy_level`,
-        [userId],
-      );
-      if (rows.some((row) => !row.edge_valid || row.cycle_found)) throw invalid("User hierarchy could not be verified", "HIERARCHY_CONFIGURATION_INVALID");
-      if (Number(rows.at(-1)?.hierarchy_level) === 128 && rows.at(-1)?.parent_id != null) {
-        throw invalid("User hierarchy exceeds the supported verification depth", "HIERARCHY_CONFIGURATION_INVALID");
-      }
-      const selected = rows.filter((row) => wantedLevels.includes(Number(row.hierarchy_level)));
-      return { eligibilityResolved: true, ancestors: selected.map((row) => ({ userId: row.id, roleId: row.role_id, hierarchyLevel: Number(row.hierarchy_level) })) };
-    },
     async updateSettlement(requestId, { status, amountPaise, evidenceType, evidenceReference, gateway = "PREMIUM_PG_3", providerSettlementReference = null }) {
       const allowed = ["SETTLEMENT_PENDING", "SETTLED", "SETTLEMENT_FAILED", "UNCONFIRMED"];
       if (!allowed.includes(status)) throw invalid("Invalid settlement status", "SETTLEMENT_STATUS_INVALID");
@@ -537,42 +495,6 @@ function createMysqlPaymentRepository(db = pool) {
           [rows[0].id, gateway, providerSettlementReference, fingerprint, nextSettlementStatus === "SETTLED" ? "SETTLED" : nextSettlementStatus === "SETTLEMENT_FAILED" ? "FAILED" : nextSettlementStatus === "SETTLEMENT_PENDING" ? "PENDING" : "UNKNOWN", amount, evidenceType || "INTERNAL", evidenceReference || null],
         );
         return { request_id: requestId, settlement_status: nextSettlementStatus, payment_status: rows[0].paymentStatus };
-      });
-    },
-    async postWalletLedgerCommissionsAtomically({ requestId, walletCreditPaise }) {
-      const credit = String(walletCreditPaise ?? "");
-      if (!/^\d+$/.test(credit) || BigInt(credit) <= 0n) throw invalid("An approved wallet credit amount in paise is required", "WALLET_CREDIT_AMOUNT_INVALID");
-      return transaction(async (connection) => {
-        const [rows] = await connection.execute("SELECT * FROM payment_transactions WHERE request_id = ? FOR UPDATE", [requestId]);
-        const payment = rows[0];
-        if (!payment || payment.operation !== "ADD_MONEY_DIAMOND_4" || payment.status !== "SUCCESS" || payment.settlement_status !== "SETTLED") throw invalid("Wallet and commission posting requires a settled Add Money transaction", "PAYMENT_NOT_SETTLED");
-        const [already] = await connection.execute("SELECT id, entry_type, amount_paise, posting_key, source_type FROM wallet_ledger_entries WHERE source_request_id = ?", [requestId]);
-        const charges = parseJson(payment.charges_snapshot) || {};
-        const payableCommissions = (charges.commissions || []).filter((item) => String(item.amountPaise) !== "0");
-        if (already.length) {
-          const principal = already.find((entry) => entry.source_type === "ADD_MONEY");
-          if (!principal || String(principal.amount_paise) !== credit || already.length !== 1 + payableCommissions.length) throw invalid("Financial posting record is incomplete or conflicts with replay", "FINANCIAL_POSTING_CONFLICT");
-          return { duplicate: true, request_id: requestId };
-        }
-        const ownerWalletId = await getActiveWallet(connection, payment.user_id);
-        const walletCreditKey = digest(`${requestId}:wallet-credit:${payment.user_id}`);
-        await connection.execute("INSERT INTO wallet_ledger_entries (wallet_id, user_id, entry_type, amount_paise, source_type, source_request_id, posting_key) VALUES (?, ?, 'CREDIT', ?, 'ADD_MONEY', ?, ?)", [ownerWalletId, payment.user_id, credit, requestId, walletCreditKey]);
-        await connection.execute("UPDATE wallets SET balance_paise = balance_paise + ? WHERE id = ?", [credit, ownerWalletId]);
-        for (const commission of charges.commissions || []) {
-          const amount = String(commission.amountPaise || "");
-          const payeeId = commission.userId;
-          const level = Number(commission.hierarchyLevel);
-          if (!/^\d+$/.test(amount) || !/^\d+$/.test(String(payeeId)) || String(payeeId) === String(payment.initiator_user_id) || !Number.isSafeInteger(level) || level < 1 || !payment.scheme_configuration_id) {
-            throw invalid("Stored commission attribution is incomplete", "COMMISSION_POSTING_INVALID");
-          }
-          if (BigInt(amount) === 0n) continue;
-          const commissionWalletId = await getActiveWallet(connection, payeeId);
-          const postingKey = digest(`${requestId}:commission:${payeeId}:${level}`);
-          await connection.execute("INSERT INTO hierarchy_commission_entries (payee_user_id, configuration_id, hierarchy_level, amount_paise, source_request_id, posting_key) VALUES (?, ?, ?, ?, ?, ?)", [payeeId, payment.scheme_configuration_id, level, amount, requestId, postingKey]);
-          await connection.execute("INSERT INTO wallet_ledger_entries (wallet_id, user_id, entry_type, amount_paise, source_type, source_request_id, posting_key) VALUES (?, ?, 'CREDIT', ?, 'HIERARCHY_COMMISSION', ?, ?)", [commissionWalletId, payeeId, amount, requestId, digest(`${postingKey}:ledger`)]);
-          await connection.execute("UPDATE wallets SET balance_paise = balance_paise + ? WHERE id = ?", [amount, commissionWalletId]);
-        }
-        return { duplicate: false, request_id: requestId };
       });
     },
     async listBeneficiaries({ userId }) {
@@ -834,12 +756,6 @@ function transitionSettlement(current, incoming) {
   if (["SETTLED", "SETTLEMENT_FAILED"].includes(current)) return current;
   if (incoming === "UNCONFIRMED") return current;
   return incoming;
-}
-async function getActiveWallet(connection, userId) {
-  await connection.execute("INSERT INTO wallets (user_id, currency) VALUES (?, 'INR') ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)", [userId]);
-  const [rows] = await connection.execute("SELECT id, status FROM wallets WHERE user_id = ? AND currency = 'INR' FOR UPDATE", [userId]);
-  if (!rows[0] || rows[0].status !== "ACTIVE") throw invalid("Wallet is unavailable for financial posting", "WALLET_UNAVAILABLE");
-  return rows[0].id;
 }
 function guardDatabaseErrors(raw) {
   const guarded = {

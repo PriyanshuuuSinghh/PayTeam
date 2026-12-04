@@ -75,7 +75,4 @@ function resolveVerifiedMethod(snapshot, mode) {
   const methods = snapshot.methods.filter(x=>x.operator.code===matches[0].operatorCode);
   return methods.length===1 ? methods[0] : null;
 }
-function requiredInstantReserve(methods) {
-  return methods.reduce((max,m)=>{const n=parsePaise(m.walletCredit);return n>max?n:max;},0n);
-}
-export { HOSTED_POLICY, LEGACY_HOSTED_POLICY, SETTLEMENT_TYPES, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod, requiredInstantReserve };
+export { HOSTED_POLICY, LEGACY_HOSTED_POLICY, SETTLEMENT_TYPES, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod };

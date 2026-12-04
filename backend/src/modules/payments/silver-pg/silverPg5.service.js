@@ -5,12 +5,16 @@ import { validateIdempotencyKey, hashIdempotencyPayload, assertIdempotencyPayloa
 import { formatPaise } from "./silverPg5.repository.js";
 import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, readCheckoutPolicy, enforceAmountLimits, validateHostedSelection, storedHostedCalculation } from "./pg5CheckoutPolicy.js";
 
-const GATEWAY = "SILVER_PG_5";
+import { getPayinGateway, payinPolicyEnv } from "../payinGateways.js";
 const unavailable = () => new ApiError(503, "Payment service is temporarily unavailable", [], "PG5_UNAVAILABLE");
 const uncertain = () => new ApiError(503, "Payment outcome is not confirmed. Do not create a replacement order; check the existing transaction", [], "PG5_RECONCILIATION_REQUIRED");
 const noPayment = () => new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
 
-function createSilverPg5Service({ repository, calculator = repository, provider, requestId = randomUUID, env = process.env }) {
+function createSilverPg5Service({ repository, calculator = repository, provider, requestId = randomUUID, env = process.env, gatewayCode = "SILVER_PG_5" }) {
+  const gateway = getPayinGateway(gatewayCode);
+  if (!gateway) throw unavailable();
+  const GATEWAY = gateway.code;
+  const policyEnv = payinPolicyEnv(GATEWAY, env);
   async function get(userId, reference) {
     validateOwner(userId);
     if (typeof reference !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)) throw new ApiError(400, "Invalid payment reference");
@@ -35,7 +39,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
   async function preview({ userId, amount, settlementType }) {
     validateOwner(userId);
     const requestedAmount = formatPaise(parsePaise(amount));
-    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readCheckoutPolicy(env));
+    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readCheckoutPolicy(policyEnv));
     const calculation = await eligibleCalculation(userId, requestedAmount, settlementType);
     if (settlementType !== undefined) {
       if (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType) throw unavailable();
@@ -57,7 +61,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     const requestedAmount = formatPaise(parsePaise(amount));
     if (settlementType !== undefined) validateHostedSelection(requestedAmount, settlementType);
     const hash = hashIdempotencyPayload({ operation: settlementType === undefined ? "SILVER_PG5_ADD_MONEY_V1" : HOSTED_POLICY,
-      requestedAmount, currency: "INR", ...(settlementType === undefined ? {} : { settlementType, pricingFingerprint }) });
+      requestedAmount, currency: "INR", ...(GATEWAY === "SILVER_PG_5" ? {} : { gatewayCode: GATEWAY }), ...(settlementType === undefined ? {} : { settlementType, pricingFingerprint }) });
     const replay = await repository.findByKey(userId, idempotencyKey);
     if (replay) {
       const previous = storedHostedCalculation(replay);
@@ -71,7 +75,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       if (settlementType !== undefined && !storedHostedCalculation(replay)) throw unavailable();
       return project(replay, true, previous?.policy !== LEGACY_HOSTED_POLICY);
     }
-    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readCheckoutPolicy(env));
+    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readCheckoutPolicy(policyEnv));
     const calculation = await eligibleCalculation(userId, requestedAmount, settlementType);
     if (settlementType !== undefined && (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType)) throw unavailable();
     // Public HTTP initiation requires a fingerprint. Internal fixture callers may
@@ -95,10 +99,10 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       stage = "persist_initiation";
       return project(await repository.saveInitiation(userId, creation.payment.request_id, payment), false, true);
     } catch (error) {
-      const code = typeof error?.code === "string" && /^(?:PG5_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
-      console.error("[PayTeam PG5 initiation]", {
+      const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
+      console.error("[PayTeam pay-in initiation]", { gatewayCode: GATEWAY,
         requestId: creation.payment.request_id, stage, code,
-        ...(error?.name === "SilverPg5Error" ? error.details : {}),
+        ...(["SilverPg5Error", "NixaPayinError"].includes(error?.name) ? error.details : {}),
       });
       // Order was committed before the network call. Never automatically re-send
       // an ambiguous initiation; an order may already exist at NixaSoft.
@@ -126,7 +130,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       const verified = await provider.checkStatus({ requestId: row.request_id, orderId: row.provider_order_id, amount: formatPaise(row.payable_amount_paise) });
       return project(await repository.applyVerifiedStatus(userId, row.request_id, verified));
     } catch (error) {
-      if (recovering && error?.code === "PG5_ORDER_NOT_FOUND") {
+      if (recovering && error?.code === gateway.prefix + "_ORDER_NOT_FOUND") {
         const current = await get(userId, row.request_id);
         // Never mark failed or release reserved funding on a not-found response.
         if (current.status === "INITIATED" && !current.provider_order_id && !current.payment_link) {

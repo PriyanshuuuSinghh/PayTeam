@@ -4,8 +4,9 @@ import { parsePaise } from "../money.js";
 import { parsePricing } from "../../scheme-management/schemePricing.validator.js";
 import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
 import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod } from "./pg5CheckoutPolicy.js";
-import { availableFunding, reserveInstant, finishInstant, depositConfirmedFunding, recordT1Funding, validateFundingReference } from "./pg5Funding.js";
+import { availableFunding, finishInstant, recordT1Funding, validateFundingReference } from "./pg5Funding.js";
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
+import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "../payinGateways.js";
 
 const GATEWAY = "SILVER_PG_5";
 const PROVIDER_SETTLEMENT_POLICY = "PG5_PROVIDER_SETTLED_V1";
@@ -91,7 +92,13 @@ function buildPg5Calculation(schemeId, serviceId, operatorId, row, requestedAmou
   };
 }
 
-function createSilverPg5Repository(db, { env = process.env } = {}) {
+function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVER_PG_5", overviewAcrossGateways = false } = {}) {
+  const gateway = getPayinGateway(gatewayCode);
+  if (!gateway) throw unavailable();
+  const { code: GATEWAY, service: SERVICE, endpoint } = gateway;
+  const policyEnv = payinPolicyEnv(GATEWAY, env);
+  const overviewCodes = overviewAcrossGateways ? gatewayCodes : [GATEWAY];
+  const overviewPlaceholders = overviewCodes.map(() => "?").join(", ");
   async function transaction(work) {
     const connection = await db.getConnection();
     let reusable = true;
@@ -117,6 +124,7 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
   }
 
   async function resolvePricing(connection, schemeId, requestedAmount) {
+    if (GATEWAY !== "SILVER_PG_5") throw pricingChanged();
     // The assigned, active scheme is mandatory; never fall back to another scheme.
     // This gateway-wide operator does not guess the eventual card/UPI method.
     const [rows] = await connection.execute(`SELECT CAST(service.id AS CHAR) AS serviceId,
@@ -135,10 +143,11 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
     return buildPg5Calculation(schemeId, serviceId, operatorId, row, requestedAmount);
   }
 
-  async function resolveHostedPricing(connection, schemeId, requestedAmount, settlementType) {
-    const amountPaise = validateHostedSelection(requestedAmount, settlementType);
-    const checkoutPolicy = readCheckoutPolicy(env);
-    enforceAmountLimits(amountPaise, checkoutPolicy);
+  async function resolveHostedPricing(connection, schemeId, requestedAmount, settlementType, { ratesOnly = false } = {}) {
+    const amountPaise = ratesOnly ? null : validateHostedSelection(requestedAmount, settlementType);
+    const checkoutPolicy = readCheckoutPolicy(policyEnv);
+    if (checkoutPolicy.t1MinimumDelayHours !== T1_DELAY_HOURS) throw pricingChanged();
+    if (!ratesOnly) enforceAmountLimits(amountPaise, checkoutPolicy);
     // Only real, approved catalogue methods; never the retired gateway-wide placeholder.
     const [rows] = await connection.execute(`SELECT CAST(service.id AS CHAR) AS serviceId,
         CAST(op.id AS CHAR) AS operatorId, op.code AS operatorCode, op.name AS operatorName
@@ -146,9 +155,9 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
       JOIN services service ON service.code = ? AND service.status = 1
       JOIN service_operators mapping ON mapping.service_id = service.id AND mapping.status = 1
       JOIN operators op ON op.id = mapping.operator_id AND op.status = 1 AND op.operator_type IN ('PAYMENT_METHOD','CARD_NETWORK','TRANSFER_CHANNEL')
-      JOIN payment_gateway_configs g ON g.gateway_code = ? AND g.enabled = 1 AND g.endpoint_suffix = 'nixa-silver-5'
+      JOIN payment_gateway_configs g ON g.gateway_code = ? AND g.enabled = 1 AND g.endpoint_suffix = ?
       WHERE s.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND s.status = 1 AND op.code <> 'PG5_CHECKOUT'
-      ORDER BY op.id LIMIT 101 FOR SHARE`, [SERVICE, GATEWAY, schemeId]);
+      ORDER BY op.id LIMIT 101 FOR SHARE`, [SERVICE, GATEWAY, endpoint, schemeId]);
     if (!rows.length || rows.length > 100) throw pricingChanged();
     let version = null;
     const methods = [];
@@ -158,8 +167,17 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
       const identity = { id: String(row.versionId), number: row.versionNumber };
       if (version && version.id !== identity.id) throw pricingChanged();
       version = identity;
-      const configuration = parsePricing({ charge: row.charge, cashback: row.cashback,
-        instantCharge: row.instantCharge, coinsMultiplier: row.coinsMultiplier });
+      let configuration;
+      try { configuration = parsePricing({ charge: row.charge, cashback: row.cashback,
+        instantCharge: row.instantCharge, coinsMultiplier: row.coinsMultiplier }); }
+      catch (error) { if (!(error instanceof ApiError)) throw error; throw pricingChanged(); }
+      if (configuration.cashback?.type !== "disabled") throw pricingChanged();
+      if (ratesOnly) {
+        methods.push({ operator: { id: entry.operatorId, code: entry.operatorCode, name: entry.operatorName },
+          charge: configuration.charge, instantCharge: settlementType === "INSTANT" ? configuration.instantCharge : null,
+          coinsMultiplier: configuration.coinsMultiplier });
+        continue;
+      }
       const pricing = calculateWalletLoadPricing(amountPaise, configuration, settlementType);
       methods.push({ operator: { id: entry.operatorId, code: entry.operatorCode, name: entry.operatorName },
         serviceCharge: formatPaise(pricing.serviceChargePaise), instantCharge: formatPaise(pricing.instantChargePaise),
@@ -167,6 +185,16 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
         coinsEarned: pricing.coinsEarned, pricingRules: { charge: configuration.charge, instantCharge: configuration.instantCharge, coinsMultiplier: configuration.coinsMultiplier } });
     }
     assertMappedMethods(methods, checkoutPolicy);
+    if (ratesOnly) {
+      // The gateway list is indicative published pricing, not a payable quote.
+      // Conservative uniform-mode check: identical rule definitions across methods.
+      if (checkoutPolicy.uniformOperatorCodes) {
+        const signature = ({ operator, ...rules }) => JSON.stringify(rules);
+        if (!methods.every(method => signature(method) === signature(methods[0]))) throw pricingChanged();
+      }
+      return { settlementType, methods, uniformPricing: Boolean(checkoutPolicy.uniformOperatorCodes),
+        minimum: formatPaise(checkoutPolicy.minimumPaise), maximum: formatPaise(checkoutPolicy.maximumPaise) };
+    }
     assertUniformPricing(methods, checkoutPolicy);
     // New orders use the provider-confirmed settlement contract, not merchant prefunding.
     // Persist the policy in the immutable snapshot; legacy orders retain their original rules.
@@ -187,6 +215,21 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
     });
   }
 
+  async function listOffers(userId) {
+    return transaction(async connection => {
+      const customer = await customerFor(userId, connection, true);
+      const modes = [];
+      for (const settlementType of ["T_PLUS_1", "INSTANT"]) {
+        try { modes.push(await resolveHostedPricing(connection, customer.schemeId, null, settlementType, { ratesOnly: true })); }
+        catch (error) {
+          // Unpublished/incomplete pricing is not a customer option. Database
+          // connectivity or other unexpected failures must still propagate.
+          if (!(error instanceof ApiError) || !["PG5_PRICING_CHANGED", "PG5_METHOD_PRICING_INCOMPLETE", "PG5_POLICY_UNAVAILABLE", "PG5_UNIFORM_PRICING_MISMATCH"].includes(error.code)) throw error;
+        }
+      }
+      return modes;
+    });
+  }
   async function overview(userId) {
     // Read access to an owner's wallet and recent PG5 orders does not initiate
     // payments. Active customer/role validation is independent of gateway readiness.
@@ -195,7 +238,7 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
     // The existing settlementwallet column is not mutated or added to this PG5 view.
     const [[wallet]] = await db.execute(`SELECT CAST(w.mainbalance AS CHAR) AS balance,
       CAST(COALESCE((SELECT SUM(p.wallet_credit_paise) FROM payment_transactions p
-        WHERE p.user_id=u.id AND p.gateway_code=? AND p.status='SUCCESS'
+        WHERE p.user_id=u.id AND p.gateway_code${overviewAcrossGateways ? ` IN (${overviewPlaceholders})` : '=?'} AND p.status='SUCCESS'
           AND p.reconciliation_required=0 AND p.wallet_credit_paise>0
           AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.policy'))=?
           AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.settlementType'))='T_PLUS_1'
@@ -203,11 +246,11 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
           AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.status'))='SUCCESS'
           AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.settlementStatus')) IN ('AWAITING_FUNDS','AWAITING_RELEASE')), 0) AS CHAR) AS settlementPaise
       FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
-      WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`, [GATEWAY, HOSTED_POLICY, userId]);
+      WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`, [...overviewCodes, HOSTED_POLICY, userId]);
     if (!wallet) throw denied();
     const [payments] = await db.execute(`SELECT ${fields} FROM payment_transactions
-      WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND gateway_code=?
-      ORDER BY id DESC LIMIT 20`, [userId, GATEWAY]);
+      WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND gateway_code${overviewAcrossGateways ? ` IN (${overviewPlaceholders})` : "=?"}
+      ORDER BY id DESC LIMIT 20`, [userId, ...overviewCodes]);
     return { balance: wallet.balance, settlementBalance: formatPaise(wallet.settlementPaise), payments };
   }
   async function findByKey(userId, key) {
@@ -237,6 +280,8 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
         if (customer.schemeId !== String(calculation.scheme.id)) throw pricingChanged();
         // Re-read the full published shared pricing under locks before persisting.
         const hosted = calculation.policy === HOSTED_POLICY;
+        if (GATEWAY !== "SILVER_PG_5" && !hosted) throw pricingChanged();
+        if (hosted && (calculation.reservedPaise !== "0" || !isProviderSettled(calculation))) throw pricingChanged();
         const fresh = hosted ? await resolveHostedPricing(connection, customer.schemeId, calculation.requestedAmount, calculation.settlementType) :
           await resolvePricing(connection, customer.schemeId, calculation.requestedAmount);
         if (JSON.stringify(fresh) !== JSON.stringify(calculation)) throw pricingChanged();
@@ -262,9 +307,6 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
             { charges: calculation.charges, taxes: calculation.taxes, totalCharges: calculation.totalCharges, totalTaxes: calculation.totalTaxes }),
           JSON.stringify(calculation)]);
         const payment = await requireOwned(userId, requestId, connection);
-        if (hosted && BigInt(calculation.reservedPaise) > 0n) {
-          await reserveInstant(connection, payment.id, BigInt(calculation.reservedPaise));
-        }
         await stateEvent(connection, payment.id, null, "INITIATED", "PG5_ORDER_CREATED");
         return { created: true, payment, customer: { name: customer.name, email: customer.email, mobile: customer.mobile } };
       });
@@ -336,6 +378,7 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
       const safeEvidence = { source: "check-status", status: next, amount: evidence.amount,
         charges: evidence.charges ?? null, settlementAmount: evidence.settlementAmount ?? null };
       const hosted = storedHostedCalculation(row);
+      if (GATEWAY !== "SILVER_PG_5" && (!isProviderSettled(hosted) || hosted.selectedGateway?.code !== GATEWAY || hosted.reservedPaise !== "0")) throw mismatch();
       if (hosted) {
         const previous = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
         if (previous?.status === "SUCCESS") return row;
@@ -418,16 +461,10 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
     if (updated.affectedRows !== 1) throw unavailable();
   }
 
+  // Historical balance only. New orders never reserve or deposit merchant funds.
   async function getInstantFunding() {
+    if (GATEWAY !== "SILVER_PG_5") throw unavailable();
     return { available: formatPaise(await availableFunding(db)) };
-  }
-  async function fundInstant({ actorId, amount, reference }) {
-    const paise = parsePaise(amount);
-    validateFundingReference(reference);
-    return transaction(async connection => {
-      const available = await depositConfirmedFunding(connection, actorId, paise, reference);
-      return { available: formatPaise(available) };
-    });
   }
   function assertProviderSettlement(row, evidence, credit) {
     if (evidence.status !== "SUCCESS" || typeof evidence.settlementAmount !== "string") throw mismatch();
@@ -463,7 +500,7 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
       const snapshot = storedHostedCalculation(row);
       const evidence = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
       // Re-check every condition under the payment lock. Repeated workers are harmless.
-      if (!isProviderSettled(snapshot) || snapshot.settlementType !== "T_PLUS_1" || snapshot.reservedPaise !== "0" ||
+      if (!isProviderSettled(snapshot) || (GATEWAY !== "SILVER_PG_5" && snapshot.selectedGateway?.code !== GATEWAY) || snapshot.settlementType !== "T_PLUS_1" || snapshot.reservedPaise !== "0" ||
           snapshot.t1MinimumDelayHours !== T1_DELAY_HOURS || row.status !== "SUCCESS" || Number(row.reconciliation_required) !== 0 ||
           evidence?.source !== "check-status" || evidence?.status !== "SUCCESS" || evidence.settlementStatus !== "AWAITING_RELEASE" ||
           row.elapsedSeconds == null || Number(row.elapsedSeconds) < T1_DELAY_HOURS * 3600) return false;
@@ -477,6 +514,7 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
   }
 
   async function releaseT1({ actorId, requestId, amount, reference }) {
+    if (GATEWAY !== "SILVER_PG_5") throw unavailable();
     if (typeof requestId !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(requestId)) throw new ApiError(400, "Invalid payment reference");
     const received = parsePaise(amount);
     validateFundingReference(reference);
@@ -509,6 +547,6 @@ function createSilverPg5Repository(db, { env = process.env } = {}) {
       return { requestId, settlementStatus: "SETTLED", replayed: false };
     });
   }
-  return Object.freeze({ customerFor, calculate, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, getInstantFunding, fundInstant, releaseT1, listProviderSettlementJobs, releaseProviderT1 });
+  return Object.freeze({ customerFor, calculate, listOffers, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, getInstantFunding, releaseT1, listProviderSettlementJobs, releaseProviderT1 });
 }
 export { createSilverPg5Repository, formatPaise, buildPg5Calculation };

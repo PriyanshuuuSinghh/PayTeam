@@ -10,6 +10,7 @@ import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
 import { createSilverPg5Router } from "./modules/payments/silver-pg/silverPg5.routes.js";
+import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
@@ -62,7 +63,7 @@ if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
 // Explicit opt-in. Provider initiation has its own separate readiness checks.
-if (process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true") {
+if (payinRoutesEnabled()) {
   app.use("/api/payments", createSilverPg5Router());
 }
 // No public PG callback until its transport, authentication and retry contract is confirmed.

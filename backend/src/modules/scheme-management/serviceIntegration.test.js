@@ -18,7 +18,7 @@ const configured = {
 test("only explicit, verified catalogue gateway mappings are accepted", () => {
   assert.equal(verifiedGatewayCode("Diamond 4"), "PREMIUM_PG_3");
   for (const [service, code] of Object.entries({ "Silver 1": "SILVER_PG_1", "Diamond 3": "SILVER_PG_2",
-    "Silver 3": "SILVER_PG_3", "Silver 4": "SILVER_PG_4", "Silver 5": "SILVER_PG_5", "Premium 5": "PREMIUM_PG_4" })) {
+    "Silver 2": "SILVER_PG_3", "Silver 4": "SILVER_PG_4", "Silver 5": "SILVER_PG_5", "Premium 5": "PREMIUM_PG_4" })) {
     assert.equal(verifiedGatewayCode(service), code);
   }
   for (const service of ["Platinum 2", "Premium 6", "BBPS", "PREMIUM_PG_3"]) {
@@ -42,7 +42,7 @@ test("registered gateways remain assignable for inactive setup when runtime conf
   assert.equal(serviceIntegration("Silver 5", { ...gateway, code: "SILVER_PG_5", endpoint: null }, configured).status, "unregistered");
 });
 
-test("only Silver PG 5 can be runtime configured after legacy adapter removal", () => {
+test("Silver PG 5 and PG 3 require their own explicit runtime configuration", () => {
   const silver = { ...gateway, code: "SILVER_PG_5", endpoint: "nixa-silver-5" };
   const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token", NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
     NIXASOFT_ADD_MONEY_REDIRECT_URL:"https://merchant.test/invoice", NIXASOFT_SILVER_PG_5_STATUS_SERVICE:"Silver-5",
@@ -50,6 +50,14 @@ test("only Silver PG 5 can be runtime configured after legacy adapter removal", 
     PAYTEAM_PG5_T1_MIN_DELAY_HOURS:"24", PAYTEAM_PG5_PROVIDER_MODE_MAP:'{"synthetic-upi":"UPI"}' };
   assert.equal(serviceIntegration("Silver 5", silver, env).status, "configured");
   assert.equal(serviceIntegration("Silver 5", silver, {}).status, "unavailable");
+  const pg3 = { ...silver, code: "SILVER_PG_3", endpoint: "nixa-silver-3" };
+  assert.equal(serviceIntegration("Silver 2", pg3, env).status, "unavailable");
+  const pg3env = { ...env, NIXASOFT_SILVER_PG_3_ENABLED: "true", NIXASOFT_SILVER_PG_3_API_TOKEN: "synthetic-pg3-token",
+    NIXASOFT_SILVER_PG_3_CHECKOUT_ALLOWED_HOSTS: "checkout.test", PAYTEAM_PG3_CHECKOUT_METHODS_CONFIRMED: "true",
+    PAYTEAM_PG3_MIN_AMOUNT: "10", PAYTEAM_PG3_MAX_AMOUNT: "1000", PAYTEAM_PG3_T1_MIN_DELAY_HOURS: "24",
+    PAYTEAM_PG3_PROVIDER_MODE_MAP: '{"synthetic-upi":"UPI"}' };
+  assert.equal(serviceIntegration("Silver 2", pg3, pg3env).status, "configured");
+  assert.equal(serviceIntegration("Silver 3", pg3, pg3env).status, "unverified");
   assert.equal(serviceIntegration("Diamond 4", gateway, configured).status, "unavailable");
 });
 

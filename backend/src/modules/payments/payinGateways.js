@@ -1,0 +1,31 @@
+// Server-owned registry. Only implemented, verified API profiles belong here.
+import { createSilverPg5Provider, createSilverPg3Provider } from "./nixaPayin.provider.js";
+import { readCheckoutPolicy } from "./silver-pg/pg5CheckoutPolicy.js";
+const definitions = Object.freeze({
+  SILVER_PG_5: Object.freeze({ code: "SILVER_PG_5", service: "Silver 5", endpoint: "nixa-silver-5", prefix: "PG5", provider: createSilverPg5Provider }),
+  SILVER_PG_3: Object.freeze({ code: "SILVER_PG_3", service: "Silver 2", endpoint: "nixa-silver-3", prefix: "PG3", provider: createSilverPg3Provider }),
+});
+const gatewayCodes = Object.freeze(Object.keys(definitions));
+function getPayinGateway(code) { return typeof code === "string" && Object.hasOwn(definitions, code) ? definitions[code] : null; }
+// Keep existing PG5 policy keys intact; PG3 never falls back to PG5 settings.
+function payinPolicyEnv(code, env = process.env) {
+  const gateway = getPayinGateway(code);
+  if (!gateway) throw new Error("Unsupported payment gateway");
+  if (gateway.prefix === "PG5") return env;
+  const keys = ["CHECKOUT_METHODS_CONFIRMED", "UNIFORM_OPERATOR_CODES", "MIN_AMOUNT", "MAX_AMOUNT", "T1_MIN_DELAY_HOURS", "PROVIDER_MODE_MAP"];
+  return Object.fromEntries(keys.map(key => ["PAYTEAM_PG5_" + key, env["PAYTEAM_" + gateway.prefix + "_" + key]]));
+}
+function payinRoutesEnabled(env = process.env) {
+  return env.PAYTEAM_PAYIN_ROUTES_ENABLED === "true" || env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true";
+}
+function gatewayReady(code, env = process.env) {
+  const gateway = getPayinGateway(code);
+  if (!gateway || !payinRoutesEnabled(env)) return false;
+  try {
+    const policy = readCheckoutPolicy(payinPolicyEnv(code, env));
+    if (policy.t1MinimumDelayHours !== 24) return false;
+    gateway.provider({ env }).assertReady();
+    return true;
+  } catch { return false; }
+}
+export { gatewayCodes, getPayinGateway, payinPolicyEnv, payinRoutesEnabled, gatewayReady };

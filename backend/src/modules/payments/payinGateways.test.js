@@ -1,0 +1,24 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { getPayinGateway, gatewayReady, payinPolicyEnv } from "./payinGateways.js";
+const env = { PAYTEAM_SILVER_PG5_ROUTES_ENABLED:"true", NIXASOFT_ADD_MONEY_REDIRECT_URL:"https://merchant.test/invoice",
+  NIXASOFT_SILVER_PG_5_ENABLED:"true", NIXASOFT_SILVER_PG_5_API_TOKEN:"synthetic-pg5-token", NIXASOFT_CHECKOUT_ALLOWED_HOSTS:"checkout.test",
+  NIXASOFT_SILVER_PG_5_STATUS_SERVICE:"Silver-5", PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED:"true", PAYTEAM_PG5_MIN_AMOUNT:"10",
+  PAYTEAM_PG5_MAX_AMOUNT:"5000", PAYTEAM_PG5_T1_MIN_DELAY_HOURS:"24", PAYTEAM_PG5_PROVIDER_MODE_MAP:'{"UPI":"UPI"}' };
+const pg3 = { ...env, NIXASOFT_SILVER_PG_3_ENABLED:"true", NIXASOFT_SILVER_PG_3_API_TOKEN:"synthetic-pg3-token", NIXASOFT_SILVER_PG_3_CHECKOUT_ALLOWED_HOSTS:"checkout.test",
+  PAYTEAM_PG3_CHECKOUT_METHODS_CONFIRMED:"true", PAYTEAM_PG3_MIN_AMOUNT:"20", PAYTEAM_PG3_MAX_AMOUNT:"1000", PAYTEAM_PG3_T1_MIN_DELAY_HOURS:"24", PAYTEAM_PG3_PROVIDER_MODE_MAP:'{"CARD":"VISA"}' };
+test("only server-owned implemented gateway identities can be selected", () => {
+  assert.equal(getPayinGateway("SILVER_PG_3").service,"Silver 2");
+  for (const code of ["__proto__", "SILVER_PG_2", ["SILVER_PG_3"], null, {}]) assert.equal(getPayinGateway(code),null);
+});
+test("PG3 cannot fall back to PG5 credentials or policy; disabled gateways stay unavailable", () => {
+  assert.equal(gatewayReady("SILVER_PG_5",env),true);
+  assert.equal(gatewayReady("SILVER_PG_3",env),false);
+  assert.equal(gatewayReady("SILVER_PG_3",pg3),true);
+  assert.equal(gatewayReady("SILVER_PG_3",{...pg3,NIXASOFT_SILVER_PG_3_API_TOKEN:""}),false);
+  assert.equal(gatewayReady("SILVER_PG_3",{...pg3,PAYTEAM_PG3_PROVIDER_MODE_MAP:""}),false);
+  assert.equal(gatewayReady("SILVER_PG_3",{...pg3,NIXASOFT_SILVER_PG_3_ENABLED:"false"}),false);
+  assert.equal(gatewayReady("SILVER_PG_3",{...pg3,PAYTEAM_PG3_T1_MIN_DELAY_HOURS:"1"}),false);
+  assert.equal(payinPolicyEnv("SILVER_PG_3",pg3).PAYTEAM_PG5_MIN_AMOUNT,"20");
+  assert.equal(payinPolicyEnv("SILVER_PG_5",pg3).PAYTEAM_PG5_MIN_AMOUNT,"10");
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parsePaise, calculateCoins, calculateOperatorCharges } from "../money.js";
+import { parsePaise, calculateCoins } from "../money.js";
 import { transitionPaymentStatus } from "../paymentState.js";
 import { createSchemeService } from "../../schemes/scheme.service.js";
 import { createProductContracts } from "../operations/productContracts.service.js";
@@ -12,30 +12,13 @@ import { createCreditCardBillProvider } from "../credit-card-bill-2/bill.provide
 import { createPayoutService } from "../payout/payout.service.js";
 import { createCreditCardBill2Service } from "../credit-card-bill-2/creditCardBill2.service.js";
 
-test("money uses integer paise and requires an explicit rounding decision", () => {
+test("money uses integer paise and rejects invalid precision", () => {
   assert.equal(parsePaise("10.25"), 1025n);
   assert.throws(() => parsePaise(10.25), { code: "VALIDATION_ERROR" });
-  assert.throws(() => calculateOperatorCharges({ amount: "100.00", serviceCharge: { type: "flat", value: 1.25 } }), { code: "VALIDATION_ERROR" });
   assert.throws(() => parsePaise("1.001"), { code: "VALIDATION_ERROR" });
-  assert.throws(() => calculateOperatorCharges({ amount: "0.01", serviceCharge: { type: "percentage", value: "1" } }), { code: "ROUNDING_POLICY_UNRESOLVED" });
 });
 
-test("charges and each ancestor commission use original amount; instant mode is optional", () => {
-  const base = { amount: "100.00", serviceCharge: { type: "percentage", value: "1" }, commissions: [
-    { userId: 8, hierarchyLevel: 1, type: "flat", value: "2.00" },
-    { userId: 7, hierarchyLevel: 2, type: "percentage", value: "0.5" },
-  ] };
-  const t1 = calculateOperatorCharges(base);
-  assert.equal(t1.serviceChargePaise, "100");
-  assert.equal(t1.commissions[0].amountPaise, "200");
-  assert.equal(t1.commissions[1].amountPaise, "50");
-  assert.equal(t1.settlementMode, "T_PLUS_1");
-  const instant = calculateOperatorCharges({ ...base, instantCharge: { type: "flat", value: "3.00" } });
-  assert.equal(instant.instantChargePaise, "300");
-  assert.equal(instant.settlementMode, "INSTANT");
-});
-
-test("Coins calculations preserve exact six-decimal precision and stay separate from commissions", () => {
+test("Coins calculations preserve exact six-decimal precision", () => {
   assert.equal(calculateCoins(100_000n, "1"), "1000.000000");
   assert.equal(calculateCoins(100_000n, "0.5"), "500.000000");
   assert.equal(calculateCoins(200_000n, "0.5"), "1000.000000");
@@ -44,10 +27,6 @@ test("Coins calculations preserve exact six-decimal precision and stay separate 
   assert.equal(calculateCoins(1n, "0.0001"), "0.000001");
   assert.throws(() => calculateCoins(100n, "-1"), { code: "PAYMENT_COINS_INVALID" });
   assert.throws(() => calculateCoins(100n, "1.00001"), { code: "PAYMENT_COINS_INVALID" });
-  const configured = calculateOperatorCharges({ amount: "1000.00", serviceCharge: { type: "flat", value: "1.00" },
-    coinsMultiplier: "0.5", commissions: [{ userId: 8, hierarchyLevel: 1, type: "flat", value: "2.00" }] });
-  assert.equal(configured.coinsEarned, "500.000000");
-  assert.equal(configured.commissions[0].amountPaise, "200");
 });
 
 test("payment status cannot downgrade success to pending or overwrite terminal outcomes", () => {
@@ -64,7 +43,6 @@ test("scheme service validates scoped service/operator configuration and delegat
     async listAvailableSchemesForUser(userId) { queries.push(["user-list", userId]); return schemeRows; },
     async listAllSchemes() { queries.push(["admin-list"]); return schemeRows; },
     async findSafeConfigurationForUser(value) { queries.push(["safe-config", value]); return { schemeId: 3, serviceCharge: { type: "flat", value: "1.00" }, instantCharge: null, commissions: [{ hierarchyLevel: 1, type: "flat", value: "999.00" }], secret: "private" }; },
-    async findApplicableConfiguration(value) { queries.push(["internal-config", value]); return { schemeId: 3, serviceCode: value.serviceCode, operator: value.operator }; },
     async setApplicableConfiguration(value) { queries.push(["set-config", value]); return value; },
     async createScheme(value) { return value; },
     async renameScheme(id, name) { return { id, name, isDefault: false }; }, async setDefaultScheme(id) { return { id, name: "Gold", isDefault: true }; }, async assignScheme(value) { return value; }, async findAssignedScheme() { return schemeRows[0]; },
@@ -86,13 +64,17 @@ test("scheme service validates scoped service/operator configuration and delegat
   const savedConfig = await service.setConfiguration(3, "Diamond 4", "UPI", {
     serviceCharge: { type: "percentage", value: "1.25" },
     instantCharge: null,
-    commissions: [{ hierarchyLevel: 1, type: "flat", value: "2.00" }],
   }, "1");
-  assert.equal(savedConfig.configuration.commissions[0].hierarchyLevel, 1);
+  assert.deepEqual(savedConfig.configuration, { serviceCharge: { type: "percentage", value: "1.25" }, instantCharge: null });
+  const writesBefore = queries.filter(([key]) => key === "set-config").length;
   await assert.rejects(service.setConfiguration(3, "Diamond 4", "UPI", {
-    serviceCharge: { type: "flat", value: 1 }, instantCharge: null, commissions: [],
+    serviceCharge: { type: "flat", value: "1.00" }, commissions: [{ hierarchyLevel: 1, type: "flat", value: "2.00" }],
+  }, "1"), { code: "COMMISSION_UNSUPPORTED" });
+  assert.equal(queries.filter(([key]) => key === "set-config").length, writesBefore);
+  await assert.rejects(service.setConfiguration(3, "Diamond 4", "UPI", {
+    serviceCharge: { type: "flat", value: 1 }, instantCharge: null,
   }, "1"), { code: "RATE_CONFIGURATION_INVALID" });
-  await assert.rejects(service.setConfiguration(3, "Silver 1", "UPI", { serviceCharge: { type: "flat", value: "1" }, commissions: [] }, "1"), { code: "OPERATOR_INVALID" });
+  await assert.rejects(service.setConfiguration(3, "Silver 1", "UPI", { serviceCharge: { type: "flat", value: "1" } }, "1"), { code: "OPERATOR_INVALID" });
 });
 
 test("service catalogue preserves names and only declares confirmed provider mappings/operators", () => {
@@ -100,7 +82,7 @@ test("service catalogue preserves names and only declares confirmed provider map
   assert.deepEqual(SERVICE_CATALOGUE.filter((service) => service.provider).map(({ id, provider }) => [id, provider]), [
     ["Silver 1", "Nixa Silver 1"], ["Diamond 3", "Nixa Silver 2"],
     ["Diamond 4", "Nixa Premium 3 / NixaSoft Premium PG 3"],
-    ["Silver 3", "Nixa Silver 3"], ["Premium 5", "Nixa Premium 4"],
+    ["Silver 2", "Nixa Silver 3"], ["Premium 5", "Nixa Premium 4"],
     ["Silver 4", "Nixa Silver 4"], ["Silver 5", "Nixa Silver 5"],
     ["Platinum 2", "Pinlab Yana Grocery"],
   ]);

@@ -72,9 +72,6 @@ function fundingResponse(response) {
 export async function fetchInstantFunding(signal) {
   return fundingResponse(await api.get(instantFundingPath, { signal }));
 }
-export async function recordInstantFunding({ amount, reference, confirmed }) {
-  return fundingResponse(await api.post(instantFundingPath, { amount, reference, confirmed }));
-}
 
 export async function fetchAccountSummary(signal) {
   const { data } = await api.get("/admin/account-summary", { signal });

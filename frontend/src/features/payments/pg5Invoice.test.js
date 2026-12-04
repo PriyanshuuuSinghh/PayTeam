@@ -52,3 +52,12 @@ test("provider-confirmed T+1 invoice displays automatic holding period rather th
   assert.ok(invoiceLines(row).includes("Expected wallet credit: INR 11.50"));
   assert.equal(invoiceSettlement({...row, settlementStatus:"SETTLED", walletCredited:true}), "Wallet credited");
 });
+
+test("unsettled instant payment is pending even after provider success", () => {
+  const row = {...base, gateway:"SILVER_PG_3", status:"SUCCESS", providerStatus:"SUCCESS", settlementType:"INSTANT", settlementStatus:"HELD", walletCredited:false, reconciliation_required:true};
+  assert.equal(invoiceStatus(row), "PENDING");
+  assert.equal(invoiceSettlement(row), "Held for reconciliation");
+  assert.equal(invoiceCanVerify(row), false);
+  assert.ok(invoiceLines(row).includes("Gateway: Silver 2"));
+  assert.equal(invoiceStatus({...row, settlementStatus:"SETTLED", walletCredited:true, reconciliation_required:false}), "SUCCESS");
+});

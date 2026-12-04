@@ -26,11 +26,7 @@ async function adjust(connection, delta) {
   if (updated.affectedRows !== 1) throw unavailable();
   return after;
 }
-async function reserveInstant(connection,paymentId,amount) {
-  if(amount<=0n) throw unavailable();
-  await adjust(connection,-amount);
-  await event(connection,{paymentId,kind:'RESERVE',amount,reference:`reserve:${paymentId}`});
-}
+// Complete only a reservation already recorded by an older payment policy.
 async function finishInstant(connection,paymentId,reserved,used) {
   if(used<0n || used>reserved || reserved<=0n) throw unavailable();
   const [[record]] = await connection.execute(`SELECT CAST(amount_paise AS CHAR) AS amount FROM pg5_funding_events WHERE gateway_code=? AND event_key=? AND event_type='RESERVE'`,[GATEWAY,digest(`reserve:${paymentId}`)]);
@@ -39,14 +35,8 @@ async function finishInstant(connection,paymentId,reserved,used) {
   if(reserved>used) await adjust(connection,reserved-used);
   await event(connection,{paymentId,kind:'FINISH',amount:used,reference:`finish:${paymentId}`});
 }
-async function depositConfirmedFunding(connection,actor,amount,externalReference) {
-  validateFundingReference(externalReference);
-  const available=await adjust(connection,amount);
-  await event(connection,{kind:'DEPOSIT',amount,reference:`external:${externalReference}`,actor,externalReference});
-  return available;
-}
 async function recordT1Funding(connection,paymentId,actor,amount,externalReference) {
   validateFundingReference(externalReference);
   await event(connection,{paymentId,kind:'T1_FUNDED',amount,reference:`external:${externalReference}`,actor,externalReference});
 }
-export { availableFunding, reserveInstant, finishInstant, depositConfirmedFunding, recordT1Funding, validateFundingReference };
+export { availableFunding, finishInstant, recordT1Funding, validateFundingReference };
