@@ -148,6 +148,19 @@ async function getKycReviewSummary([submitted, inReview], { start, end }) {
 /**
  * Fetch one KYC application with applicant details.
  */
+async function findLatestKycCaseByUserId(userId) {
+  const [rows] = await pool.execute(
+    `SELECT id AS case_id, user_id
+       FROM kyc_cases
+      WHERE user_id = ?
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1`,
+    [userId],
+  );
+
+  return rows[0] || null;
+}
+
 async function findKycCaseById(caseId) {
   const [rows] = await pool.execute(
     `SELECT
@@ -393,6 +406,7 @@ const adminKycModel = {
   findKycApplications,
   countKycApplications,
   findKycCaseById,
+  findLatestKycCaseByUserId,
   findKycStepsByCaseId,
   findVerificationsByCaseId,
   findBankDetailsByCaseId,
@@ -410,6 +424,7 @@ export {
   findKycApplications,
   countKycApplications,
   findKycCaseById,
+  findLatestKycCaseByUserId,
   findKycStepsByCaseId,
   findVerificationsByCaseId,
   findBankDetailsByCaseId,

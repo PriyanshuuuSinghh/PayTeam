@@ -1,21 +1,24 @@
-import { lazy, Suspense, useEffect, useMemo, useRef } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
 import { useAdminDashboard } from '../../features/admin/hooks/useAdminDashboard';
 import { loadAdminUserTable } from '../../features/admin/adminPageLoaders';
 import { schemeQueryId } from '../../features/admin/services/schemeManagerApi';
 
 const AdminUserTable = lazy(loadAdminUserTable);
-const ActionModal = lazy(() => import('../../features/admin/modals/ActionModal').then(module => ({ default: module.ActionModal })));
 const AddAgentModal = lazy(() => import('../../features/admin/modals/AddAgentModal').then(module => ({ default: module.AddAgentModal })));
 
 export default function AdminDashboardPage() {
   const { setPermittedRoles } = useOutletContext();
   const [searchParams, setSearchParams] = useSearchParams();
+  const urlSearch = searchParams.get('search') || '';
+  const [searchInput, setSearchInput] = useState(urlSearch);
+  const previousUrlSearch = useRef(urlSearch);
   const preferredSchemeId = schemeQueryId(searchParams.get('assignScheme'));
   const schemeReturnParams = new URLSearchParams();
   const versionId = schemeQueryId(searchParams.get('fromVersion'));
   if (versionId) schemeReturnParams.set('version', versionId);
   const requestedRoleId = searchParams.get('roleId') || '';
+  const requestedPage = Math.max(1, Number.parseInt(searchParams.get('page') || '1', 10) || 1);
   const showRoles = searchParams.get('roles') === '1';
   const customerMetric = searchParams.get('customers');
   const from = searchParams.get('from');
@@ -31,23 +34,22 @@ export default function AdminDashboardPage() {
     permittedRoles,
     // Real Data & Stats
     filteredMembers,
-    directoryUsers,
+    directoryPagination,
+    directorySummary,
     isLoadingUsers,
+    isRefreshingUsers,
     lastUserLoad,
     userLoadError,
     loadUsers,
 
     // Modals
-    actionModalUser,
-    setActionModalUser,
     addAgentModalOpen,
     setAddAgentModalOpen,
 
     // Actions
     handleOnboardAgent,
-    handleUpdateMemberDetails,
     handleExportCSV,
-  } = useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: searchParams.get('search') || '', status: searchParams.get('status') || 'All' });
+  } = useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: searchParams.get('search') || '', status: searchParams.get('status') || 'All', page: requestedPage });
 
   const selectedRole = permittedRoles.find((role) => String(role.id) === requestedRoleId);
   const directoryRoleId = selectedRole ? String(selectedRole.id) : '';
@@ -55,26 +57,42 @@ export default function AdminDashboardPage() {
   const defaultDirectory = !requestedRoleId && !metricParams;
   const metricTitle = customerMetric === 'active' ? 'Active Customers' : 'New Customer Signups';
   const customerStats = useMemo(() => {
-    const customers = (directoryUsers || []).filter(member => Number(member.role_id) === 2);
-    const isVerified = member => ['verified', 'completed', 'approved'].includes(
-      String(member.kyc?.status || '').toLowerCase()
-    );
-    const isUnderReview = member => ['submitted', 'under_review'].includes(
-      String(member.kyc?.status || '').toLowerCase()
-    );
-
+    if (!directorySummary) return null;
     return [
-      { label: 'Total Customers', value: customers.length },
-      { label: 'Active Customers', value: customers.filter(member => String(member.status || '').toLowerCase() === 'active').length },
-      { label: 'KYC Under Review', value: customers.filter(isUnderReview).length },
-      { label: 'KYC Verified', value: customers.filter(isVerified).length },
+      { label: 'Total Customers', value: directorySummary.total },
+      { label: 'Active Customers', value: directorySummary.active },
+      { label: 'KYC Under Review', value: directorySummary.underReview },
+      { label: 'KYC Verified', value: directorySummary.verified },
     ];
-  }, [directoryUsers]);
+  }, [directorySummary]);
   const previousDirectoryRef = useRef(directoryRoleId);
 
   useEffect(() => {
     setPermittedRoles(permittedRoles);
   }, [setPermittedRoles, permittedRoles]);
+
+  useEffect(() => {
+    if (previousUrlSearch.current !== urlSearch) {
+      previousUrlSearch.current = urlSearch;
+      setSearchInput(urlSearch);
+    }
+  }, [urlSearch]);
+
+  useEffect(() => {
+    const normalized = searchInput.trim();
+    const current = searchParams.get('search') || '';
+    if (normalized === current) return undefined;
+    const timer = window.setTimeout(() => {
+      setSearchParams(currentParams => {
+        const next = new URLSearchParams(currentParams);
+        if (normalized) next.set('search', normalized);
+        else next.delete('search');
+        next.delete('page');
+        return next;
+      }, { replace: true });
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (previousDirectoryRef.current !== directoryRoleId) setAddAgentModalOpen(false);
@@ -86,6 +104,7 @@ export default function AdminDashboardPage() {
       const next = new URLSearchParams(current);
       if (value && value !== 'All') next.set(key, value);
       else next.delete(key);
+      if (key === 'status') next.delete('page');
       return next;
     }, { replace: true });
   }
@@ -98,29 +117,24 @@ export default function AdminDashboardPage() {
               preferredSchemeId={preferredSchemeId}
               schemeManagerReturn={preferredSchemeId ? `/admin/schemes/${preferredSchemeId}/services${schemeReturnParams.size ? `?${schemeReturnParams}` : ''}` : null}
               getCurrentRoleTitle={metricParams ? () => metricTitle : defaultDirectory ? () => "Customers" : getCurrentRoleTitle}
-              memberSearch={searchParams.get('search') || ''}
-              setMemberSearch={(value) => filter('search', value)}
+              memberSearch={searchInput}
+              setMemberSearch={setSearchInput}
               statusFilter={searchParams.get('status') || 'All'}
               setStatusFilter={(value) => filter('status', value)}
               filteredMembers={lastUserLoad?.roleId !== directoryKey ? [] : defaultDirectory ? filteredMembers.filter(member => Number(member.role_id) === 2) : directoryKey ? filteredMembers : []}
               handleExportCSV={handleExportCSV}
-              setActionModalUser={setActionModalUser}
               onRefresh={loadUsers}
-              isRefreshing={isLoadingUsers}
+              isRefreshing={isRefreshingUsers}
               isLoadingUsers={(defaultDirectory || Boolean(directoryKey)) && isLoadingUsers}
               loadError={userLoadError?.roleId === directoryKey ? userLoadError.message : undefined}
               selectedRoleId={metricParams ? '' : directoryRoleId}
               metricView={Boolean(metricParams) || defaultDirectory}
-              customerStats={defaultDirectory && lastUserLoad?.roleId === directoryKey ? customerStats : null}
+              customerStats={customerStats}
+              directoryPagination={defaultDirectory ? directoryPagination : null}
+              onPageChange={(nextPage) => filter('page', nextPage > 1 ? String(nextPage) : '')}
             /></>
 
       </Suspense>
-      {actionModalUser && <Suspense fallback={null}><ActionModal
-        actionModalUser={actionModalUser}
-        setActionModalUser={setActionModalUser}
-        handleUpdateMemberDetails={handleUpdateMemberDetails}
-      /></Suspense>}
-
       {/* Add New Agent Modal */}
       {addAgentModalOpen && <Suspense fallback={null}><AddAgentModal
         addAgentModalOpen={addAgentModalOpen}

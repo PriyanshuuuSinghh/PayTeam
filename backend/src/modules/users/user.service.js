@@ -6,6 +6,7 @@ import httpStatus from "../../utils/httpStatus.js";
 import authorizationService from "../authorization/authorization.service.js";
 import { normalizeMobile } from "../../utils/validationHelper.js";
 import { getPasswordConfig } from "../../config/auth.js";
+import { invalidateUsersDirectoryCache } from "./get-user/usersDirectoryCache.js";
 
 async function createUser({
   actorId,
@@ -150,6 +151,7 @@ async function createUser({
 
     // 10. Commit transaction
     await connection.commit();
+    await invalidateUsersDirectoryCache();
 
     return newUser;
   } catch (error) {

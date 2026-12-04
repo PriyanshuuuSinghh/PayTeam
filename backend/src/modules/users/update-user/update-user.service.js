@@ -1,10 +1,13 @@
-
 import pool from "../../../config/db.js";
 import userModel from "../user.model.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
+import { invalidateUsersDirectoryCache } from "../get-user/usersDirectoryCache.js";
 import { normalizeEmail, normalizeMobile } from "../../../utils/validationHelper.js";
-import { invalidateUserResetCredentials, recordAccountSecurityEvent } from "../../auth/auth.model.js";
+import {
+  invalidateUserResetCredentials,
+  recordAccountSecurityEvent,
+} from "../../auth/auth.model.js";
 import recoveryDelivery from "../../auth/recoveryDelivery.js";
 
 async function updateUser({ actorId, targetUserId, fields }) {
@@ -31,41 +34,72 @@ async function updateUser({ actorId, targetUserId, fields }) {
   const connection = await pool.getConnection();
   const notices = [];
   let updatedUser;
+
   try {
     await connection.beginTransaction();
+
     const actor = await userModel.findUserForAuth(actorId, connection);
     if (!actor) {
-      throw new ApiError(httpStatus.UNAUTHORIZED, "Active authenticated user not found", [], "UNAUTHORIZED");
+      throw new ApiError(
+        httpStatus.UNAUTHORIZED,
+        "Active authenticated user not found",
+        [],
+        "UNAUTHORIZED",
+      );
     }
     if (Number(actor.role_id) !== 1) {
-      throw new ApiError(httpStatus.FORBIDDEN, "Only administrators can update users", [], "FORBIDDEN");
+      throw new ApiError(
+        httpStatus.FORBIDDEN,
+        "Only administrators can update users",
+        [],
+        "FORBIDDEN",
+      );
     }
     if (String(actor.id) === String(targetId)) {
-      throw new ApiError(403, "Use the Admin Profile verification flow to edit your own account.", [], "ADMIN_OTP_REQUIRED");
+      throw new ApiError(
+        403,
+        "Use the Admin Profile verification flow to edit your own account.",
+        [],
+        "ADMIN_OTP_REQUIRED",
+      );
     }
 
     // Recovery issuance, consumption and password writes take this same user lock.
     const current = await userModel.lockUserContacts(targetId, connection);
-    if (!current) throw new ApiError(httpStatus.NOT_FOUND, "User not found", [], "NOT_FOUND");
+    if (!current) {
+      throw new ApiError(httpStatus.NOT_FOUND, "User not found", [], "NOT_FOUND");
+    }
 
     const changes = { ...fields };
     const contactChanges = [];
-    for (const [type, normalize] of [["email", normalizeEmail], ["mobile", normalizeMobile]]) {
+
+    for (const [type, normalize] of [
+      ["email", normalizeEmail],
+      ["mobile", normalizeMobile],
+    ]) {
       if (fields[type] === undefined) continue;
+
       const normalized = normalize(fields[type]);
       if (normalized === normalize(current[type])) {
         delete changes[type];
       } else {
         changes[type] = normalized;
         contactChanges.push(type);
-        if (current[`${type}_verified_at`]) notices.push({ type, destination: current[type] });
+
+        if (current[`${type}_verified_at`]) {
+          notices.push({ type, destination: current[type] });
+        }
       }
     }
 
     if (contactChanges.length) {
       const email = changes.email ?? current.email;
       const mobile = changes.mobile ?? current.mobile;
-      const duplicate = await userModel.checkDuplicateUser({ email, mobile, excludeUserId: targetId }, connection);
+      const duplicate = await userModel.checkDuplicateUser(
+        { email, mobile, excludeUserId: targetId },
+        connection,
+      );
+
       if (duplicate) {
         throw new ApiError(
           httpStatus.CONFLICT,
@@ -79,17 +113,29 @@ async function updateUser({ actorId, targetUserId, fields }) {
     }
 
     if (Object.keys(changes).length) {
-      const updated = await userModel.updateUserFields(targetId, changes, connection);
+      const updated = await userModel.updateUserFields(
+        targetId,
+        changes,
+        connection,
+      );
+
       if (contactChanges.length) {
-        if (!updated) throw new Error("Contact update did not affect one user");
+        if (!updated) {
+          throw new Error("Contact update did not affect one user");
+        }
+
         await invalidateUserResetCredentials(connection, targetId);
         await recordAccountSecurityEvent(connection, {
-          actorId: actor.id, targetId, eventType: "contacts_changed",
+          actorId: actor.id,
+          targetId,
+          eventType: "contacts_changed",
         });
       }
     }
 
-    updatedUser = await userModel.findUserSafeById(targetId, connection, { current: true });
+    updatedUser = await userModel.findUserSafeById(targetId, connection, {
+      current: true,
+    });
     await connection.commit();
   } catch (error) {
     try {
@@ -98,14 +144,26 @@ async function updateUser({ actorId, targetUserId, fields }) {
     } catch {
       connection.destroy();
     }
+
     if (error?.code === "ER_DUP_ENTRY") {
-      throw new ApiError(httpStatus.CONFLICT, "Email or mobile number already belongs to another user", [], "DUPLICATE_ENTRY");
+      throw new ApiError(
+        httpStatus.CONFLICT,
+        "Email or mobile number already belongs to another user",
+        [],
+        "DUPLICATE_ENTRY",
+      );
     }
+
     throw error;
   }
+
   connection.release();
 
-  await Promise.allSettled(notices.map(notice => recoveryDelivery.sendContactChanged(notice)));
+  await invalidateUsersDirectoryCache();
+  await Promise.allSettled(
+    notices.map((notice) => recoveryDelivery.sendContactChanged(notice)),
+  );
+
   return updatedUser;
 }
 
