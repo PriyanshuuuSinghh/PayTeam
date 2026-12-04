@@ -54,8 +54,7 @@ function resetDestinationHash(email) {
     .update(JSON.stringify(["payteam:recovery-destination", "email", email])).digest("hex");
 }
 
-// Mock the Redis boundary, not login/verification or JWT issuance. The store's
-// Lua contract is tested separately in loginOtpStore.test.js.
+// Exercise login and session issuance with an in-memory challenge store.
 function mockLoginOtp(t) {
   const env = {
     APP_ENV: "development", NODE_ENV: "development", REDIS_HOST: "127.0.0.1",
@@ -78,34 +77,44 @@ function mockLoginOtp(t) {
     const match = /^\[PayTeam DEVELOPMENT LOGIN OTP\] (\d{6})$/.exec(message);
     if (match) otp = match[1];
   });
+  const challenges = {
+    async issue(user) {
+      const loginToken = `${user.id}.${crypto.randomBytes(32).toString("base64url")}`;
+      const record = { loginToken, otp: "123456", expiresIn: 300, userId: String(user.id),
+        version: user.token_version, mobile: user.mobile };
+      records.set(loginToken, record);
+      return record;
+    },
+    async confirmDelivery({ loginToken }) {
+      records.get(loginToken).delivered = true;
+      return true;
+    },
+    parseToken(loginToken) { return records.get(loginToken) ?? null; },
+    matchesAccount(user, record) {
+      return user.token_version === record.version && user.mobile === record.mobile;
+    },
+    async resend(loginToken, user) {
+      const record = records.get(loginToken);
+      if (!record || !this.matchesAccount(user, record)) return null;
+      Object.assign(record, { otp: "234567", expiresIn: 240, delivered: false });
+      return record;
+    },
+    async verify(loginToken, code) {
+      const record = records.get(loginToken);
+      if (!record?.delivered || record.otp !== code) return null;
+      records.delete(loginToken);
+      return record;
+    },
+  };
+  t.mock.method(authModel, "getLoginOtpStore", () => challenges);
   t.mock.method(redisConnection, "getRedisClient", async () => ({
     async set(key, value, options) {
-      if (options.NX) {
-        assert.equal(options.EX, 3600);
-        assert.match(key, /:browser-session:[a-f0-9]{64}$/);
-        if (sessions.has(key)) return null;
-        sessions.set(key, value);
-        return "OK";
-      }
-      assert.equal(options.EX, 300);
-      records.set(key, JSON.parse(value));
+      assert.ok(options.NX);
+      assert.equal(options.EX, 3600);
+      assert.match(key, /:browser-session:[a-f0-9]{64}$/);
+      if (sessions.has(key)) return null;
+      sessions.set(key, value);
       return "OK";
-    },
-    async eval(_script, { keys, arguments: args }) {
-      const challenge = records.get(keys[0]);
-      if (!challenge || challenge.tokenHash !== args[0]) return [0];
-      if (args.length === 5) {
-        if (challenge.passwordBinding !== args[1]) return [0];
-        challenge.otpHash = args[2];
-        return [1, 240];
-      }
-      if (challenge.otpHash !== args[1]) {
-        challenge.attempts++;
-        if (challenge.attempts >= Number(args[2])) records.delete(keys[0]);
-        return [0];
-      }
-      records.delete(keys[0]);
-      return [1, challenge.passwordBinding];
     },
     async get(key) { return sessions.get(key) ?? null; },
     async del(key) {
@@ -283,6 +292,7 @@ test("both roles require OTP before a JWT is issued; admins retain mobile login"
     try {
       const challenge = await authService.login({ identifier, type, password: "correct-password" });
       assert.equal(challenge.otpRequired, true);
+      assert.equal(challenge.deliveryMode, "development_console");
       assert.equal(challenge.expiresIn, 300);
       assert.equal(Object.hasOwn(challenge, "accessToken"), false);
       assert.equal(Object.hasOwn(challenge, "otp"), false);
@@ -290,6 +300,7 @@ test("both roles require OTP before a JWT is issued; admins retain mobile login"
       await assert.rejects(authService.verifyLoginOtp({ loginToken: challenge.loginToken, otp: wrongOtp }), { code: "INVALID_LOGIN_OTP" });
       const resent = await authService.resendLoginOtp({ loginToken: challenge.loginToken });
       assert.equal(resent.otpRequired, true);
+      assert.equal(resent.deliveryMode, "development_console");
       assert.equal(resent.expiresIn, 240);
       const credentials = { loginToken: resent.loginToken, otp: delivery.otp };
       const result = await authService.verifyLoginOtp(credentials);
@@ -309,7 +320,7 @@ test("both roles require OTP before a JWT is issued; admins retain mobile login"
   }
 });
 
-test("admin OTP login fails closed without a delivery provider or Redis", async (t) => {
+test("admin OTP login fails closed without a delivery provider or challenge storage", async (t) => {
   mockLoginOtp(t);
   const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
@@ -317,8 +328,50 @@ test("admin OTP login fails closed without a delivery provider or Redis", async 
   process.env.APP_ENV = process.env.NODE_ENV = "production";
   await assert.rejects(authService.login(credentials), { statusCode: 503 });
   process.env.APP_ENV = process.env.NODE_ENV = "development";
-  t.mock.method(redisConnection, "getRedisClient", async () => { throw new Error("Redis unavailable"); });
+  t.mock.method(authModel.getLoginOtpStore(), "issue", async () => { throw new Error("MySQL unavailable"); });
   await assert.rejects(authService.login(credentials), { statusCode: 503 });
+});
+
+test("configured login SMS uses the registered number and confirms the challenge only after acceptance", async (t) => {
+  mockLoginOtp(t);
+  const account = activeUser({ mobile: "+919876543210", password_hash: await bcrypt.hash("correct-password", 4) });
+  t.mock.method(authModel, "findUserByIdentifier", async () => account);
+  const smsEnv = {
+    MOBIROUTE_API_URL: "https://sms.example.test/domestic/sendsms/bulksms.php",
+    MOBIROUTE_USERNAME: "unit-user", MOBIROUTE_PASSWORD: "unit-password", MOBIROUTE_TYPE: "TEXT",
+    MOBIROUTE_SENDER_ID: "SENDER", MOBIROUTE_ENTITY_ID: "entity", MOBIROUTE_TEMPLATE_ID: "template",
+    MOBIROUTE_OTP_TEMPLATE: "Your code is {{OTP}}.",
+  };
+  Object.assign(process.env, smsEnv);
+  t.after(() => { for (const key of Object.keys(smsEnv)) delete process.env[key]; });
+  const store = authModel.getLoginOtpStore();
+  const confirm = t.mock.method(store, "confirmDelivery");
+  let providerBody = "ERR_PARAMETER";
+  let timeout = false;
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    requests.push(Object.fromEntries(url.searchParams));
+    if (timeout) throw new DOMException("synthetic failure", "TimeoutError");
+    return new Response(providerBody);
+  });
+
+  const input = { identifier: account.email, type: "email", password: "correct-password" };
+  await assert.rejects(authService.login(input), { statusCode: 503 });
+  assert.equal(confirm.mock.callCount(), 0);
+  timeout = true;
+  await assert.rejects(authService.login(input), { statusCode: 503 });
+  assert.equal(confirm.mock.callCount(), 0);
+  timeout = false;
+  providerBody = "SUCCESS|test-reference";
+  const challenge = await authService.login(input);
+  assert.equal(confirm.mock.callCount(), 1);
+  assert.equal(challenge.otpRequired, true);
+  assert.equal(challenge.deliveryMode, "sms");
+  assert.equal(Object.hasOwn(challenge, "otp"), false);
+  assert.deepEqual(requests.map(({ mobile, message }) => [mobile, message]), [
+    ["919876543210", "Your code is 123456."], ["919876543210", "Your code is 123456."],
+    ["919876543210", "Your code is 123456."],
+  ]);
 });
 
 test("admin OTP cannot authenticate a blocked account", async (t) => {
@@ -1462,7 +1515,7 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
         return [[...users.values()].filter(user => user.email === params[0])];
       }
       const user = users.get(String(params[0]));
-      if (sql.includes("SELECT id, role_id, password_hash, token_version, status")) return [user ? [{ ...user }] : []];
+      if (sql.includes("SELECT id, role_id, mobile, password_hash, token_version, status")) return [user ? [{ ...user }] : []];
       assert.match(sql, /token_version = \?/);
       if (user?.status !== "active" || user.token_version !== params[1]) return [[]];
       return [[{ ...user, is_admin: Number(user.role_id === 1) }]];

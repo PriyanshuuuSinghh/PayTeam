@@ -9,7 +9,7 @@ if (integrationRequested) {
 
 // Remove inherited service credentials, URLs, and configuration. Tests that
 // exercise a provider explicitly configure synthetic values and mock its I/O.
-const isolatedPrefixes = /^(?:DB_|REDIS_|IDTO_|CLOUDINARY_|AUTH_RECOVERY_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_|NIXASOFT_|PAYTEAM_SILVER_PG5_)/i;
+const isolatedPrefixes = /^(?:DB_|REDIS_|IDTO_|CLOUDINARY_|AUTH_RECOVERY_|MOBIROUTE_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_|NIXASOFT_|PAYTEAM_SILVER_PG5_)/i;
 for (const key of Object.keys(process.env)) {
   if (isolatedPrefixes.test(key)) delete process.env[key];
 }

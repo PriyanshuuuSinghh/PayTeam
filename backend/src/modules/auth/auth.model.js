@@ -4,6 +4,7 @@ import userModel from "../users/user.model.js";
 import ApiError from "../../utils/ApiError.js";
 import { getAuthConfig } from "../../config/auth.js";
 import { requireDefaultScheme } from "../scheme-management/schemeResolution.js";
+import { createLoginOtpStore } from "./loginOtpStore.js";
 
 const SAFE_USER_FIELDS = `u.id, u.name AS name, u.email, u.mobile,
   u.role_id, u.company_id, u.parent_id AS parent_id, u.status,
@@ -81,7 +82,7 @@ async function findUserByIdentifier(identifier, type) {
 
 async function findLoginAccountById(userId) {
   const [rows] = await pool.execute(
-    `SELECT id, role_id, password_hash, token_version, status FROM users WHERE id = ? LIMIT 1`,
+    `SELECT id, role_id, mobile, password_hash, token_version, status FROM users WHERE id = ? LIMIT 1`,
     [userId],
   );
   return rows[0] || null;
@@ -456,6 +457,8 @@ async function invalidatePasswordReset(tokenHash) {
 }
 
 const authModel = {
+  getLoginOtpStore: () =>
+    createLoginOtpStore({ db: pool, secret: getAuthConfig().secret }),
   getConnection,
   findPasswordHashForUpdate,
   updatePasswordHash,

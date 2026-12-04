@@ -1,0 +1,3 @@
+ALTER TABLE auth_otp_challenges
+  ADD COLUMN resend_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  ADD COLUMN delivery_attempted_at DATETIME(3) DEFAULT NULL;

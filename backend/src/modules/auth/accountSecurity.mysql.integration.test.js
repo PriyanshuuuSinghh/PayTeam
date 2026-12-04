@@ -99,6 +99,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
       const [[verified]] = await upgrade.query("SELECT email_verified_at, mobile_verified_at FROM users WHERE id = 2");
       assert.ok(verified.email_verified_at && verified.mobile_verified_at);
       await upgrade.query("SELECT * FROM account_security_events");
+      await runSql(upgrade, "018_login_otp_delivery.sql");
     } finally {
       await upgrade.end();
     }
@@ -107,7 +108,6 @@ test("S06 migrations and account security routes on disposable MySQL", {
 
   const { default: pool } = await import("../../config/db.js");
   const { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } = await import("../../config/auth.js");
-  const { default: redis } = await import("../../config/redis.js");
   const { default: recoveryDelivery } = await import("./recoveryDelivery.js");
   process.env.APP_ENV = process.env.NODE_ENV = "development";
   process.env.AUTH_BCRYPT_SALT_ROUNDS = "10";
@@ -119,16 +119,6 @@ test("S06 migrations and account security routes on disposable MySQL", {
     notices.push({ ...value, committedContact: (await readUser())[value.type] });
   });
   t.mock.method(console, "info", message => { loginOtp = /^\[PayTeam DEVELOPMENT LOGIN OTP\] (\d{6})$/.exec(message)?.[1]; });
-  const challenges = new Map();
-  t.mock.method(redis, "getRedisClient", async () => ({
-    async set(key, value) { challenges.set(key, JSON.parse(value)); return "OK"; },
-    async eval(_script, { keys, arguments: args }) {
-      const current = challenges.get(keys[0]);
-      if (current?.tokenHash !== args[0] || current?.otpHash !== args[1]) return [0];
-      challenges.delete(keys[0]);
-      return [1, current.passwordBinding];
-    },
-  }));
   const { default: app } = await import("../../app.js");
   const api = app.listen(0, "127.0.0.1");
   await once(api, "listening");
