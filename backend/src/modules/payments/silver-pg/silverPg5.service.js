@@ -134,6 +134,12 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
         }
         return project(current);
       }
+      const code = typeof error?.code === "string" && /^(?:PG5_|ER_)[A-Z0-9_]{1,80}$/.test(error.code)
+        ? error.code : "PG5_UNCLASSIFIED_ERROR";
+      console.error("[PayTeam PG5 verification]", {
+        requestId: row.request_id, stage: "verify", code,
+        ...(error?.name === "SilverPg5Error" ? error.details : {}),
+      });
       await repository.markUncertain(userId, row.request_id).catch(() => {});
       throw uncertain();
     }
