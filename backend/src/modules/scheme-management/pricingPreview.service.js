@@ -6,6 +6,7 @@ import { parseId } from "./schemeManagement.validator.js";
 import { resolveCustomerScheme } from "./schemeResolution.js";
 import { parsePricing } from "./schemePricing.validator.js";
 import { calculatePricing } from "./pricingEngine.js";
+import { serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 import { findPublishedPricing, insertQuote, findQuote, acceptQuote } from "./pricingQuote.model.js";
 
 function parseInput(body, admin) {
@@ -39,6 +40,14 @@ async function snapshotFor(connection, customerId, { serviceId, operatorId, amou
   const row = await findPublishedPricing(connection, scheme.id, serviceId, operatorId);
   if (!row) throw unavailable("The effective scheme has no unambiguous published pricing version");
   if (row.approved !== 1 || row.configured !== 1) throw unavailable("The service or operator is unavailable in the effective version");
+  // A prepared Premium 3 scheme must not issue customer quotes while the
+  // actual gateway is unavailable. Admin previews remain available.
+  if (!includeCommission && verifiedGatewayCode(row.serviceCode) === "PREMIUM_PG_3") {
+    const gateway = await model.findPaymentGateway(connection, "PREMIUM_PG_3");
+    if (serviceIntegration(row.serviceCode, gateway).status !== "configured") {
+      throw unavailable("The payment gateway is unavailable");
+    }
+  }
   let configuration;
   try {
     configuration = parsePricing({ charge: row.charge, cashback: row.cashback,
