@@ -46,29 +46,17 @@ test("rate watcher refreshes on visible returns and removes all listeners", () =
   assert.equal(calls, 3);
 });
 
-test("only payable rates are displayed, and uniform legacy methods use one honest label", () => {
+test("legacy methods are not collapsed or relabeled as standard rates", () => {
   const legacy = gateway("A", "1.5000");
-  legacy.modes[0].uniformPricing = true;
-  const rate = legacy.modes[0].methods[0];
-  legacy.modes[0].methods = [
-    { ...rate, operator: { code: "CFG_credit", name: "Credit card" } },
-    { ...rate, operator: { code: "CFG_debit", name: "Debit card" } },
-  ];
-  legacy.publishedModes = [gateway("A", "9.0000").modes[0]];
-  const displayed = applicableDisplayModes(legacy);
-  assert.equal(displayed[0].methods.length, 1);
-  assert.equal(displayed[0].methods[0].operator.name, "All payment methods");
-  assert.equal(displayed[0].methods[0].charge.value, "1.5000");
-  assert.equal(legacy.modes[0].methods.length, 2);
+  legacy.modes[0].methods[0].operator.code = "CFG_credit";
+  assert.deepEqual(applicableDisplayModes(legacy), []);
   assert.deepEqual(applicableDisplayModes({ ...legacy, available: false }), []);
-  legacy.modes[0].methods[1] = { ...legacy.modes[0].methods[1], coinsMultiplier: "2.0000" };
-  assert.equal(applicableDisplayModes(legacy)[0].methods.length, 2);
 });
 test("standard operator prices remain individual and appear in the approved order", () => {
   const offer = gateway("A", "1.5000");
   const method = offer.modes[0].methods[0];
-  offer.modes[0].uniformPricing = true;
-  offer.modes[0].methods = ["CORPORATE", "RUPAY", "MASTERCARD", "VISA", "UPI"].map(code => ({ ...method, operator: { code } }));
+  offer.displayModes = [{ ...offer.modes[0], methods: ["CORPORATE", "RUPAY", "MASTERCARD", "VISA", "UPI"].map(code => ({ ...method, operator: { code } })) }];
   assert.deepEqual(applicableDisplayModes(offer)[0].methods.map(item => item.operator.code),
     ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"]);
+  assert.deepEqual(applicableDisplayModes({ ...offer, displayModes: [] }), []);
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../auth/setupEnv.js";
 import { createSilverPg5Repository } from "./shared/payin.repository.js";
-import { createPayinService } from "./payin.service.js";
+import { createPayinService, applicableStandardRates } from "./payin.service.js";
 import { gatewayCodes, getPayinGateway } from "./payinGateways.js";
 
 const env = {
@@ -74,3 +74,15 @@ test("prepared gateway is marked unavailable and cannot preview a payment", asyn
   await assert.rejects(service.preview({ gatewayCode: "PREMIUM_PG_3" }), { statusCode: 503 });
 });
 
+
+test("five standard rates are disclosed only when every rule applies to actual checkout", () => {
+  const codes = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
+  const standard = [{ settlementType: "INSTANT", methods: codes.map(code => ({operator:{code},charge:{type:"percentage",value:"2.0000"},instantCharge:{type:"percentage",value:"1.0000"},coinsMultiplier:"1.0000"})) }];
+  const uniform = [{ settlementType: "INSTANT", uniformPricing: true, minimum:"10.00", maximum:"5000.00", methods: [{ ...standard[0].methods[0], operator:{code:"CFG_legacy"}}] }];
+  assert.deepEqual(applicableStandardRates(standard, uniform)[0].methods.map(method=>method.operator.code),codes);
+  const changed = structuredClone(standard); changed[0].methods[1].charge.value="1.5000";
+  assert.deepEqual(applicableStandardRates(changed, uniform),[]);
+  assert.deepEqual(applicableStandardRates(standard, []),[]);
+  assert.deepEqual(applicableStandardRates(standard, [{...uniform[0],uniformPricing:false}]),[]);
+  assert.equal(applicableStandardRates(standard,[{...uniform[0],uniformPricing:false,methods:standard[0].methods}]).length,1);
+});

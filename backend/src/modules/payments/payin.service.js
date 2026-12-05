@@ -1,4 +1,5 @@
 import ApiError from "../../utils/ApiError.js";
+import { isDeepStrictEqual } from "node:util";
 import { gatewayCodes, getPayinGateway, gatewayReady } from "./payinGateways.js";
 import { createSilverPg5Repository } from "./shared/payin.repository.js";
 import { createSilverPg5Service } from "./shared/payinLifecycle.service.js";
@@ -12,6 +13,24 @@ function createPayinContexts(db, { env = process.env } = {}) {
     const service = createSilverPg5Service({ repository, provider: gateway.provider({ env }), env, gatewayCode: code });
     return [code, { repository, service, gateway }];
   }));
+}
+// Only disclose standard rates as payable when the actual hosted policy uses
+// them, or its explicit uniform pricing applies the very same rules to every method.
+export function applicableStandardRates(published, live) {
+  if (!published.length || !live.length) return [];
+  const rules = ({ operator, ...rest }) => rest;
+  return live.flatMap(mode => {
+    const standard = published.find(item => item.settlementType === mode.settlementType);
+    if (!standard || standard.methods.length !== 5 || !mode.methods.length) return [];
+    const identical = mode.uniformPricing === true &&
+      mode.methods.every(method => isDeepStrictEqual(rules(method), rules(mode.methods[0]))) &&
+      standard.methods.every(method => isDeepStrictEqual(rules(method), rules(mode.methods[0])));
+    const exact = mode.methods.length === 5 && standard.methods.every(method => {
+      const match = mode.methods.find(item => item.operator.code === method.operator.code);
+      return match && isDeepStrictEqual(rules(method), rules(match));
+    });
+    return identical || exact ? [{ ...mode, methods: standard.methods }] : [];
+  });
 }
 function createPayinService(db, { env = process.env, contexts = createPayinContexts(db, { env }) } = {}) {
   const unsupported = () => new ApiError(400, "Unsupported payment gateway", [], "PAYIN_GATEWAY_INVALID");
@@ -45,10 +64,18 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
         if (!ready && !preparing) continue;
         const selected = context(code);
         const modes = await selected.repository.listOffers(userId, { preparationOnly: preparing });
-        if (modes.length) offers.push({
-          gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service,
-          modes: preparing ? [] : modes, available: !preparing,
-        });
+        if (modes.length) {
+          const live = preparing ? [] : modes;
+          const standard = preparing ? [] : await selected.repository.listPublishedStandardRates(userId);
+          const applicable = applicableStandardRates(standard, live);
+          offers.push({
+            gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service,
+            modes: live, available: !preparing,
+            // Keep the quote and actual payment policy untouched. A five-row
+            // display is permitted only if every listed rule is truly applicable.
+            displayModes: applicable.length === live.length ? applicable : [],
+          });
+        }
       }
       return offers;
     },

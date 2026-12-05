@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Component, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { getPaymentOverview, getPaymentGateways, previewPayment, initiatePayment, getPayment, verifyPayment } from "./pg5Api";
@@ -18,6 +18,7 @@ function formatRate(rule) {
 }
 function GatewayRates({ gateway }) {
   const modes = applicableDisplayModes(gateway);
+  if (!modes.length) return <p className="pt-pay-muted">Applicable charges are shown in the payment review.</p>;
   const t1 = modes.find(mode => mode.settlementType === "T_PLUS_1");
   const instant = modes.find(mode => mode.settlementType === "INSTANT");
   const operators = new Map();
@@ -99,10 +100,28 @@ async function downloadReceipt(data) {
   }
   pdf.save("PayTeam-" + data.request_id.replace(/[^A-Za-z0-9_-]/g, "_") + ".pdf");
 }
+// Keep a rendering failure local to the payment route, rather than unmounting
+// the entire dashboard. Retrying the view never creates another payment.
+class PaymentViewBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (this.state.failed) return <section className="ptg-panel pt-pay-invoice" role="alert">
+      <h2>Unable to display payment details</h2>
+      <p>Your existing transaction is preserved. Reload this page or open transaction history. Do not create a replacement payment for this order.</p>
+      <div className="pt-pay-actions"><button type="button" className="pt-pay-primary" onClick={() => window.location.reload()}>Reload payment</button>
+        <Link className="ptg-pill" to={route + "?history=1"}>Transaction history</Link></div>
+    </section>;
+    return this.props.children;
+  }
+}
 export default function Pg5PaymentPage() {
   const { user } = useAuth();
   const owner = user?.id == null ? null : String(user.id);
-  return <PaymentWorkspace key={owner ?? "anonymous"} owner={owner} />;
+  const location = useLocation();
+  return <PaymentViewBoundary key={location.pathname + location.search}>
+    {owner ? <PaymentWorkspace key={owner} owner={owner} /> : <section className="ptg-panel pt-pay-invoice" role="status">Loading your payment account…</section>}
+  </PaymentViewBoundary>;
 }
 function PaymentWorkspace({ owner }) {
   const key = owner ? "payteam:pg5:attempt:" + owner : null;
@@ -246,13 +265,17 @@ function PaymentWorkspace({ owner }) {
         }
         let value = await getPayment(requestId, controller.signal);
         if (!active() || lock.current) return;
+        if (!value || value.request_id !== requestId || typeof value.status !== "string") throw new Error("Invalid invoice response");
         // Do one immediate provider verification on entry. Afterwards read only the
         // persisted status; the backend worker continues checking without this page.
         if (firstRead && invoiceCanVerify(value)) {
           firstRead = false;
           setData(value);
-          try { value = await verifyPayment(requestId, controller.signal); }
-          catch (failure) { if (active()) setError(errorText(failure)); return; }
+          try {
+            const verified = await verifyPayment(requestId, controller.signal);
+            if (!verified || verified.request_id !== requestId || typeof verified.status !== "string") throw new Error("Invalid verification response");
+            value = verified;
+          } catch (failure) { if (active()) setError(errorText(failure)); return; }
         }
         firstRead = false;
         if (!active() || lock.current) return;
@@ -393,7 +416,11 @@ function PaymentWorkspace({ owner }) {
           <button type="button" className="ptg-pill" onClick={() => window.print()}>Print invoice</button>
           <button type="button" className="ptg-pill" disabled={busy} onClick={startSeparatePayment}>Start separate payment</button>
         </div>
-      </> : <p role="status">{error ? "Payment not confirmed. Check the reference or return to history." : "Loading payment…"}</p>}
+      </> : <div className="pt-pay-breakdown">
+        <p role="status">{error ? "Payment details could not be loaded. Your transaction reference is preserved." : "Loading payment…"}</p>
+        <div className="pt-pay-reference"><span>Transaction reference</span><strong>{requestId}</strong></div>
+        {error && <div className="pt-pay-actions"><button type="button" className="pt-pay-primary" onClick={() => window.location.reload()}>Retry</button><Link className="ptg-pill" to={route + "?history=1"}>Transaction history</Link></div>}
+      </div>}
     </section> : history ? <section className="ptg-panel pt-pay-history" aria-busy={!overview && !error}>
       {overview ? <>
         <div className="pt-pay-wallets">
@@ -431,7 +458,7 @@ function PaymentWorkspace({ owner }) {
                   </span>
                   <span className="pt-pay-card-radio" aria-hidden="true">{selected ? "✓" : ""}</span>
                 </button>
-                {available ? <div className="pt-pay-card-rates"><h3>Published charges</h3><GatewayRates gateway={gateway}/></div> :
+                {available ? <div className="pt-pay-card-rates"><h3>{applicableDisplayModes(gateway).length ? "Published charges" : "Payment charges"}</h3><GatewayRates gateway={gateway}/></div> :
                   <div className="pt-pay-card-unavailable">Payments are currently unavailable.</div>}
               </article>;
             })}

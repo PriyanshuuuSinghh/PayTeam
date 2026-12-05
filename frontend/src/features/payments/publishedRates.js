@@ -26,24 +26,13 @@ export function watchPublishedRates(windowTarget, documentTarget, refresh) {
   };
 }
 
-// Presentation only: collapse genuinely uniform legacy methods, without
-// renaming a payment method or fabricating a five-operator rate table.
+// Only display the five standard operator rows when the API has established
+// that their published pricing matches the actual checkout. Never synthesize rows.
 const standardOperatorCodes = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
 export function applicableDisplayModes(gateway) {
   if (gateway.available === false) return [];
-  const modes = gateway.modes ?? [];
-  const legacy = modes.some(mode => mode.methods.some(method => !standardOperatorCodes.includes(method.operator.code)));
-  const signature = ({ operator, ...rules }) => JSON.stringify(rules);
-  if (legacy && modes.length && modes.every(mode => mode.uniformPricing === true &&
-      mode.methods.length && mode.methods.every(method => signature(method) === signature(mode.methods[0])))) {
-    return modes.map(mode => ({ ...mode, methods: [{ ...mode.methods[0],
-      operator: { code: "ALL_CHECKOUT_METHODS", name: "All payment methods" } }] }));
-  }
-  return modes.map(mode => ({ ...mode, methods: [...mode.methods].sort((a, b) => {
-    const rank = method => {
-      const index = standardOperatorCodes.indexOf(method.operator.code);
-      return index < 0 ? standardOperatorCodes.length : index;
-    };
-    return rank(a) - rank(b);
-  }) }));
+  return (gateway.displayModes ?? gateway.modes ?? []).flatMap(mode => {
+    if (mode.methods.length !== 5 || standardOperatorCodes.some(code => mode.methods.filter(method => method.operator.code === code).length !== 1)) return [];
+    return [{ ...mode, methods: standardOperatorCodes.map(code => mode.methods.find(method => method.operator.code === code)) }];
+  });
 }
