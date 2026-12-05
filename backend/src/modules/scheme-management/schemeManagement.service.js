@@ -622,7 +622,7 @@ function resolveServiceId(schemeId, value, connection) {
 async function validateServiceEnable(connection, versionId, serviceId, code, catalogueStatus) {
   if (catalogueStatus !== 1) throw new ApiError(409, "Master service is inactive");
   const integration = await readServiceIntegration(code, connection);
-  if (integration.status !== "configured") {
+  if (integration.status !== "configured" && !integration.pricingPreparationAllowed) {
     throw new ApiError(409, "The service gateway configuration is unavailable", "SERVICE_INTEGRATION_UNAVAILABLE");
   }
   const operators = await pricingModel.listOperators(versionId, serviceId, { connection, catalogueOnly: true });
@@ -631,7 +631,7 @@ async function validateServiceEnable(connection, versionId, serviceId, code, cat
     throw new ApiError(409, "Configure pricing for every approved operator before enabling this service");
   }
   const profile = getPayinGateway(verifiedGatewayCode(code));
-  if (profile && profile.service === code) {
+  if (profile && profile.service === code && !integration.pricingPreparationAllowed) {
     assertMappedMethods(approved.map(operator => ({ operator: { code: operator.code } })), readCheckoutPolicy(payinPolicyEnv(profile.code)));
   }
   approved.forEach(({ pricing }) => parsePricing(pricing));
@@ -741,6 +741,10 @@ async function validatePricingPublication(connection, schemeId, versionId) {
       const profile = getPayinGateway(gatewayCode);
       const methods = rows.filter(row => row.serviceCode === profile.service && row.approved === 1);
       if (!methods.length) continue;
+      if (gatewayCode === "PREMIUM_PG_3") {
+        const integration = await readServiceIntegration(profile.service, connection);
+        if (integration.pricingPreparationAllowed) continue;
+      }
       let policy;
       try { policy = readCheckoutPolicy(payinPolicyEnv(gatewayCode)); }
       catch { throw new ApiError(409, "Confirm the " + profile.service + " payment method configuration before publication"); }
