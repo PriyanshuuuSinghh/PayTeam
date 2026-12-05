@@ -69,3 +69,20 @@ test("catalogue searches retain existing bounded pagination and reject invalid f
     assert.throws(() => parseServiceOptions(query), { statusCode: 400 });
   }
 });
+
+test("Premium 3 pricing preparation requires its registered gateway and explicit disablement at both layers", () => {
+  const env = { NIXASOFT_PREMIUM_PG3_ENABLED: "false" };
+  const disabled = { ...gateway, enabled: 0 };
+  assert.deepEqual(serviceIntegration("Diamond 4", disabled, env), {
+    gatewayCode: "PREMIUM_PG_3", status: "unavailable", pricingPreparationAllowed: true,
+  });
+  for (const integration of [
+    serviceIntegration("Diamond 4", gateway, env),
+    serviceIntegration("Diamond 4", disabled, {}),
+    serviceIntegration("Diamond 4", disabled, { NIXASOFT_PREMIUM_PG3_ENABLED: "true" }),
+    serviceIntegration("Diamond 4", { ...disabled, endpoint: "wrong" }, env),
+    serviceIntegration("Silver 5", { code: "SILVER_PG_5", endpoint: "nixa-silver-5", enabled: 0 }, env),
+  ]) {
+    assert.notEqual(integration.pricingPreparationAllowed, true);
+  }
+});
