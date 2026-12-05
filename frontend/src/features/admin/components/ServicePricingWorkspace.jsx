@@ -256,6 +256,29 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       `Operator linked for configuration (${result.operatorCode ?? "unapproved"}). Customer availability requires gateway approval.` : "Operator is already linked to this service.");
   }
 
+  async function activateStandardOperators() {
+    if (pending.current || dirty || localStorage.getItem("accessToken") !== credential) return;
+    pending.current = true;
+    setBusy(true);
+    setError(null);
+    setDialog(null);
+    try {
+      const result = await write.mutateAsync({ method: "POST", url: `${path}/operators/activate-standard`, body: {} });
+      if (result?.activated !== true || result.gatewayCode !== service.integration?.gatewayCode) throw new Error("Activation could not be confirmed.");
+      if (localStorage.getItem("accessToken") !== credential) return;
+      await refreshAdminQueries(client, { predicate: ({ queryKey }) => queryKey[0] === "schemes" });
+      toast.success(result.preparationOnly ? "Operator mappings activated. Checkout remains disabled." : "Standard operators activated.");
+    } catch (failure) {
+      if (localStorage.getItem("accessToken") === credential) {
+        setError({ message: failure.response ? schemeManagerError(failure) : "Activation could not be confirmed. Reload the configuration before retrying." });
+        void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "schemes" });
+      }
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
   const enabled = service.status === 1;
   const preparing = service.integration?.pricingPreparationAllowed === true;
   const activationBlockers = !enabled ? [
@@ -276,6 +299,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   return <section className="space-y-3">
     <header className="scheme-manager__header">
       <h1 className="text-2xl font-semibold">{service.scheme.name} ({schemeId}) / {service.name}</h1>
+      {editable && standardPayin && (legacyActive.length > 0 || operators.some(operator => !operator.approved)) && <button type="button" className="scheme-button scheme-button--primary" disabled={dirty || disabled || operators.length !== 5 || operators.some(operator => !operator.pricing) || service.version?.status !== "published"} onClick={() => setDialog({ type: "activate-standard" })}>Activate standard operators</button>}
       {editable && !standardPayin && <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
         disabled={dirty || disabled || service.catalogueStatus !== 1} onClick={() => setDialog({ type: "operator" })}>
         <Plus size={16} aria-hidden="true" /> Add Operator
@@ -371,6 +395,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         </div>
       </div>
     </FormDialog>}
+    {dialog?.type === "activate-standard" && <ConfirmModal title="Activate the five standard operators?" description="This changes the gateway mappings across all schemes, retires previous methods for this gateway only, and checks every affected published scheme and the provider policy. Existing transactions and pricing history are preserved." confirmLabel="Activate operators" onCancel={() => setDialog(null)} onConfirm={activateStandardOperators} />}
     {dialog?.type === "reload" && <ConfirmModal title="Reload saved configuration?" description="Any unsaved edits will be discarded."
       confirmLabel="Reload configuration" onCancel={() => setDialog(null)} onConfirm={reloadConfiguration} />}
     {blocker.state === "blocked" && !busy && <ConfirmModal title="Discard unsaved pricing changes?"
