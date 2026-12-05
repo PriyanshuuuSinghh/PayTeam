@@ -143,9 +143,20 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
     return buildPg5Calculation(schemeId, serviceId, operatorId, row, requestedAmount);
   }
 
-  async function resolveHostedPricing(connection, schemeId, requestedAmount, settlementType, { ratesOnly = false } = {}) {
+  async function resolveHostedPricing(connection, schemeId, requestedAmount, settlementType, { ratesOnly = false, preparationOnly = false } = {}) {
+    if (preparationOnly && (!ratesOnly || GATEWAY !== "PREMIUM_PG_3" || env.NIXASOFT_PREMIUM_PG3_ENABLED !== "false")) throw pricingChanged();
     const amountPaise = ratesOnly ? null : validateHostedSelection(requestedAmount, settlementType);
-    const checkoutPolicy = readCheckoutPolicy(policyEnv);
+    let checkoutPolicy;
+    if (preparationOnly) {
+      // Indicative published rates only; never create a payable calculation from
+      // unverified provider mode mappings.
+      try {
+        const minimumPaise = parsePaise(policyEnv.PAYTEAM_PG5_MIN_AMOUNT);
+        const maximumPaise = parsePaise(policyEnv.PAYTEAM_PG5_MAX_AMOUNT);
+        if (minimumPaise > maximumPaise) throw pricingChanged();
+        checkoutPolicy = { minimumPaise, maximumPaise, t1MinimumDelayHours: Number(policyEnv.PAYTEAM_PG5_T1_MIN_DELAY_HOURS) };
+      } catch { throw pricingChanged(); }
+    } else checkoutPolicy = readCheckoutPolicy(policyEnv);
     if (checkoutPolicy.t1MinimumDelayHours !== T1_DELAY_HOURS) throw pricingChanged();
     if (!ratesOnly) enforceAmountLimits(amountPaise, checkoutPolicy);
     // Only real, approved catalogue methods; never the retired gateway-wide placeholder.
@@ -155,7 +166,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
       JOIN services service ON service.code = ? AND service.status = 1
       JOIN service_operators mapping ON mapping.service_id = service.id AND mapping.status = 1
       JOIN operators op ON op.id = mapping.operator_id AND op.status = 1 AND op.operator_type IN ('PAYMENT_METHOD','CARD_NETWORK','TRANSFER_CHANNEL')
-      JOIN payment_gateway_configs g ON g.gateway_code = ? AND g.enabled = 1 AND g.endpoint_suffix = ?
+      JOIN payment_gateway_configs g ON g.gateway_code = ? AND g.enabled = ${preparationOnly ? 0 : 1} AND g.endpoint_suffix = ?
       WHERE s.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND s.status = 1 AND op.code <> 'PG5_CHECKOUT'
       ORDER BY op.id LIMIT 101 FOR SHARE`, [SERVICE, GATEWAY, endpoint, schemeId]);
     if (!rows.length || rows.length > 100) throw pricingChanged();
@@ -184,7 +195,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         totalCharges: formatPaise(pricing.totalChargePaise), walletCredit: formatPaise(pricing.walletCreditPaise),
         coinsEarned: pricing.coinsEarned, pricingRules: { charge: configuration.charge, instantCharge: configuration.instantCharge, coinsMultiplier: configuration.coinsMultiplier } });
     }
-    assertMappedMethods(methods, checkoutPolicy);
+    if (!preparationOnly) assertMappedMethods(methods, checkoutPolicy);
     if (ratesOnly) {
       // The gateway list is indicative published pricing, not a payable quote.
       // Conservative uniform-mode check: identical rule definitions across methods.
@@ -215,12 +226,12 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
     });
   }
 
-  async function listOffers(userId) {
+  async function listOffers(userId, { preparationOnly = false } = {}) {
     return transaction(async connection => {
       const customer = await customerFor(userId, connection, true);
       const modes = [];
       for (const settlementType of ["T_PLUS_1", "INSTANT"]) {
-        try { modes.push(await resolveHostedPricing(connection, customer.schemeId, null, settlementType, { ratesOnly: true })); }
+        try { modes.push(await resolveHostedPricing(connection, customer.schemeId, null, settlementType, { ratesOnly: true, preparationOnly })); }
         catch (error) {
           // Unpublished/incomplete pricing is not a customer option. Database
           // connectivity or other unexpected failures must still propagate.
