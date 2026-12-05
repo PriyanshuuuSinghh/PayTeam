@@ -43,7 +43,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     const calculation = await eligibleCalculation(userId, requestedAmount, settlementType);
     if (settlementType !== undefined) {
       if (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType) throw unavailable();
-      return { amount: requestedAmount, settlementType, currency: "INR", ...(calculation.uniformOperatorCodes ? { uniformPricing: true } : {}), methods: calculation.methods.map(({ pricingRules, ...method }) => method),
+      return { amount: requestedAmount, settlementType, currency: "INR", ...(calculation.uniformOperatorCodes ? { uniformPricing: true } : {}), ...(calculation.deferredMethodVerification ? { verificationPending: true } : {}), methods: calculation.methods.map(({ pricingRules, ...method }) => method),
         pricingFingerprint: fingerprint(userId, calculation) };
     }
     return { amount: requestedAmount, serviceCharge: calculation.totalCharges,
@@ -174,6 +174,7 @@ function project(row, replayed = false, includeCheckout = false) {
       serviceCharge: actual?.serviceCharge ?? null, instantCharge: actual?.instantCharge ?? null,
       paymentMethod: hosted.uniformOperatorCodes ? (response?.providerMode ?? row.payment_method ?? null) : (actual?.operator?.name ?? response?.providerMode ?? row.payment_method ?? null),
       ...(hosted.uniformOperatorCodes ? { uniformPricing: true } : {}),
+      ...(hosted.deferredMethodVerification && !actual ? { verificationPending: true } : {}),
       cashback: "0.00", rewardPoints: "0", walletCredited: settled,
       canResumeCheckout: hosted.policy === HOSTED_POLICY && paymentStatus === "PENDING" && Boolean(row.payment_link) && !Number(row.reconciliation_required),
       ...(actual ? {} : { methods: hosted.methods.map(({ pricingRules, ...method }) => method) }),

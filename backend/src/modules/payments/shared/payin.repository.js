@@ -3,7 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { parsePricing } from "../../scheme-management/schemePricing.validator.js";
 import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod } from "./checkoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods } from "./checkoutPolicy.js";
 import { availableFunding, finishInstant, recordT1Funding, validateFundingReference } from "./funding.js";
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "../payinGateways.js";
@@ -158,6 +158,11 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         checkoutPolicy = { minimumPaise, maximumPaise, t1MinimumDelayHours: Number(policyEnv.PAYTEAM_PG5_T1_MIN_DELAY_HOURS) };
       } catch { throw pricingChanged(); }
     } else checkoutPolicy = readCheckoutPolicy(policyEnv);
+    const deferred = !preparationOnly && useDeferredStandardPricing(GATEWAY, env, checkoutPolicy);
+    if (deferred) checkoutPolicy = {
+      minimumPaise: checkoutPolicy.minimumPaise, maximumPaise: checkoutPolicy.maximumPaise,
+      t1MinimumDelayHours: checkoutPolicy.t1MinimumDelayHours, modeMappings: [],
+    };
     if (checkoutPolicy.t1MinimumDelayHours !== T1_DELAY_HOURS) throw pricingChanged();
     if (!ratesOnly) enforceAmountLimits(amountPaise, checkoutPolicy);
     // Only real, approved catalogue methods; never the retired gateway-wide placeholder.
@@ -165,25 +170,27 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         CAST(op.id AS CHAR) AS operatorId, op.code AS operatorCode, op.name AS operatorName
       FROM schemes s
       JOIN services service ON service.code = ? AND service.status = 1
-      JOIN service_operators mapping ON mapping.service_id = service.id AND mapping.status = 1
+      JOIN service_operators mapping ON mapping.service_id = service.id${deferred ? "" : " AND mapping.status = 1"}
       JOIN operators op ON op.id = mapping.operator_id AND op.status = 1 AND op.operator_type IN ('PAYMENT_METHOD','CARD_NETWORK','TRANSFER_CHANNEL')
       JOIN payment_gateway_configs g ON g.gateway_code = ? AND g.enabled = ${preparationOnly ? 0 : 1} AND g.endpoint_suffix = ?
       WHERE s.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND s.status = 1 AND op.code <> 'PG5_CHECKOUT'
-      ORDER BY op.id LIMIT 101 FOR SHARE`, [SERVICE, GATEWAY, endpoint, schemeId]);
+      ${deferred ? "AND op.code IN (?, ?, ?, ?, ?)" : ""}
+      ORDER BY op.id LIMIT 101 FOR SHARE`, [SERVICE, GATEWAY, endpoint, schemeId, ...(deferred ? PAYIN_OPERATOR_CODES : [])]);
     if (!rows.length || rows.length > 100) throw pricingChanged();
     let version = null;
     const methods = [];
     for (const entry of rows) {
       const row = await findPublishedPricing(connection, schemeId, entry.serviceId, entry.operatorId, { lock: true });
-      if (!row || Number(row.approved) !== 1 || Number(row.configured) !== 1 || row.serviceCode !== SERVICE || row.operatorCode !== entry.operatorCode) throw pricingChanged();
+      if (!row || (!deferred && Number(row.approved) !== 1) || Number(row.configured) !== 1 || row.serviceCode !== SERVICE || row.operatorCode !== entry.operatorCode) throw pricingChanged();
       const identity = { id: String(row.versionId), number: row.versionNumber };
       if (version && version.id !== identity.id) throw pricingChanged();
       version = identity;
       let configuration;
       try { configuration = parsePricing({ charge: row.charge, cashback: row.cashback,
+        ...(deferred ? { commission: row.commission } : {}),
         instantCharge: row.instantCharge, coinsMultiplier: row.coinsMultiplier }); }
       catch (error) { if (!(error instanceof ApiError)) throw error; throw pricingChanged(); }
-      if (configuration.cashback?.type !== "disabled") throw pricingChanged();
+      if (configuration.cashback?.type !== "disabled" || (deferred && configuration.commission.type !== "disabled")) throw pricingChanged();
       if (ratesOnly) {
         methods.push({ operator: { id: entry.operatorId, code: entry.operatorCode, name: entry.operatorName },
           charge: configuration.charge, instantCharge: settlementType === "INSTANT" ? configuration.instantCharge : null,
@@ -196,7 +203,8 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         totalCharges: formatPaise(pricing.totalChargePaise), walletCredit: formatPaise(pricing.walletCreditPaise),
         coinsEarned: pricing.coinsEarned, pricingRules: { charge: configuration.charge, instantCharge: configuration.instantCharge, coinsMultiplier: configuration.coinsMultiplier } });
     }
-    if (!preparationOnly) assertMappedMethods(methods, checkoutPolicy);
+    if (deferred) assertStandardMethods(methods);
+    else if (!preparationOnly) assertMappedMethods(methods, checkoutPolicy);
     if (ratesOnly) {
       // The gateway list is indicative published pricing, not a payable quote.
       // Conservative uniform-mode check: identical rule definitions across methods.
@@ -205,6 +213,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         if (!methods.every(method => signature(method) === signature(methods[0]))) throw pricingChanged();
       }
       return { settlementType, methods, uniformPricing: Boolean(checkoutPolicy.uniformOperatorCodes),
+        ...(deferred ? { verificationPending: true } : {}),
         minimum: formatPaise(checkoutPolicy.minimumPaise), maximum: formatPaise(checkoutPolicy.maximumPaise) };
     }
     assertUniformPricing(methods, checkoutPolicy);
@@ -214,6 +223,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
       service: { id: rows[0].serviceId, code: SERVICE }, selectedGateway: { code: GATEWAY, operationallyAvailable: true },
       currency: "INR", requestedAmount: formatPaise(amountPaise), totalCustomerPayable: formatPaise(amountPaise), methods,
       modeMappings: checkoutPolicy.modeMappings, t1MinimumDelayHours: T1_DELAY_HOURS,
+      ...(deferred ? { deferredMethodVerification: true } : {}),
       ...(checkoutPolicy.uniformOperatorCodes ? { uniformOperatorCodes: checkoutPolicy.uniformOperatorCodes } : {}),
       reservedPaise: "0" };
   }
@@ -437,7 +447,12 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         const previous = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
         if (previous?.status === "SUCCESS") return row;
         if (next === "SUCCESS") {
-          const method = resolveVerifiedMethod(hosted, evidence.paymentMode);
+          let confirmedPolicy = null;
+          if (hosted.deferredMethodVerification === true) {
+            try { confirmedPolicy = readCheckoutPolicy(payinPolicyEnv(GATEWAY, env)); }
+            catch { /* Unconfirmed mode policy: retain pending order. */ }
+          }
+          const method = resolveVerifiedMethod(hosted, evidence.paymentMode, confirmedPolicy);
           const providerSettled = isProviderSettled(hosted);
           // A SUCCESS response alone must still match the immutable pricing and cover the net credit.
           // Invalid or incomplete evidence leaves a new order pending for reconciliation/retry.

@@ -66,7 +66,7 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
         const modes = await selected.repository.listOffers(userId, { preparationOnly: preparing });
         if (modes.length) {
           const live = preparing ? [] : modes;
-          const standard = preparing ? [] : await selected.repository.listPublishedStandardRates(userId);
+          const standard = preparing ? [] : live.every(mode => mode.methods.length === 5) ? live : await selected.repository.listPublishedStandardRates(userId);
           const applicable = applicableStandardRates(standard, live);
           offers.push({
             gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service,

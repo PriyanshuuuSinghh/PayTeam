@@ -406,6 +406,7 @@ function PaymentWorkspace({ owner }) {
         {invoiceStatus(data) === "SUCCESS" && data.settlementType === "T_PLUS_1" && ["AWAITING_FUNDS", "AWAITING_RELEASE"].includes(data.settlementStatus) && !data.reconciliation_required && data.walletCredit != null &&
           <p className="pt-pay-note">Settlement Wallet: ₹{data.walletCredit}. {data.settlementStatus === "AWAITING_RELEASE" ? "Automatically released after the 24-hour holding period." : "Available to spend after settlement confirmation."}</p>}
         {invoiceStatus(data) === "PENDING" && <p className="pt-pay-note">{data.providerStatus === "SUCCESS" || data.status === "SUCCESS" ? "Provider payment confirmed. Wallet settlement is still pending." : data.status === "INITIATED" ? "Checkout creation is not confirmed. Keep this reference and verify the existing order." : "Awaiting provider confirmation. Closing or cancelling checkout does not confirm failure."}</p>}
+        {data.verificationPending && <p className="pt-pay-note">Payment method verification is pending. Wallet credit will require verified provider evidence.</p>}
         {data.reconciliation_required && <p className="pt-pay-note">This transaction requires verification or reconciliation. Do not pay again for this order.</p>}
         {data.providerLookup === "NOT_FOUND" && <p className="pt-pay-note" role="status">The provider cannot locate this order yet. Keep its reference; no payment or credit has been confirmed.</p>}
         <div className="pt-pay-breakdown"><h3>Payment breakdown</h3><Amounts data={data}/></div>
@@ -491,6 +492,7 @@ function PaymentWorkspace({ owner }) {
             </div>}
           </div>
         </fieldset>
+        {selectedMode?.verificationPending && <p className="pt-pay-note" role="status">Development checkout only. Do not complete a real payment until method verification is configured.</p>}
         <div className="pt-pay-compact-total"><span>Final payable</span><strong>{selectedMode && amountAllowed && !isRoundAmount(amount) ? "₹" + (quote?.amount ?? amount) : "—"}</strong></div>
         {quote ? <button type="button" className="pt-pay-primary pt-pay-compact-pay" disabled={busy || ratesRefreshing || !selectedMode} onClick={pay}>{busy ? "Preparing checkout…" : "Pay ₹" + quote.amount}</button> :
           <button type="button" className="pt-pay-primary pt-pay-compact-pay" disabled={busy || ratesRefreshing || !selectedMode || !amountAllowed || isRoundAmount(amount)} onClick={review}>{busy ? "Checking charges…" : "Review charges"}</button>}

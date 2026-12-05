@@ -1,5 +1,6 @@
 import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
+import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
 
 const HOSTED_POLICY = "PG5_HOSTED_METHODS_V2";
 const LEGACY_HOSTED_POLICY = "PG5_HOSTED_METHODS_INITIATION_V1";
@@ -23,6 +24,20 @@ function readCheckoutPolicy(env = process.env) {
   const entries = Object.entries(modes).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
   if ((uniform ? entries.length !== 0 : !entries.length) || entries.length > 100 || entries.some(([mode,code]) => !mode || mode.length > 64 || mode.trim() !== mode || /[\x00-\x1f\x7f]/.test(mode) || typeof code !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(code) || code === "PG5_CHECKOUT")) throw unavailable();
   return { minimumPaise: minimum.toString(), maximumPaise: maximum.toString(), t1MinimumDelayHours: delay, modeMappings: entries.map(([mode,operatorCode]) => ({mode,operatorCode})), ...(uniform ? { uniformOperatorCodes: uniformCodes } : {}) };
+}
+function useDeferredStandardPricing(gatewayCode, env, policy) {
+  // Limit this cutover to the requested Silver 5 local development flow.
+  // Never replace a confirmed method-specific production configuration.
+  return gatewayCode === "SILVER_PG_5" && env.APP_ENV === "development" &&
+    (env.NODE_ENV === undefined || env.NODE_ENV === "development") &&
+    Boolean(policy.uniformOperatorCodes);
+}
+function assertStandardMethods(methods) {
+  const codes = methods.map(method => method.operator.code);
+  if (codes.length !== PAYIN_OPERATOR_CODES.length ||
+      PAYIN_OPERATOR_CODES.some(code => codes.filter(value => value === code).length !== 1)) {
+    throw new ApiError(409, "Publish pricing for all five standard payment methods", [], "PG5_METHOD_PRICING_INCOMPLETE");
+  }
 }
 function validateHostedSelection(amount, settlementType) {
   if (!SETTLEMENT_TYPES.has(settlementType)) throw new ApiError(400, "Choose T+1 or Instant", [], "SETTLEMENT_TYPE_REQUIRED");
@@ -66,8 +81,20 @@ function storedHostedCalculation(row) {
   const snapshot = typeof raw === "string" ? JSON.parse(raw) : raw;
   return [HOSTED_POLICY, LEGACY_HOSTED_POLICY].includes(snapshot?.policy) ? snapshot : null;
 }
-function resolveVerifiedMethod(snapshot, mode) {
+function resolveVerifiedMethod(snapshot, mode, confirmedPolicy = null) {
   if (snapshot?.policy !== HOSTED_POLICY) return null;
+  if (snapshot.deferredMethodVerification === true) {
+    // Preserve the original charges. A later independently confirmed provider
+    // map may identify the original method, but cannot change its pricing.
+    if (!confirmedPolicy || confirmedPolicy.uniformOperatorCodes || !Array.isArray(confirmedPolicy.modeMappings)) return null;
+    try { assertStandardMethods(snapshot.methods); assertMappedMethods(snapshot.methods, confirmedPolicy); }
+    catch { return null; }
+    if (typeof mode !== "string" || !mode) return null;
+    const matches = confirmedPolicy.modeMappings.filter(item => item.mode === mode);
+    if (matches.length !== 1) return null;
+    const methods = snapshot.methods.filter(method => method.operator.code === matches[0].operatorCode);
+    return methods.length === 1 ? methods[0] : null;
+  }
   if (snapshot.uniformOperatorCodes !== undefined) return uniformMethod(snapshot.methods, snapshot);
   if (typeof mode !== "string" || !mode) return null;
   const matches = snapshot.modeMappings.filter(x=>x.mode===mode);
@@ -75,4 +102,4 @@ function resolveVerifiedMethod(snapshot, mode) {
   const methods = snapshot.methods.filter(x=>x.operator.code===matches[0].operatorCode);
   return methods.length===1 ? methods[0] : null;
 }
-export { HOSTED_POLICY, LEGACY_HOSTED_POLICY, SETTLEMENT_TYPES, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod };
+export { HOSTED_POLICY, LEGACY_HOSTED_POLICY, SETTLEMENT_TYPES, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods };
