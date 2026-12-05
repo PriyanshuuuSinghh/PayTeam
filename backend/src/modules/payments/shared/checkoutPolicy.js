@@ -1,0 +1,78 @@
+import ApiError from "../../../utils/ApiError.js";
+import { parsePaise } from "../money.js";
+
+const HOSTED_POLICY = "PG5_HOSTED_METHODS_V2";
+const LEGACY_HOSTED_POLICY = "PG5_HOSTED_METHODS_INITIATION_V1";
+const SETTLEMENT_TYPES = new Set(["T_PLUS_1", "INSTANT"]);
+const unavailable = () => new ApiError(503, "Payment method mapping or settlement policy is not configured", [], "PG5_POLICY_UNAVAILABLE");
+function readCheckoutPolicy(env = process.env) {
+  const confirmed = env.PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED;
+  const uniformCodes = (env.PAYTEAM_PG5_UNIFORM_OPERATOR_CODES || "").split(",").map(x => x.trim()).filter(Boolean).sort();
+  const validCode = code => /^[A-Za-z0-9_-]{1,64}$/.test(code) && code !== "PG5_CHECKOUT";
+  const uniform = confirmed === "false" && uniformCodes.length > 0;
+  if ((!uniform && confirmed !== "true") || (confirmed === "true" && uniformCodes.length)) throw unavailable();
+  if (uniform && (uniformCodes.length > 100 || new Set(uniformCodes).size !== uniformCodes.length || uniformCodes.some(code => !validCode(code)))) throw unavailable();
+  let minimum, maximum, modes;
+  try {
+    minimum = parsePaise(env.PAYTEAM_PG5_MIN_AMOUNT);
+    maximum = parsePaise(env.PAYTEAM_PG5_MAX_AMOUNT);
+    modes = JSON.parse(env.PAYTEAM_PG5_PROVIDER_MODE_MAP || (uniform ? "{}" : "null"));
+  } catch { throw unavailable(); }
+  const delay = Number(env.PAYTEAM_PG5_T1_MIN_DELAY_HOURS);
+  if (minimum > maximum || !Number.isInteger(delay) || delay < 1 || delay > 168 || !modes || typeof modes !== "object" || Array.isArray(modes)) throw unavailable();
+  const entries = Object.entries(modes).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+  if ((uniform ? entries.length !== 0 : !entries.length) || entries.length > 100 || entries.some(([mode,code]) => !mode || mode.length > 64 || mode.trim() !== mode || /[\x00-\x1f\x7f]/.test(mode) || typeof code !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(code) || code === "PG5_CHECKOUT")) throw unavailable();
+  return { minimumPaise: minimum.toString(), maximumPaise: maximum.toString(), t1MinimumDelayHours: delay, modeMappings: entries.map(([mode,operatorCode]) => ({mode,operatorCode})), ...(uniform ? { uniformOperatorCodes: uniformCodes } : {}) };
+}
+function validateHostedSelection(amount, settlementType) {
+  if (!SETTLEMENT_TYPES.has(settlementType)) throw new ApiError(400, "Choose T+1 or Instant", [], "SETTLEMENT_TYPE_REQUIRED");
+  const paise = parsePaise(amount);
+  if (paise % 1000n === 0n) throw new ApiError(400, "Choose a non-round amount before reviewing charges", [], "PG5_NON_ROUND_AMOUNT_REQUIRED");
+  return paise;
+}
+function enforceAmountLimits(paise, policy) {
+  if (paise < BigInt(policy.minimumPaise) || paise > BigInt(policy.maximumPaise)) throw new ApiError(400, "Amount is outside the permitted payment limits", [], "PG5_AMOUNT_LIMIT");
+}
+function isConfirmedPg5Operator(code, env = process.env) {
+  try { const policy = readCheckoutPolicy(env); return policy.uniformOperatorCodes ? policy.uniformOperatorCodes.includes(code) : policy.modeMappings.some(mapping => mapping.operatorCode === code); }
+  catch { return false; }
+}
+function assertMappedMethods(methods, policy) {
+  const expected = new Set(policy.uniformOperatorCodes ?? policy.modeMappings.map(x=>x.operatorCode));
+  const actual = new Set(methods.map(x=>x.operator.code));
+  if (methods.length !== actual.size || expected.size !== actual.size || [...expected].some(code=>!actual.has(code))) throw new ApiError(409, "Publish pricing for every confirmed hosted payment method", [], "PG5_METHOD_PRICING_INCOMPLETE");
+}
+// Uniform pricing is an explicit merchant policy applying to every method the
+// hosted checkout actually offers. It is not a claim about provider mode codes.
+function uniformMethod(methods, policy) {
+  if (!Array.isArray(policy.uniformOperatorCodes) || !policy.uniformOperatorCodes.length ||
+      !Array.isArray(policy.modeMappings) || policy.modeMappings.length || !Array.isArray(methods)) return null;
+  try { assertMappedMethods(methods, policy); } catch { return null; }
+  const first = methods[0];
+  const money = /^(0|[1-9]\d*)\.\d{2}$/;
+  const coins = /^(0|[1-9]\d*)\.\d{6}$/;
+  const fields = ["serviceCharge", "instantCharge", "totalCharges", "walletCredit", "coinsEarned"];
+  if (!first || !fields.every(key => typeof first[key] === "string" && (key === "coinsEarned" ? coins : money).test(first[key])) ||
+      !methods.every(method => fields.every(key => method[key] === first[key]))) return null;
+  return { ...first, operator: { id: null, code: "PG5_UNIFORM", name: "All checkout methods" } };
+}
+function assertUniformPricing(methods, policy) {
+  if (policy.uniformOperatorCodes && !uniformMethod(methods, policy)) {
+    throw new ApiError(409, "Uniform checkout requires identical service charge, applicable instant charge, wallet credit and coins for all configured operators", [], "PG5_UNIFORM_PRICING_MISMATCH");
+  }
+}
+function storedHostedCalculation(row) {
+  const raw = row?.calculation_snapshot;
+  const snapshot = typeof raw === "string" ? JSON.parse(raw) : raw;
+  return [HOSTED_POLICY, LEGACY_HOSTED_POLICY].includes(snapshot?.policy) ? snapshot : null;
+}
+function resolveVerifiedMethod(snapshot, mode) {
+  if (snapshot?.policy !== HOSTED_POLICY) return null;
+  if (snapshot.uniformOperatorCodes !== undefined) return uniformMethod(snapshot.methods, snapshot);
+  if (typeof mode !== "string" || !mode) return null;
+  const matches = snapshot.modeMappings.filter(x=>x.mode===mode);
+  if (matches.length!==1) return null;
+  const methods = snapshot.methods.filter(x=>x.operator.code===matches[0].operatorCode);
+  return methods.length===1 ? methods[0] : null;
+}
+export { HOSTED_POLICY, LEGACY_HOSTED_POLICY, SETTLEMENT_TYPES, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod };

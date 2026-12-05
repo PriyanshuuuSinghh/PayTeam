@@ -1,8 +1,8 @@
 import ApiError from "../../utils/ApiError.js";
 import { gatewayCodes, getPayinGateway, gatewayReady } from "./payinGateways.js";
-import { createSilverPg5Repository } from "./silver-pg/silverPg5.repository.js";
-import { createSilverPg5Service } from "./silver-pg/silverPg5.service.js";
-import { createPg5SettlementWorker } from "./silver-pg/pg5SettlementWorker.js";
+import { createSilverPg5Repository } from "./shared/payin.repository.js";
+import { createSilverPg5Service } from "./shared/payinLifecycle.service.js";
+import { createPg5SettlementWorker } from "./shared/settlementWorker.js";
 
 // The existing PG5 factory is a gateway-scoped shared lifecycle, not a second engine.
 function createPayinContexts(db, { env = process.env } = {}) {

@@ -8,7 +8,7 @@ import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import { createPayinService } from "../payin.service.js";
 import { getPayinGateway } from "../payinGateways.js";
-import { SETTLEMENT_TYPES } from "./pg5CheckoutPolicy.js";
+import { SETTLEMENT_TYPES } from "../shared/checkoutPolicy.js";
 
 // Shared Redis, not an in-memory limiter: multiple app instances must observe
 // the same per-customer cooldown. Limits are provisional development defaults.

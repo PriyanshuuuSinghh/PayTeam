@@ -1,7 +1,7 @@
 // Server-owned registry. Only implemented, verified API profiles belong here.
 import { createSilverPg5Provider } from "./pg5/pg5.provider.js";
 import { createSilverPg3Provider } from "./pg3/pg3.provider.js";
-import { readCheckoutPolicy } from "./silver-pg/pg5CheckoutPolicy.js";
+import { readCheckoutPolicy } from "./shared/checkoutPolicy.js";
 const definitions = Object.freeze({
   SILVER_PG_5: Object.freeze({ code: "SILVER_PG_5", service: "Silver 5", endpoint: "nixa-silver-5", prefix: "PG5", provider: createSilverPg5Provider }),
   SILVER_PG_3: Object.freeze({ code: "SILVER_PG_3", service: "Silver 2", endpoint: "nixa-silver-3", prefix: "PG3", provider: createSilverPg3Provider }),
