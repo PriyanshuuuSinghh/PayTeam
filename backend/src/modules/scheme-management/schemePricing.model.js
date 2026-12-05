@@ -16,7 +16,7 @@ const CONFIGURATION_OPERATOR_PREFIX = "CFG_";
 const CONFIGURABLE = `(service.status = 1 AND (op.status = 1 OR
   (mapping.status = 0 AND LEFT(op.code, ${CONFIGURATION_OPERATOR_PREFIX.length}) = '${CONFIGURATION_OPERATOR_PREFIX}')))`;
 
-async function listOperators(versionId, serviceId, { connection = pool, catalogueOnly = false } = {}) {
+async function listOperators(versionId, serviceId, { connection = pool, catalogueOnly = false, lock = false } = {}) {
   const from = catalogueOnly ? `
     FROM services AS service
     JOIN service_operators AS mapping ON mapping.service_id = service.id
@@ -33,9 +33,10 @@ async function listOperators(versionId, serviceId, { connection = pool, catalogu
            pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${from}
     ORDER BY ${catalogueOnly ? "approved DESC," : ""} mapping.display_order, mapping.id
+    ${lock ? "FOR SHARE" : ""}
   `, [versionId, serviceId]);
   return rows.map(({ charge, cashback, commission, instantCharge, coinsMultiplier, configurable, ...row }) => ({
-    ...row, approved: row.approved === 1,
+    ...row, approved: Number(row.approved) === 1,
     ...(catalogueOnly ? { configurable: configurable === 1 } : {}),
     pricing: charge === null ? null : { charge, cashback, commission: commission ?? { type: "disabled" }, instantCharge,
       coinsMultiplier: coinsMultiplier ?? "0.0000" },
@@ -82,7 +83,7 @@ async function approvePg5Mapping(connection, serviceId, operatorId) {
 
 async function findOperator(connection, versionId, serviceId, operatorId) {
   const [[row]] = await connection.execute(`
-    SELECT ${APPROVED} AS approved, pricing.charge, pricing.cashback, pricing.commission,
+    SELECT service.code AS serviceCode, op.code, ${APPROVED} AS approved, pricing.charge, pricing.cashback, pricing.commission,
       pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${JOIN_OPERATORS}
     WHERE link.scheme_version_id = ${ID} AND link.service_id = ${ID} AND op.id = ${ID}
@@ -109,8 +110,9 @@ async function clonePricing(connection, sourceVersionId, targetVersionId) {
   await connection.execute(`
     INSERT INTO scheme_operator_pricing
       (scheme_version_id, service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier)
-    SELECT ${ID}, service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier
-    FROM scheme_operator_pricing WHERE scheme_version_id = ${ID}
+    SELECT ${ID}, p.service_id, p.operator_id, p.charge, p.cashback, p.commission, p.instant_charge, p.coins_multiplier
+    FROM scheme_operator_pricing p JOIN services svc ON svc.id = p.service_id
+    WHERE p.scheme_version_id = ${ID} AND svc.code <> 'ACCOUNT_VERIFY'
   `, [targetVersionId, sourceVersionId]);
 }
 
@@ -120,7 +122,7 @@ async function publicationRows(connection, versionId) {
       op.code AS operatorCode, ${APPROVED} AS approved, pricing.charge, pricing.cashback,
       pricing.commission, pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${JOIN_OPERATORS}
-    WHERE link.scheme_version_id = ${ID} AND link.status = 1
+    WHERE link.scheme_version_id = ${ID} AND link.status = 1 AND service.code <> 'ACCOUNT_VERIFY'
     ORDER BY service.display_order, link.service_id, mapping.display_order, mapping.id
     FOR SHARE
   `, [versionId]);
