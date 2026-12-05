@@ -14,6 +14,8 @@ import { describePricing, newOperatorPricing, newRule, operatorPricingPayload, v
 const AdvancedPricing = lazy(() => import("./SchemePricingEditor"));
 const AddOperator = lazy(() => import("../modals/AddSchemeOperatorModal"));
 const hasLegacyCashback = ({ pricing }) => Boolean(pricing?.cashback && pricing.cashback.type !== "disabled");
+const STANDARD_PAYIN_GATEWAYS = new Set(["SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"]);
+const STANDARD_PAYIN_OPERATORS = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
 
 function PricingFields({ operator, rule, setRule, disabled, advanced }) {
   // Previously saved caps still affect the server calculation. Show them only
@@ -97,7 +99,11 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   const focusOperator = useRef(null);
   const addButton = useRef(null);
   const approved = service.operators.filter(operator => operator.approved);
-  const operators = historical ? service.operators.filter(operator => operator.approved || operator.pricing) : service.operators.filter(operator => operator.code !== "PG5_CHECKOUT");
+  const standardPayin = !historical && STANDARD_PAYIN_GATEWAYS.has(service.integration?.gatewayCode);
+  const legacyActive = standardPayin ? service.operators.filter(operator => operator.approved && !STANDARD_PAYIN_OPERATORS.includes(operator.code)) : [];
+  const operators = historical ? service.operators.filter(operator => operator.approved || operator.pricing) :
+    standardPayin ? STANDARD_PAYIN_OPERATORS.flatMap(code => service.operators.filter(operator => operator.code === code)) :
+    service.operators.filter(operator => operator.code !== "PG5_CHECKOUT");
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;
@@ -270,13 +276,19 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   return <section className="space-y-3">
     <header className="scheme-manager__header">
       <h1 className="text-2xl font-semibold">{service.scheme.name} ({schemeId}) / {service.name}</h1>
-      {editable && <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
+      {editable && !standardPayin && <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
         disabled={dirty || disabled || service.catalogueStatus !== 1} onClick={() => setDialog({ type: "operator" })}>
         <Plus size={16} aria-hidden="true" /> Add Operator
       </button>}
     </header>
     {!dialog && errorNotice}
     {preparing && <p className="scheme-manager__muted text-sm" role="status">Pricing preparation only. This gateway is disabled for customer payments until provider verification is complete.</p>}
+    {standardPayin && operators.some(operator => !operator.approved) && <p className="scheme-manager__muted text-sm" role="status">Save and publish all five operator prices. Staged operators require activation before they can be used for customer payments.</p>}
+    {legacyActive.length > 0 && <details className="scheme-rule text-sm">
+      <summary>Previous payment methods — still active until operator transition</summary>
+      <p className="scheme-manager__muted">These mappings remain in use until the replacement pricing and gateway policy are ready. Their history is preserved.</p>
+      <ul className="space-y-1">{legacyActive.map(operator => <li key={operator.id}>{operator.name}: Service {describePricing(operator.pricing?.charge)} · Instant {describePricing(operator.pricing?.instantCharge ?? newRule("disabled"))} · Coins {operator.pricing?.coinsMultiplier ?? "Not set"}</li>)}</ul>
+    </details>}
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">
       <thead><tr><th scope="col">Operator</th>
@@ -291,7 +303,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         const canEdit = editable && operator.configurable && !hasLegacyCashback(operator);
         return <tr key={operator.id} id={`operator-${operator.id}`}>
           <th scope="row">{operator.name}
-            {!operator.approved && <small className="scheme-manager__muted block">Unavailable to customers</small>}
+            {!operator.approved && <small className="scheme-manager__muted block">{standardPayin ? "Pricing setup · activation pending" : "Unavailable to customers"}</small>}
           </th>
           <PricingFields operator={operator.name} rule={charge}
             setRule={rule => change(operator, "charge", rule)} disabled={!canEdit || disabled}
