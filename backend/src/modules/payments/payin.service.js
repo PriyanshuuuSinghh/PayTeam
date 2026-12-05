@@ -74,7 +74,7 @@ function createPayinWorker(db, { env = process.env } = {}) {
   // Each gateway has its own cursor and provider token. The same worker factory
   // and atomic settlement functions are used. Outstanding orders keep being
   // reconciled even when their gateway is disabled for new payments.
-  const workers = [...createPayinContexts(db, { env }).values()].map(({ repository, service }) => createPg5SettlementWorker({ repository, service }));
+  const workers = [...createPayinContexts(db, { env }).values()].map(({ repository, service, gateway }) => createPg5SettlementWorker({ repository, service, gatewayCode: gateway.code }));
   return { start() { for (const worker of workers) worker.start(); }, async stop() { await Promise.all(workers.map(worker => worker.stop())); } };
 }
 export { createPayinService, createPayinWorker };

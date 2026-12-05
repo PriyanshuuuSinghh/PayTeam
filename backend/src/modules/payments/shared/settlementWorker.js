@@ -1,30 +1,55 @@
 // Runs only in the PayTeam API process. No customer session or browser is needed.
 // Each refresh and release reuses the repository's transactional/owner-scoped lifecycle.
-export function createPg5SettlementWorker({ repository, service, intervalMs = 30000, onError = console.error }) {
+export function createPg5SettlementWorker({ repository, service, intervalMs = 30000, retryDelayMs = 300000, gatewayCode = null, now = Date.now, onError = console.error }) {
   if (!Number.isInteger(intervalMs) || intervalMs < 10) throw new Error("Invalid PG5 worker interval");
+  if (!Number.isInteger(retryDelayMs) || retryDelayMs < 10) throw new Error("Invalid verification retry delay");
   const cursors = { verify: "0", release: "0" };
+  const retries = new Map();
+  const maxTracked = 10000;
+  const maxDelay = Math.max(retryDelayMs, 1800000);
   let stopped = true, timer, running = null;
-  function report(kind, error) {
-    const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_JOB_ERROR";
-    try { onError("[PayTeam pay-in settlement worker]", { kind, code }); } catch { /* reporting must not stop processing */ }
+  function errorCode(error) {
+    return typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_JOB_ERROR";
+  }
+  function report(kind, error, details = {}) {
+    try { onError("[PayTeam pay-in settlement worker]", { ...(gatewayCode ? { gatewayCode } : {}), kind, code: errorCode(error), ...details }); } catch { /* reporting must not stop processing */ }
   }
   async function batch(kind) {
     let rows;
     try { rows = await repository.listProviderSettlementJobs(kind, cursors[kind]); }
     catch (error) { report(kind, error); return; }
     if (!rows.length) { cursors[kind] = "0"; return; }
+    const failures = new Map();
     for (const row of rows) {
-      if (stopped) return;
+      if (stopped) break;
       cursors[kind] = row.id;
+      const previous = kind === "verify" ? retries.get(row.id) : undefined;
+      if (previous && previous.nextAt > now()) continue;
       try {
         if (kind === "release") await repository.releaseProviderT1({ requestId: row.requestId });
-        else await service.refresh({ userId: row.userId, requestId: row.requestId });
-      } catch (error) { report(kind, error); }
+        else {
+          await service.refresh({ userId: row.userId, requestId: row.requestId });
+          retries.delete(row.id);
+        }
+      } catch (error) {
+        if (kind !== "verify") { report(kind, error); continue; }
+        const delay = Math.min(maxDelay, previous ? previous.delay * 2 : retryDelayMs);
+        retries.delete(row.id);
+        if (retries.size >= maxTracked) retries.delete(retries.keys().next().value);
+        retries.set(row.id, { delay, nextAt: now() + delay });
+        const code = errorCode(error);
+        const group = failures.get(code) ?? { error, count: 0, retryInMs: delay };
+        group.count++;
+        group.retryInMs = Math.min(group.retryInMs, delay);
+        failures.set(code, group);
+      }
     }
+    for (const group of failures.values()) report(kind, group.error, { count: group.count, retryInSeconds: Math.ceil(group.retryInMs / 1000) });
     if (rows.length < 10) cursors[kind] = "0";
   }
   async function sweep() {
     // Due settlements are processed first; provider outages cannot block their release indefinitely.
+    for (const [id, retry] of retries) if (retry.nextAt + 86400000 < now()) retries.delete(id);
     await batch("release");
     if (!stopped) await batch("verify");
   }

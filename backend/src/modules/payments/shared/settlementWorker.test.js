@@ -45,3 +45,40 @@ test("restart scans persisted work again; stopping waits for an in-flight operat
   let stopped=false;const stopping=worker.stop().then(()=>{stopped=true;});await sleep(10);assert.equal(stopped,false);
   unblock();await stopping;assert.equal(finished,1);worker.start();await until(()=>finished===2);await worker.stop();
 });
+
+test("failed verification is grouped and backed off; other orders and releases continue", async t => {
+  let clock = 0, sweeps = 0;
+  const calls = [], errors = [];
+  const repository = {
+    async listProviderSettlementJobs(kind) {
+      if (kind === "release") return [{ id: "9", requestId: "due" }];
+      sweeps++;
+      return [{ id: "1", requestId: "bad-1", userId: "1" }, { id: "2", requestId: "bad-2", userId: "2" }, { id: "3", requestId: "healthy", userId: "3" }];
+    },
+    async releaseProviderT1() { calls.push("release"); },
+  };
+  const service = { async refresh(row) {
+    calls.push(row.requestId);
+    if (row.requestId.startsWith("bad")) throw Object.assign(new Error("private"), { code: "PG5_RECONCILIATION_REQUIRED" });
+  } };
+  const worker = createPg5SettlementWorker({ repository, service, intervalMs: 20, retryDelayMs: 100, gatewayCode: "SILVER_PG_5", now: () => clock, onError: (...args) => errors.push(args) });
+  t.after(() => worker.stop()); worker.start();
+  await until(() => sweeps >= 3 && calls.filter(x => x === "healthy").length >= 3);
+  assert.equal(calls.filter(x => x === "bad-1").length, 1);
+  assert.equal(calls.filter(x => x === "bad-2").length, 1);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0][1].count, 2);
+  assert.equal(errors[0][1].gatewayCode, "SILVER_PG_5");
+  assert.ok(calls.filter(x => x === "release").length >= 3);
+  clock = 100;
+  await until(() => errors.length === 2);
+  assert.equal(calls.filter(x => x === "bad-1").length, 2);
+  clock = 299;
+  const before = sweeps;
+  await until(() => sweeps >= before + 2);
+  assert.equal(errors.length, 2);
+  clock = 300;
+  await until(() => errors.length === 3);
+  assert.equal(calls.filter(x => x === "bad-1").length, 3);
+  await worker.stop();
+});
