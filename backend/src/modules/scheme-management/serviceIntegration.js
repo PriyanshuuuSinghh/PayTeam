@@ -27,7 +27,14 @@ function serviceIntegration(serviceCode, gateway, env = process.env) {
   const timeout = Number(env.NIXASOFT_TIMEOUT_MS || 15000);
   const configured = Number.isInteger(timeout) && timeout >= 1000 && timeout <= 60000 &&
     paymentGatewayOperationallyAvailable(gateway, env);
-  return { gatewayCode, status: configured ? "configured" : "unavailable" };
+  // Pricing preparation is not permission to execute payments. Only the
+  // registered Premium 3 gateway, explicitly disabled at both layers, may
+  // be prepared before the provider's settlement contract is confirmed.
+  const pricingPreparationAllowed = gatewayCode === "PREMIUM_PG_3" &&
+    (gateway.enabled === 0 || gateway.enabled === "0") &&
+    env.NIXASOFT_PREMIUM_PG3_ENABLED === "false";
+  return { gatewayCode, status: configured ? "configured" : "unavailable",
+    ...(pricingPreparationAllowed ? { pricingPreparationAllowed: true } : {}) };
 }
 
 function hasRegisteredIntegration({ status }) {
