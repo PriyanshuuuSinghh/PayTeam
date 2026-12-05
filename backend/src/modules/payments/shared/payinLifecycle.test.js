@@ -548,7 +548,7 @@ test("Silver 2 uses its own gateway and published scheme rates; instant credits 
     const created = await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
     assert.equal(created.gateway,"SILVER_PG_3"); assert.equal(created.status,"PENDING");
     assert.ok(f.network[0].url.endsWith("nixa-silver-3"));
-    assert.ok(f.network[0].body.redirect_url); assert.equal(f.network[0].body.redirectUrl,undefined);
+    assert.ok(f.network[0].body.redirectUrl); assert.equal(f.network[0].body.redirect_url,undefined);
     assert.equal(f.state().ledger.length,0);
     const verified = await f.service.refresh({userId,requestId});
     assert.equal(verified.status,status);

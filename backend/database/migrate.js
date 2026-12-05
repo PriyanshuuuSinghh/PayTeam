@@ -31,13 +31,34 @@ async function getMigrationFiles() {
     }
     const number = BigInt(match[1]);
     if (numbers.has(number)) {
-      throw new Error(`Duplicate migration number ${number}: ${numbers.get(number)}, ${name}.`);
-    }
+  const previous = numbers.get(number);
+
+  const legacy014 = [
+    '014_admin_bootstrap.sql',
+    '014_silver_pg5_checkout_operator.sql',
+  ];
+
+  const allowedLegacyPair =
+    number === 14n &&
+    previous !== name &&
+    legacy014.includes(previous) &&
+    legacy014.includes(name);
+
+  if (!allowedLegacyPair) {
+    throw new Error(
+      `Duplicate migration number ${number}: ${previous}, ${name}.`
+    );
+  }
+}
     numbers.set(number, name);
     files.push({ name, number });
   }
   if (!files.length) throw new Error('No numbered SQL migrations found.');
-  files.sort((left, right) => left.number < right.number ? -1 : 1);
+files.sort((left, right) =>
+  left.number === right.number
+    ? left.name.localeCompare(right.name)
+    : left.number < right.number ? -1 : 1
+);
   return Promise.all(files.map(async ({ name, number }) => {
     const sql = await fs.readFile(path.join(folder, name), 'utf8');
     // Normalize CRLF so Windows checkout does not change the checksum.

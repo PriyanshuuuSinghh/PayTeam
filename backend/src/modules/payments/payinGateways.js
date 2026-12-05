@@ -1,14 +1,17 @@
 // Server-owned registry. Only implemented, verified API profiles belong here.
 import { createSilverPg5Provider } from "./pg5/pg5.provider.js";
+import { createSilverPg2Provider } from "./pg2/pg2.provider.js";
 import { createSilverPg3Provider } from "./pg3/pg3.provider.js";
 import { readCheckoutPolicy } from "./shared/checkoutPolicy.js";
 const definitions = Object.freeze({
-  SILVER_PG_5: Object.freeze({ code: "SILVER_PG_5", service: "Silver 5", endpoint: "nixa-silver-5", prefix: "PG5", provider: createSilverPg5Provider }),
-  SILVER_PG_3: Object.freeze({ code: "SILVER_PG_3", service: "Silver 2", endpoint: "nixa-silver-3", prefix: "PG3", provider: createSilverPg3Provider }),
+  SILVER_PG_5: Object.freeze({ code: "SILVER_PG_5", service: "Silver 5", displayName: "Nixa Silver 5", endpoint: "nixa-silver-5", prefix: "PG5", provider: createSilverPg5Provider }),
+  // Pricing uses the existing catalogue service; display name is independent.
+  SILVER_PG_2: Object.freeze({ code: "SILVER_PG_2", service: "Diamond 3", displayName: "Nixa Silver 2", endpoint: "nixa-silver-2", prefix: "PG2", provider: createSilverPg2Provider }),
+  SILVER_PG_3: Object.freeze({ code: "SILVER_PG_3", service: "Silver 2", displayName: "Nixa Silver 3", endpoint: "nixa-silver-3", prefix: "PG3", provider: createSilverPg3Provider }),
 });
 const gatewayCodes = Object.freeze(Object.keys(definitions));
 function getPayinGateway(code) { return typeof code === "string" && Object.hasOwn(definitions, code) ? definitions[code] : null; }
-// Keep existing PG5 policy keys intact; PG3 never falls back to PG5 settings.
+// Keep existing PG5 policy keys intact; each other gateway has independent settings.
 function payinPolicyEnv(code, env = process.env) {
   const gateway = getPayinGateway(code);
   if (!gateway) throw new Error("Unsupported payment gateway");

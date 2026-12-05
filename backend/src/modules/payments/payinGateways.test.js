@@ -9,7 +9,12 @@ const pg3 = { ...env, NIXASOFT_SILVER_PG_3_ENABLED:"true", NIXASOFT_SILVER_PG_3_
   PAYTEAM_PG3_CHECKOUT_METHODS_CONFIRMED:"true", PAYTEAM_PG3_MIN_AMOUNT:"20", PAYTEAM_PG3_MAX_AMOUNT:"1000", PAYTEAM_PG3_T1_MIN_DELAY_HOURS:"24", PAYTEAM_PG3_PROVIDER_MODE_MAP:'{"CARD":"VISA"}' };
 test("only server-owned implemented gateway identities can be selected", () => {
   assert.equal(getPayinGateway("SILVER_PG_3").service,"Silver 2");
-  for (const code of ["__proto__", "SILVER_PG_2", ["SILVER_PG_3"], null, {}]) assert.equal(getPayinGateway(code),null);
+  assert.equal(getPayinGateway("SILVER_PG_2").endpoint, "nixa-silver-2");
+  assert.equal(getPayinGateway("SILVER_PG_2").service, "Diamond 3");
+  assert.equal(getPayinGateway("SILVER_PG_2").displayName, "Nixa Silver 2");
+  assert.equal(getPayinGateway("SILVER_PG_3").displayName, "Nixa Silver 3");
+  assert.equal(getPayinGateway("SILVER_PG_5").displayName, "Nixa Silver 5");
+  for (const code of ["__proto__", "SILVER_PG_4", ["SILVER_PG_3"], null, {}]) assert.equal(getPayinGateway(code),null);
 });
 test("PG3 cannot fall back to PG5 credentials or policy; disabled gateways stay unavailable", () => {
   assert.equal(gatewayReady("SILVER_PG_5",env),true);
@@ -21,4 +26,18 @@ test("PG3 cannot fall back to PG5 credentials or policy; disabled gateways stay 
   assert.equal(gatewayReady("SILVER_PG_3",{...pg3,PAYTEAM_PG3_T1_MIN_DELAY_HOURS:"1"}),false);
   assert.equal(payinPolicyEnv("SILVER_PG_3",pg3).PAYTEAM_PG5_MIN_AMOUNT,"20");
   assert.equal(payinPolicyEnv("SILVER_PG_5",pg3).PAYTEAM_PG5_MIN_AMOUNT,"10");
+});
+
+test("PG2 has its own credentials, policy and observed status service", () => {
+  const pg2 = { ...pg3, NIXASOFT_SILVER_PG_2_ENABLED:"true", NIXASOFT_SILVER_PG_2_API_TOKEN:"synthetic-pg2-token",
+    NIXASOFT_SILVER_PG_2_CHECKOUT_ALLOWED_HOSTS:"coastlinknx.in", NIXASOFT_SILVER_PG_2_STATUS_SERVICE:"Silver-3",
+    PAYTEAM_PG2_CHECKOUT_METHODS_CONFIRMED:"true", PAYTEAM_PG2_MIN_AMOUNT:"1000", PAYTEAM_PG2_MAX_AMOUNT:"5000",
+    PAYTEAM_PG2_T1_MIN_DELAY_HOURS:"24", PAYTEAM_PG2_PROVIDER_MODE_MAP:'{"UPI":"UPI"}' };
+  assert.equal(gatewayReady("SILVER_PG_2", pg3), false);
+  assert.equal(gatewayReady("SILVER_PG_2", pg2), true);
+  assert.equal(gatewayReady("SILVER_PG_2", {...pg2,NIXASOFT_SILVER_PG_2_API_TOKEN:""}), false);
+  assert.equal(gatewayReady("SILVER_PG_2", {...pg2,NIXASOFT_SILVER_PG_2_STATUS_SERVICE:""}), false);
+  assert.equal(gatewayReady("SILVER_PG_2", {...pg2,PAYTEAM_PG2_MIN_AMOUNT:""}), false);
+  assert.equal(payinPolicyEnv("SILVER_PG_2", pg2).PAYTEAM_PG5_MIN_AMOUNT, "1000");
+  assert.equal(gatewayReady("SILVER_PG_5", pg2), true);
 });

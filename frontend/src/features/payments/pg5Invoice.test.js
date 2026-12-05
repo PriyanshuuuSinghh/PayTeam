@@ -58,6 +58,7 @@ test("unsettled instant payment is pending even after provider success", () => {
   assert.equal(invoiceStatus(row), "PENDING");
   assert.equal(invoiceSettlement(row), "Held for reconciliation");
   assert.equal(invoiceCanVerify(row), false);
-  assert.ok(invoiceLines(row).includes("Gateway: Silver 2"));
+  assert.ok(invoiceLines(row).includes("Gateway: Nixa Silver 3"));
+  assert.ok(invoiceLines({...row, gateway:"SILVER_PG_2"}).includes("Gateway: Nixa Silver 2"));
   assert.equal(invoiceStatus({...row, settlementStatus:"SETTLED", walletCredited:true, reconciliation_required:false}), "SUCCESS");
 });

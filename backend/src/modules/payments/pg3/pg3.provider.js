@@ -14,7 +14,7 @@ const PG3_PROFILE = Object.freeze({
   endpoint: "nixa-silver-3", prefix: "PG3", ErrorType: NixaPayinError,
   enabledKey: "NIXASOFT_SILVER_PG_3_ENABLED", tokenKey: "NIXASOFT_SILVER_PG_3_API_TOKEN",
   hostsKey: "NIXASOFT_SILVER_PG_3_CHECKOUT_ALLOWED_HOSTS", statusService: "Silver-3",
-  redirectField: "redirect_url", checkoutField: "payment_link", supportsTxf: false,
+  redirectField: "redirectUrl", checkoutField: "payment_link", supportsTxf: false,
   returnUrlKey: "NIXASOFT_SILVER_PG_3_REDIRECT_URL",
   // Preserve the existing plain-loopback contract and HTTPS reference behavior.
   prepareReturnUrl(url, reference) {

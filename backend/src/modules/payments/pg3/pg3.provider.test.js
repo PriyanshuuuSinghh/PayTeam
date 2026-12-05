@@ -27,7 +27,7 @@ function fake(body, { settings = env, status = 200, factory = createSilverPg3Pro
   return { provider, calls };
 }
 
-test("Silver PG3 uses its verified endpoint, token, snake-case redirect field and pending initiation", async () => {
+test("Silver PG3 uses its endpoint, token, camelCase redirect field and pending initiation", async () => {
   const { provider, calls } = fake(initiated);
   provider.assertReady();
   assert.deepEqual(await provider.initiate(input), { ...order, status: "PENDING", paymentUrl: initiated.payment_link });
@@ -37,7 +37,7 @@ test("Silver PG3 uses its verified endpoint, token, snake-case redirect field an
   assert.equal(calls[0].options.redirect, "error");
   assert.deepEqual(JSON.parse(calls[0].options.body), {
     beneficiaryName: input.customer.name, mobileNumber: "9999999999", emailId: input.customer.email,
-    amount: order.amount, redirect_url: `${env.NIXASOFT_ADD_MONEY_REDIRECT_URL}?requestId=${order.requestId}`, requestId: order.requestId,
+    amount: order.amount, redirectUrl: `${env.NIXASOFT_ADD_MONEY_REDIRECT_URL}?requestId=${order.requestId}`, requestId: order.requestId,
   });
 });
 
@@ -122,7 +122,7 @@ test("PG3 uses its own HTTPS return override without changing PG5 development re
   const pg3 = fake(initiated, { settings });
   pg3.provider.assertReady();
   await pg3.provider.initiate(input);
-  assert.equal(JSON.parse(pg3.calls[0].options.body).redirect_url,
+  assert.equal(JSON.parse(pg3.calls[0].options.body).redirectUrl,
     settings.NIXASOFT_SILVER_PG_3_REDIRECT_URL + "?requestId=" + order.requestId);
   const pg5 = fake({ ...initiated, payment_link: "https://pg5-checkout.example/pay/1" },
     { settings, factory: createSilverPg5Provider });
@@ -139,7 +139,8 @@ test("PG3 uses the plain loopback return in development and keeps the body refer
   provider.assertReady();
   assert.deepEqual(await provider.initiate(input), { ...order, status: "PENDING", paymentUrl: initiated.payment_link });
   const body = JSON.parse(calls[0].options.body);
-  assert.equal(body.redirect_url, settings.NIXASOFT_ADD_MONEY_REDIRECT_URL);
+  assert.equal(body.redirectUrl, settings.NIXASOFT_ADD_MONEY_REDIRECT_URL);
+  assert.equal(Object.hasOwn(body, "redirect_url"), false);
   assert.equal(body.requestId, order.requestId);
 });
 

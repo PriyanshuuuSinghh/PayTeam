@@ -43,7 +43,7 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
         if (!gatewayReady(code, env)) continue;
         const selected = context(code);
         const modes = await selected.repository.listOffers(userId);
-        if (modes.length) offers.push({ gatewayCode: code, name: selected.gateway.service, modes });
+        if (modes.length) offers.push({ gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service, modes });
       }
       return offers;
     },
