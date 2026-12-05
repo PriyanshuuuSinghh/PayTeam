@@ -175,7 +175,11 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
           {items.map(({ label: itemLabel, path, icon, children }) => <div className="gw-admin-nav-item" key={path}>
             {renderLink({
               label: itemLabel, to: path, icon,
-              active: path === "/admin/users" ? inUsers && !activeRole : adminPath === path || adminPath.startsWith(path + "/"),
+              active: path === "/admin/users"
+                ? inUsers && !activeRole
+                : children?.length
+                  ? adminPath === path
+                  : adminPath === path || adminPath.startsWith(path + "/"),
             })}
             {children?.length > 0 && <div className="gw-admin-subnav" role="group" aria-label={`${itemLabel} pages`}>
               {children.map(child => renderLink({ label: child.label, to: child.path, active: adminPath === child.path }))}
