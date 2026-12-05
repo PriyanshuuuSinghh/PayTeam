@@ -25,3 +25,25 @@ export function watchPublishedRates(windowTarget, documentTarget, refresh) {
     windowTarget.removeEventListener("pageshow", onReturn);
   };
 }
+
+// Presentation only: collapse genuinely uniform legacy methods, without
+// renaming a payment method or fabricating a five-operator rate table.
+const standardOperatorCodes = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
+export function applicableDisplayModes(gateway) {
+  if (gateway.available === false) return [];
+  const modes = gateway.modes ?? [];
+  const legacy = modes.some(mode => mode.methods.some(method => !standardOperatorCodes.includes(method.operator.code)));
+  const signature = ({ operator, ...rules }) => JSON.stringify(rules);
+  if (legacy && modes.length && modes.every(mode => mode.uniformPricing === true &&
+      mode.methods.length && mode.methods.every(method => signature(method) === signature(mode.methods[0])))) {
+    return modes.map(mode => ({ ...mode, methods: [{ ...mode.methods[0],
+      operator: { code: "ALL_CHECKOUT_METHODS", name: "All payment methods" } }] }));
+  }
+  return modes.map(mode => ({ ...mode, methods: [...mode.methods].sort((a, b) => {
+    const rank = method => {
+      const index = standardOperatorCodes.indexOf(method.operator.code);
+      return index < 0 ? standardOperatorCodes.length : index;
+    };
+    return rank(a) - rank(b);
+  }) }));
+}

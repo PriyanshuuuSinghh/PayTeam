@@ -1,5 +1,4 @@
 import ApiError from "../../utils/ApiError.js";
-import { isDeepStrictEqual } from "node:util";
 import { gatewayCodes, getPayinGateway, gatewayReady } from "./payinGateways.js";
 import { createSilverPg5Repository } from "./shared/payin.repository.js";
 import { createSilverPg5Service } from "./shared/payinLifecycle.service.js";
@@ -13,16 +12,6 @@ function createPayinContexts(db, { env = process.env } = {}) {
     const service = createSilverPg5Service({ repository, provider: gateway.provider({ env }), env, gatewayCode: code });
     return [code, { repository, service, gateway }];
   }));
-}
-// Compare the disclosed pricing rules, not display order or loading limits.
-function samePublishedRates(published, live) {
-  if (!published.length || published.length !== live.length) return false;
-  const signature = ({ methods }) => methods.map(({ operator, ...rules }) => ({ code: operator.code, ...rules }))
-    .sort((a, b) => a.code.localeCompare(b.code));
-  return published.every(mode => {
-    const match = live.find(item => item.settlementType === mode.settlementType);
-    return match && isDeepStrictEqual(signature(mode), signature(match));
-  });
 }
 function createPayinService(db, { env = process.env, contexts = createPayinContexts(db, { env }) } = {}) {
   const unsupported = () => new ApiError(400, "Unsupported payment gateway", [], "PAYIN_GATEWAY_INVALID");
@@ -56,13 +45,10 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
         if (!ready && !preparing) continue;
         const selected = context(code);
         const modes = await selected.repository.listOffers(userId, { preparationOnly: preparing });
-        const publishedModes = await selected.repository.listPublishedStandardRates(userId, { preparationOnly: preparing });
-        if (modes.length || publishedModes.length) {
-          const available = !preparing && modes.length > 0;
-          const publishedRatesActive = available && samePublishedRates(publishedModes, modes);
-          offers.push({ gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service, modes,
-            available, ...(publishedModes.length ? { publishedModes, publishedRatesActive } : {}) });
-        }
+        if (modes.length) offers.push({
+          gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service,
+          modes: preparing ? [] : modes, available: !preparing,
+        });
       }
       return offers;
     },
