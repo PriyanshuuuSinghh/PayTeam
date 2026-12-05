@@ -129,8 +129,10 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     const stored = storedHostedCalculation(row);
     const response = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
     if (stored && response?.status === "SUCCESS") return project(row);
+    let verificationStage = "provider_status";
     try {
       const verified = await provider.checkStatus({ requestId: row.request_id, orderId: row.provider_order_id, amount: formatPaise(row.payable_amount_paise) });
+      verificationStage = "apply_verified_status";
       return project(await repository.applyVerifiedStatus(userId, row.request_id, verified));
     } catch (error) {
       if (recovering && error?.code === gateway.prefix + "_ORDER_NOT_FOUND") {
@@ -142,7 +144,13 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
         return project(current);
       }
       await repository.markUncertain(userId, row.request_id).catch(() => {});
-      throw uncertain();
+      const failure = uncertain();
+      // Internal only: preserve the machine-readable cause, not raw provider
+      // messages, customer fields, checkout URLs or credentials.
+      failure.verificationStage = verificationStage;
+      failure.verificationCause = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code)
+        ? error.code : "PG5_UNCLASSIFIED_ERROR";
+      throw failure;
     }
   }
   return Object.freeze({ preview, overview, initiate, getStatus, refresh });

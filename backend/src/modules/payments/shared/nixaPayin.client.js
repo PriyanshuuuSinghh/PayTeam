@@ -183,6 +183,11 @@ function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globa
     const expectedOrder = orderId == null ? null : text(orderId, 255, "INVALID_ORDER_ID");
     const payable = money(amount);
     const body = await post("check-status", { requestId: reference }, settings);
+    // Some providers return an application-level rejection with HTTP 200.
+    // It is not a mismatched order or a terminal failed payment.
+    if (["ERR", "ERROR"].includes(body.statuscode) || ["ERR", "ERROR"].includes(body.status)) {
+      throw makeError("STATUS_LOOKUP_REJECTED", providerDetails(200, body));
+    }
     if (body.requestId !== reference || (expectedOrder !== null && body.orderId !== expectedOrder)) fail("REFERENCE_MISMATCH");
     const verifiedOrder = text(body.orderId, 255, "INVALID_RESPONSE");
     if (body.service !== expectedService) fail("STATUS_SERVICE_MISMATCH");

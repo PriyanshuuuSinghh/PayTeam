@@ -82,3 +82,24 @@ test("failed verification is grouped and backed off; other orders and releases c
   assert.equal(calls.filter(x => x === "bad-1").length, 3);
   await worker.stop();
 });
+
+test("worker groups verification failures by safe internal cause, never raw messages", async t => {
+  const errors = [];
+  const repository = { async listProviderSettlementJobs(kind) {
+    return kind === "release" ? [] : [{ id: "1", requestId: "one", userId: "1" }, { id: "2", requestId: "two", userId: "1" }];
+  }};
+  const service = { async refresh(row) {
+    throw Object.assign(new Error("private response"), {
+      code: "PG5_RECONCILIATION_REQUIRED",
+      verificationCause: row.requestId === "one" ? "PG5_STATUS_SERVICE_MISMATCH" : "PG5_EVIDENCE_MISMATCH",
+      verificationStage: row.requestId === "one" ? "provider_status" : "apply_verified_status",
+    });
+  }};
+  const worker = createPg5SettlementWorker({ repository, service, intervalMs: 100, onError: (...args) => errors.push(args) });
+  t.after(() => worker.stop()); worker.start(); await until(() => errors.length === 2); await worker.stop();
+  assert.deepEqual(errors.map(([, item]) => [item.cause, item.stage, item.count]), [
+    ["PG5_STATUS_SERVICE_MISMATCH", "provider_status", 1],
+    ["PG5_EVIDENCE_MISMATCH", "apply_verified_status", 1],
+  ]);
+  assert.ok(!JSON.stringify(errors).includes("private response"));
+});

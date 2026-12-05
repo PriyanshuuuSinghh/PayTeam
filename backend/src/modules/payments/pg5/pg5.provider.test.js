@@ -159,3 +159,8 @@ test("development redirect exception does not weaken payment checkout URL checks
   } });
   await rejects(provider.initiate(input), "PG5_INVALID_CHECKOUT_URL");
 });
+
+test("application-level status rejection remains unresolved even with HTTP 200", async () => {
+  await assert.rejects(fake({ statuscode: "ERR", message: "Please contact admin for this transaction" }).provider.checkStatus(order),
+    { code: "PG5_STATUS_LOOKUP_REJECTED" });
+});

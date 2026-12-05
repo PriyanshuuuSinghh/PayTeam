@@ -38,13 +38,16 @@ export function createPg5SettlementWorker({ repository, service, intervalMs = 30
         if (retries.size >= maxTracked) retries.delete(retries.keys().next().value);
         retries.set(row.id, { delay, nextAt: now() + delay });
         const code = errorCode(error);
-        const group = failures.get(code) ?? { error, count: 0, retryInMs: delay };
+        const cause = typeof error?.verificationCause === "string" && /^(?:PG5_|PG3_|PG2_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.verificationCause) ? error.verificationCause : undefined;
+        const stage = ["provider_status", "apply_verified_status"].includes(error?.verificationStage) ? error.verificationStage : undefined;
+        const key = [code, cause, stage].join(":");
+        const group = failures.get(key) ?? { error, cause, stage, count: 0, retryInMs: delay };
         group.count++;
         group.retryInMs = Math.min(group.retryInMs, delay);
-        failures.set(code, group);
+        failures.set(key, group);
       }
     }
-    for (const group of failures.values()) report(kind, group.error, { count: group.count, retryInSeconds: Math.ceil(group.retryInMs / 1000) });
+    for (const group of failures.values()) report(kind, group.error, { ...(group.cause ? { cause: group.cause } : {}), ...(group.stage ? { stage: group.stage } : {}), count: group.count, retryInSeconds: Math.ceil(group.retryInMs / 1000) });
     if (rows.length < 10) cursors[kind] = "0";
   }
   async function sweep() {
