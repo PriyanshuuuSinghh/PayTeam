@@ -150,12 +150,18 @@ function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globa
     const reference = requestReference(requestId);
     // The provider adapter owns the browser-return contract; it is never payment evidence.
     profile.prepareReturnUrl(returnUrl, reference);
+    const fields = profile.customerFields ?? { name: "beneficiaryName", phone: "mobileNumber", email: "emailId" };
     const body = await post(`payin/${profile.endpoint}`, {
-      beneficiaryName, mobileNumber, emailId, amount: payable, [profile.redirectField]: returnUrl.toString(), requestId: reference,
+      [fields.name]: beneficiaryName, [fields.phone]: mobileNumber, [fields.email]: emailId,
+      amount: payable, [profile.redirectField]: returnUrl.toString(), requestId: reference,
     }, settings);
     // Initiation never confirms funds; terminal initiation codes depend on the adapter.
     if (body.statuscode !== "TXN" && !(profile.supportsTxf && body.statuscode === "TXF")) throw makeError("PROVIDER_OUTCOME_UNKNOWN", providerDetails(undefined, body));
-    if (money(body.amount) !== payable) fail("AMOUNT_MISMATCH");
+    // Some documented initiation contracts do not echo the amount. This is not payment evidence;
+    // the immutable requested amount must still match the independent Check Status response.
+    if (!profile.allowMissingInitiationAmount || Object.hasOwn(body, "amount")) {
+      if (money(body.amount) !== payable) fail("AMOUNT_MISMATCH");
+    }
     const orderId = text(body.order_id, 255, "INVALID_RESPONSE");
     // Extra echoed fields are not required, but never ignore a contradictory request ID.
     if (body.requestId !== undefined && body.requestId !== reference) fail("REFERENCE_MISMATCH");

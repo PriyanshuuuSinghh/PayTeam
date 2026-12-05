@@ -41,3 +41,15 @@ test("PG2 has its own credentials, policy and observed status service", () => {
   assert.equal(payinPolicyEnv("SILVER_PG_2", pg2).PAYTEAM_PG5_MIN_AMOUNT, "1000");
   assert.equal(gatewayReady("SILVER_PG_5", pg2), true);
 });
+
+test("Premium 3 uses existing Diamond 4 identity, isolated policy and explicit approval", () => {
+  assert.equal(getPayinGateway("PREMIUM_PG_3").service,"Diamond 4");
+  assert.equal(getPayinGateway("PREMIUM_PG_3").endpoint,"premium-pg-3");
+  assert.equal(gatewayReady("PREMIUM_PG_3",pg3),false);
+  const premium={...pg3,NIXASOFT_PREMIUM_PG3_ENABLED:"true",NIXASOFT_PREMIUM_PG3_API_TOKEN:"synthetic-premium-token",NIXASOFT_PREMIUM_PG3_REDIRECT_URL:"https://merchant.test/invoice",NIXASOFT_PREMIUM_PG3_CHECKOUT_ALLOWED_HOSTS:"cashfree.test",NIXASOFT_PREMIUM_PG3_STATUS_SERVICE:"synthetic-premium-service",NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED:"true",PAYTEAM_PREMIUM_PG3_CHECKOUT_METHODS_CONFIRMED:"true",PAYTEAM_PREMIUM_PG3_PROVIDER_MODE_MAP:'{"CARD":"VISA"}',PAYTEAM_PREMIUM_PG3_MIN_AMOUNT:"30",PAYTEAM_PREMIUM_PG3_MAX_AMOUNT:"1000",PAYTEAM_PREMIUM_PG3_T1_MIN_DELAY_HOURS:"24"};
+  assert.equal(gatewayReady("PREMIUM_PG_3",premium),true);
+  assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED:"false"}),false);
+  assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,PAYTEAM_PREMIUM_PG3_MIN_AMOUNT:""}),false);
+  assert.equal(payinPolicyEnv("PREMIUM_PG_3",premium).PAYTEAM_PG5_MIN_AMOUNT,"30");
+  assert.equal(gatewayReady("SILVER_PG_3",premium),true);
+});

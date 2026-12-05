@@ -62,3 +62,9 @@ test("unsettled instant payment is pending even after provider success", () => {
   assert.ok(invoiceLines({...row, gateway:"SILVER_PG_2"}).includes("Gateway: Nixa Silver 2"));
   assert.equal(invoiceStatus({...row, settlementStatus:"SETTLED", walletCredited:true, reconciliation_required:false}), "SUCCESS");
 });
+
+test("Premium 3 invoice uses the existing status rules and correct gateway name", () => {
+  const row = {...base, gateway:"PREMIUM_PG_3", status:"PENDING"};
+  assert.equal(invoiceStatus(row), "PENDING");
+  assert.ok(invoiceLines(row).includes("Gateway: Nixa Premium 3"));
+});
