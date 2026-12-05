@@ -21,6 +21,7 @@ router.post("/:schemeId/services", controller.addSchemeService);
 router.get("/:schemeId/service-options", controller.listEligibleServices);
 router.get("/:schemeId/services/:uuid", controller.getSchemeService);
 router.post("/:schemeId/services/:uuid/operators", controller.addSchemeServiceOperator);
+router.post("/:schemeId/services/:uuid/operators/activate-standard", controller.activateStandardPayinOperators);
 router.post("/:schemeId/services/:uuid/draft", controller.prepareServiceDraft);
 router.put("/:schemeId/services/:uuid/pricing-draft", controller.savePricingWorkspace);
 router.post("/:schemeId/activate", controller.activateScheme);
