@@ -10,6 +10,7 @@ import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
 import { createSilverPg5Router } from "./modules/payments/silver-pg/silverPg5.routes.js";
+import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
@@ -43,6 +44,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);
+app.use("/api/dmt", createDmtCustomerRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
