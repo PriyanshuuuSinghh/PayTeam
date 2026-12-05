@@ -4,6 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { getPaymentOverview, getPaymentGateways, previewPayment, initiatePayment, getPayment, verifyPayment } from "./pg5Api";
 import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./pg5AmountOptions";
 import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, gatewayName } from "./pg5Invoice";
+import { publishedSelectionChange, watchPublishedRates } from "./publishedRates.js";
 import "./pg5Payment.css";
 
 const route = "/user/payments/add-money";
@@ -134,6 +135,12 @@ function PaymentWorkspace({ owner }) {
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(null);
   const lock = useRef(false);
+  const ratesBusy = useRef(false);
+  const refreshRates = useRef(null);
+  const latestRates = useRef(null);
+  const [ratesRefreshing, setRatesRefreshing] = useState(false);
+  const [ratesNotice, setRatesNotice] = useState("");
+  latestRates.current = { gateways, gatewayCode, settlementType, amount };
   const current = useRef(null);
   current.current = { owner, token: localStorage.getItem("accessToken"), requestId };
   const sameSession = session => current.current.owner === session.owner && current.current.token === session.token &&
@@ -146,12 +153,67 @@ function PaymentWorkspace({ owner }) {
   }
   useEffect(() => { setAttempt(key ? readAttempt(key) : null); }, [key, requestId]);
   useEffect(() => {
+    setRatesRefreshing(false);
+    setRatesNotice("");
     if (!owner || requestId || history || invoiceRoute || readAttempt(key)) return;
     const controller = new AbortController();
     const session = current.current;
+    const active = () => !controller.signal.aborted && sameSession(session);
+    let inFlight = false;
+    let completedAt = 0;
     setGateways(null);
-    getPaymentGateways(controller.signal).then(items => { if (!Array.isArray(items)) throw new Error("Invalid gateway list"); if (!controller.signal.aborted && sameSession(session)) setGateways(items); }).catch(failure => { if (!controller.signal.aborted && sameSession(session)) { setGateways([]); setError(errorText(failure)); } });
-    return () => controller.abort();
+    async function load(force = false) {
+      if (!active() || inFlight || lock.current || readAttempt(key) ||
+          (!force && Date.now() - completedAt < 500)) return;
+      inFlight = true;
+      ratesBusy.current = true;
+      setRatesRefreshing(true);
+      try {
+        const items = await getPaymentGateways(controller.signal);
+        if (!Array.isArray(items)) throw new Error("Invalid gateway list");
+        if (!active() || readAttempt(key)) return;
+        const previous = latestRates.current;
+        const change = publishedSelectionChange(previous.gateways, items, previous.gatewayCode, previous.settlementType);
+        setGateways(items);
+        if (change) {
+          setQuote(null);
+          if (change === "gateway" || change === "mode") {
+            if (change === "gateway") setGatewayCode("");
+            setSettlementType("");
+            setAmount("");
+            setSuggestions([]);
+          } else {
+            const mode = items.find(item => item.gatewayCode === previous.gatewayCode)?.modes.find(item => item.settlementType === previous.settlementType);
+            setSuggestions(nearbyAmounts(previous.amount, Math.random, mode ?? {}));
+          }
+          setRatesNotice("Published pricing or availability changed. Review the latest charges before paying.");
+        } else {
+          setRatesNotice(previousNotice => previousNotice.startsWith("Could not") ? "" : previousNotice);
+        }
+      } catch (failure) {
+        if (active()) {
+          setGateways([]);
+          setQuote(null);
+          setRatesNotice("Could not refresh published charges. Refresh charges to try again.");
+        }
+      } finally {
+        inFlight = false;
+        completedAt = Date.now();
+        if (active()) {
+          ratesBusy.current = false;
+          setRatesRefreshing(false);
+        }
+      }
+    }
+    refreshRates.current = () => load(true);
+    const stop = watchPublishedRates(window, document, () => { void load(); });
+    void load(true);
+    return () => {
+      stop();
+      controller.abort();
+      refreshRates.current = null;
+      ratesBusy.current = false;
+    };
   }, [owner, key, requestId, history, invoiceRoute]);
   useEffect(() => {
     if (!owner) return;
@@ -218,16 +280,26 @@ function PaymentWorkspace({ owner }) {
   function chooseGateway(value) { setGatewayCode(value); setSettlementType(""); setAmount(""); setSuggestions([]); setQuote(null); setError(""); }
   function chooseSettlement(value) { setSettlementType(value); setAmount(""); setSuggestions([]); setQuote(null); setError(""); }
   async function action(work) {
-    if (lock.current || !owner) return;
+    if (lock.current || ratesBusy.current || !owner) return;
     lock.current = true; setBusy(true); setError("");
     const session = current.current;
+    let reloadRates = false;
     try { await work(session); }
-    catch (failure) { if (sameSession(session)) setError(errorText(failure)); }
-    finally { lock.current = false; setBusy(false); }
+    catch (failure) {
+      if (sameSession(session)) {
+        setError(errorText(failure));
+        reloadRates = ["PG5_PREVIEW_STALE", "PG5_PRICING_CHANGED", "PG5_POLICY_UNAVAILABLE", "PG5_AMOUNT_LIMIT", "PG5_METHOD_PRICING_INCOMPLETE", "PG5_UNIFORM_PRICING_MISMATCH", "PG5_INSTANT_FUNDING_UNAVAILABLE", "PG5_UNAVAILABLE"].includes(failure?.response?.data?.code);
+      }
+    }
+    finally {
+      lock.current = false;
+      setBusy(false);
+      if (reloadRates) void refreshRates.current?.();
+    }
   }
   const review = () => action(async session => {
     const value = await previewPayment(amount, settlementType, undefined, gatewayCode);
-    if (sameSession(session)) setQuote(value);
+    if (sameSession(session)) { setQuote(value); setRatesNotice(""); }
   });
   const pay = () => {
     if (lock.current || !owner || (!readAttempt(key) && !quote)) return;
@@ -355,6 +427,8 @@ function PaymentWorkspace({ owner }) {
       <div className="pt-pay-grid">
         <div className="pt-pay-windows">
           <PaymentWindow number="01" title="Choose a payment gateway" description="Select an available gateway for your scheme." active={stage===1} complete={stage>1}>
+            {ratesNotice && <p className="pt-pay-note" role="status">{ratesNotice}</p>}
+            <button type="button" className="ptg-pill" disabled={busy || ratesRefreshing} onClick={() => refreshRates.current?.()}>{ratesRefreshing ? "Refreshing charges…" : "Refresh charges"}</button>
             <fieldset disabled={busy} aria-label="Payment gateway">
               {gateways === null ? <p role="status" className="pt-pay-muted">Loading eligible gateways…</p> : gateways.length === 0 ? <p role="status" className="pt-pay-note">No payment gateway is currently available for your scheme.</p> : <div className="pt-pay-gateway-list">{gateways.map(gateway => <div key={gateway.gatewayCode} className="pt-pay-gateway" data-selected={gatewayCode===gateway.gatewayCode}>
                 <button type="button" className="pt-pay-choice pt-pay-gateway-choice" disabled={gateway.available === false} aria-pressed={gateway.available !== false && gatewayCode===gateway.gatewayCode} onClick={()=>{if(gatewayCode!==gateway.gatewayCode) chooseGateway(gateway.gatewayCode);}}>
@@ -389,7 +463,7 @@ function PaymentWorkspace({ owner }) {
           <div className="pt-pay-total"><span>{quote?"Amount payable":"Selected amount"}</span><strong>₹{quote?.amount??(amountAllowed?amount:"0.00")}</strong><small>{quote?"Confirmed quote · deductions below":"Enter an eligible amount"}</small></div>
           <dl className="pt-pay-selection-summary"><div><dt>Gateway</dt><dd>{selectedGateway?.name??"Not selected"}</dd></div><div><dt>Loading type</dt><dd>{selectedMode?(settlementType==="INSTANT"?"Instant":"T+1"):"Not selected"}</dd></div></dl>
           {quote ? <Amounts data={quote} quote/> : <div className="pt-pay-summary-placeholder"><strong>Payment breakdown</strong><p>Service charge, {settlementType==="INSTANT"?"instant charge, ":""}wallet credit and Coins will appear after you review your amount.</p></div>}
-          {quote ? <button type="button" className="pt-pay-primary pt-pay-cta" disabled={busy} onClick={pay}>{busy?"Preparing checkout…":"Pay ₹"+quote.amount}<span aria-hidden="true">→</span></button> : <button type="button" className="pt-pay-primary pt-pay-cta" disabled={busy||!amountAllowed||isRoundAmount(amount)} onClick={review}>{busy?"Checking pricing…":!selectedGateway?"Choose a gateway":!selectedMode?"Choose loading type":"Review charges"}<span aria-hidden="true">→</span></button>}
+          {quote ? <button type="button" className="pt-pay-primary pt-pay-cta" disabled={busy || ratesRefreshing || !selectedMode} onClick={pay}>{busy?"Preparing checkout…":"Pay ₹"+quote.amount}<span aria-hidden="true">→</span></button> : <button type="button" className="pt-pay-primary pt-pay-cta" disabled={busy||ratesRefreshing||!amountAllowed||isRoundAmount(amount)} onClick={review}>{busy?"Checking pricing…":!selectedGateway?"Choose a gateway":!selectedMode?"Choose loading type":"Review charges"}<span aria-hidden="true">→</span></button>}
           <div className="pt-pay-security"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg><p>Server-calculated charges. Payment and wallet credit are verified independently of the browser return.</p></div>
         </aside>
       </div>
