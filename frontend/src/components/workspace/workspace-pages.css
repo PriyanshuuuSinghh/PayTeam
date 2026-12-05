@@ -86,6 +86,7 @@
   width:30px;height:30px;padding:0;
 }
 .gw-compact .gw-admin-sidebar-top .gw-brand > span:last-child {display:none}
+.gw-compact .gw-admin-sidebar-top .gw-logo {display:none}
 .gw-compact .gw-admin-sidebar-top .gw-logo,
 .gw-compact .gw-admin-collapse {width:24px;height:28px}
 .gw-admin-sidebar-footer {flex:none;margin-top:auto;padding-top:var(--gap)}
