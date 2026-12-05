@@ -77,11 +77,22 @@
   grid-column: 1;
   grid-row: 1 / 3;
   min-height: 0;
-  padding: 0 8px var(--gap);
-  background: linear-gradient(90deg, #ffffff07, #ffffff24 95%, #ffffff40);
-  border-inline-end: 1px solid var(--ad-rim);
+  padding: 0 7px var(--gap) clamp(8px, .9vw, 15px);
+  background: radial-gradient(ellipse at 15% 0%, #ffffff40, transparent 58%), linear-gradient(117deg, rgba(250,251,255,.67), rgba(225,228,236,.57) 54%, rgba(247,248,251,.68));
+  border-inline-end: 1px solid rgba(255,255,255,.84);
 }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"] > .gw-sidebar { background: linear-gradient(90deg, #879fc311, #142a4b22); }
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"] > .gw-sidebar {
+  background: linear-gradient(125deg, rgba(74,80,90,.79), rgba(49,53,62,.8));
+  border-inline-end-color: rgba(231,237,248,.23);
+}
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header {
+  background: radial-gradient(ellipse at 15% 0%, #ffffff40, transparent 58%), linear-gradient(117deg, rgba(250,251,255,.67), rgba(225,228,236,.57) 54%, rgba(247,248,251,.68));
+  border-bottom: 1px solid rgba(255,255,255,.84);
+}
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"] > .gw-header {
+  background: linear-gradient(125deg, rgba(74,80,90,.79), rgba(49,53,62,.8));
+  border-bottom-color: rgba(231,237,248,.23);
+}
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .gw-admin-sidebar-top {
   flex: 0 0 var(--admin-header-height);
   min-height: var(--admin-header-height);

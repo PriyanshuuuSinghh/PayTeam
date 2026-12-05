@@ -239,6 +239,13 @@ export default function AdminKycReview() {
     if (submitting.current) return;
     if (!reviewTrigger.current?.isConnected) reviewTrigger.current = statusControl.current;
     closeCaseAfterDecision();
+    // A profile-launched review is scoped by userId. Remove that scope when the
+    // reviewer closes the application, otherwise the effect above reopens it.
+    if (userId) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("userId");
+      setSearchParams(next, { replace: true });
+    }
   };
   const openCase = (caseId, trigger) => {
     reviewTrigger.current = trigger;

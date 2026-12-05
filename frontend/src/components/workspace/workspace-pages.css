@@ -86,6 +86,8 @@
   display:grid;place-items:center;flex:none;
   width:30px;height:30px;padding:0;
 }
+.gw-compact .gw-admin-sidebar-top {justify-content:center}
+.gw-compact .gw-admin-sidebar-top .gw-admin-collapse {margin-inline:auto}
 .gw-compact .gw-admin-sidebar-top .gw-brand > span:last-child {display:none}
 .gw-compact .gw-admin-sidebar-top .gw-logo {display:none}
 .gw-compact .gw-admin-sidebar-top .gw-logo,

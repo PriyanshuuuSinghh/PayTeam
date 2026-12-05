@@ -349,3 +349,16 @@ body:has(.gw-admin-shell[data-theme="dark"]) .admin-glass-tooltip {
   color: var(--admin-text);
   box-shadow: var(--admin-reflection), var(--admin-shadow);
 }
+
+/* Customer profile action buttons remain legible in both workspace themes. */
+.gw-admin-shell .customer-profile-action { color: #17345f; }
+.gw-admin-shell[data-theme="dark"] .customer-profile-action {
+  color: #eef5ff;
+  border-color: #a6c8ff66;
+  background: linear-gradient(145deg, #526e96cc, #263d60e6);
+  box-shadow: inset 0 1px 1px #c1d9ff55, 0 6px 15px #07132666;
+}
+.gw-admin-shell[data-theme="dark"] .customer-profile-action:hover {
+  border-color: #b9d4ff99;
+  background: linear-gradient(145deg, #617fa9, #30496f);
+}
