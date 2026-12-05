@@ -25,7 +25,26 @@ function readCheckoutPolicy(env = process.env) {
   if ((uniform ? entries.length !== 0 : !entries.length) || entries.length > 100 || entries.some(([mode,code]) => !mode || mode.length > 64 || mode.trim() !== mode || /[\x00-\x1f\x7f]/.test(mode) || typeof code !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(code) || code === "PG5_CHECKOUT")) throw unavailable();
   return { minimumPaise: minimum.toString(), maximumPaise: maximum.toString(), t1MinimumDelayHours: delay, modeMappings: entries.map(([mode,operatorCode]) => ({mode,operatorCode})), ...(uniform ? { uniformOperatorCodes: uniformCodes } : {}) };
 }
+function premiumDevelopmentCheckout(env) {
+  return env.APP_ENV === "development" &&
+    (env.NODE_ENV === undefined || env.NODE_ENV === "development") &&
+    env.NIXASOFT_PREMIUM_PG3_ENABLED === "true" &&
+    env.NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED === "false" &&
+    env.PAYTEAM_PREMIUM_PG3_CHECKOUT_METHODS_CONFIRMED === "false" &&
+    !(env.PAYTEAM_PREMIUM_PG3_UNIFORM_OPERATOR_CODES || "").trim() &&
+    (env.PAYTEAM_PREMIUM_PG3_PROVIDER_MODE_MAP || "").trim() === "{}";
+}
+function readGatewayCheckoutPolicy(gatewayCode, env, policyEnv) {
+  if (gatewayCode !== "PREMIUM_PG_3" || !premiumDevelopmentCheckout(env)) return readCheckoutPolicy(policyEnv);
+  // No synthetic mode mappings. Only independent initiation in development.
+  const minimumPaise = parsePaise(policyEnv.PAYTEAM_PG5_MIN_AMOUNT);
+  const maximumPaise = parsePaise(policyEnv.PAYTEAM_PG5_MAX_AMOUNT);
+  const t1MinimumDelayHours = Number(policyEnv.PAYTEAM_PG5_T1_MIN_DELAY_HOURS);
+  if (minimumPaise > maximumPaise || t1MinimumDelayHours !== 24) throw unavailable();
+  return { minimumPaise: minimumPaise.toString(), maximumPaise: maximumPaise.toString(), t1MinimumDelayHours, modeMappings: [], deferredMethodVerification: true };
+}
 function useDeferredStandardPricing(gatewayCode, env, policy) {
+  if (gatewayCode === "PREMIUM_PG_3") return premiumDevelopmentCheckout(env) && policy.deferredMethodVerification === true;
   // Limit this cutover to the requested Silver 5 local development flow.
   // Never replace a confirmed method-specific production configuration.
   return gatewayCode === "SILVER_PG_5" && env.APP_ENV === "development" &&
@@ -102,4 +121,4 @@ function resolveVerifiedMethod(snapshot, mode, confirmedPolicy = null) {
   const methods = snapshot.methods.filter(x=>x.operator.code===matches[0].operatorCode);
   return methods.length===1 ? methods[0] : null;
 }
-export { HOSTED_POLICY, LEGACY_HOSTED_POLICY, SETTLEMENT_TYPES, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods };
+export { HOSTED_POLICY, LEGACY_HOSTED_POLICY, SETTLEMENT_TYPES, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods, premiumDevelopmentCheckout, readGatewayCheckoutPolicy };

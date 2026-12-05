@@ -53,3 +53,17 @@ test("Premium 3 uses existing Diamond 4 identity, isolated policy and explicit a
   assert.equal(payinPolicyEnv("PREMIUM_PG_3",premium).PAYTEAM_PG5_MIN_AMOUNT,"30");
   assert.equal(gatewayReady("SILVER_PG_3",premium),true);
 });
+
+test("Premium readiness accepts explicit independent development initiation only", () => {
+  const premium={...env,APP_ENV:"development",NODE_ENV:"development",
+    NIXASOFT_PREMIUM_PG3_ENABLED:"true",NIXASOFT_PREMIUM_PG3_API_TOKEN:"synthetic-premium-token",
+    NIXASOFT_PREMIUM_PG3_REDIRECT_URL:"http://localhost:5173/user/payments/invoice",
+    NIXASOFT_PREMIUM_PG3_CHECKOUT_ALLOWED_HOSTS:"cashfree.test",NIXASOFT_PREMIUM_PG3_STATUS_SERVICE:"",
+    NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED:"false",PAYTEAM_PREMIUM_PG3_CHECKOUT_METHODS_CONFIRMED:"false",
+    PAYTEAM_PREMIUM_PG3_UNIFORM_OPERATOR_CODES:"",PAYTEAM_PREMIUM_PG3_PROVIDER_MODE_MAP:"{}",
+    PAYTEAM_PREMIUM_PG3_MIN_AMOUNT:"100",PAYTEAM_PREMIUM_PG3_MAX_AMOUNT:"100000",PAYTEAM_PREMIUM_PG3_T1_MIN_DELAY_HOURS:"24"};
+  assert.equal(gatewayReady("PREMIUM_PG_3",premium),true);
+  assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,APP_ENV:"production",NODE_ENV:"production"}),false);
+  assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,NIXASOFT_PREMIUM_PG3_ENABLED:"false"}),false);
+  assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,PAYTEAM_PREMIUM_PG3_MIN_AMOUNT:""}),false);
+});

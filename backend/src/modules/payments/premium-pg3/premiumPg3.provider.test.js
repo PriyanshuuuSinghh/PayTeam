@@ -51,3 +51,16 @@ test("independent status evidence must match reference, order, amount and config
 test("production never accepts HTTP return URLs", () => {
   assert.throws(()=>fixture({...env,APP_ENV:"production",NODE_ENV:"production"}).provider.assertReady(),{code:"PREMIUM_PG3_RETURN_URL_REQUIRED"});
 });
+
+test("explicit development checkout generates a link without status configuration, but cannot verify funds", async () => {
+  const settings = {...env, NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED:"false", NIXASOFT_PREMIUM_PG3_STATUS_SERVICE:"",
+    PAYTEAM_PREMIUM_PG3_CHECKOUT_METHODS_CONFIRMED:"false", PAYTEAM_PREMIUM_PG3_UNIFORM_OPERATOR_CODES:"", PAYTEAM_PREMIUM_PG3_PROVIDER_MODE_MAP:"{}"};
+  const {provider,calls}=fixture(settings);
+  assert.equal(provider.canVerify(),false);
+  assert.deepEqual(await provider.initiate(input), {...order,status:"PENDING",paymentUrl:response.payment_url});
+  await assert.rejects(provider.checkStatus(order),{code:"PREMIUM_PG3_SETTLEMENT_UNCONFIRMED"});
+  assert.equal(calls.length,1);
+  for (const patch of [{APP_ENV:"production",NODE_ENV:"production"},{NIXASOFT_PREMIUM_PG3_ENABLED:"false"},{NIXASOFT_PREMIUM_PG3_API_TOKEN:""},{PAYTEAM_PREMIUM_PG3_PROVIDER_MODE_MAP:'{"UPI":"UPI"}'}]) {
+    const rejected=fixture({...settings,...patch}); await assert.rejects(rejected.provider.initiate(input)); assert.equal(rejected.calls.length,0);
+  }
+});

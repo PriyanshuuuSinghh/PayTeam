@@ -1,6 +1,6 @@
 // Runs only in the PayTeam API process. No customer session or browser is needed.
 // Each refresh and release reuses the repository's transactional/owner-scoped lifecycle.
-export function createPg5SettlementWorker({ repository, service, intervalMs = 30000, retryDelayMs = 300000, gatewayCode = null, now = Date.now, onError = console.error }) {
+export function createPg5SettlementWorker({ repository, service, intervalMs = 30000, retryDelayMs = 300000, gatewayCode = null, canVerify = () => true, now = Date.now, onError = console.error }) {
   if (!Number.isInteger(intervalMs) || intervalMs < 10) throw new Error("Invalid PG5 worker interval");
   if (!Number.isInteger(retryDelayMs) || retryDelayMs < 10) throw new Error("Invalid verification retry delay");
   const cursors = { verify: "0", release: "0" };
@@ -54,7 +54,7 @@ export function createPg5SettlementWorker({ repository, service, intervalMs = 30
     // Due settlements are processed first; provider outages cannot block their release indefinitely.
     for (const [id, retry] of retries) if (retry.nextAt + 86400000 < now()) retries.delete(id);
     await batch("release");
-    if (!stopped) await batch("verify");
+    if (!stopped && canVerify()) await batch("verify");
   }
   function schedule(delay) {
     timer = setTimeout(() => {

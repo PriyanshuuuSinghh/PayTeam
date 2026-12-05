@@ -3,7 +3,7 @@ import { createSilverPg5Provider } from "./pg5/pg5.provider.js";
 import { createSilverPg2Provider } from "./pg2/pg2.provider.js";
 import { createSilverPg3Provider } from "./pg3/pg3.provider.js";
 import { createPremiumPg3Provider } from "./premium-pg3/premiumPg3.provider.js";
-import { readCheckoutPolicy } from "./shared/checkoutPolicy.js";
+import { readGatewayCheckoutPolicy } from "./shared/checkoutPolicy.js";
 const definitions = Object.freeze({
   SILVER_PG_5: Object.freeze({ code: "SILVER_PG_5", service: "Silver 5", displayName: "Nixa Silver 5", endpoint: "nixa-silver-5", prefix: "PG5", provider: createSilverPg5Provider }),
   // Pricing uses the existing catalogue service; display name is independent.
@@ -28,7 +28,7 @@ function gatewayReady(code, env = process.env) {
   const gateway = getPayinGateway(code);
   if (!gateway || !payinRoutesEnabled(env)) return false;
   try {
-    const policy = readCheckoutPolicy(payinPolicyEnv(code, env));
+    const policy = readGatewayCheckoutPolicy(code, env, payinPolicyEnv(code, env));
     if (policy.t1MinimumDelayHours !== 24) return false;
     gateway.provider({ env }).assertReady();
     return true;

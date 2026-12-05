@@ -3,7 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { validateIdempotencyKey, hashIdempotencyPayload, assertIdempotencyPayloadMatches } from "../paymentIdempotency.js";
 import { formatPaise } from "./payin.repository.js";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, readCheckoutPolicy, enforceAmountLimits, validateHostedSelection, storedHostedCalculation } from "./checkoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, enforceAmountLimits, validateHostedSelection, storedHostedCalculation, readGatewayCheckoutPolicy } from "./checkoutPolicy.js";
 
 import { getPayinGateway, payinPolicyEnv } from "../payinGateways.js";
 const unavailable = () => new ApiError(503, "Payment service is temporarily unavailable", [], "PG5_UNAVAILABLE");
@@ -39,7 +39,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
   async function preview({ userId, amount, settlementType }) {
     validateOwner(userId);
     const requestedAmount = formatPaise(parsePaise(amount));
-    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readCheckoutPolicy(policyEnv));
+    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readGatewayCheckoutPolicy(GATEWAY, env, policyEnv));
     const calculation = await eligibleCalculation(userId, requestedAmount, settlementType);
     if (settlementType !== undefined) {
       if (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType) throw unavailable();
@@ -75,7 +75,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       if (settlementType !== undefined && !storedHostedCalculation(replay)) throw unavailable();
       return project(replay, true, previous?.policy !== LEGACY_HOSTED_POLICY);
     }
-    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readCheckoutPolicy(policyEnv));
+    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readGatewayCheckoutPolicy(GATEWAY, env, policyEnv));
     const calculation = await eligibleCalculation(userId, requestedAmount, settlementType);
     if (settlementType !== undefined && (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType)) throw unavailable();
     // Public HTTP initiation requires a fingerprint. Internal fixture callers may
@@ -119,6 +119,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
   async function refresh({ userId, requestId }) {
     const row = await get(userId, requestId);
     if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status)) return project(row);
+    if (provider.canVerify?.() === false) return project(row);
     const recovering = row.status === "INITIATED" && !row.provider_order_id;
     if (!recovering && (!row.provider_order_id || row.status !== "PENDING")) throw uncertain();
     // Give the original request (maximum provider timeout 60s) time to finish.

@@ -10,8 +10,9 @@ function createPayinContexts(db, { env = process.env } = {}) {
   return new Map(gatewayCodes.map(code => {
     const gateway = getPayinGateway(code);
     const repository = createSilverPg5Repository(db, { env, gatewayCode: code, overviewAcrossGateways: code === "SILVER_PG_5" });
-    const service = createSilverPg5Service({ repository, provider: gateway.provider({ env }), env, gatewayCode: code });
-    return [code, { repository, service, gateway }];
+    const provider = gateway.provider({ env });
+    const service = createSilverPg5Service({ repository, provider, env, gatewayCode: code });
+    return [code, { repository, service, gateway, provider }];
   }));
 }
 // Only disclose standard rates as payable when the actual hosted policy uses
@@ -101,7 +102,7 @@ function createPayinWorker(db, { env = process.env } = {}) {
   // Each gateway has its own cursor and provider token. The same worker factory
   // and atomic settlement functions are used. Outstanding orders keep being
   // reconciled even when their gateway is disabled for new payments.
-  const workers = [...createPayinContexts(db, { env }).values()].map(({ repository, service, gateway }) => createPg5SettlementWorker({ repository, service, gatewayCode: gateway.code }));
+  const workers = [...createPayinContexts(db, { env }).values()].map(({ repository, service, gateway, provider }) => createPg5SettlementWorker({ repository, service, gatewayCode: gateway.code, canVerify: () => provider.canVerify?.() !== false }));
   return { start() { for (const worker of workers) worker.start(); }, async stop() { await Promise.all(workers.map(worker => worker.stop())); } };
 }
 export { createPayinService, createPayinWorker };

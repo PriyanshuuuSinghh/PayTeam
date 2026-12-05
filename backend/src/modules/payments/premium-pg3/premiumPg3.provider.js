@@ -1,5 +1,6 @@
 // NIXA Premium PG3 / Cashfree. Initiation-only contract from supplied documentation.
 import { createNixaPayinProvider } from "../shared/nixaPayin.client.js";
+import { premiumDevelopmentCheckout } from "../shared/checkoutPolicy.js";
 
 class PremiumPg3Error extends Error {
   constructor(code, details = {}) {
@@ -26,13 +27,15 @@ const PROFILE = Object.freeze({
 function createPremiumPg3Provider({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const client = createNixaPayinProvider(PROFILE, { env, fetchImpl });
   function assertReady() {
-    client.assertReady();
+    if (premiumDevelopmentCheckout(env)) client.assertInitiationReady();
+    else client.assertReady();
     if (!env.NIXASOFT_PREMIUM_PG3_REDIRECT_URL?.trim()) throw new PremiumPg3Error("PREMIUM_PG3_RETURN_URL_REQUIRED");
     // Explicit merchant/provider approval of the shared status and settlement contract.
-    if (env.NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED !== "true") throw new PremiumPg3Error("PREMIUM_PG3_SETTLEMENT_UNCONFIRMED");
+    if (!premiumDevelopmentCheckout(env) && env.NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED !== "true") throw new PremiumPg3Error("PREMIUM_PG3_SETTLEMENT_UNCONFIRMED");
   }
   return Object.freeze({
     assertReady,
+    canVerify: () => env.NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED === "true" && Boolean(env.NIXASOFT_PREMIUM_PG3_STATUS_SERVICE?.trim()),
     async initiate(input) { assertReady(); return client.initiate(input); },
     // Existing orders remain queryable when new initiations are disabled.
     async checkStatus(input) {

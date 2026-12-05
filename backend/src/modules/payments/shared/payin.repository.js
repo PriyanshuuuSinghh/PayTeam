@@ -3,7 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { parsePricing } from "../../scheme-management/schemePricing.validator.js";
 import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods } from "./checkoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods, readGatewayCheckoutPolicy } from "./checkoutPolicy.js";
 import { availableFunding, finishInstant, recordT1Funding, validateFundingReference } from "./funding.js";
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "../payinGateways.js";
@@ -157,8 +157,9 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         if (minimumPaise > maximumPaise) throw pricingChanged();
         checkoutPolicy = { minimumPaise, maximumPaise, t1MinimumDelayHours: Number(policyEnv.PAYTEAM_PG5_T1_MIN_DELAY_HOURS) };
       } catch { throw pricingChanged(); }
-    } else checkoutPolicy = readCheckoutPolicy(policyEnv);
+    } else checkoutPolicy = readGatewayCheckoutPolicy(GATEWAY, env, policyEnv);
     const deferred = !preparationOnly && useDeferredStandardPricing(GATEWAY, env, checkoutPolicy);
+    const includeStaged = deferred && GATEWAY === "SILVER_PG_5";
     if (deferred) checkoutPolicy = {
       minimumPaise: checkoutPolicy.minimumPaise, maximumPaise: checkoutPolicy.maximumPaise,
       t1MinimumDelayHours: checkoutPolicy.t1MinimumDelayHours, modeMappings: [],
@@ -170,7 +171,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         CAST(op.id AS CHAR) AS operatorId, op.code AS operatorCode, op.name AS operatorName
       FROM schemes s
       JOIN services service ON service.code = ? AND service.status = 1
-      JOIN service_operators mapping ON mapping.service_id = service.id${deferred ? "" : " AND mapping.status = 1"}
+      JOIN service_operators mapping ON mapping.service_id = service.id${includeStaged ? "" : " AND mapping.status = 1"}
       JOIN operators op ON op.id = mapping.operator_id AND op.status = 1 AND op.operator_type IN ('PAYMENT_METHOD','CARD_NETWORK','TRANSFER_CHANNEL')
       JOIN payment_gateway_configs g ON g.gateway_code = ? AND g.enabled = ${preparationOnly ? 0 : 1} AND g.endpoint_suffix = ?
       WHERE s.id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND s.status = 1 AND op.code <> 'PG5_CHECKOUT'
@@ -181,7 +182,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
     const methods = [];
     for (const entry of rows) {
       const row = await findPublishedPricing(connection, schemeId, entry.serviceId, entry.operatorId, { lock: true });
-      if (!row || (!deferred && Number(row.approved) !== 1) || Number(row.configured) !== 1 || row.serviceCode !== SERVICE || row.operatorCode !== entry.operatorCode) throw pricingChanged();
+      if (!row || (!includeStaged && Number(row.approved) !== 1) || Number(row.configured) !== 1 || row.serviceCode !== SERVICE || row.operatorCode !== entry.operatorCode) throw pricingChanged();
       const identity = { id: String(row.versionId), number: row.versionNumber };
       if (version && version.id !== identity.id) throw pricingChanged();
       version = identity;

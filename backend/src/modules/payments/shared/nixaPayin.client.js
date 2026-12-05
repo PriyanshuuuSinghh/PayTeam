@@ -124,14 +124,14 @@ function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globa
     return record(body, "INVALID_RESPONSE");
   }
 
-  // Refuse new orders until both initiation and status verification can be configured.
-  function assertReady() {
+  function assertInitiationReady() {
     if (env[profile.enabledKey] !== "true") fail("DISABLED");
     config();
     configuredReturnUrl();
     if (!(env[profile.hostsKey] || "").split(",").some((host) => host.trim())) fail("CHECKOUT_HOST_REQUIRED");
-    expectedStatusService();
   }
+  // Normal gateways require independent verification configuration.
+  function assertReady() { assertInitiationReady(); expectedStatusService(); }
 
   async function initiate({ customer, amount, requestId } = {}) {
     if (env[profile.enabledKey] !== "true") fail("DISABLED");
@@ -201,7 +201,7 @@ function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globa
       utr: optionalText(body.utr), paymentMode: optionalText(body.mode, 64),
     };
   }
-  return Object.freeze({ assertReady, initiate, checkStatus });
+  return Object.freeze({ assertReady, assertInitiationReady, initiate, checkStatus });
 }
 
 export { createNixaPayinProvider, createValidation, makeProviderError, STATUSES };
