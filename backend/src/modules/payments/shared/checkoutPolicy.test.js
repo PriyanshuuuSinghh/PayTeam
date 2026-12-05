@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod } from "./pg5CheckoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod } from "./checkoutPolicy.js";
 const env={PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED:"true",PAYTEAM_PG5_MIN_AMOUNT:"10",PAYTEAM_PG5_MAX_AMOUNT:"5000",PAYTEAM_PG5_T1_MIN_DELAY_HOURS:"24",PAYTEAM_PG5_PROVIDER_MODE_MAP:'{"actual-upi-mode":"UPI","actual-card-mode":"RUPAY"}'};
 const policy=readCheckoutPolicy(env);
 const methods=[{operator:{code:"UPI"},walletCredit:"98.00"},{operator:{code:"RUPAY"},walletCredit:"95.00"}];

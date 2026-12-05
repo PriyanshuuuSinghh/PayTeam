@@ -9,7 +9,7 @@ import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
-import { createSilverPg5Router } from "./modules/payments/silver-pg/silverPg5.routes.js";
+import { createSilverPg5Router } from "./modules/payments/shared/payin.routes.js";
 import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";

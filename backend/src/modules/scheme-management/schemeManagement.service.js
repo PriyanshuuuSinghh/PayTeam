@@ -10,7 +10,7 @@ import { parseAddMoneyConfiguration } from "./addMoneyConfiguration.validator.js
 import { createAddMoneyConfigurationRepository } from "./addMoneyConfiguration.repository.js";
 import { createAddMoneyCalculationService } from "./addMoneyCalculation.service.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
-import { isConfirmedPg5Operator, readCheckoutPolicy, assertMappedMethods } from "../payments/silver-pg/pg5CheckoutPolicy.js";
+import { isConfirmedPg5Operator, readCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payinGateways.js";
 import { assertNoMonetaryCashback, comparePricingVersions, hasMonetaryCashback, parseWorkspaceSave, revisionFor, validRevision } from "./pricingWorkspace.js";

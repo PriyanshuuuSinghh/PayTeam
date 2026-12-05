@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createPg5SettlementWorker } from "./pg5SettlementWorker.js";
+import { createPg5SettlementWorker } from "./settlementWorker.js";
 
 async function until(predicate) {
   const end = Date.now() + 3000;

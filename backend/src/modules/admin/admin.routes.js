@@ -3,7 +3,7 @@ import { Router } from "express";
 import adminKycRoutes from "./kyc/adminKyc.routes.js";
 import catalogueRoutes from "../catalogue/catalogue.routes.js";
 import schemeManagementRoutes from "../scheme-management/schemeManagement.routes.js";
-import silverPg5FundingRoutes from "../payments/silver-pg/silverPg5.funding.routes.js";
+import silverPg5FundingRoutes from "../payments/shared/funding.routes.js";
 import { requireActiveAdmin } from "../../middlewares/auth.middleware.js";
 import ApiResponse from "../../utils/ApiResponse.js";
 import { getIdtoErrors, requestLatency } from "./platformHealth/requestLatency.js";

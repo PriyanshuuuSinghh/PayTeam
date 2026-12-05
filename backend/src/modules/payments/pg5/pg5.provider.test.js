@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSilverPg5Provider, parseSilverPg5CallbackHint } from "./silverPg5.provider.js";
+import { createSilverPg5Provider, parseSilverPg5CallbackHint } from "./pg5.provider.js";
 
 const env = Object.freeze({
   NIXASOFT_SILVER_PG_5_ENABLED: "true",

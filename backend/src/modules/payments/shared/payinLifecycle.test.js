@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
-import { createSilverPg5Provider } from "./silverPg5.provider.js";
+import { createSilverPg5Provider } from "../pg5/pg5.provider.js";
 import { createSilverPg3Provider } from "../nixaPayin.provider.js";
-import { createSilverPg5Repository, buildPg5Calculation } from "./silverPg5.repository.js";
-import { createSilverPg5Service } from "./silverPg5.service.js";
+import { createSilverPg5Repository, buildPg5Calculation } from "./payin.repository.js";
+import { createSilverPg5Service } from "./payinLifecycle.service.js";
 
 const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token",
   NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.example", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.example/return",

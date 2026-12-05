@@ -4,7 +4,7 @@ import { requireActiveAdmin } from "../../../middlewares/auth.middleware.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import ApiError from "../../../utils/ApiError.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
-import { createSilverPg5Repository } from "./silverPg5.repository.js";
+import { createSilverPg5Repository } from "./payin.repository.js";
 const router = Router();
 const repository = createSilverPg5Repository(pool);
 router.use(requireActiveAdmin);

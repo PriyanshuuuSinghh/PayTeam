@@ -7,7 +7,7 @@ import jwt from "jsonwebtoken";
 import authModel from "../../auth/auth.model.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../../config/auth.js";
 import { errorHandler } from "../../../middlewares/error.middleware.js";
-import { createSilverPg5Router, createPg5Throttle } from "./silverPg5.routes.js";
+import { createSilverPg5Router, createPg5Throttle } from "./payin.routes.js";
 
 test("PG5 routes require JWT, accept amount and settlement type, and use owner-scoped verification", async () => {
   const calls = [];

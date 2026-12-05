@@ -102,9 +102,9 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/return",
   });
   defaultPool = (await import("../../../config/db.js")).default;
-  const { createSilverPg5Repository } = await import("./silverPg5.repository.js");
-  const { createSilverPg5Service } = await import("./silverPg5.service.js");
-  const { createSilverPg5Provider } = await import("./silverPg5.provider.js");
+  const { createSilverPg5Repository } = await import("../shared/payin.repository.js");
+  const { createSilverPg5Service } = await import("../shared/payinLifecycle.service.js");
+  const { createSilverPg5Provider } = await import("./pg5.provider.js");
   db = mysql.createPool({ ...options, database: schema, connectionLimit: 6 });
   const [[poolSchema]] = await db.query("SELECT DATABASE() AS name");
   assert.equal(poolSchema.name, schema, "Pool must use only the isolated fixture");
