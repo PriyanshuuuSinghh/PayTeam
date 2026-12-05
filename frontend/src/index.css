@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "./payteam-glass-theme.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -142,3 +143,4 @@
     @apply font-sans;
     }
 }
+

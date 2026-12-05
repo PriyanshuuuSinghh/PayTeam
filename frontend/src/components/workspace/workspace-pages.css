@@ -142,3 +142,91 @@
 .gw-form-dialog::backdrop {background:#20242f55;backdrop-filter:blur(4px)}
 .gw-form-dialog[open] {animation:gw-enter .18s both}
 .gw-account-details {gap:10px}
+
+
+/* Shared PayTeam optical-glass theme.
+   Dashboard-specific rules remain authoritative; every other workspace surface
+   inherits the same white/blue palette, depth, and glass treatment. */
+.gw:not(.gw-admin-shell) {
+  --ink:#0b1532;
+  --muted:#405574;
+  --line:rgba(255,255,255,.88);
+  --glass:
+    radial-gradient(ellipse at 0% 0%,rgba(255,255,255,.72),transparent 48%),
+    linear-gradient(145deg,rgba(248,251,255,.82),rgba(215,230,252,.66) 58%,rgba(238,246,255,.78));
+  --button:
+    radial-gradient(ellipse at 16% 0%,rgba(255,255,255,.96),transparent 62%),
+    linear-gradient(145deg,rgba(250,253,255,.96),rgba(208,225,251,.78));
+  --sheet:#f5f9ff;
+  --tint:rgba(255,255,255,.56);
+  --grid:rgba(70,105,164,.16);
+  --shadow:inset 0 1px 2px rgba(255,255,255,.96),inset 0 -2px 6px rgba(220,235,255,.72),0 7px 18px rgba(41,75,127,.16);
+  background:
+    radial-gradient(ellipse at 28% -12%,#f4f8ff 0,transparent 48%),
+    radial-gradient(ellipse at 94% 8%,#8ea8d1 0,transparent 45%),
+    radial-gradient(ellipse at 6% 75%,#dceaff 0,transparent 43%),
+    linear-gradient(112deg,#9aafd1,#c6d5ef 24%,#a8bde0 46%,#dce7fa 59%,#a0b5d7 83%,#bbcee8);
+}
+.gw:not(.gw-admin-shell) .gw-frame {
+  border-color:rgba(255,255,255,.88);
+  background:linear-gradient(135deg,rgba(255,255,255,.54),rgba(219,233,255,.34));
+  box-shadow:inset 0 1px 2px #fff,0 24px 44px -18px rgba(34,66,119,.38);
+}
+.gw:not(.gw-admin-shell) .gw-main {
+  background:linear-gradient(140deg,rgba(156,180,221,.20),rgba(120,151,200,.22) 70%,rgba(193,212,244,.34));
+  border-color:rgba(255,255,255,.5);
+  box-shadow:inset 3px 5px 16px rgba(109,140,193,.14);
+}
+.gw:not(.gw-admin-shell) .gw-panel,
+.gw:not(.gw-admin-shell) .gw-table-panel,
+.gw:not(.gw-admin-shell) .gw-card {
+  border:1px solid rgba(255,255,255,.9);
+  background:var(--glass);
+  box-shadow:var(--shadow);
+  backdrop-filter:blur(10px) saturate(1.25);
+  -webkit-backdrop-filter:blur(10px) saturate(1.25);
+}
+
+/* Admin inner pages use the same canvas and raised surfaces as the dashboard. */
+.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass)) {
+  --ink:#0b1532;
+  --muted:#405574;
+  --line:rgba(255,255,255,.88);
+  --glass:linear-gradient(145deg,rgba(250,253,255,.88),rgba(210,226,250,.72));
+  --button:linear-gradient(145deg,rgba(255,255,255,.96),rgba(210,226,251,.82));
+  --sheet:#f5f9ff;
+  --tint:rgba(255,255,255,.58);
+  --grid:rgba(70,105,164,.16);
+  --shadow:inset 0 1px 2px #fff,inset 0 -2px 6px rgba(220,235,255,.72),0 7px 18px rgba(41,75,127,.16);
+  background:
+    radial-gradient(ellipse at 28% -12%,#f4f8ff 0,transparent 48%),
+    radial-gradient(ellipse at 94% 8%,#8ea8d1 0,transparent 45%),
+    radial-gradient(ellipse at 6% 75%,#dceaff 0,transparent 43%),
+    linear-gradient(112deg,#9aafd1,#c6d5ef 24%,#a8bde0 46%,#dce7fa 59%,#a0b5d7 83%,#bbcee8);
+  color:var(--ink);
+}
+.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass)) > .gw-sidebar,
+.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass)) > .gw-header {
+  background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(220,233,253,.68));
+  border-color:rgba(255,255,255,.9);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92),0 3px 12px rgba(41,75,127,.08);
+}
+.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass)) > .gw-main {
+  background:
+    radial-gradient(ellipse at 82% 60%,rgba(101,140,195,.20),transparent 72%),
+    radial-gradient(ellipse at 10% 0%,rgba(139,169,211,.22),transparent 55%),
+    linear-gradient(140deg,rgba(156,180,221,.18),rgba(120,151,200,.20) 70%,rgba(193,212,244,.30));
+  box-shadow:inset 3px 5px 16px rgba(109,140,193,.14);
+}
+.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass)) .gw-panel,
+.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass)) .gw-internal :is(.bg-white,[data-slot="card"],.rounded-xl,.rounded-2xl) {
+  border-color:rgba(255,255,255,.9);
+  background:linear-gradient(145deg,rgba(250,253,255,.86),rgba(210,226,250,.70));
+  box-shadow:inset 0 1px 2px #fff,inset 0 -2px 6px rgba(220,235,255,.72),0 7px 18px rgba(41,75,127,.15);
+}
+.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass)) .gw-internal :is(input,select,textarea) {
+  background:rgba(255,255,255,.88);
+  border-color:rgba(83,119,177,.28);
+  color:#0b1532;
+  box-shadow:inset 0 1px 2px rgba(40,61,99,.06),0 1px rgba(255,255,255,.95);
+}
