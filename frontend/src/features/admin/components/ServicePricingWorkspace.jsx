@@ -251,9 +251,10 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   }
 
   const enabled = service.status === 1;
+  const preparing = service.integration?.pricingPreparationAllowed === true;
   const activationBlockers = !enabled ? [
     service.catalogueStatus !== 1 && "The master catalogue service is inactive.",
-    service.integration?.status !== "configured" && "The gateway configuration is unavailable.",
+    service.integration?.status !== "configured" && !preparing && "The gateway configuration is unavailable.",
     (!approved.length || approved.some(operator => !operator.pricing)) && "Save pricing for every approved operator before enabling this service.",
   ].filter(Boolean) : [];
   if (separate) activationBlockers.push("Add Money availability is managed separately.");
@@ -275,6 +276,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       </button>}
     </header>
     {!dialog && errorNotice}
+    {preparing && <p className="scheme-manager__muted text-sm" role="status">Pricing preparation only. This gateway is disabled for customer payments until provider verification is complete.</p>}
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">
       <thead><tr><th scope="col">Operator</th>
@@ -326,7 +328,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     {dialog?.type === "status" && <FormDialog title="Service availability" close={() => { if (!pending.current) setDialog(null); }}>
       <div className="scheme-manager__surface scheme-service-modal">
         <h2 className="text-lg font-semibold">{enabled ? "Disable service?" : "Enable service?"}</h2>
-        <p className="text-sm">Publishing applies this change to customers.</p>
+        <p className="text-sm">{preparing ? "Publishing saves the scheme configuration. Customer payments remain unavailable until the gateway is verified and enabled." : "Publishing applies this change to customers."}</p>
         {activationBlockers.length > 0 && <ul className="list-disc pl-5 text-sm">{activationBlockers.map(reason => <li key={reason}>{reason}</li>)}</ul>}
         {errorNotice}
         <div className="scheme-form__actions">
