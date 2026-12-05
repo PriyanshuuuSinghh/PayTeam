@@ -156,8 +156,13 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
       const preload = admin ? () => preloadAdminPage(to) : undefined;
       return <Link key={to} to={to} title={label} aria-label={label} aria-current={active ? "page" : undefined}
         onPointerEnter={preload} onFocus={preload} onClick={() => setDialog("")}>
-        {active && (admin ? <span className="gw-active-pill" /> :
-          <motion.span className="gw-active-pill" layoutId={drawer ? "drawer-selection" : "workspace-selection"} transition={{ duration: reduced ? 0 : .26 }}/>)}
+        {active && <motion.span
+          className="gw-active-pill"
+          layoutId={drawer
+            ? (admin ? "admin-drawer-selection" : "drawer-selection")
+            : (admin ? "admin-workspace-selection" : "workspace-selection")}
+          transition={{ duration: reduced ? 0 : .26 }}
+        />}
         {Icon && <span className="gw-nav-icon"><Icon size={20}/></span>}
         <span className="gw-nav-label">{label}</span>
       </Link>;
