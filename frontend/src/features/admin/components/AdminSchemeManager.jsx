@@ -256,9 +256,9 @@ function WorkspaceHeader({ scheme, schemeId, title, subtitle, backTo, schemeServ
 function ServiceAvailability({ published, catalogueStatus, path, state, name }) {
   const active = published === 1;
   return <div className="scheme-availability">
-    <Link to={path} state={{ ...state, openAvailability: true }}
+    <Link to={path} state={state}
       className={`scheme-status scheme-status--${active ? "active" : "inactive"}`}
-      aria-haspopup="dialog" aria-label={`${name} published status: ${active ? "Active" : "Inactive"}. Change service availability`}>
+      aria-label={`${name} published status: ${active ? "Active" : "Inactive"}. Open service settings`}>
       {active ? "Active" : "Inactive"}
     </Link>
     {active && catalogueStatus !== 1 && <small>Catalogue inactive</small>}

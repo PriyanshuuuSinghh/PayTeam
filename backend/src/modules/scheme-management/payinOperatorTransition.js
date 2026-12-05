@@ -77,3 +77,18 @@ export async function transitionPayinOperators(connection, code, { apply = false
   }
   return { gatewayCode: code, preparation, blockers, report, plan, versions, changed: Boolean(apply && !blockers.length && changed) };
 }
+
+// The standard catalogue is independent of provider runtime configuration.
+export function standardPayinGroups(rows) {
+  const groups = [];
+  for (const code of ["SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"]) {
+    const profile = getPayinGateway(code);
+    const all = rows.filter(row => row.serviceCode === profile.service);
+    const standard = PAYIN_OPERATOR_CODES.map(operatorCode => all.find(row => row.operatorCode === operatorCode));
+    if (standard.some(row => !row)) continue;
+    groups.push({ code, serviceId: standard[0].serviceId, standard,
+      pending: standard.some(row => Number(row.approved) !== 1) ||
+        all.some(row => Number(row.approved) === 1 && !PAYIN_OPERATOR_CODES.includes(row.operatorCode)) });
+  }
+  return groups;
+}

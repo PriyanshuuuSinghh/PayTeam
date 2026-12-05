@@ -1,7 +1,7 @@
 import { lazy, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Info, Plus } from "lucide-react";
-import { Link, useBlocker, useLocation, useNavigate } from "react-router-dom";
+import { Link, useBlocker, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import FormDialog from "../../../components/workspace/FormDialog";
 import ConfirmModal from "../../../components/feedback/ConfirmModal";
@@ -85,10 +85,9 @@ function VersionChanges({ review }) {
 export default function ServicePricingWorkspace({ service, path, historical }) {
   const client = useQueryClient();
   const location = useLocation();
-  const navigate = useNavigate();
   const schemeId = service.scheme.id;
   const [editing, setEditing] = useState(null);
-  const [dialog, setDialog] = useState(() => location.state?.openAvailability && !historical ? { type: "status" } : null);
+  const [dialog, setDialog] = useState(null);
   const [advancedDirty, setAdvancedDirty] = useState(false);
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(null);
@@ -104,6 +103,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   const operators = historical ? service.operators.filter(operator => operator.approved || operator.pricing) :
     standardPayin ? STANDARD_PAYIN_OPERATORS.flatMap(code => service.operators.filter(operator => operator.code === code)) :
     service.operators.filter(operator => operator.code !== "PG5_CHECKOUT");
+  const pendingTransition = standardPayin && (legacyActive.length > 0 || operators.some(operator => !operator.approved));
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;
@@ -117,11 +117,6 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   });
   const write = useMutation({ mutationFn: ({ method, url, body }) => writeSchemeManager(method, url, body), networkMode: "always" });
   const blocker = useBlocker(() => localStorage.getItem("accessToken") === credential && (dirty || pending.current || operatorPending.current));
-  useEffect(() => {
-    if (!location.state?.openAvailability || historical) return;
-    const { pathname, search, hash, state } = location;
-    void navigate(pathname + search + hash, { replace: true, preventScrollReset: true, state: { ...state, openAvailability: false } });
-  }, [historical, location, navigate]);
   useEffect(() => {
     if (dialog || !focusOperator.current) return;
     const row = document.getElementById(`operator-${focusOperator.current}`);
@@ -197,14 +192,17 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       });
       setDialog(null);
       await refreshAdminQueries(client, { predicate: ({ queryKey }) => {
+        if (!workspace) return queryKey[0] === "schemes";
         if (!affectsSchemeRead(request.url, queryKey)) return false;
-        if (!workspace) return true;
         const [route, query] = queryKey[2].split("?");
         if (route === path) return Boolean(query) && new URLSearchParams(query).get("version") === result.version?.id;
         if (route.startsWith(`/${schemeId}/services/`)) return !query && result.version?.id !== service.version?.id;
         return !route.endsWith("/service-options");
       } });
-      if (localStorage.getItem("accessToken") === credential) toast.success(workspace ? "Changes saved." : "Publication confirmed.");
+      if (localStorage.getItem("accessToken") === credential) {
+        toast.success(workspace ? "Changes saved." : "Publication confirmed.");
+        if (!workspace && result.operatorWarnings?.length) toast.info("Prices are published. Existing checkout methods are preserved until the provider is ready.");
+      }
     } catch (failure) {
       const status = failure.response?.status;
       const uncertain = !status || status === 408 || status >= 500;
@@ -256,29 +254,6 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       `Operator linked for configuration (${result.operatorCode ?? "unapproved"}). Customer availability requires gateway approval.` : "Operator is already linked to this service.");
   }
 
-  async function activateStandardOperators() {
-    if (pending.current || dirty || localStorage.getItem("accessToken") !== credential) return;
-    pending.current = true;
-    setBusy(true);
-    setError(null);
-    setDialog(null);
-    try {
-      const result = await write.mutateAsync({ method: "POST", url: `${path}/operators/activate-standard`, body: {} });
-      if (result?.activated !== true || result.gatewayCode !== service.integration?.gatewayCode) throw new Error("Activation could not be confirmed.");
-      if (localStorage.getItem("accessToken") !== credential) return;
-      await refreshAdminQueries(client, { predicate: ({ queryKey }) => queryKey[0] === "schemes" });
-      toast.success(result.preparationOnly ? "Operator mappings activated. Checkout remains disabled." : "Standard operators activated.");
-    } catch (failure) {
-      if (localStorage.getItem("accessToken") === credential) {
-        setError({ message: failure.response ? schemeManagerError(failure) : "Activation could not be confirmed. Reload the configuration before retrying." });
-        void client.invalidateQueries({ predicate: ({ queryKey }) => queryKey[0] === "schemes" });
-      }
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
-  }
-
   const enabled = service.status === 1;
   const preparing = service.integration?.pricingPreparationAllowed === true;
   const activationBlockers = !enabled ? [
@@ -299,7 +274,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   return <section className="space-y-3">
     <header className="scheme-manager__header">
       <h1 className="text-2xl font-semibold">{service.scheme.name} ({schemeId}) / {service.name}</h1>
-      {editable && standardPayin && (legacyActive.length > 0 || operators.some(operator => !operator.approved)) && <button type="button" className="scheme-button scheme-button--primary" disabled={dirty || disabled || operators.length !== 5 || operators.some(operator => !operator.pricing) || service.version?.status !== "published"} onClick={() => setDialog({ type: "activate-standard" })}>Activate standard operators</button>}
+      {editable && <button type="button" className="scheme-button scheme-button--secondary" disabled={dirty || disabled} onClick={() => setDialog({ type: "status" })}>Service availability</button>}
       {editable && !standardPayin && <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
         disabled={dirty || disabled || service.catalogueStatus !== 1} onClick={() => setDialog({ type: "operator" })}>
         <Plus size={16} aria-hidden="true" /> Add Operator
@@ -307,12 +282,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     </header>
     {!dialog && errorNotice}
     {preparing && <p className="scheme-manager__muted text-sm" role="status">Pricing preparation only. This gateway is disabled for customer payments until provider verification is complete.</p>}
-    {standardPayin && operators.some(operator => !operator.approved) && <p className="scheme-manager__muted text-sm" role="status">Save and publish all five operator prices. Staged operators require activation before they can be used for customer payments.</p>}
-    {legacyActive.length > 0 && <details className="scheme-rule text-sm">
-      <summary>Previous payment methods — still active until operator transition</summary>
-      <p className="scheme-manager__muted">These mappings remain in use until the replacement pricing and gateway policy are ready. Their history is preserved.</p>
-      <ul className="space-y-1">{legacyActive.map(operator => <li key={operator.id}>{operator.name}: Service {describePricing(operator.pricing?.charge)} · Instant {describePricing(operator.pricing?.instantCharge ?? newRule("disabled"))} · Coins {operator.pricing?.coinsMultiplier ?? "Not set"}</li>)}</ul>
-    </details>}
+    {pendingTransition && <p className="scheme-manager__muted text-sm" role="status">{service.version?.status === "published" ? "Prices are published. Existing checkout methods remain in use until the provider supports the five-operator configuration." : "Save and publish all five operator prices. Publication applies the new mappings automatically when the provider configuration is ready."}</p>}
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">
       <thead><tr><th scope="col">Operator</th>
@@ -327,7 +297,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         const canEdit = editable && operator.configurable && !hasLegacyCashback(operator);
         return <tr key={operator.id} id={`operator-${operator.id}`}>
           <th scope="row">{operator.name}
-            {!operator.approved && <small className="scheme-manager__muted block">{standardPayin ? "Pricing setup · activation pending" : "Unavailable to customers"}</small>}
+            {!operator.approved && !standardPayin && <small className="scheme-manager__muted block">Unavailable to customers</small>}
           </th>
           <PricingFields operator={operator.name} rule={charge}
             setRule={rule => change(operator, "charge", rule)} disabled={!canEdit || disabled}
@@ -351,7 +321,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
           state={{ ...location.state, openAvailability: false }}>Current configuration</Link>}
         {editable && <button className="scheme-button scheme-button--secondary" type="button" disabled={!dirty || disabled}
           onClick={() => save()}>Save</button>}
-        {editable && <button className="scheme-button scheme-button--primary" type="button" disabled={dirty || disabled || service.version?.status !== "draft"}
+        {editable && <button className="scheme-button scheme-button--primary" type="button" disabled={dirty || disabled || (service.version?.status !== "draft" && !(service.version?.status === "published" && pendingTransition))}
           onClick={() => { setError(null); setDialog({ type: "publish" }); }}>Publish</button>}
       </div>
     </div>
@@ -381,6 +351,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         {review.isError && <div role="alert">{schemeManagerError(review.error)}{" "}
           {!retry && <button className="underline" type="button" onClick={() => review.refetch()}>Retry review</button>}</div>}
         {review.data && <><VersionChanges review={review.data} />
+          {review.data.operatorTransition && <p className="scheme-manager__muted text-sm">The five standard methods will replace previous methods automatically when provider configuration and all affected published schemes are ready. Until then, current checkout methods are preserved.</p>}
           {review.data.cashbackTransitions?.length > 0 && <ul className="list-disc pl-5 text-sm">
             {review.data.cashbackTransitions.map(row => <li key={`${row.serviceId}:${row.operatorId}`}>
               {row.serviceName} / {row.operatorName} ({row.versions.map(version => version === "draft" ? "saved changes" : version).join(", ")})
@@ -395,7 +366,6 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         </div>
       </div>
     </FormDialog>}
-    {dialog?.type === "activate-standard" && <ConfirmModal title="Activate the five standard operators?" description="This changes the gateway mappings across all schemes, retires previous methods for this gateway only, and checks every affected published scheme and the provider policy. Existing transactions and pricing history are preserved." confirmLabel="Activate operators" onCancel={() => setDialog(null)} onConfirm={activateStandardOperators} />}
     {dialog?.type === "reload" && <ConfirmModal title="Reload saved configuration?" description="Any unsaved edits will be discarded."
       confirmLabel="Reload configuration" onCancel={() => setDialog(null)} onConfirm={reloadConfiguration} />}
     {blocker.state === "blocked" && !busy && <ConfirmModal title="Discard unsaved pricing changes?"

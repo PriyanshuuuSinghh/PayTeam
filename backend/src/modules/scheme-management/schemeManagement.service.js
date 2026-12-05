@@ -13,7 +13,7 @@ import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailabili
 import { isConfirmedPg5Operator, readCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payinGateways.js";
-import { transitionPayinOperators } from "./payinOperatorTransition.js";
+import { transitionPayinOperators, standardPayinGroups } from "./payinOperatorTransition.js";
 import { assertNoMonetaryCashback, comparePricingVersions, hasMonetaryCashback, parseWorkspaceSave, revisionFor, validRevision } from "./pricingWorkspace.js";
 
 const addMoneyCalculator = createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository() });
@@ -322,6 +322,14 @@ function publishVersion(rawId, rawVersionId, actor, body) {
     const version = await requireVersion(schemeId, versionId, connection, true);
     if (version.status !== "draft") {
       if (reviewed && await model.findPublicationReceipt(connection, schemeId, versionId, body.reviewToken)) return version;
+      if (version.status === "published" && reviewed) {
+        const domains = await model.listPublicationDomains(connection, schemeId, versionId);
+        const review = await readPublicationReview(connection, schemeId, version, domains);
+        if (!review.token || review.token !== body.reviewToken) throw new ApiError(409, review.blocker ?? "Review the latest published configuration.", "SCHEME_REVIEW_STALE");
+        const rows = await validatePricingPublication(connection, schemeId, versionId);
+        const operatorWarnings = await synchronizePublishedOperators(connection, rows, actor);
+        return { ...version, operatorWarnings };
+      }
       throw new ApiError(409, "Only a draft scheme version can be published");
     }
     const domains = await model.listPublicationDomains(connection, schemeId, versionId);
@@ -559,28 +567,6 @@ function addSchemeServiceOperator(rawId, uuid, body, actor) {
   });
 }
 
-function activateStandardPayinOperators(rawId, uuid, body, actor) {
-  const schemeId = parseId(rawId, "scheme");
-  validateEmptyAction(body);
-  return write(async connection => {
-    await requireScheme(schemeId, connection);
-    const identity = await requireIdentity(schemeId, uuid, connection);
-    const code = verifiedGatewayCode(identity.serviceCode);
-    const profile = getPayinGateway(code);
-    if (!profile || profile.service !== identity.serviceCode) throw new ApiError(409, "Standard operator activation is only available for integrated pay-in gateways");
-    const result = await transitionPayinOperators(connection, code, { apply: true });
-    if (result.blockers.length) throw new ApiError(409, result.blockers.join("; "), [], "PAYIN_OPERATOR_ACTIVATION_BLOCKED");
-    if (result.changed) {
-      for (const version of result.versions) {
-        await model.appendAudit(connection, { schemeId: version.schemeId, versionId: version.versionId, actor,
-          action: "SERVICE_OPERATOR_APPROVED", before: { serviceId: identity.serviceId, mappings: result.plan.map(row => ({ operator: row.operator, status: row.current })) },
-          after: { serviceId: identity.serviceId, mappings: result.plan.map(row => ({ operator: row.operator, status: row.target })), preparationOnly: result.preparation } });
-      }
-    }
-    return { gatewayCode: code, activated: true, preparationOnly: result.preparation, changed: result.changed };
-  });
-}
-
 function savePricingWorkspace(rawId, uuid, body, actor) {
   const schemeId = parseId(rawId, "scheme");
   const input = parseWorkspaceSave(body);
@@ -760,7 +746,22 @@ async function validatePricingPublication(connection, schemeId, versionId) {
     if (unconfigured.size) {
       throw new ApiError(409, `${unconfigured.values().next().value} has no approved operator mappings`);
     }
+    const standardGroups = standardPayinGroups(rows);
+    for (const group of standardGroups) {
+      for (const row of group.standard) {
+        try {
+          const pricing = parseActivePricing({ charge: row.charge, cashback: row.cashback,
+            commission: row.commission, instantCharge: row.instantCharge, coinsMultiplier: row.coinsMultiplier });
+          if (pricing.cashback.type !== "disabled") throw new ApiError(400, "Monetary cashback is not supported");
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          throw new ApiError(409, `Configure valid operator pricing for ${row.serviceName} / ${row.operatorCode}`);
+        }
+      }
+    }
     for (const gatewayCode of gatewayCodes) {
+      // The payment repository continues to verify the active runtime methods.
+      if (standardGroups.some(group => group.code === gatewayCode)) continue;
       const profile = getPayinGateway(gatewayCode);
       const methods = rows.filter(row => row.serviceCode === profile.service && row.approved === 1);
       if (!methods.length) continue;
@@ -798,8 +799,13 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     if (!(error instanceof ApiError) || error.statusCode !== 409) throw error;
     return { ...context, blocker: error.message };
   }
+  const pendingGroups = standardPayinGroups(approvedRows).filter(group => group.pending);
+  if (version.status === "published" && !pendingGroups.length) {
+    return { ...context, blocker: "This pricing version is already published." };
+  }
   const audit = await model.latestSchemeAudit(connection, schemeId);
-  return { ...context, token: revisionFor(schemeId, version.id, previous?.id ?? null, before, after, approvedRows, audit.revision) };
+  return { ...context, operatorTransition: pendingGroups.length > 0,
+    token: revisionFor(schemeId, version.id, previous?.id ?? null, before, after, approvedRows, audit.revision) };
 }
 
 function legacyCashbackRows(before, after) {
@@ -821,10 +827,30 @@ function getPublicationReview(rawId, rawVersionId) {
   return write(async connection => {
     await requireScheme(schemeId, connection, true);
     const version = await requireVersion(schemeId, versionId, connection, true);
-    if (version.status !== "draft") throw new ApiError(409, "Only a draft scheme version can be reviewed.");
+    if (!["draft", "published"].includes(version.status)) throw new ApiError(409, "Only current pricing can be reviewed.");
     const domains = await model.listPublicationDomains(connection, schemeId, versionId);
     return readPublicationReview(connection, schemeId, version, domains);
   });
+}
+
+async function synchronizePublishedOperators(connection, rows, actor) {
+  const warnings = [];
+  for (const group of standardPayinGroups(rows).filter(item => item.pending)) {
+    const result = await transitionPayinOperators(connection, group.code, { apply: true });
+    if (result.blockers.length) {
+      warnings.push({ gatewayCode: group.code, message: "Prices published. Existing payment methods remain active until the provider and all affected schemes are ready." });
+      continue;
+    }
+    if (result.changed) {
+      for (const version of result.versions) {
+        await model.appendAudit(connection, { schemeId: version.schemeId, versionId: version.versionId, actor,
+          action: "SERVICE_OPERATOR_APPROVED",
+          before: { serviceId: group.serviceId, mappings: result.plan.map(row => ({ operator: row.operator, status: row.current })) },
+          after: { serviceId: group.serviceId, mappings: result.plan.map(row => ({ operator: row.operator, status: row.target })), preparationOnly: result.preparation } });
+      }
+    }
+  }
+  return warnings;
 }
 
 async function publishPricing(connection, schemeId, versionId, actor, reviewToken) {
@@ -835,18 +861,20 @@ async function publishPricing(connection, schemeId, versionId, actor, reviewToke
       if (legacyCashbackRows(before, after).length) {
         throw new ApiError(409, "Monetary cashback requires an explicit transition decision before publication.", "SCHEME_CASHBACK_TRANSITION_REQUIRED");
       }
-      await validatePricingPublication(connection, schemeId, versionId);
     }
+    const rows = await validatePricingPublication(connection, schemeId, versionId);
     const retiredVersionIds = await pricingModel.publishVersion(connection, schemeId, versionId, actor);
     await model.appendAudit(connection, {
       schemeId, versionId, actor, action: "SCHEME_PRICING_PUBLISHED",
       before: { status: "draft" }, after: { status: "published", retiredVersionIds, ...(reviewToken ? { reviewToken } : {}) },
     });
-    return requireVersion(schemeId, versionId, connection);
+    const operatorWarnings = await synchronizePublishedOperators(connection, rows, actor);
+    const published = await requireVersion(schemeId, versionId, connection);
+    return operatorWarnings.length ? { ...published, operatorWarnings } : published;
 }
 
 export {
-  addSchemeServiceOperator, getPublicationReview, savePricingWorkspace, activateStandardPayinOperators,
+  addSchemeServiceOperator, getPublicationReview, savePricingWorkspace,
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, listServices, configureService,
   getAddMoneyConfiguration, setAddMoneyConfiguration, publishVersion, calculateAddMoney,
   setSchemeStatus, replaceDefault, getCustomerResolution,
