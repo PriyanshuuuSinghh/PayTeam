@@ -6,6 +6,7 @@ import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-manag
 import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod } from "./checkoutPolicy.js";
 import { availableFunding, finishInstant, recordT1Funding, validateFundingReference } from "./funding.js";
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
+import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "../payinGateways.js";
 
 const GATEWAY = "SILVER_PG_5";
@@ -239,6 +240,48 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         }
       }
       return modes;
+    });
+  }
+  // Published catalogue rates are display-only. A staged operator may have a
+  // valid published price without being eligible for a live provider checkout.
+  async function listPublishedStandardRates(userId, { preparationOnly = false } = {}) {
+    if (preparationOnly && (GATEWAY !== "PREMIUM_PG_3" || env.NIXASOFT_PREMIUM_PG3_ENABLED !== "false")) return [];
+    return transaction(async connection => {
+      const customer = await customerFor(userId, connection, true);
+      const [rows] = await connection.execute(`SELECT CAST(v.id AS CHAR) AS versionId,
+          CAST(o.id AS CHAR) AS operatorId, o.code AS operatorCode, o.name AS operatorName,
+          p.charge, p.cashback, p.commission, p.instant_charge AS instantCharge, p.coins_multiplier AS coinsMultiplier
+        FROM schemes s
+        JOIN scheme_versions v ON v.scheme_id=s.id AND v.status='published'
+          AND v.published_at IS NOT NULL AND v.published_by IS NOT NULL
+        JOIN services service ON service.code=? AND service.status=1
+        JOIN scheme_services ss ON ss.scheme_version_id=v.id AND ss.service_id=service.id AND ss.status=1
+        JOIN service_operators m ON m.service_id=service.id
+        JOIN operators o ON o.id=m.operator_id AND o.status=1
+        JOIN scheme_operator_pricing p ON p.scheme_version_id=v.id AND p.service_id=service.id AND p.operator_id=o.id
+        JOIN payment_gateway_configs g ON g.gateway_code=? AND g.endpoint_suffix=? AND g.enabled=?
+        WHERE s.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND s.status=1
+          AND o.code IN (?, ?, ?, ?, ?)
+        LIMIT 11 FOR SHARE`, [SERVICE, GATEWAY, endpoint, preparationOnly ? 0 : 1, customer.schemeId, ...PAYIN_OPERATOR_CODES]);
+      if (rows.length !== PAYIN_OPERATOR_CODES.length || new Set(rows.map(row => row.versionId)).size !== 1) return [];
+      const methods = [];
+      for (const code of PAYIN_OPERATOR_CODES) {
+        const matching = rows.filter(row => row.operatorCode === code);
+        if (matching.length !== 1) return [];
+        const row = matching[0];
+        let rules;
+        try { rules = parsePricing({ charge: row.charge, cashback: row.cashback, commission: row.commission,
+          instantCharge: row.instantCharge, coinsMultiplier: row.coinsMultiplier }); }
+        catch (error) { if (!(error instanceof ApiError)) throw error; return []; }
+        if (rules.cashback.type !== "disabled" || rules.commission.type !== "disabled") return [];
+        methods.push({ operator: { id: row.operatorId, code, name: row.operatorName },
+          charge: rules.charge, instantCharge: rules.instantCharge, coinsMultiplier: rules.coinsMultiplier });
+      }
+      return ["T_PLUS_1", "INSTANT"].map(settlementType => ({
+        settlementType, methods: methods.map(method => ({
+          ...method, instantCharge: settlementType === "INSTANT" ? method.instantCharge : null,
+        })),
+      }));
     });
   }
   async function overview(userId) {
@@ -558,6 +601,6 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
       return { requestId, settlementStatus: "SETTLED", replayed: false };
     });
   }
-  return Object.freeze({ customerFor, calculate, listOffers, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, getInstantFunding, releaseT1, listProviderSettlementJobs, releaseProviderT1 });
+  return Object.freeze({ customerFor, calculate, listOffers, listPublishedStandardRates, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, getInstantFunding, releaseT1, listProviderSettlementJobs, releaseProviderT1 });
 }
 export { createSilverPg5Repository, formatPaise, buildPg5Calculation };

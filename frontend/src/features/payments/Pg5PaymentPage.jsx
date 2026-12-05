@@ -15,18 +15,18 @@ function formatRate(rule) {
   const base = rule.type === "slab" ? rule.slabs.map(item => (item.upTo == null ? "Above last slab" : "Up to ₹" + item.upTo) + ": " + amount(item)).join("; ") : amount(rule);
   return base + (rule.minimum != null ? " · min ₹" + rule.minimum : "") + (rule.maximum != null ? " · max ₹" + rule.maximum : "");
 }
-function GatewayRates({ gateway }) {
-  const t1 = gateway.modes.find(mode => mode.settlementType === "T_PLUS_1");
-  const instant = gateway.modes.find(mode => mode.settlementType === "INSTANT");
+function GatewayRates({ gateway, modes = gateway.modes, indicative = false }) {
+  const t1 = modes.find(mode => mode.settlementType === "T_PLUS_1");
+  const instant = modes.find(mode => mode.settlementType === "INSTANT");
   const operators = new Map();
-  for (const mode of gateway.modes) {
+  for (const mode of modes) {
     for (const method of mode.methods) operators.set(method.operator.code, method.operator);
   }
   const find = (mode, code) => mode?.methods.find(method => method.operator.code === code);
   const coins = method => method?.coinsMultiplier == null ? "—" : `${method.coinsMultiplier}×`;
   const combined = (first, second) => first === second ? first : `T+1: ${first} / Instant: ${second}`;
   return <div className="pt-pay-operator-table">
-    <table aria-label={`${gateway.name} published operator charges`}>
+    <table aria-label={`${gateway.name} ${indicative ? "published future rates" : "current checkout charges"}`}>
       <thead><tr><th scope="col">Operator</th><th scope="col">Service charge</th><th scope="col">Instant charge</th><th scope="col">Coins multiplier</th></tr></thead>
       <tbody>{[...operators.values()].map(operator => {
         const standard = find(t1, operator.code);
@@ -39,7 +39,7 @@ function GatewayRates({ gateway }) {
         </tr>;
       })}</tbody>
     </table>
-    <p className="pt-pay-muted">T+1: service charge only. Instant: service charge plus instant charge. — means not offered. Exact deductions are confirmed before payment.</p>
+    <p className="pt-pay-muted">T+1: service charge only. Instant: service charge plus instant charge. — means not offered. {indicative ? "These rates are not yet available for checkout." : "Exact deductions are confirmed before payment."}</p>
   </div>;
 }
 const errorText = error => {
@@ -436,7 +436,14 @@ function PaymentWorkspace({ owner }) {
                   <span className="pt-pay-choice-copy"><strong>{gateway.name}</strong><small>{gateway.available === false ? "Temporarily unavailable" : gateway.modes.map(mode=>mode.settlementType==="INSTANT"?"Instant":"T+1").join(" · ")}</small></span>
                   <span className="pt-pay-radio" aria-hidden="true"/>
                 </button>
-                <details className="pt-pay-rate-disclosure"><summary>View published charges</summary>{gateway.available === false && <p className="pt-pay-muted">Indicative rates only. Checkout is not available yet.</p>}<GatewayRates gateway={gateway}/></details>
+                <details className="pt-pay-rate-disclosure"><summary>{gateway.publishedModes?.length ? "View published charges" : gateway.available === false ? "View indicative charges" : "View current checkout charges"}</summary>
+                  {gateway.available === false ? <p className="pt-pay-muted">Checkout is not available yet.</p> :
+                    gateway.publishedModes?.length && !gateway.publishedRatesActive ? <p className="pt-pay-muted">New published rates — not yet applied to checkout. Current checkout charges are shown separately below.</p> : null}
+                  <GatewayRates gateway={gateway} modes={gateway.publishedModes?.length ? gateway.publishedModes : gateway.modes}
+                    indicative={gateway.available === false || Boolean(gateway.publishedModes?.length && !gateway.publishedRatesActive)}/>
+                </details>
+                {gateway.available !== false && gateway.publishedModes?.length > 0 && !gateway.publishedRatesActive &&
+                  <details className="pt-pay-rate-disclosure"><summary>View current checkout charges</summary><GatewayRates gateway={gateway}/></details>}
               </div>)}</div>}
             </fieldset>
           </PaymentWindow>

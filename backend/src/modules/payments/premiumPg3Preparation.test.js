@@ -57,6 +57,7 @@ test("prepared gateway is marked unavailable and cannot preview a payment", asyn
   const contexts = new Map(gatewayCodes.map(code => [code, {
     gateway: getPayinGateway(code), repository: {
       async customerFor() {},
+      async listPublishedStandardRates() { return []; },
       async listOffers(_id, options) {
         assert.equal(code, "PREMIUM_PG_3");
         assert.equal(options.preparationOnly, true);
