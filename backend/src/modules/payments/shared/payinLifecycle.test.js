@@ -53,7 +53,9 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
     if (normalized.startsWith("SELECT u.name")) return [eligible && args[0] === owner ? [{ ...customer }] : []];
     if (normalized.startsWith("SELECT CAST(service.id AS CHAR) AS serviceId")) {
       if (normalized.includes("op.code <> 'PG5_CHECKOUT'")) {
-        assert.deepEqual(args, [serviceCode, gatewayCode, endpoint, "7"]);
+        const deferred = normalized.includes("AND op.code IN (?, ?, ?, ?, ?)");
+        assert.deepEqual(args, [serviceCode, gatewayCode, endpoint, "7", ...(deferred ? ["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"] : [])]);
+        if (deferred) assert.ok(!normalized.includes("mapping.status = 1"));
         assert.match(normalized, /op.code <> 'PG5_CHECKOUT'/);
         return [pricingEligible ? (hostedOperators ?? [{ serviceId:"31", operatorId:"32", operatorCode:"UPI", operatorName:"UPI" }]) : []];
       }
@@ -66,7 +68,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
       if (hostedOperators && trace.some(item => item.sql?.includes("op.code <> 'PG5_CHECKOUT'"))) {
         const op=hostedOperators.find(item=>item.operatorId===args[1]);
         assert.ok(op);
-        return [[{...pricingRow,serviceCode,operatorCode:op.operatorCode,instantCharge:{type:"percentage",value:"1"},...(differingRates && op.operatorId==="33" ? {charge:{type:"flat",value:"7.00"}} : {})}]];
+        return [[{...pricingRow,serviceCode,operatorCode:op.operatorCode,instantCharge:{type:"percentage",value:"1"},...(policyEnv.APP_ENV === "development" ? {approved:0,commission:{type:"disabled"}} : {}),...(differingRates && op.operatorId==="33" ? {charge:{type:"flat",value:"7.00"}} : {})}]];
       }
       assert.deepEqual(args, ["31", "32", "7"]);
       assert.match(normalized, /LIMIT 2 FOR SHARE$/);
@@ -567,4 +569,56 @@ test("Silver 2 T+1 releases exactly once after confirmed settlement", async () =
   assert.equal(verified.settlementStatus,"AWAITING_RELEASE"); assert.equal(f.state().ledger.length,0);
   assert.deepEqual(await Promise.all([f.repository.releaseProviderT1({requestId}),f.repository.releaseProviderT1({requestId})]),[true,false]);
   assert.equal(f.state().ledger.length,1); assert.equal(f.state().coins.length,1); assert.equal(f.state().balance,"13.00");
+});
+
+test("Silver 5 development checkout uses all five published rates, keeps TXN pending, and never credits an unconfirmed method", async () => {
+  const codes = ["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"];
+  const operators = codes.map((code,index)=>({serviceId:"31",operatorId:String(32+index),operatorCode:code,operatorName:code}));
+  const settings = {...uniformPolicyEnv,APP_ENV:"development",NODE_ENV:"development"};
+  const f = fixture({policyEnv:settings,hostedOperators:operators,differingRates:true,paymentMode:"PROVIDER_VISA"});
+  const offers = await f.repository.listOffers(userId);
+  assert.equal(offers.length,2);
+  assert.equal(offers[0].verificationPending,true);
+  assert.deepEqual(offers[0].methods.map(method=>method.operator.code),codes);
+  assert.equal(offers[0].methods[0].charge.value,"8.00");
+  assert.equal(offers[0].methods[1].charge.value,"7.00");
+  const quote = await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
+  assert.equal(quote.verificationPending,true);
+  assert.equal(quote.methods.length,5);
+  const pending=await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
+  assert.equal(pending.status,"PENDING");
+  assert.equal(pending.payment_url,"https://checkout.example/pay/1");
+  assert.equal(pending.verificationPending,true);
+  assert.equal(f.network.length,1);
+  assert.equal(f.state().payment.calculation_snapshot.deferredMethodVerification,true);
+  assert.deepEqual(f.state().payment.calculation_snapshot.modeMappings,[]);
+  await assert.rejects(f.service.refresh({userId,requestId}),{code:"PG5_RECONCILIATION_REQUIRED"});
+  assert.equal(f.state().payment.status,"PENDING");
+  assert.equal(f.state().ledger.length,0);
+  assert.equal(f.state().coins.length,0);
+  assert.equal(f.state().balance,"10.00");
+  // Simulate later provider confirmation of an exact complete mode map. The
+  // recorded quote, not current scheme pricing, determines the credit.
+  settings.PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED="true";
+  settings.PAYTEAM_PG5_UNIFORM_OPERATOR_CODES="";
+  settings.PAYTEAM_PG5_PROVIDER_MODE_MAP=JSON.stringify(Object.fromEntries(codes.map(code=>["PROVIDER_"+code,code])));
+  const verified=await f.service.refresh({userId,requestId});
+  assert.equal(verified.status,"SUCCESS");
+  assert.equal(verified.paymentMethod,"VISA");
+  assert.equal(verified.walletCredit,"3.89");
+  await f.service.refresh({userId,requestId});
+  assert.equal(f.state().ledger.length,1);
+  assert.equal(f.state().coins.length,1);
+});
+test("Silver 5 development cutover requires all five and is unavailable in production", async () => {
+  const codes = ["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"];
+  const operators = codes.map((code,index)=>({serviceId:"31",operatorId:String(32+index),operatorCode:code,operatorName:code}));
+  const incomplete=fixture({policyEnv:{...uniformPolicyEnv,APP_ENV:"development",NODE_ENV:"development"},hostedOperators:operators.slice(0,4)});
+  assert.deepEqual(await incomplete.repository.listOffers(userId),[]);
+  await assert.rejects(incomplete.service.preview({userId,amount:"11.00",settlementType:"INSTANT"}),{code:"PG5_METHOD_PRICING_INCOMPLETE"});
+  assert.equal(incomplete.network.length,0);
+  const production=fixture({policyEnv:{...uniformPolicyEnv,APP_ENV:"production",NODE_ENV:"production"},hostedOperators:cardOperators});
+  const quote=await production.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
+  assert.equal(quote.uniformPricing,true);
+  assert.equal(quote.verificationPending,undefined);
 });
