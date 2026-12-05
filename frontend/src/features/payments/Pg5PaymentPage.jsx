@@ -124,7 +124,7 @@ function PaymentWorkspace({ owner }) {
   const [settlementType, setSettlementType] = useState("");
   const [gateways, setGateways] = useState(null);
   const [gatewayCode, setGatewayCode] = useState("");
-  const selectedGateway = gateways?.find(item => item.gatewayCode === gatewayCode);
+  const selectedGateway = gateways?.find(item => item.gatewayCode === gatewayCode && item.available !== false);
   const selectedMode = selectedGateway?.modes.find(mode => mode.settlementType === settlementType);
   const [suggestions, setSuggestions] = useState([]);
   const [quote, setQuote] = useState(null);
@@ -357,12 +357,12 @@ function PaymentWorkspace({ owner }) {
           <PaymentWindow number="01" title="Choose a payment gateway" description="Select an available gateway for your scheme." active={stage===1} complete={stage>1}>
             <fieldset disabled={busy} aria-label="Payment gateway">
               {gateways === null ? <p role="status" className="pt-pay-muted">Loading eligible gateways…</p> : gateways.length === 0 ? <p role="status" className="pt-pay-note">No payment gateway is currently available for your scheme.</p> : <div className="pt-pay-gateway-list">{gateways.map(gateway => <div key={gateway.gatewayCode} className="pt-pay-gateway" data-selected={gatewayCode===gateway.gatewayCode}>
-                <button type="button" className="pt-pay-choice pt-pay-gateway-choice" aria-pressed={gatewayCode===gateway.gatewayCode} onClick={()=>{if(gatewayCode!==gateway.gatewayCode) chooseGateway(gateway.gatewayCode);}}>
+                <button type="button" className="pt-pay-choice pt-pay-gateway-choice" disabled={gateway.available === false} aria-pressed={gateway.available !== false && gatewayCode===gateway.gatewayCode} onClick={()=>{if(gatewayCode!==gateway.gatewayCode) chooseGateway(gateway.gatewayCode);}}>
                   <span className="pt-pay-gateway-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg></span>
-                  <span className="pt-pay-choice-copy"><strong>{gateway.name}</strong><small>{gateway.modes.map(mode=>mode.settlementType==="INSTANT"?"Instant":"T+1").join(" · ")}</small></span>
+                  <span className="pt-pay-choice-copy"><strong>{gateway.name}</strong><small>{gateway.available === false ? "Temporarily unavailable" : gateway.modes.map(mode=>mode.settlementType==="INSTANT"?"Instant":"T+1").join(" · ")}</small></span>
                   <span className="pt-pay-radio" aria-hidden="true"/>
                 </button>
-                <details className="pt-pay-rate-disclosure"><summary>View published charges</summary><GatewayRates gateway={gateway}/></details>
+                <details className="pt-pay-rate-disclosure"><summary>View published charges</summary>{gateway.available === false && <p className="pt-pay-muted">Indicative rates only. Checkout is not available yet.</p>}<GatewayRates gateway={gateway}/></details>
               </div>)}</div>}
             </fieldset>
           </PaymentWindow>
