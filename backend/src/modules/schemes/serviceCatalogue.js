@@ -1,3 +1,4 @@
+const PAYIN_OPERATOR_CODES = Object.freeze(["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"]);
 const SERVICE_CATALOGUE = Object.freeze([
   { id: "Silver 1", provider: "Nixa Silver 1", gateway: "SILVER_PG_1" },
   { id: "DYNAMICQR", provider: null },
@@ -6,13 +7,13 @@ const SERVICE_CATALOGUE = Object.freeze([
   { id: "POSFUNDREQUEST", provider: null },
   { id: "Premium 2", provider: null },
   { id: "Premium 4", provider: null },
-  { id: "Diamond 3", provider: "Nixa Silver 2", gateway: "SILVER_PG_2" },
+  { id: "Diamond 3", provider: "Nixa Silver 2", gateway: "SILVER_PG_2", operators: PAYIN_OPERATOR_CODES },
   { id: "RUPAYUPI", provider: null },
   { id: "UPIPAYOUT", provider: null },
   { id: "POSTPAID", provider: null },
   { id: "NIXAPOS", provider: null },
-  { id: "Diamond 4", provider: "Nixa Premium 3 / NixaSoft Premium PG 3", gateway: "PREMIUM_PG_3", operators: ["MASTERCARD", "RUPAY", "VISA", "UPI"] },
-  { id: "Silver 2", provider: "Nixa Silver 3", gateway: "SILVER_PG_3" },
+  { id: "Diamond 4", provider: "Nixa Premium 3 / NixaSoft Premium PG 3", gateway: "PREMIUM_PG_3", operators: PAYIN_OPERATOR_CODES },
+  { id: "Silver 2", provider: "Nixa Silver 3", gateway: "SILVER_PG_3", operators: PAYIN_OPERATOR_CODES },
   { id: "Silver 3", provider: null },
   { id: "Payout", provider: null },
   { id: "CREDITCARD", provider: null },
@@ -25,7 +26,7 @@ const SERVICE_CATALOGUE = Object.freeze([
   { id: "BBPS", provider: null },
   { id: "BBPSI", provider: null },
   { id: "NIXAPREMlUM2", provider: null },
-  { id: "Silver 5", provider: "Nixa Silver 5", gateway: "SILVER_PG_5" },
+  { id: "Silver 5", provider: "Nixa Silver 5", gateway: "SILVER_PG_5", operators: PAYIN_OPERATOR_CODES },
   { id: "Platinum 2", provider: "Pinlab Yana Grocery" },
 ]);
 
@@ -37,4 +38,4 @@ function validateServiceOperator(serviceId, operator) {
   return Array.isArray(service.operators) && service.operators.includes(operator);
 }
 
-export { SERVICE_CATALOGUE, getServiceDefinition, validateServiceOperator };
+export { PAYIN_OPERATOR_CODES, SERVICE_CATALOGUE, getServiceDefinition, validateServiceOperator };
