@@ -61,10 +61,20 @@ function createSilverPg5Router({
       throw new ApiError(400, "Amount and accepted pricing preview are required", [], "PG5_INVALID_REQUEST");
     }
     await throttle(req.user.id, "initiate");
-    const data = await service.initiate({ userId: req.user.id, amount: req.body.amount,
-      idempotencyKey: req.get("Idempotency-Key"), pricingFingerprint: req.body.pricingFingerprint, settlementType: req.body.settlementType, ...(req.body.gatewayCode === undefined ? {} : { gatewayCode: req.body.gatewayCode }) });
-    const status = data.replayed ? 200 : 201;
-    res.status(status).json(new ApiResponse(status, data));
+    try {
+      const data = await service.initiate({ userId: req.user.id, amount: req.body.amount,
+        idempotencyKey: req.get("Idempotency-Key"), pricingFingerprint: req.body.pricingFingerprint, settlementType: req.body.settlementType, ...(req.body.gatewayCode === undefined ? {} : { gatewayCode: req.body.gatewayCode }) });
+      const status = data.replayed ? 200 : 201;
+      res.status(status).json(new ApiResponse(status, data));
+    } catch (error) {
+      // Return only the owner-scoped reference of an already committed order.
+      if (error instanceof ApiError && error.code === "PG5_RECONCILIATION_REQUIRED" &&
+          typeof error.paymentRequestId === "string" && /^[A-Za-z0-9._:-]{8,64}$/.test(error.paymentRequestId)) {
+        return res.status(503).json({ success: false, code: error.code,
+          message: "Payment outcome is not confirmed. Check the existing order.", requestId: error.paymentRequestId });
+      }
+      throw error;
+    }
   }));
 
   // Read-only status, safe for ordinary UI polling. Never calls NixaSoft.

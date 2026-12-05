@@ -107,7 +107,10 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       // Order was committed before the network call. Never automatically re-send
       // an ambiguous initiation; an order may already exist at NixaSoft.
       await repository.markUncertain(userId, creation.payment.request_id).catch(() => {});
-      throw uncertain();
+      const failure = uncertain();
+      // Only the authenticated initiator receives this committed order reference.
+      failure.paymentRequestId = creation.payment.request_id;
+      throw failure;
     }
   }
   async function getStatus({ userId, requestId }) {

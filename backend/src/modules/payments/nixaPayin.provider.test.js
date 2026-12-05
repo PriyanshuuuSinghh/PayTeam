@@ -131,9 +131,28 @@ test("PG3 uses its own HTTPS return override without changing PG5 development re
     settings.NIXASOFT_ADD_MONEY_REDIRECT_URL + "?requestId=" + order.requestId);
 });
 
-test("PG3 HTTP or invalid return URLs fail before any initiation, but existing status remains readable", async () => {
-  for (const override of [undefined, "http://localhost:5173/invoice", "https://user:pass@merchant.example/invoice", "https://merchant.example/invoice#fragment"]) {
-    const settings = { ...env, APP_ENV: "development", NODE_ENV: "development",
+test("PG3 uses the plain loopback return in development and keeps the body reference", async () => {
+  const settings = { ...env, APP_ENV: "development", NODE_ENV: "development",
+    NIXASOFT_ADD_MONEY_REDIRECT_URL: "http://localhost:5173/user/payments/invoice" };
+  const { provider, calls } = fake(initiated, { settings });
+  provider.assertReady();
+  assert.deepEqual(await provider.initiate(input), { ...order, status: "PENDING", paymentUrl: initiated.payment_link });
+  const body = JSON.parse(calls[0].options.body);
+  assert.equal(body.redirect_url, settings.NIXASOFT_ADD_MONEY_REDIRECT_URL);
+  assert.equal(body.requestId, order.requestId);
+});
+
+test("PG3 rejects unsafe HTTP or invalid return URLs before initiation, but existing status remains readable", async () => {
+  for (const [appEnv, nodeEnv, override] of [
+    ["production", "production", undefined],
+    ["development", "production", undefined],
+    ["development", "development", "http://merchant.example/invoice"],
+    ["development", "development", "http://localhost.evil.test/invoice"],
+    ["development", "development", "http://user:pass@localhost:5173/invoice"],
+    ["development", "development", "https://user:pass@merchant.example/invoice"],
+    ["development", "development", "https://merchant.example/invoice#fragment"],
+  ]) {
+    const settings = { ...env, APP_ENV: appEnv, NODE_ENV: nodeEnv,
       NIXASOFT_ADD_MONEY_REDIRECT_URL: "http://localhost:5173/user/payments/invoice",
       NIXASOFT_SILVER_PG_3_REDIRECT_URL: override };
     const { provider, calls } = fake(pending, { settings });

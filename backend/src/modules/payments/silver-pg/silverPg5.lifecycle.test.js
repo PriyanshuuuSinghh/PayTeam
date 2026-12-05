@@ -206,7 +206,7 @@ test("repeated and concurrent identical keys do not create another provider orde
 });
 test("ambiguous network outcome retains INITIATED and never automatically re-sends the order", async () => {
   const f = fixture({ providerError: true });
-  await assert.rejects(f.service.initiate(input), { code: "PG5_RECONCILIATION_REQUIRED" });
+  await assert.rejects(f.service.initiate(input), { code: "PG5_RECONCILIATION_REQUIRED", paymentRequestId: requestId });
   const replay = await f.service.initiate(input); assert.equal(replay.status, "INITIATED"); assert.equal(replay.reconciliation_required, true); assert.equal(replay.payment_url, null);
   f.state().payment.created_at = new Date(Date.now() - 180000);
   const checked = await f.service.refresh({ userId, requestId });

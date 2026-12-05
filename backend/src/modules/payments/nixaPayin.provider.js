@@ -34,7 +34,7 @@ const PROFILES = Object.freeze({
     enabledKey: "NIXASOFT_SILVER_PG_3_ENABLED", tokenKey: "NIXASOFT_SILVER_PG_3_API_TOKEN",
     hostsKey: "NIXASOFT_SILVER_PG_3_CHECKOUT_ALLOWED_HOSTS", statusService: "Silver-3",
     redirectField: "redirect_url", checkoutField: "payment_link", supportsTxf: false,
-    returnUrlKey: "NIXASOFT_SILVER_PG_3_REDIRECT_URL", requireHttpsReturn: true,
+    returnUrlKey: "NIXASOFT_SILVER_PG_3_REDIRECT_URL",
   }),
 });
 const makeProviderError = (profile) => (code, details) => new profile.ErrorType(`${profile.prefix}_${code}`, details);
@@ -113,13 +113,13 @@ function createNixaPayinProvider(gatewayCode, { env = process.env, fetchImpl = g
   const makeError = makeProviderError(profile);
   const { fail, record, text, requestReference, money, httpsUrl, redirectUrl, optionalText, optionalMoney } = createValidation(makeError);
   const expectedStatusService = () => text(profile.statusService ?? env[profile.statusServiceKey], 255, "STATUS_SERVICE_UNCONFIRMED");
-  // PG3 can use a separately approved merchant return URL without changing PG5.
-  // The observed PG3 HTTP 422 is a reason to require HTTPS before initiation.
-  // Existing-order verification deliberately does not depend on return URL readiness.
+  // PG3 can use a separate return URL. The same strict development-only
+  // loopback exception used by PG5 applies; production still requires HTTPS.
+  // Existing-order verification does not depend on return URL readiness.
   function configuredReturnUrl() {
     const override = profile.returnUrlKey ? env[profile.returnUrlKey]?.trim() : undefined;
     const value = override || env.NIXASOFT_ADD_MONEY_REDIRECT_URL;
-    return profile.requireHttpsReturn ? httpsUrl(value, "RETURN_URL_REQUIRED") : redirectUrl(value, env);
+    return redirectUrl(value, env);
   }
   function config() {
     const token = env[profile.tokenKey]?.trim();
@@ -184,8 +184,14 @@ function createNixaPayinProvider(gatewayCode, { env = process.env, fetchImpl = g
     if (!/^\+?\d{8,15}$/.test(mobileNumber) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailId)) fail("INVALID_CUSTOMER");
     const payable = money(amount);
     const reference = requestReference(requestId);
-    // Reference is only a lookup key; the browser return is never payment evidence.
-    returnUrl.searchParams.set("requestId", reference);
+    // PG3's plain localhost URL is the contract verified in Postman. Keep the
+    // reference in the request body, and recover the invoice from the checkout tab.
+    // Other returns retain their explicit lookup key, never payment evidence.
+    if (profile.prefix === "PG3" && returnUrl.protocol === "http:") {
+      returnUrl.search = "";
+    } else {
+      returnUrl.searchParams.set("requestId", reference);
+    }
     const body = await post(`payin/${profile.endpoint}`, {
       beneficiaryName, mobileNumber, emailId, amount: payable, [profile.redirectField]: returnUrl.toString(), requestId: reference,
     }, settings);
