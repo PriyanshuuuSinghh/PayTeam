@@ -13,6 +13,7 @@ import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailabili
 import { isConfirmedPg5Operator, readCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payinGateways.js";
+import { transitionPayinOperators } from "./payinOperatorTransition.js";
 import { assertNoMonetaryCashback, comparePricingVersions, hasMonetaryCashback, parseWorkspaceSave, revisionFor, validRevision } from "./pricingWorkspace.js";
 
 const addMoneyCalculator = createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository() });
@@ -558,6 +559,28 @@ function addSchemeServiceOperator(rawId, uuid, body, actor) {
   });
 }
 
+function activateStandardPayinOperators(rawId, uuid, body, actor) {
+  const schemeId = parseId(rawId, "scheme");
+  validateEmptyAction(body);
+  return write(async connection => {
+    await requireScheme(schemeId, connection);
+    const identity = await requireIdentity(schemeId, uuid, connection);
+    const code = verifiedGatewayCode(identity.serviceCode);
+    const profile = getPayinGateway(code);
+    if (!profile || profile.service !== identity.serviceCode) throw new ApiError(409, "Standard operator activation is only available for integrated pay-in gateways");
+    const result = await transitionPayinOperators(connection, code, { apply: true });
+    if (result.blockers.length) throw new ApiError(409, result.blockers.join("; "), [], "PAYIN_OPERATOR_ACTIVATION_BLOCKED");
+    if (result.changed) {
+      for (const version of result.versions) {
+        await model.appendAudit(connection, { schemeId: version.schemeId, versionId: version.versionId, actor,
+          action: "SERVICE_OPERATOR_APPROVED", before: { serviceId: identity.serviceId, mappings: result.plan.map(row => ({ operator: row.operator, status: row.current })) },
+          after: { serviceId: identity.serviceId, mappings: result.plan.map(row => ({ operator: row.operator, status: row.target })), preparationOnly: result.preparation } });
+      }
+    }
+    return { gatewayCode: code, activated: true, preparationOnly: result.preparation, changed: result.changed };
+  });
+}
+
 function savePricingWorkspace(rawId, uuid, body, actor) {
   const schemeId = parseId(rawId, "scheme");
   const input = parseWorkspaceSave(body);
@@ -823,7 +846,7 @@ async function publishPricing(connection, schemeId, versionId, actor, reviewToke
 }
 
 export {
-  addSchemeServiceOperator, getPublicationReview, savePricingWorkspace,
+  addSchemeServiceOperator, getPublicationReview, savePricingWorkspace, activateStandardPayinOperators,
   listSchemes, getScheme, createScheme, updateScheme, listVersions, getVersion, createDraft, listServices, configureService,
   getAddMoneyConfiguration, setAddMoneyConfiguration, publishVersion, calculateAddMoney,
   setSchemeStatus, replaceDefault, getCustomerResolution,
