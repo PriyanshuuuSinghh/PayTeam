@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { createSilverPg5Provider } from "./silverPg5.provider.js";
 import { createSilverPg5Repository, buildPg5Calculation } from "./silverPg5.repository.js";
 import { createSilverPg5Service } from "./silverPg5.service.js";
+import { pg5WorkerDiagnostic } from "./pg5Diagnostics.js";
 
 const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token",
   NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.example", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.example/return",
@@ -47,6 +48,9 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
     if (normalized.includes("ORDER BY id DESC LIMIT 20")) return [state.payment?.user_id === args[0] && state.payment?.gateway_code === args[1] ? [row()] : []];
     if (failAt === "ledger" && normalized.startsWith("INSERT INTO wallet_ledger_entries")) throw Error("synthetic DB failure");
     if (failAt === "coin-ledger" && normalized.startsWith("INSERT INTO coin_ledger_entries")) throw Error("synthetic coin-ledger failure");
+    if (failAt === "status-update" && normalized.startsWith("UPDATE payment_transactions SET status = ?, provider_response")) {
+      throw Object.assign(Error("synthetic private status update failure"), { code: "ER_LOCK_DEADLOCK" });
+    }
     if (normalized.startsWith("SELECT u.name")) return [eligible && args[0] === owner ? [{ ...customer }] : []];
     if (normalized.startsWith("SELECT CAST(service.id AS CHAR) AS serviceId")) {
       if (args.length === 3) {
@@ -121,6 +125,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
       Object.assign(state.payment,{status:"SUCCESS",provider_response:JSON.parse(args[0]),reconciliation_required:args[1],wallet_credit_paise:args[2],coins_earned:args[3],utr:args[4],payment_method:args[5],payment_link:null});return [{affectedRows:1}];
     }
     if (normalized.startsWith("SELECT CAST(mainbalance AS CHAR)")) return [[{ mainbalance: state.balance }]];
+    if (normalized.includes("FROM payout_reservations")) return [[]];
     if (normalized.startsWith("INSERT INTO wallet_ledger_entries")) { state.ledger.push(args); return [{ affectedRows: 1 }]; }
     if (normalized.startsWith("INSERT INTO reward_ledger_entries")) { state.points.push(args); return [{ affectedRows: 1 }]; }
     if (normalized.startsWith("INSERT INTO coin_ledger_entries")) { state.coins.push(args); return [{ affectedRows: 1 }]; }
@@ -282,6 +287,21 @@ test("coin-ledger failure rolls back verified settlement atomically", async () =
   assert.equal(f.state().ledger.length, 0);
   assert.equal(f.state().points.length, 0);
   assert.equal(f.state().coins.length, 0);
+});
+
+test("a verified status update failure rolls back the credit and retains its diagnostic stage", async () => {
+  const f = fixture({ failAt: "status-update" });
+  await f.service.initiate(input);
+  await assert.rejects(f.service.refresh({ userId, requestId }), error => {
+    assert.equal(error.code, "PG5_RECONCILIATION_REQUIRED");
+    assert.deepEqual(pg5WorkerDiagnostic("verify", "verify_payment", error, requestId), {
+      kind: "verify", stage: "verify_status_update", code: "ER_LOCK_DEADLOCK", requestSuffix: "…0001",
+    });
+    return true;
+  });
+  assert.equal(f.state().balance, "10.00");
+  assert.equal(f.state().payment.status, "PENDING");
+  assert.deepEqual(f.state().ledger, []);
 });
 
 test("PG5 uses shared rate, gross-inclusive deduction and coin multiplier; historical commission is ignored", () => {

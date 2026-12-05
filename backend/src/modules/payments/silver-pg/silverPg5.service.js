@@ -3,6 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { validateIdempotencyKey, hashIdempotencyPayload, assertIdempotencyPayloadMatches } from "../paymentIdempotency.js";
 import { formatPaise } from "./silverPg5.repository.js";
+import { pg5Failure } from "./pg5Diagnostics.js";
 import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, readCheckoutPolicy, enforceAmountLimits, validateHostedSelection, storedHostedCalculation } from "./pg5CheckoutPolicy.js";
 
 const GATEWAY = "SILVER_PG_5";
@@ -110,24 +111,30 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     return project(await get(userId, requestId));
   }
   async function refresh({ userId, requestId }) {
-    const row = await get(userId, requestId);
+    const row = await get(userId, requestId).catch(error => { throw pg5Failure(error, "verify_payment_lookup"); });
     if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status)) return project(row);
     const recovering = row.status === "INITIATED" && !row.provider_order_id;
-    if (!recovering && (!row.provider_order_id || row.status !== "PENDING")) throw uncertain();
+    if (!recovering && (!row.provider_order_id || row.status !== "PENDING")) throw pg5Failure(uncertain(), "verify_precondition");
     // Give the original request (maximum provider timeout 60s) time to finish.
     if (recovering && (!row.created_at || !Number.isFinite(new Date(row.created_at).getTime()) ||
         Date.now() - new Date(row.created_at).getTime() < 120000)) {
-      throw new ApiError(409, "Initiation is still being checked. Verify again shortly.", [], "PG5_INITIATION_IN_PROGRESS");
+      throw pg5Failure(new ApiError(409, "Initiation is still being checked. Verify again shortly.", [], "PG5_INITIATION_IN_PROGRESS"), "verify_precondition");
     }
     const stored = storedHostedCalculation(row);
     const response = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
     if (stored && response?.status === "SUCCESS") return project(row);
+    let stage = "verify_precondition";
     try {
-      const verified = await provider.checkStatus({ requestId: row.request_id, orderId: row.provider_order_id, amount: formatPaise(row.payable_amount_paise) });
-      return project(await repository.applyVerifiedStatus(userId, row.request_id, verified));
+      const amount = formatPaise(row.payable_amount_paise);
+      stage = "provider_status";
+      const verified = await provider.checkStatus({ requestId: row.request_id, orderId: row.provider_order_id, amount });
+      stage = "apply_verified_status";
+      const updated = await repository.applyVerifiedStatus(userId, row.request_id, verified);
+      stage = "project_status";
+      return project(updated);
     } catch (error) {
-      if (recovering && error?.code === "PG5_ORDER_NOT_FOUND") {
-        const current = await get(userId, row.request_id);
+      if (stage === "provider_status" && recovering && error?.code === "PG5_ORDER_NOT_FOUND") {
+        const current = await get(userId, row.request_id).catch(failure => { throw pg5Failure(failure, "verify_payment_lookup"); });
         // Never mark failed or release reserved funding on a not-found response.
         if (current.status === "INITIATED" && !current.provider_order_id && !current.payment_link) {
           return { ...project(current), providerLookup: "NOT_FOUND" };
@@ -135,7 +142,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
         return project(current);
       }
       await repository.markUncertain(userId, row.request_id).catch(() => {});
-      throw uncertain();
+      throw pg5Failure(uncertain(), stage, error);
     }
   }
   return Object.freeze({ preview, overview, initiate, getStatus, refresh });

@@ -288,14 +288,17 @@ try {
     await click('.scheme-breadcrumbs a[href$="/services"]');
     await visible('.scheme-table--services tbody tr .scheme-status');
     await click('.scheme-table--services tbody tr .scheme-status');
-    await until(button("Enable") + " && !" + button("Enable") + ".disabled");
-    await press("Enable");
+    await until(button("Save enable to draft") + " && !" + button("Save enable to draft") + ".disabled");
+    await press("Save enable to draft");
     await until("!document.querySelector('dialog[open]')");
-    await press("Publish");
+    await until(hasText("Draft: Active"));
+    await press("Review and Publish");
     await until(button("Confirm publication") + " && !" + button("Confirm publication") + ".disabled");
     assert.equal(await evaluate(hasText("Availability: Not linked → Active")), true);
     await press("Confirm publication");
-    await until(hasText("Publication confirmed."));
+    await until(hasText("Published: Active"));
+    await click('.scheme-table--services tbody tr .scheme-button--primary[href*="/services/"]');
+    await until(button("Publish"));
     await until(button("Publish") + ".disabled");
   }
   if (verifyDefault) {

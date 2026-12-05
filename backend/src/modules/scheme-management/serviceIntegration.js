@@ -1,5 +1,6 @@
 import { getServiceDefinition } from "../schemes/serviceCatalogue.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
+import { DMT } from "./transferPricing.js";
 
 const ADD_MONEY = "ADD_MONEY";
 // Existing catalogue identifiers only; no transport or gateway execution.
@@ -17,6 +18,7 @@ function verifiedGatewayCode(serviceCode) {
 }
 
 function serviceIntegration(serviceCode, gateway, env = process.env) {
+  if (serviceCode === DMT) return { gatewayCode: null, status: "pricing_only" };
   if (serviceCode === ADD_MONEY) return { gatewayCode: null, status: "managed_separately" };
   const gatewayCode = verifiedGatewayCode(serviceCode);
   if (!gatewayCode) return { gatewayCode: null, status: "unverified" };
@@ -31,7 +33,7 @@ function serviceIntegration(serviceCode, gateway, env = process.env) {
 }
 
 function hasRegisteredIntegration({ status }) {
-  return status === "configured" || status === "unavailable" || status === "managed_separately";
+  return status === "configured" || status === "unavailable" || status === "managed_separately" || status === "pricing_only";
 }
 
 export { verifiedGatewayCode, serviceIntegration, hasRegisteredIntegration };

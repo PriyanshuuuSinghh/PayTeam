@@ -24,6 +24,7 @@ const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module 
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
 const Pg5PaymentPage = lazy(() => import("../features/payments/Pg5PaymentPage"));
+const DmtPayoutPage = lazy(() => import("../features/payments/DmtPayoutPage"));
 const UserKyc = lazy(() => import("../pages/user/UserKyc"));
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
@@ -70,6 +71,7 @@ export function AppRoutes() {
           <Route path="/user/settings" element={<Suspense fallback={<p role="status">Loading settings…</p>}><UserSettings /></Suspense>} />
           <Route path="/user/dashboard" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><UserDashboard /></Suspense>} />
           <Route path="/user/payments/add-money" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
+          <Route path="/user/payments/dmt" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutPage /></Suspense>} />
           <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
           <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
         </Route>

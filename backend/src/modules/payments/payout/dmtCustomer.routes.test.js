@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import test from "node:test";
+import express from "express";
+import jwt from "jsonwebtoken";
+import authService from "../../auth/auth.service.js";
+import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../../config/auth.js";
+import { errorHandler } from "../../../middlewares/error.middleware.js";
+import { createDmtCustomerRouter } from "./dmtCustomer.routes.js";
+import { createBankCatalogue, importBankCatalogue } from "./bankCatalogue.js";
+
+test("customer DMT routes use the authenticated payer and expose only safe operations", async t => {
+  t.mock.method(authService, "getCurrentUser", async id => ({ role_id: id === "1" ? 1 : 2 }));
+  const calls = [];
+  const preparations = [];
+  const registrations = [];
+  const repository = {
+    async getDmtRecipient(input) { calls.push(input); return { recipientId: null, verifiedBanks: [], otherBanks: [] }; },
+    async registerDmtRecipient(input) { registrations.push(input); return "4"; },
+    async addBankDestination(input) { calls.push(input); return { id: "7" }; },
+    async canRequestDmtVerification(userId) { assert.equal(userId, "2"); return true; },
+    async requestDmtVerification(input, options) {
+      calls.push({ input, options });
+      return { attemptId: "6", status: "BLOCKED" };
+    },
+    async decideDmtVerification(input) {
+      assert.deepEqual(input, { userId: "2", beneficiaryId: "7", attemptId: "6", decision: "accept" });
+      return { status: "VERIFIED" };
+    },
+    async previewDmtPayout(terms, review) {
+      preparations.push({ terms, review });
+      return { previewOnly: true };
+    },
+  };
+  const app = express();
+  app.use(express.json());
+  const catalogue = createBankCatalogue(importBankCatalogue([
+    { id: "004", name: "Fixture Bank", ifsc: "TEST0000123", status: 1 },
+    { id: "005", name: "Unavailable Fixture", ifsc: "NA", status: 1 },
+    { id: "006", name: "Punjab Fixture Bank", ifsc: "PUNB0000123", status: 1 },
+  ]));
+  app.use("/api/dmt", createDmtCustomerRouter({ repository, catalogue: () => catalogue }));
+  app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const root = `http://127.0.0.1:${server.address().port}/api/dmt`;
+  const request = (path, data, userId) => {
+    const headers = { "Content-Type": "application/json" };
+    if (userId) headers.Authorization = `Bearer ${jwt.sign({ ver: 0 }, getAuthConfig().secret, {
+      subject: userId, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m",
+    })}`;
+    return fetch(root + path, { method: data === undefined ? "GET" : "POST", headers, body: JSON.stringify(data) });
+  };
+  const lookup = { recipientNumber: "9999999999" };
+  assert.equal((await request("/recipients/lookup", lookup)).status, 401);
+  assert.equal((await request("/recipients/lookup", lookup, "1")).status, 403);
+  assert.equal((await request("/recipients/lookup", { ...lookup, userId: "9" }, "2")).status, 400);
+  const response = await request("/recipients/lookup", lookup, "2");
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual((await response.json()).data.capabilities, {
+    previewModes: ["IMPS", "NEFT", "RTGS"], verificationRequests: "RECORD_ONLY", verificationAvailable: true,
+  });
+  const quoteId = "00000000-0000-4000-a000-000000000000";
+  assert.equal((await request("/verification-quotes", { beneficiaryId: "7" }, "2")).status, 404);
+  assert.equal((await request("/verification-requests", { quoteId, fingerprint: "a".repeat(64) }, "2")).status, 400);
+  assert.equal((await request("/verification-requests", { beneficiaryId: "7" }, "2")).status, 200);
+  const decision = { beneficiaryId: "7", attemptId: "6", decision: "accept" };
+  assert.equal((await request("/verification-decisions", decision)).status, 401);
+  assert.equal((await request("/verification-decisions", { ...decision, accountHolderName: "client supplied" }, "2")).status, 400);
+  const accepted = await request("/verification-decisions", decision, "2");
+  assert.deepEqual((await accepted.json()).data, { status: "VERIFIED" });
+  assert.equal((await request("/payouts", {}, "2")).status, 404);
+  assert.equal((await request("/verification/execute", {}, "2")).status, 404);
+  const terms = { recipientId: "4", beneficiaryId: "7", mode: "IMPS", amount: "100.01" };
+  assert.equal((await request("/payout-preview", terms)).status, 401);
+  assert.equal((await request("/payout-preview", { ...terms, schemeId: "8" }, "2")).status, 400);
+  assert.equal((await request("/payout-preview", terms, "2")).status, 200);
+  const review = { id: quoteId, fingerprint: "a".repeat(64) };
+  assert.equal((await request("/payout-preview/review", { ...terms, ...review }, "2")).status, 200);
+  assert.deepEqual(preparations, [{ terms: { ...terms, userId: "2" }, review: undefined },
+    { terms: { ...terms, userId: "2" }, review }]);
+  assert.equal((await request("/banks", undefined)).status, 401);
+  assert.equal((await request("/banks", undefined, "1")).status, 403);
+  const listed = await request("/banks?q=FIXTURE%20BANK&limit=1", undefined, "2");
+  assert.equal(listed.status, 200);
+  assert.deepEqual((await listed.json()).data, { items: [{ id: "004", name: "Fixture Bank", ifsc: "TEST0000123" }],
+    total: 2, offset: 0, limit: 1 });
+  for (const query of ["Punjab", "punjab", "PUNB0000123", "punb0000123"]) {
+    const match = await request(`/banks?q=${query}`, undefined, "2");
+    assert.equal(match.status, 200);
+    assert.deepEqual((await match.json()).data.items, [{ id: "006", name: "Punjab Fixture Bank", ifsc: "PUNB0000123" }]);
+  }
+  const input = { recipientId: "4", bankId: "004", accountHolderName: "Fixture Holder",
+    accountNumber: "000123456789", accountNumberConfirmation: "000123456789" };
+  for (const bad of [{ ifscCode: "EVIL0001234" }, { bankName: "Different bank" }, { bankId: "005" }]) {
+    assert.equal((await request("/banks", { ...input, ...bad }, "2")).status, 400);
+  }
+  const mismatch = await request("/banks", { ...input, accountNumberConfirmation: "123456789" }, "2");
+  assert.equal(mismatch.status, 400);
+  assert.equal((await mismatch.json()).code, "DMT_BANK_ACCOUNT_MISMATCH");
+  const saved = await request("/banks", input, "2");
+  assert.equal(saved.status, 200);
+  const savedData = (await saved.json()).data;
+  assert.doesNotMatch(JSON.stringify(savedData), /000123456789|Fixture Holder/);
+  assert.equal(savedData.recipient.capabilities.verificationRequests, "RECORD_ONLY");
+  assert.deepEqual(calls, [{ ...lookup, userId: "2" },
+    { input: { userId: "2", beneficiaryId: "7" }, options: { recordOnly: true } },
+    { recipientId: "4", userId: "2", details: { accountNumber: "000123456789", ifscCode: "TEST0000123" },
+      catalogueBank: { id: "004", name: "Fixture Bank", holder: "Fixture Holder" } }, { recipientId: "4", userId: "2" }]);
+  const registration = { ...lookup, fullName: "Fixture Recipient", city: "Pune", dateOfBirth: "1994-03-20" };
+  assert.equal((await request("/recipients", registration)).status, 401);
+  assert.equal((await request("/recipients", registration, "1")).status, 403);
+  for (const extra of [{ payerId: "3" }, { aadhaar: "not collected" }]) {
+    assert.equal((await request("/recipients", { ...registration, ...extra }, "2")).status, 400);
+  }
+  assert.equal((await request("/recipients", registration, "2")).status, 200);
+  assert.deepEqual(registrations, [{ ...registration, userId: "2" }]);
+  const { recipientId: _ignored, ...bankDetails } = input;
+  assert.equal((await request("/banks", { ...bankDetails, ...lookup }, "2")).status, 400);
+});

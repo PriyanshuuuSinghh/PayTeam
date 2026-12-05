@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createPg5SettlementWorker } from "./pg5SettlementWorker.js";
+import { createSilverPg5Provider } from "./silverPg5.provider.js";
+import { createSilverPg5Service } from "./silverPg5.service.js";
+import { pg5Failure } from "./pg5Diagnostics.js";
 
 async function until(predicate) {
   const end = Date.now() + 3000;
@@ -44,4 +47,59 @@ test("restart scans persisted work again; stopping waits for an in-flight operat
   t.after(async()=>{unblock();await worker.stop();});worker.start();await until(()=>started===1);
   let stopped=false;const stopping=worker.stop().then(()=>{stopped=true;});await sleep(10);assert.equal(stopped,false);
   unblock();await stopping;assert.equal(finished,1);worker.start();await until(()=>finished===2);await worker.stop();
+});
+
+const diagnosticFixture = { id: "2", userId: "52", requestId: "private-order-7642" };
+
+for (const [name, status, body, failure, expected] of [
+  ["provider HTTP rejection", 403, { message: "token private-secret" }, null,
+    { stage: "provider_status", code: "PG5_PROVIDER_OUTCOME_UNKNOWN", httpStatus: 403, providerReason: "AUTH_REJECTED" }],
+  ["malformed provider status response", 200, [], null,
+    { stage: "provider_status", code: "PG5_INVALID_RESPONSE" }],
+  ["database status-update failure", 200, { requestId: diagnosticFixture.requestId, orderId: "order-fixture", service: "PG5-FIXTURE", amount: "1.00", status: "PENDING" },
+    pg5Failure(Object.assign(Error("private SQL parameters"), { code: "ER_LOCK_DEADLOCK" }), "verify_status_update"),
+    { stage: "verify_status_update", code: "ER_LOCK_DEADLOCK" }],
+]) {
+  test(`worker reports ${name} without exposing raw data`, async t => {
+    const logs = [];
+    const repository = {
+      async listProviderSettlementJobs(kind) { return kind === "verify" ? [diagnosticFixture] : []; },
+      async findOwned() { return { status: "PENDING", request_id: diagnosticFixture.requestId, provider_order_id: "order-fixture", payable_amount_paise: "100" }; },
+      async applyVerifiedStatus() { assert.ok(failure); throw failure; },
+      async markUncertain() {},
+    };
+    const provider = createSilverPg5Provider({ env: {
+      NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-provider-token", NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "PG5-FIXTURE",
+    }, fetchImpl: async () => Response.json(body, { status }) });
+    const service = createSilverPg5Service({ repository, provider });
+    const worker = createPg5SettlementWorker({ repository, service, onError: (_label, fields) => logs.push(fields) });
+    t.after(() => worker.stop());
+    worker.start();
+    await until(() => logs.length === 1);
+    await worker.stop();
+    assert.deepEqual(logs, [{ kind: "verify", requestSuffix: "…7642", ...expected }]);
+    await assert.rejects(service.refresh(diagnosticFixture), { code: "PG5_RECONCILIATION_REQUIRED" });
+  });
+}
+
+test("worker separates release query failure from row wallet failure and rejects invented codes", async t => {
+  const logs = [];
+  let queries = 0;
+  const repository = {
+    async listProviderSettlementJobs(kind) {
+      if (kind !== "release") return [];
+      if (++queries === 1) throw Object.assign(Error("private params"), { code: "ER_BAD_FIELD_ERROR" });
+      return [diagnosticFixture];
+    },
+    async releaseProviderT1() { throw pg5Failure(Object.assign(Error("private payload"), { code: "PG5_SECRET_TOKEN_1234" }), "wallet_posting"); },
+  };
+  const worker = createPg5SettlementWorker({ repository, service: {}, intervalMs: 30, onError: (_label, fields) => logs.push(fields) });
+  t.after(() => worker.stop());
+  worker.start();
+  await until(() => logs.length >= 2);
+  await worker.stop();
+  assert.deepEqual(logs.slice(0, 2), [
+    { kind: "release", stage: "job_query", code: "ER_BAD_FIELD_ERROR" },
+    { kind: "release", stage: "wallet_posting", code: "PG5_JOB_ERROR", requestSuffix: "…7642" },
+  ]);
 });

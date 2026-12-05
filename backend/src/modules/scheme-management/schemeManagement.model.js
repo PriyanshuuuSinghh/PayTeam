@@ -227,7 +227,10 @@ function listPublicationDomains(connection, schemeId, versionId) {
   return connection.execute(`
     SELECT v.status,
       EXISTS(SELECT 1 FROM scheme_add_money_configurations AS c WHERE c.scheme_version_id = v.id) AS addMoney,
-      (EXISTS(SELECT 1 FROM scheme_operator_pricing AS p WHERE p.scheme_version_id = v.id) OR
+      EXISTS(SELECT 1 FROM scheme_services l JOIN services svc ON svc.id = l.service_id
+        WHERE l.scheme_version_id = v.id AND svc.code = 'DMT') AS transferPricing,
+      (EXISTS(SELECT 1 FROM scheme_operator_pricing AS p JOIN services AS svc ON svc.id = p.service_id
+        WHERE p.scheme_version_id = v.id AND svc.code NOT IN ('DMT','ACCOUNT_VERIFY')) OR
         EXISTS(SELECT 1 FROM scheme_audit_events AS a WHERE a.scheme_version_id = v.id
           AND a.action = 'SCHEME_PRICING_PUBLISHED')) AS operatorPricing
     FROM scheme_versions AS v
@@ -311,10 +314,20 @@ async function insertDraft(connection, schemeId, actor) {
   return findVersion(schemeId, id, connection);
 }
 
+const workspaceStatus = (link, service) => `CASE WHEN ${service}.code = 'DMT' AND ${link}.status = 1
+  AND (SELECT COUNT(*) FROM scheme_operator_pricing price
+    JOIN service_operators mapping ON mapping.service_id = price.service_id AND mapping.operator_id = price.operator_id AND mapping.status = 1
+    JOIN operators op ON op.id = price.operator_id AND op.status = 1
+    WHERE price.scheme_version_id = ${link}.scheme_version_id AND price.service_id = ${link}.service_id
+    AND op.code IN ('DMT_ACCOUNT_VERIFY','DMT_PAYOUT_1','DMT_PAYOUT_2','DMT_PAYOUT_3')) <> 4
+  THEN 0 ELSE ${link}.status END`;
+
 async function initializeServices(connection, versionId, sourceVersionId) {
   if (sourceVersionId) {
     await connection.execute(`INSERT INTO scheme_services (scheme_version_id, service_id, status)
-      SELECT ${ID}, service_id, status FROM scheme_services WHERE scheme_version_id = ${ID}`,
+      SELECT ${ID}, l.service_id, ${workspaceStatus("l", "service")} FROM scheme_services l
+      JOIN services service ON service.id = l.service_id
+      WHERE l.scheme_version_id = ${ID} AND service.code <> 'ACCOUNT_VERIFY'`,
     [versionId, sourceVersionId]);
   }
 }
@@ -325,15 +338,15 @@ const IDENTITY_FROM = `FROM scheme_service_identities AS identity_row
   JOIN services AS service ON service.id = identity_row.service_id`;
 
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
-  return list(`${IDENTITY_FIELDS}, draft.status AS draftStatus, published.status AS publishedStatus`,
+  return list(`${IDENTITY_FIELDS}, ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
     `${IDENTITY_FROM}
     LEFT JOIN scheme_services AS draft ON draft.scheme_version_id = ${ID} AND draft.service_id = identity_row.service_id
     LEFT JOIN scheme_services AS published ON published.scheme_version_id = ${ID} AND published.service_id = identity_row.service_id
-    WHERE identity_row.scheme_id = ${ID}`, [draftId, publishedId, schemeId], "service.display_order, service.id", pagination);
+    WHERE identity_row.scheme_id = ${ID} AND service.code <> 'ACCOUNT_VERIFY'`, [draftId, publishedId, schemeId], "service.display_order, service.id", pagination);
 }
 
 function listEligibleServices(schemeId, { catalogue, search, ...pagination }) {
-  const filters = catalogue ? [] : ["service.status = 1", "identity_row.uuid IS NULL"];
+  const filters = ["service.code <> 'ACCOUNT_VERIFY'", ...(catalogue ? [] : ["service.status = 1", "identity_row.uuid IS NULL"])];
   const params = [schemeId];
   if (search) {
     filters.push("(LOCATE(?, service.name) > 0 OR LOCATE(?, CONVERT(service.code USING utf8mb4) COLLATE utf8mb4_0900_ai_ci) > 0)");
@@ -350,7 +363,7 @@ function listEligibleServices(schemeId, { catalogue, search, ...pagination }) {
 function findServiceIdentity(schemeId, value, connection = pool, byUuid = true) {
   const condition = byUuid ? "identity_row.uuid = ?" : `identity_row.service_id = ${ID}`;
   return first(connection, `SELECT ${IDENTITY_FIELDS} ${IDENTITY_FROM}
-    WHERE identity_row.scheme_id = ${ID} AND ${condition}`, [schemeId, value]);
+    WHERE identity_row.scheme_id = ${ID} AND service.code <> 'ACCOUNT_VERIFY' AND ${condition}`, [schemeId, value]);
 }
 
 // The caller holds the scheme lock, shared by all version and relationship writes.
@@ -388,15 +401,16 @@ async function listLinkedServiceStatuses(versionIds, serviceId, connection = poo
   const ids = [...new Set(versionIds.filter(Boolean))];
   if (!ids.length) return [];
   const [rows] = await connection.execute(`
-    SELECT CAST(scheme_version_id AS CHAR) AS versionId, status FROM scheme_services
-    WHERE scheme_version_id IN (${ids.map(() => ID).join(", ")}) AND service_id = ${ID}
+    SELECT CAST(l.scheme_version_id AS CHAR) AS versionId, ${workspaceStatus("l", "service")} AS status FROM scheme_services l
+    JOIN services service ON service.id = l.service_id
+    WHERE l.scheme_version_id IN (${ids.map(() => ID).join(", ")}) AND l.service_id = ${ID}
   `, [...ids, serviceId]);
   return rows;
 }
 
 function findPublicationReceipt(connection, schemeId, versionId, token) {
   return first(connection, `SELECT 1 FROM scheme_audit_events WHERE scheme_id = ${ID} AND scheme_version_id = ${ID}
-    AND action = 'SCHEME_PRICING_PUBLISHED' AND new_state ->> '$.reviewToken' = ? LIMIT 1`, [schemeId, versionId, token]);
+    AND action IN ('SCHEME_PRICING_PUBLISHED','SCHEME_VERSION_PUBLISHED') AND new_state ->> '$.reviewToken' = ? LIMIT 1`, [schemeId, versionId, token]);
 }
 
 function latestSchemeAudit(connection, schemeId) {

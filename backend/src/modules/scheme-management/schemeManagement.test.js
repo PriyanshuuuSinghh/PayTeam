@@ -127,6 +127,31 @@ test("publishing a scheme draft rejects overlapping Add Money pricing and audits
   assert.equal(audit[0].schemeId, "5");
 });
 
+test("reviewed transfer pricing on an Add Money scheme keeps its effective-date publication rules", async t => {
+  const version = { id: "4", schemeId: "5", status: "draft" };
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  t.mock.method(model, "findVersion", async () => version);
+  t.mock.method(model, "listPublicationDomains", async () => [{ ...version, addMoney: 1, transferPricing: 1, operatorPricing: 0 }]);
+  t.mock.method(model, "findLatestVersion", async () => ({ id: "3", status: "published" }));
+  t.mock.method(pricingModel, "versionConfiguration", async () => []);
+  t.mock.method(pricingModel, "publicationRows", async () => [
+    "DMT_ACCOUNT_VERIFY", "DMT_PAYOUT_1", "DMT_PAYOUT_2", "DMT_PAYOUT_3",
+  ].map(operatorCode => ({ serviceCode: "DMT", operatorCode, approved: 1,
+    charge: { type: "flat", value: "1.00" }, cashback: { type: "disabled" } })));
+  t.mock.method(model, "latestSchemeAudit", async () => ({ revision: "9" }));
+  const overlap = t.mock.method(model, "findPublishedAddMoneyOverlap", async () => ({ serviceCode: "ADD_MONEY" }));
+  const publish = t.mock.method(model, "publishVersion", async () => ({ ...version, status: "published" }));
+  const audit = t.mock.method(model, "appendAudit", async () => {});
+  assert.match((await service.getPublicationReview("5", "4")).blocker, /overlap/);
+  overlap.mock.mockImplementation(async () => null);
+  const review = await service.getPublicationReview("5", "4");
+  assert.ok(review.token);
+  await service.publishVersion("5", "4", "1", { reviewToken: review.token });
+  assert.equal(publish.mock.callCount(), 1);
+  assert.equal(audit.mock.calls[0].arguments[1].after.reviewToken, review.token);
+});
+
 test("default lookup fails closed when the configured row is missing", async () => {
   const connection = {
     async execute(sql) {
@@ -263,6 +288,7 @@ test("scheme admin routes enforce existing authentication and the feature flag",
   for (const [method, path] of [["GET", ""], ["POST", ""], ["PATCH", "/1"], ["GET", "/1/versions"],
     ["POST", "/1/versions"], ["GET", "/1/versions/1"], ["POST", "/1/versions/1/clone"],
     ["POST", "/1/versions/1/publish"], ["GET", "/1/versions/1/add-money/ADD_MONEY"],
+    ["POST", "/1/services/1/pricing-preview"],
     ["PUT", "/1/versions/1/add-money/ADD_MONEY"], ["POST", "/customers/1/add-money-calculation"],
     ["GET", "/1/versions/1/services"], ["PUT", "/1/versions/1/services/1"],
     ["POST", "/1/activate"], ["POST", "/1/deactivate"], ["PUT", "/1/default"], ["GET", "/customers/1/resolution"],

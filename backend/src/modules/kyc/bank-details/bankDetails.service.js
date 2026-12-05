@@ -2,6 +2,7 @@ import bankDetailsModel from "./bankDetails.model.js";
 import { encryptAccountNumber, createBankPreviewToken, readBankPreviewToken } from "./bankAccountEncryption.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
+import { hasIdtoBankSuccessEnvelope, requestIdtoBankVerification } from "./idtoBankClient.js";
 
 const BANK_DETAILS_STEP = 4;
 
@@ -66,46 +67,14 @@ async function getBankNameByIfsc(ifscCode) {
 
 async function verifyBankAccountWithIdto(bankDetails) {
   const bankName = await getBankNameByIfsc(bankDetails.ifscCode);
-  const clientId = process.env.IDTO_CLIENT_ID;
-  const apiKey = process.env.IDTO_API_KEY;
-  const baseUrl = process.env.IDTO_BASE_URL;
-
-  if (!clientId || !apiKey || !baseUrl) {
-    throw serviceUnavailable();
-  }
-
   let response;
-
   try {
-    const endpoint = `${baseUrl.replace(/\/+$/, "")}/v2/verify/bank_verification`;
-
-    response = await fetch(endpoint, {
-      method: "POST",
-      redirect: "error",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Client-ID": clientId,
-        "X-API-KEY": apiKey,
-      },
-      body: JSON.stringify({
-        account_number: bankDetails.accountNumber,
-        ifsc_code: bankDetails.ifscCode,
-      }),
-      signal: AbortSignal.timeout(15000),
-    });
+    response = await requestIdtoBankVerification(bankDetails);
   } catch (error) {
     logKycFailure("IDTO bank verification request", error);
     throw serviceUnavailable();
   }
-
-  let result;
-
-  try {
-    result = await response.json();
-  } catch (error) {
-    logKycFailure("IDTO bank verification response parsing", error);
-    throw serviceUnavailable();
-  }
+  const { result } = response;
 
   if (result?.error_code === "IDTO_202") {
     throw new ApiError(
@@ -116,15 +85,9 @@ async function verifyBankAccountWithIdto(bankDetails) {
     );
   }
 
-  if (!response.ok || result?.status !== "success") {
+  if (!hasIdtoBankSuccessEnvelope(response)) {
     console.error("[PayTeam KYC] IDTO bank verification failed", {
       httpStatus: response.status,
-      providerStatus:
-        typeof result?.status === "string" ? result.status : undefined,
-      providerErrorCode:
-        typeof result?.error_code === "string"
-          ? result.error_code
-          : undefined,
     });
 
     throw serviceUnavailable();
@@ -140,11 +103,7 @@ async function verifyBankAccountWithIdto(bankDetails) {
 
   console.info("[PayTeam KYC] Bank verification completed");
 
-return {
-  accountHolderName: result.data.account_holder_name,
-  bankName,
-  providerReference: result.tranx_id,
-  };
+  return { accountHolderName: result.data.account_holder_name, bankName, providerReference: result.tranx_id };
 }
 
 function serviceUnavailable() {

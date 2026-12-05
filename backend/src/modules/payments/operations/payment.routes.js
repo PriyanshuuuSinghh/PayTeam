@@ -6,9 +6,9 @@ import { createMysqlPaymentRepository } from "../mysqlPayment.repository.js";
 import { createProductContracts } from "./productContracts.service.js";
 import { createPaymentStatusService } from "./paymentStatus.service.js";
 
-function createPaymentRouter({ repository = createMysqlPaymentRepository(), payoutProvider, billProvider } = {}) {
+function createPaymentRouter({ repository = createMysqlPaymentRepository(), billProvider } = {}) {
   const router = Router();
-  const products = createProductContracts(repository, { payoutProvider, billProvider });
+  const products = createProductContracts(repository, { billProvider });
   const paymentStatus = createPaymentStatusService(repository);
   const send = (fn, status = 200, message = "Success") => asyncHandler(async (req, res) => res.status(status).json(new ApiResponse(status, await fn(req), message)));
   const sendIdempotentCreate = (fn, message) => asyncHandler(async (req, res) => {
