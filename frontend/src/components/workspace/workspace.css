@@ -216,7 +216,7 @@
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a:focus-visible {
     position: relative;
     z-index: 3;
-    transform: translateZ(0) scale(1.22);
+    transform: translateZ(0) scale(1);
     background: linear-gradient(145deg, rgba(255,255,255,.88), rgba(196,220,255,.78));
     border: 1px solid rgba(255,255,255,.95);
     box-shadow:
@@ -234,7 +234,7 @@
 
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item:has(> a:hover) + .gw-admin-nav-item > a,
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item:has(+ .gw-admin-nav-item > a:hover) > a {
-    transform: translateZ(0) scale(1.09);
+    transform: translateZ(0) scale(1);
   }
 
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a[aria-current="page"] {
@@ -272,7 +272,7 @@
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:hover,
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:focus-visible {
     z-index: 5;
-    transform: translate3d(0,0,0) scale(1.16);
+    transform: translate3d(0,0,0) scale(1);
     background: linear-gradient(145deg, rgba(255,255,255,.97), rgba(195,220,255,.92));
     border: 1px solid rgba(255,255,255,.98);
     box-shadow:
@@ -284,7 +284,7 @@
 
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item:has(> a:hover) + .gw-admin-nav-item > a,
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item:has(+ .gw-admin-nav-item > a:hover) > a {
-    transform: translate3d(0,0,0) scale(1.075);
+    transform: translate3d(0,0,0) scale(1);
   }
 
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-nav-icon {
@@ -312,12 +312,10 @@
  * Admin sidebar: the Framer Motion .gw-active-pill is the only glass selection
  * surface. Keep hover/focus feedback, but never paint a second pill on links.
  */
-.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a:hover,
-.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a:focus-visible,
-.gw.gw-admin-shell .gw-sidebar .gw-admin-nav .gw-admin-nav-item > a:hover,
-.gw.gw-admin-shell .gw-sidebar .gw-admin-nav .gw-admin-nav-item > a:focus-visible {
-  background: transparent !important;
-  border-color: transparent !important;
+.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a:not([aria-current="page"]):hover,
+.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a:not([aria-current="page"]):focus-visible {
+  background: rgba(56,83,164,.16) !important;
+  border-color: rgba(56,83,164,.28) !important;
   box-shadow: none !important;
 }
 
@@ -329,6 +327,12 @@
   box-shadow: none !important;
 }
 
+.gw.gw-admin-shell[data-theme="dark"] .gw-sidebar .gw-admin-nav a:not([aria-current="page"]):hover,
+.gw.gw-admin-shell[data-theme="dark"] .gw-sidebar .gw-admin-nav a:not([aria-current="page"]):focus-visible {
+  background: rgba(210,225,255,.13) !important;
+  border-color: rgba(210,225,255,.20) !important;
+}
+
 .gw.gw-admin-shell .gw-sidebar .gw-admin-nav a[aria-current="page"] .gw-nav-icon {
   background: transparent !important;
   box-shadow: none !important;
@@ -338,8 +342,14 @@
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:hover,
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:focus-visible {
-    background: transparent !important;
-    border-color: transparent !important;
+    background: rgba(56,83,164,.16) !important;
+    border-color: rgba(56,83,164,.28) !important;
     box-shadow: none !important;
+  }
+
+  .gw.gw-admin-shell[data-theme="dark"].gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:hover,
+  .gw.gw-admin-shell[data-theme="dark"].gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:focus-visible {
+    background: rgba(210,225,255,.13) !important;
+    border-color: rgba(210,225,255,.20) !important;
   }
 }

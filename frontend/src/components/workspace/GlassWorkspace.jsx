@@ -152,15 +152,15 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
     };
   }, [admin, location.key, location.pathname, location.hash, navigationType]);
   function nav(drawer) {
-    function renderLink({ label, to, icon: Icon, active }) {
+    function renderLink({ label, to, icon: Icon, active, selectionId }) {
       const preload = admin ? () => preloadAdminPage(to) : undefined;
       return <Link key={to} to={to} title={label} aria-label={label} aria-current={active ? "page" : undefined}
         onPointerEnter={preload} onFocus={preload} onClick={() => setDialog("")}>
         {active && <motion.span
           className="gw-active-pill"
           layoutId={drawer
-            ? (admin ? "admin-drawer-selection" : "drawer-selection")
-            : (admin ? "admin-workspace-selection" : "workspace-selection")}
+            ? (admin ? `admin-drawer-${selectionId || "selection"}` : "drawer-selection")
+            : (admin ? `admin-workspace-${selectionId || "selection"}` : "workspace-selection")}
           transition={{ duration: reduced ? 0 : .26 }}
         />}
         {Icon && <span className="gw-nav-icon"><Icon size={20}/></span>}
@@ -177,12 +177,16 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
               label: itemLabel, to: path, icon,
               active: path === "/admin/users"
                 ? inUsers && !activeRole
-                : children?.length
-                  ? adminPath === path
-                  : adminPath === path || adminPath.startsWith(path + "/"),
+                : adminPath === path || (children?.length > 0 && adminPath.startsWith(path + "/")),
+              selectionId: children?.length ? `parent-${path}` : undefined,
             })}
             {children?.length > 0 && <div className="gw-admin-subnav" role="group" aria-label={`${itemLabel} pages`}>
-              {children.map(child => renderLink({ label: child.label, to: child.path, active: adminPath === child.path }))}
+              {children.map(child => renderLink({
+                label: child.label,
+                to: child.path,
+                active: adminPath === child.path,
+                selectionId: `submenu-${path}`,
+              }))}
             </div>}
           </div>)}
           {label === "Customer Management" && inUsers && permittedRoles.length > 0 && (
