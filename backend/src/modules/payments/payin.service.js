@@ -40,10 +40,13 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
       await context().repository.customerFor(userId);
       const offers = [];
       for (const code of gatewayCodes) {
-        if (!gatewayReady(code, env)) continue;
+        const ready = gatewayReady(code, env);
+        const preparing = !ready && code === "PREMIUM_PG_3" && env.NIXASOFT_PREMIUM_PG3_ENABLED === "false";
+        if (!ready && !preparing) continue;
         const selected = context(code);
-        const modes = await selected.repository.listOffers(userId);
-        if (modes.length) offers.push({ gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service, modes });
+        const modes = await selected.repository.listOffers(userId, { preparationOnly: preparing });
+        if (modes.length) offers.push({ gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service, modes,
+          ...(preparing ? { available: false } : {}) });
       }
       return offers;
     },
