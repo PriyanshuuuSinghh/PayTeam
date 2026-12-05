@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
-  ArrowLeft, ArrowUpRight, BadgeCheck, Building2, CalendarDays, CheckCircle2,
+  ArrowLeft, ArrowUpRight, BadgeCheck, Building2, CalendarDays, CheckCircle2, Edit3,
   ChevronRight, CircleUserRound, CreditCard, FileCheck2, FileText, KeyRound,
   LockKeyhole, Mail, MapPin, Phone, ShieldCheck, Store, UserRound, Wallet,
 } from "lucide-react";
-import { fetchBackendUserById, fetchCustomerSchemeResolution } from "../services/adminApi";
+import { fetchBackendUserById, fetchCustomerSchemeResolution, updateBackendUser } from "../services/adminApi";
 import { getAdminUserSelfie } from "../services/adminKycApi";
 import PasswordUpdateForm from "../../auth/components/PasswordUpdateForm";
 import SchemeAssignmentModal from "../modals/SchemeAssignmentModal";
@@ -50,7 +51,7 @@ function SectionLink({ id, icon: Icon, children, active, onSelect }) {
     aria-selected={active}
     aria-controls={`profile-panel-${id}`}
     onClick={() => onSelect(id)}
-    className={`!inline-flex !w-auto !flex-none shrink-0 whitespace-nowrap items-center gap-2 rounded-xl border px-5 py-3 text-xs font-extrabold transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${active ? "border-white/50 bg-gradient-to-r from-blue-500 to-blue-700 text-white shadow-[0_8px_20px_rgba(37,99,235,0.25)]" : "border-transparent text-slate-600 hover:border-blue-100 hover:bg-white/75 hover:text-blue-700"}`}
+    className={`!inline-flex !w-auto !flex-none shrink-0 whitespace-nowrap items-center gap-2 rounded-xl border px-5 py-3 text-xs font-extrabold transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${active ? "!border-blue-200 !bg-gradient-to-r !from-blue-600 !to-blue-700 !text-white !shadow-[0_8px_20px_rgba(37,99,235,0.30)]" : "!border-transparent !bg-transparent !text-slate-700 hover:!border-blue-200 hover:!bg-blue-50/90 hover:!text-blue-800"}`}
   >
     <Icon className="size-4" aria-hidden="true" />{children}
   </button>;
@@ -71,6 +72,20 @@ export default function AdminCustomerProfile({ userId }) {
   const [schemeModalOpen, setSchemeModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editError, setEditError] = useState("");
+  const [editForm, setEditForm] = useState({});
+  const queryClient = useQueryClient();
+  const updateProfile = useMutation({
+    mutationFn: (fields) => updateBackendUser(userId, fields),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["admin-directory", "profile", userId] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-directory"] });
+      setEditing(false);
+      setEditError("");
+    },
+    onError: (error) => setEditError(error?.response?.data?.message || "Unable to update customer details."),
+  });
   const profileQuery = useQuery({
     queryKey: ["admin-directory", "profile", userId],
     queryFn: async ({ signal }) => (await fetchBackendUserById(userId, { signal })).data,
@@ -151,16 +166,9 @@ export default function AdminCustomerProfile({ userId }) {
         <div className="flex flex-wrap items-center gap-2">
           <div className="rounded-2xl border border-white/90 bg-white/65 px-4 py-3 shadow-[0_7px_18px_rgba(45,91,157,0.07)] backdrop-blur-xl"><p className={label}>KYC verification</p><div className="mt-1.5"><StatusPill status={kycStatus} /></div></div>
           <div className="rounded-2xl border border-white bg-white/75 px-4 py-3 shadow-sm"><p className={label}>Member since</p><p className="mt-1.5 text-xs font-extrabold text-slate-800">{formatDate(profile.created_at)}</p></div>
-          <Link to="/admin/kyc" className={mainButton}>Review KYC <ArrowUpRight className="size-4" /></Link>
+          <button type="button" className={mainButton} onClick={() => { setEditForm({ name: profile.name || "", mobile: profile.mobile || "", email: profile.email || "", shopname: profile.shopname || "", address: profile.address || "", city: profile.city || "", state: profile.state || "", pincode: profile.pincode || "" }); setEditError(""); setEditing(true); }}><Edit3 className="size-4" /> Edit details</button>
         </div>
       </div>
-    </section>
-
-    {/* Wallet overview: visual summary, never fabricate balances */}
-    <section className="grid gap-3 sm:grid-cols-3">
-      <WalletMetric title="Wallet balance" amount="Unavailable" icon={Wallet} tone="bg-blue-50 text-blue-700" />
-      <WalletMetric title="Locked amount" amount="Unavailable" icon={LockKeyhole} tone="bg-amber-50 text-amber-700" />
-      <WalletMetric title="Available balance" amount="Unavailable" icon={CreditCard} tone="bg-emerald-50 text-emerald-700" />
     </section>
 
     {/* Horizontal tabs: only the selected panel is rendered. */}
@@ -188,7 +196,7 @@ export default function AdminCustomerProfile({ userId }) {
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg">
               <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-blue-50 text-blue-600"><FileCheck2 className="size-4" /></span><span className="text-xs font-extrabold text-slate-800">KYC status</span><StatusPill status={kycStatus} /></div>
-              <Link to="/admin/kyc" className={softButton}>Review KYC <ArrowUpRight className="size-3.5" /></Link>
+              <Link to={`/admin/kyc?userId=${encodeURIComponent(profile.id)}`} className={softButton}>Review KYC <ArrowUpRight className="size-3.5" /></Link>
             </div>
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg">
               <span className="grid size-9 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><CheckCircle2 className="size-4" /></span><span className="text-xs font-extrabold text-slate-800">Account status</span><StatusPill status={profile.status} />
@@ -206,7 +214,7 @@ export default function AdminCustomerProfile({ userId }) {
       {activeTab === "kyc" && (<section id="profile-kyc" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
           <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Identity verification</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">KYC documents</h2><p className="mt-1 text-xs text-slate-500">Verification status and document review.</p></div><span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><FileCheck2 className="size-5" /></span></div>
           <div className="mt-4 flex items-center justify-between rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg"><div><p className={label}>Current KYC status</p><div className="mt-2"><StatusPill status={kycStatus} /></div></div><div className="text-right"><p className={label}>Steps completed</p><p className="mt-1 text-xl font-extrabold text-slate-800">{profile.kyc?.steps_completed ?? "—"}</p></div></div>
-          <div className="mt-3 rounded-2xl border border-blue-100/90 bg-gradient-to-br from-blue-50/85 to-white/75 p-4 shadow-sm backdrop-blur-lg"><div className="flex items-start gap-3"><FileText className="mt-0.5 size-5 shrink-0 text-blue-700" /><div><p className="text-xs font-extrabold text-slate-800">Secure document review</p><p className="mt-1 text-[11px] leading-5 text-slate-600">The current profile API does not expose the KYC document list. Use the KYC workspace to view and verify uploaded documents.</p><Link to="/admin/kyc" className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-blue-700 hover:underline">Open KYC workspace <ChevronRight className="size-3.5" /></Link></div></div></div>
+          <div className="mt-3 rounded-2xl border border-blue-100/90 bg-gradient-to-br from-blue-50/85 to-white/75 p-4 shadow-sm backdrop-blur-lg"><div className="flex items-start gap-3"><FileText className="mt-0.5 size-5 shrink-0 text-blue-700" /><div><p className="text-xs font-extrabold text-slate-800">Secure document review</p><p className="mt-1 text-[11px] leading-5 text-slate-600">The current profile API does not expose the KYC document list. Use the KYC workspace to view and verify uploaded documents.</p><Link to={`/admin/kyc?userId=${encodeURIComponent(profile.id)}`} className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-blue-700 hover:underline">Open KYC workspace <ChevronRight className="size-3.5" /></Link></div></div></div>
         </section>)}
       {activeTab === "security" && (<section id="profile-security" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
           <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Account protection</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">Security</h2><p className="mt-1 text-xs text-slate-500">Manage customer credentials securely.</p></div><span className="grid size-10 place-items-center rounded-xl bg-violet-50 text-violet-700"><ShieldCheck className="size-5" /></span></div>
@@ -225,6 +233,16 @@ export default function AdminCustomerProfile({ userId }) {
     </section>)}
     </div>
 
+    {editing && <div className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !updateProfile.isPending) setEditing(false); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="edit-customer-title" className="my-6 w-full max-w-2xl rounded-3xl border border-white/80 bg-gradient-to-br from-white/98 to-blue-50/95 p-5 shadow-2xl backdrop-blur-2xl sm:p-7">
+        <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Customer management</p><h2 id="edit-customer-title" className="mt-1 text-xl font-extrabold">Edit customer details</h2><p className="mt-1 text-xs text-slate-500">Changes are saved to the customer record.</p></div><button type="button" className={softButton} onClick={() => setEditing(false)} disabled={updateProfile.isPending}>Close</button></div>
+        <form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); const fields = Object.fromEntries(Object.entries(editForm).filter(([key, val]) => val !== (profile[key] ?? "")).map(([key,val]) => [key, val.trim()])); if (!Object.keys(fields).length) { setEditing(false); return; } updateProfile.mutate(fields); }}>
+          {Object.entries({name:"Full name",mobile:"Mobile number",email:"Email address",shopname:"Shop / outlet",address:"Address",city:"City",state:"State",pincode:"Pincode"}).map(([key,title]) => <label key={key} className="grid gap-1.5 text-xs font-bold text-slate-600">{title}<input value={editForm[key] ?? ""} onChange={(event) => setEditForm((prev) => ({...prev,[key]:event.target.value}))} maxLength={key==="address"?255:key==="shopname"?150:254} className="min-h-11 rounded-xl border border-blue-100 bg-white/75 px-3 text-sm font-medium text-slate-800 shadow-inner outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-200" /></label>)}
+          {editError && <p role="alert" className="sm:col-span-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{editError}</p>}
+          <div className="mt-2 flex justify-end gap-2 sm:col-span-2"><button type="button" className={softButton} onClick={() => setEditing(false)} disabled={updateProfile.isPending}>Cancel</button><button type="submit" className={mainButton} disabled={updateProfile.isPending}>{updateProfile.isPending ? "Saving…" : "Save changes"}</button></div>
+        </form>
+      </section>
+    </div>}
     {schemeModalOpen && <SchemeAssignmentModal customers={[{ id: profile.id, name: profile.name }]} onClose={() => setSchemeModalOpen(false)} onAssigned={() => { setSchemeModalOpen(false); void schemeQuery.refetch(); }} />}
   </main>;
 }

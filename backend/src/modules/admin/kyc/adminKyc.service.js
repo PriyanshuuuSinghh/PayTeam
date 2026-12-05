@@ -64,15 +64,19 @@ function parsePositiveId(value, fieldName) {
   return parsed;
 }
 
-async function getKycApplications({ status, view, page, limit, from, to, step } = {}) {
-  let statuses = DEFAULT_STATUSES;
+async function getKycApplications({ status, view, page, limit, from, to, step, userId } = {}) {
+  let statuses = userId !== undefined ? ["draft", "pending", ...ALLOWED_STATUSES] : DEFAULT_STATUSES;
   let filters;
+  if (userId !== undefined) {
+    const parsedUserId = parsePositiveId(userId, "user ID");
+    filters = { userId: parsedUserId };
+  }
 
   if (view !== undefined) {
     if (!CARD_VIEWS.has(view)) {
       throw new ApiError(400, "Invalid KYC view filter", [], "VALIDATION_ERROR");
     }
-    if ([status, from, to, step].some((value) => value !== undefined)) {
+    if ([status, from, to, step, userId].some((value) => value !== undefined)) {
       throw new ApiError(400, "KYC view cannot be combined with status or cohort filters", [], "VALIDATION_ERROR");
     }
     statuses = CARD_VIEWS.get(view);
@@ -124,7 +128,7 @@ async function getKycApplications({ status, view, page, limit, from, to, step } 
     if (step !== undefined && (typeof step !== "string" || !/^[1-7]$/.test(step))) {
       throw new ApiError(400, "Invalid KYC step filter", [], "VALIDATION_ERROR");
     }
-    filters = { window, step: Number(step) || undefined };
+    filters = { ...(filters || {}), window, step: Number(step) || undefined };
     if (!status) statuses = ["draft", "pending", ...ALLOWED_STATUSES];
   }
 

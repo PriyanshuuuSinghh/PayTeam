@@ -56,11 +56,12 @@
 
 .gw.gw-admin-shell {
   --admin-header-height:clamp(68px,8.2vh,98px);
+  --admin-sidebar-width:clamp(220px,15vw,268px);
   --admin-motion:160ms cubic-bezier(.2,.75,.25,1);
   position:fixed;
   inset:0;
   display:grid;
-  grid-template-columns:clamp(175px,15vw,240px) minmax(0,1fr);
+  grid-template-columns:var(--admin-sidebar-width) minmax(0,1fr);
   grid-template-rows:var(--admin-header-height) minmax(0,1fr);
   min-height:0;
   padding:0;

@@ -32,7 +32,7 @@ const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage")
 
 function AdminKycPage() {
   const [params] = useSearchParams();
-  return <AdminKycReview key={JSON.stringify([params.get("from"), params.get("to"), params.get("step")])} />;
+  return <AdminKycReview key={JSON.stringify([params.get("from"), params.get("to"), params.get("step"), params.get("userId")])} />;
 }
 
 function AdminUserProfile() {

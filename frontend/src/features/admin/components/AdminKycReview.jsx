@@ -178,6 +178,7 @@ export default function AdminKycReview() {
   const to = view ? null : searchParams.get("to");
   const step = view ? null : searchParams.get("step");
   const isCohort = Boolean(from && to);
+  const userId = searchParams.get("userId");
   const client = useQueryClient();
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const [selectedId, setSelectedId] = useState(null);
@@ -195,11 +196,11 @@ export default function AdminKycReview() {
   const summary = useAdminMetric("kyc-review-summary", getKycReviewSummary, 30_000, { params: reviewDay });
 
   const list = useQuery({
-    queryKey: ["admin-kyc", "list", view, status, from, to, step, page, isReviewedToday ? reviewDay : null],
+    queryKey: ["admin-kyc", "list", view, status, from, to, step, userId, page, isReviewedToday ? reviewDay : null],
     refetchInterval: isReviewedToday ? 30_000 : false,
     queryFn: ({ signal }) => listAdminKycApplications({
-      ...(view ? { view } : { status }),
-      ...(isCohort ? { from, to, ...(step ? { step } : {}) } : {}),
+      ...(userId ? { userId } : view ? { view } : { status }),
+      ...(!userId && isCohort ? { from, to, ...(step ? { step } : {}) } : {}),
       page, limit: 10,
     }, signal),
   });
@@ -209,6 +210,11 @@ export default function AdminKycReview() {
     queryFn: ({ signal }) => getAdminKycDetails(selectedId, signal),
   });
   const applications = Array.isArray(list.data?.applications) ? list.data.applications : [];
+  useEffect(() => {
+    if (!userId || !list.isSuccess || selectedId != null) return;
+    const matching = applications.find((item) => String(item.user_id) === String(userId));
+    if (matching) setSelectedId(matching.case_id);
+  }, [userId, list.isSuccess, applications, selectedId]);
   const pagination = list.data?.pagination ?? {};
   const loading = list.isPending;
   const listError = list.error ? errorText(list.error) : "";
