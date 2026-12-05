@@ -167,10 +167,15 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
       return <nav id={drawer ? undefined : "admin-sidebar-navigation"} aria-label="Admin navigation" className="gw-admin-nav">{adminNavigationGroups.map(({ label, items }) => (
         <div className="gw-admin-nav-group" role="group" aria-label={label || "Overview"} key={label || "Overview"}>
           {label && <h2 className="gw-admin-nav-heading">{label}</h2>}
-          {items.map(({ label: itemLabel, path, icon }) => renderLink({
-            label: itemLabel, to: path, icon,
-            active: path === "/admin/users" ? inUsers && !activeRole : adminPath === path || adminPath.startsWith(path + "/"),
-          }))}
+          {items.map(({ label: itemLabel, path, icon, children }) => <div className="gw-admin-nav-item" key={path}>
+            {renderLink({
+              label: itemLabel, to: path, icon,
+              active: path === "/admin/users" ? inUsers && !activeRole : adminPath === path || adminPath.startsWith(path + "/"),
+            })}
+            {children?.length > 0 && <div className="gw-admin-subnav" role="group" aria-label={`${itemLabel} pages`}>
+              {children.map(child => renderLink({ label: child.label, to: child.path, active: adminPath === child.path }))}
+            </div>}
+          </div>)}
           {label === "Customer Management" && inUsers && permittedRoles.length > 0 && (
             <div className="gw-admin-role-links" role="group" aria-label="Permitted role directories">
               {permittedRoles.map((role) => renderLink({

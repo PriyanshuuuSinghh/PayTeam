@@ -176,3 +176,10 @@
   .gw-metric:nth-child(2) {animation-delay:25ms}.gw-metric:nth-child(3) {animation-delay:50ms}.gw-metric:nth-child(4) {animation-delay:75ms}.gw-metric:nth-child(5) {animation-delay:100ms}
   .gw-analytics {animation-delay:80ms}.gw-shortcuts {animation-delay:115ms}.gw-table-panel {animation-delay:145ms}
 }
+
+/* Reports nested navigation */
+.gw-admin-subnav{margin:1px 7px 7px 19px;padding-left:7px;border-left:1px solid var(--line)}
+.gw-admin-subnav a{min-height:31px!important;padding-top:5px!important;padding-bottom:5px!important;font-size:.76rem!important}
+.gw-admin-subnav .gw-nav-icon{display:none!important}
+.gw-admin-subnav .gw-nav-label{font-size:.76rem}
+.gw-compact .gw-admin-subnav{display:none}
