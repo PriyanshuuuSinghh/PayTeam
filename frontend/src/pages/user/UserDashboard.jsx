@@ -158,7 +158,10 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
             <p className="ptg-wallet-caption">{f.settlementBalance == null ? "Balance unavailable" : "T+1 · not yet spendable"}</p>
           </div>
         </div>
-        <button type="button" className="ptg-add-money" onClick={() => openAction("addMoney")}><Plus aria-hidden="true" /> Add Money</button>
+        <div className="flex flex-wrap justify-end gap-2" role="group" aria-label="Wallet transactions">
+          <button type="button" className="ptg-add-money" onClick={() => openAction("addMoney")}><Plus aria-hidden="true" /> Add Money</button>
+          <Link className="ptg-add-money" to="/user/payments/dmt"><ArrowUpRight aria-hidden="true" /> Payout</Link>
+        </div>
       </Panel>
       <Metric reduced={reduced} order={1} title="Total Transactions" icon={ArrowDownUp} value={f.transactionCount} format={formatCount} caption={f.transactionCount == null ? "Data unavailable" : "All recorded transactions"} />
       <Metric reduced={reduced} order={2} title="This Month Spent" icon={IndianRupee} value={f.monthSpent} format={formatAmount} caption={f.monthSpent == null ? "Data unavailable" : "This month"} />
