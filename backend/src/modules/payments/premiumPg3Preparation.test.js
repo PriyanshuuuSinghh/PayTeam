@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import "../auth/setupEnv.js";
 import { createSilverPg5Repository } from "./shared/payin.repository.js";
 import { createPayinService } from "./payin.service.js";
 import { gatewayCodes, getPayinGateway } from "./payinGateways.js";
