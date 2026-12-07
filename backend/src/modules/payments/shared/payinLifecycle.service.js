@@ -44,7 +44,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     const calculation = await eligibleCalculation(userId, requestedAmount, settlementType);
     if (settlementType !== undefined) {
       if (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType) throw unavailable();
-      return { amount: requestedAmount, settlementType, currency: "INR", ...(calculation.uniformOperatorCodes ? { uniformPricing: true } : {}), ...(calculation.deferredMethodVerification ? { verificationPending: true } : {}), methods: calculation.methods.map(({ pricingRules, ...method }) => method),
+      return { amount: requestedAmount, settlementType, currency: "INR", ...(calculation.uniformOperatorCodes ? { uniformPricing: true } : {}), ...(calculation.deferredMethodVerification || calculation.verificationPending ? { verificationPending: true } : {}), methods: calculation.methods.map(({ pricingRules, ...method }) => method),
         pricingFingerprint: fingerprint(userId, calculation) };
     }
     return { amount: requestedAmount, serviceCharge: calculation.totalCharges,
@@ -60,7 +60,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     if (gateway.checkoutPaused) return false;
     if (isProductionPaymentRuntime(env)) {
       const snapshot = storedHostedCalculation(row);
-      if (!snapshot || snapshot.deferredMethodVerification || !Array.isArray(snapshot.methods)) return false;
+      if (!snapshot || snapshot.deferredMethodVerification || snapshot.verificationPending || !Array.isArray(snapshot.methods)) return false;
       try { assertStandardMethods(snapshot.methods); readGatewayCheckoutPolicy(GATEWAY, env, policyEnv); } catch { return false; }
     }
     return true;
@@ -204,7 +204,7 @@ function project(row, replayed = false, includeCheckout = false) {
       serviceCharge: actual?.serviceCharge ?? null, instantCharge: actual?.instantCharge ?? null,
       paymentMethod: hosted.uniformOperatorCodes ? (response?.providerMode ?? row.payment_method ?? null) : (actual?.operator?.name ?? response?.providerMode ?? row.payment_method ?? null),
       ...(hosted.uniformOperatorCodes ? { uniformPricing: true } : {}),
-      ...(hosted.deferredMethodVerification && !actual ? { verificationPending: true } : {}),
+      ...((hosted.deferredMethodVerification || hosted.verificationPending) && !actual ? { verificationPending: true } : {}),
       cashback: "0.00", rewardPoints: "0", walletCredited: settled,
       canResumeCheckout: hosted.policy === HOSTED_POLICY && paymentStatus === "PENDING" && Boolean(row.payment_link) && !Number(row.reconciliation_required),
       ...(actual ? {} : { methods: hosted.methods.map(({ pricingRules, ...method }) => method) }),

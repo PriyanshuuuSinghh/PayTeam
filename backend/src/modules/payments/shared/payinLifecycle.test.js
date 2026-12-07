@@ -26,7 +26,7 @@ const evidence = { status: "SUCCESS", requestId, orderId, amount: "100.00", utr:
 
 // In-memory SQL test double. It checks the repository's SQL parameters, not real
 // InnoDB locking or schema installation. Transactions are serialized for tests.
-function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, settlementAmount = undefined, callbackEvents = [], gatewayCode = "SILVER_PG_5" } = {}) {
+function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, settlementAmount = undefined, statusDetails = {}, gatewayCode = "SILVER_PG_5" } = {}) {
   const serviceCode = gatewayCode === "SILVER_PG_1" ? "Silver 1" : gatewayCode === "SILVER_PG_2" ? "Diamond 3" : gatewayCode === "SILVER_PG_3" ? "Silver 2" : "Silver 5";
   const endpoint = gatewayCode === "SILVER_PG_1" ? "nixa-silver-1" : gatewayCode === "SILVER_PG_2" ? "nixa-silver-2" : gatewayCode === "SILVER_PG_3" ? "nixa-silver-3" : "nixa-silver-5";
   let state = { payment: null, balance: "10.00", ledger: [], points: [], coins: [], events: [], availableFunding, fundingEvents: [] };
@@ -36,11 +36,6 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
   async function execute(sql, args = []) {
     const normalized = sql.replace(/\s+/g, " ").trim();
     trace.push({ sql: normalized, args });
-    if (normalized.startsWith("SELECT payload FROM payment_callback_events")) {
-      assert.equal(gatewayCode,"SILVER_PG_1"); assert.deepEqual(args,["1",requestId,orderId]);
-      assert.match(normalized,/authentication_verified=1/); assert.match(normalized,/FOR SHARE$/);
-      return [callbackEvents.map(payload=>({payload}))];
-    }
     if (normalized.startsWith("SELECT CAST(w.mainbalance AS CHAR) AS balance")) {
       assert.deepEqual(args.slice(0, 2), [gatewayCode, "PG5_HOSTED_METHODS_V2"]);
       assert.match(normalized, /p.user_id=u.id/);
@@ -175,7 +170,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
     assert.equal(url, "https://api.nixasoft.in/api/service/check-status");
     if (providerError === true) return new Response(JSON.stringify({ status: "ERR", message: "Transaction not found" }), { status: 404 });
     return new Response(JSON.stringify({ ...evidence, amount: formatStoredAmount(state.payment.payable_amount_paise), status, service: gatewayCode === "SILVER_PG_1" ? settings.NIXASOFT_SILVER_PG_1_STATUS_SERVICE : gatewayCode === "SILVER_PG_2" ? settings.NIXASOFT_SILVER_PG_2_STATUS_SERVICE : gatewayCode === "SILVER_PG_3" ? "Silver-3" : env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE,
-      mode: paymentMode, settlement_amount: settlementAmount === undefined ? (state.payment.calculation_snapshot.fundingPolicy ? formatStoredAmount(state.payment.payable_amount_paise) : "97.00") : settlementAmount }));
+      mode: paymentMode, ...statusDetails, settlement_amount: settlementAmount === undefined ? (state.payment.calculation_snapshot.fundingPolicy ? formatStoredAmount(state.payment.payable_amount_paise) : "97.00") : settlementAmount }));
   } });
   const service = createSilverPg5Service({ repository, calculator, provider, requestId: () => requestId,
     env: { ...settings, ...policyEnv }, gatewayCode });
@@ -756,22 +751,19 @@ test("Silver 1 and Silver 2 independently price the verified operator and reject
 });
 
 
-test("Silver 1 callback evidence chooses original card pricing and settles exactly once", async () => {
+test("Silver 1 trusted status evidence chooses original card pricing and settles exactly once", async () => {
   const codes=["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"];
   const hostedOperators=codes.map((code,i)=>({serviceId:"31",operatorId:String(32+i),operatorCode:code,operatorName:code}));
   const settings={...env,NIXASOFT_SILVER_PG_1_ENABLED:"true",NIXASOFT_SILVER_PG_1_API_TOKEN:"synthetic-token",
     NIXASOFT_SILVER_PG_1_CHECKOUT_ALLOWED_HOSTS:"checkout.example",NIXASOFT_SILVER_PG_1_STATUS_SERVICE:"Silver-1"};
   const policyEnv={PAYTEAM_PG1_CALLBACK_PRICING:"true",PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED:"true",
     PAYTEAM_PG1_CORPORATE_SUBTYPES:"business,commercial",PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED:"true",
-    PAYTEAM_PG1_PROVIDER_MODE_MAP:"{}",NIXASOFT_SILVER_PG_1_CALLBACK_AUTH_CONFIRMED:"true",
-    NIXASOFT_SILVER_PG_1_CALLBACK_SECRET:"synthetic-test-secret-not-a-real-key-123",
+    PAYTEAM_PG1_PROVIDER_MODE_MAP:"{}",
     NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED:"true",PAYTEAM_PG1_MIN_AMOUNT:"100",PAYTEAM_PG1_MAX_AMOUNT:"5000",PAYTEAM_PG1_T1_MIN_DELAY_HOURS:"24"};
-  const callback={requestId,orderId,status:"SUCCESS",amount:"1001.00",charges:"3.00",settlementAmount:"998.00",
-    utr:"UTR-TEST",paymentMode:"CARD",network:"VISA",subtype:"consumer"};
   for (const [settlementType,expectedStatus] of [["INSTANT","SETTLED"],["T_PLUS_1","AWAITING_RELEASE"]]) {
-    const callbackEvents=[];
+    const statusDetails={};
     const f=fixture({gatewayCode:"SILVER_PG_1",settings,policyEnv,hostedOperators,differingRates:true,
-      paymentMode:"CARD",settlementAmount:"998.00",callbackEvents});
+      paymentMode:"CARD",settlementAmount:"998.00",statusDetails});
     const quote=await f.service.preview({userId,amount:"1001.00",settlementType});
     assert.notEqual(quote.methods[0].walletCredit,quote.methods[1].walletCredit);
     const order=await f.service.initiate({userId,amount:"1001.00",settlementType,idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
@@ -779,7 +771,7 @@ test("Silver 1 callback evidence chooses original card pricing and settles exact
     assert.equal(f.state().payment.calculation_snapshot.callbackOperatorPricing,true);
     await assert.rejects(f.service.refresh({userId,requestId}),{code:"PG5_RECONCILIATION_REQUIRED"});
     assert.equal(f.state().ledger.length,0);assert.equal(f.state().coins.length,0);
-    callbackEvents.push(callback);
+    Object.assign(statusDetails,{payment_mode:"CARD",network:"VISA",subtype:"consumer"});
     const paid=await f.service.refresh({userId,requestId});
     assert.equal(paid.status,"SUCCESS");assert.equal(paid.paymentMethod,"VISA");assert.equal(paid.settlementStatus,expectedStatus);
     assert.equal(paid.walletCredit,quote.methods[1].walletCredit);

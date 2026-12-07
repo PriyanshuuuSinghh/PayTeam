@@ -200,10 +200,14 @@ function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globa
     // Exact enum is a provisional policy pending provider confirmation.
     // Any unknown spelling/code must remain unresolved, never imply success.
     if (!STATUSES.has(body.status)) fail("STATUS_UNCONFIRMED");
+    const methodDetails = profile.prefix === "PG1" && body.payment_mode != null ? {
+      paymentMode: optionalText(body.payment_mode,64), network: optionalText(body.network,64), subtype: optionalText(body.subtype,64),
+    } : null;
     return {
       requestId: reference, orderId: verifiedOrder, amount: payable, status: body.status,
       charges: optionalMoney(body.charges), settlementAmount: optionalMoney(body.settlement_amount),
       utr: optionalText(body.utr), paymentMode: optionalText(body.mode, 64),
+      ...(methodDetails ? { methodDetails } : {}),
     };
   }
   return Object.freeze({ assertReady, assertInitiationReady, validateCheckoutUrl, initiate, checkStatus });

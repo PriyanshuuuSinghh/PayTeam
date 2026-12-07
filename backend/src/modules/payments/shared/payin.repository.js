@@ -8,7 +8,7 @@ import { availableFunding, finishInstant, recordT1Funding, validateFundingRefere
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "../payinGateways.js";
 import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
-import { verifiedPg1CallbackOperator } from "../pg1/pg1.callback.js";
+import { verifiedPg1StatusOperator } from "../pg1/pg1.callback.js";
 
 const GATEWAY = "SILVER_PG_5";
 const PROVIDER_SETTLEMENT_POLICY = "PG5_PROVIDER_SETTLED_V1";
@@ -215,7 +215,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         if (!methods.every(method => signature(method) === signature(methods[0]))) throw pricingChanged();
       }
       return { settlementType, methods, uniformPricing: Boolean(checkoutPolicy.uniformOperatorCodes),
-        ...(deferred ? { verificationPending: true } : {}),
+        ...(deferred || checkoutPolicy.verificationPending ? { verificationPending: true } : {}),
         minimum: formatPaise(checkoutPolicy.minimumPaise), maximum: formatPaise(checkoutPolicy.maximumPaise) };
     }
     assertUniformPricing(methods, checkoutPolicy);
@@ -226,7 +226,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
       currency: "INR", requestedAmount: formatPaise(amountPaise), totalCustomerPayable: formatPaise(amountPaise), methods,
       modeMappings: checkoutPolicy.modeMappings, t1MinimumDelayHours: T1_DELAY_HOURS,
       ...(deferred ? { deferredMethodVerification: true } : {}),
-      ...(checkoutPolicy.callbackOperatorPricing ? { callbackOperatorPricing: true, corporateSubtypes: checkoutPolicy.corporateSubtypes } : {}),
+      ...(checkoutPolicy.callbackOperatorPricing ? { callbackOperatorPricing: true, corporateSubtypes: checkoutPolicy.corporateSubtypes, verificationPending: checkoutPolicy.verificationPending } : {}),
       ...(checkoutPolicy.uniformOperatorCodes ? { uniformOperatorCodes: checkoutPolicy.uniformOperatorCodes } : {}),
       reservedPaise: "0" };
   }
@@ -457,7 +457,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
             catch { /* Unconfirmed mode policy: retain pending order. */ }
           }
           const operator = hosted.callbackOperatorPricing === true
-            ? (GATEWAY === "SILVER_PG_1" ? await verifiedPg1CallbackOperator(connection,row,evidence,hosted) : null)
+            ? (GATEWAY === "SILVER_PG_1" ? verifiedPg1StatusOperator(evidence,hosted) : null)
             : evidence.paymentMode;
           const method = resolveVerifiedMethod(hosted, operator, confirmedPolicy);
           const providerSettled = isProviderSettled(hosted);

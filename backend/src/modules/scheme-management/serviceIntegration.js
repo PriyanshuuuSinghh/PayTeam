@@ -22,7 +22,8 @@ function pricingPreparationAllowed(gatewayCode, gatewayEnabled, env = process.en
 // their existing technical switches. Activation requires provider approval.
 function silver1ActivationReady(gatewayEnabled, env = process.env) {
   return (gatewayEnabled === 0 || gatewayEnabled === "0") &&
-    env.NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED === "true" &&
+    (env.NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED === "true" ||
+      (env.APP_ENV === "development" && (env.NODE_ENV === undefined || env.NODE_ENV === "development") && env.PAYTEAM_PG1_CALLBACK_PRICING === "true")) &&
     independentGatewayReady("SILVER_PG_1", env);
 }
 
