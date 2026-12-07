@@ -126,7 +126,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
       console.error("[PayTeam pay-in initiation]", { gatewayCode: GATEWAY,
         requestId: creation.payment.request_id, stage, code,
-        ...(["SilverPg5Error", "NixaPayinError", "SilverPg2Error"].includes(error?.name) ? error.details : {}),
+        ...(["SilverPg5Error", "NixaPayinError", "SilverPg2Error", "SilverPg1Error"].includes(error?.name) ? error.details : {}),
       });
       // Order was committed before the network call. Never automatically re-send
       // an ambiguous initiation; an order may already exist at NixaSoft.

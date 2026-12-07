@@ -69,8 +69,10 @@ function providerDetails(httpStatus, body) {
     [/amount|limit/i, "AMOUNT_REJECTED"],
     [/service|gateway/i, "SERVICE_REJECTED"],
   ];
-  const reason = patterns.find(([pattern]) => pattern.test(message))?.[1] ?? "UNCLASSIFIED_PROVIDER_RESPONSE";
-  return { httpStatus, providerStatus, reason };
+  const reason = patterns.find(([pattern]) => pattern.test(message))?.[1] ??
+    (/certificate.*expired/i.test(message) ? "CERT_HAS_EXPIRED" : "UNCLASSIFIED_PROVIDER_RESPONSE");
+  const minimum = message.match(/\b(?:amount(?: field)? must be at least|minimum(?: transaction)? amount(?: is|:)?)[ \t]+(?:INR\s*|₹\s*)?(\d{1,10}(?:\.\d{1,2})?)\b/i)?.[1];
+  return { httpStatus, providerStatus, reason, ...(reason === "AMOUNT_REJECTED" && minimum ? { minimumAmount: minimum } : {}) };
 }
 
 function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
