@@ -1,6 +1,7 @@
 import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
+import { pg1CallbackAuthReady } from "../pg1/pg1.callback.js";
 
 const HOSTED_POLICY = "PG5_HOSTED_METHODS_V2";
 const LEGACY_HOSTED_POLICY = "PG5_HOSTED_METHODS_INITIATION_V1";
@@ -44,6 +45,21 @@ function assertSilverSettlementContract(gatewayCode, env) {
   }
 }
 function readGatewayCheckoutPolicy(gatewayCode, env, policyEnv) {
+  if (gatewayCode === "SILVER_PG_1" && env.PAYTEAM_PG1_CALLBACK_PRICING === "true") {
+    // The merchant must confirm this exact callback contract, authentication,
+    // Corporate subtype rule and that unpriced methods are disabled at checkout.
+    if (!pg1CallbackAuthReady(env) || env.NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED !== "true" ||
+        env.PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED !== "true" ||
+        env.PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED !== "true" ||
+        (policyEnv.PAYTEAM_PG5_UNIFORM_OPERATOR_CODES || "").trim() ||
+        (policyEnv.PAYTEAM_PG5_PROVIDER_MODE_MAP || "").trim() !== "{}") throw unavailable();
+    const corporateSubtypes = (env.PAYTEAM_PG1_CORPORATE_SUBTYPES || "").split(",").map(x=>x.trim()).filter(Boolean).sort();
+    if (corporateSubtypes.length !== 2 || corporateSubtypes[0] !== "business" || corporateSubtypes[1] !== "commercial") throw unavailable();
+    // These are internal operator codes, never assumed provider mode strings.
+    const policy = readCheckoutPolicy({...policyEnv,
+      PAYTEAM_PG5_PROVIDER_MODE_MAP:JSON.stringify(Object.fromEntries(PAYIN_OPERATOR_CODES.map(code=>[code,code])))});
+    return {...policy,callbackOperatorPricing:true,corporateSubtypes};
+  }
   if (gatewayCode !== "PREMIUM_PG_3" || !premiumDevelopmentCheckout(env)) {
     const policy = readCheckoutPolicy(policyEnv);
     assertSilverSettlementContract(gatewayCode, env);

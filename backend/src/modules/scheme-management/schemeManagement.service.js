@@ -10,7 +10,7 @@ import { parseAddMoneyConfiguration } from "./addMoneyConfiguration.validator.js
 import { createAddMoneyConfigurationRepository } from "./addMoneyConfiguration.repository.js";
 import { createAddMoneyCalculationService } from "./addMoneyCalculation.service.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
-import { isConfirmedPg5Operator, readCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
+import { isConfirmedPg5Operator, readCheckoutPolicy, readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 import { getPayinGateway, payinPolicyEnv, gatewayCodes, independentGatewayReady } from "../payments/payinGateways.js";
 import { transitionPayinOperators, standardPayinGroups } from "./payinOperatorTransition.js";
@@ -655,7 +655,7 @@ async function validateServiceEnable(connection, versionId, serviceId, code, cat
   }
   const profile = getPayinGateway(verifiedGatewayCode(code));
   if (profile && profile.service === code && !integration.pricingPreparationAllowed) {
-    assertMappedMethods(approved.map(operator => ({ operator: { code: operator.code } })), readCheckoutPolicy(payinPolicyEnv(profile.code)));
+    assertMappedMethods(approved.map(operator => ({ operator: { code: operator.code } })), readGatewayCheckoutPolicy(profile.code, process.env, payinPolicyEnv(profile.code)));
   }
   approved.forEach(({ pricing }) => parsePricing(pricing));
 }
@@ -787,7 +787,7 @@ async function validatePricingPublication(connection, schemeId, versionId) {
         if (integration.pricingPreparationAllowed) continue;
       }
       let policy;
-      try { policy = readCheckoutPolicy(payinPolicyEnv(gatewayCode)); }
+      try { policy = readGatewayCheckoutPolicy(gatewayCode, process.env, payinPolicyEnv(gatewayCode)); }
       catch { throw new ApiError(409, "Confirm the " + profile.service + " payment method configuration before publication"); }
       assertMappedMethods(methods.map(row => ({ operator: { code: row.operatorCode } })), policy);
     }

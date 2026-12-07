@@ -1,6 +1,6 @@
 import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
 import { getPayinGateway, gatewayReady, payinPolicyEnv } from "../payments/payinGateways.js";
-import { readCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
+import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { parseActivePricing } from "./schemePricing.validator.js";
 import ApiError from "../../utils/ApiError.js";
 import { pricingPreparationAllowed, silver1ActivationReady } from "./serviceIntegration.js";
@@ -55,7 +55,7 @@ export async function transitionPayinOperators(connection, code, { apply = false
   if (!preparation) {
     if ((!activating && Number(gateway.enabled) !== 1) || !gatewayReady(code)) blockers.push("Gateway runtime is not ready; verify its existing provider configuration");
     try {
-      const policy = readCheckoutPolicy(payinPolicyEnv(code));
+      const policy = readGatewayCheckoutPolicy(code, process.env, payinPolicyEnv(code));
       if (policy.uniformOperatorCodes) throw new Error("Uniform pricing is not allowed for this transition");
       assertMappedMethods(selected.map(row => ({ operator: { code: row.code } })), policy);
     } catch {

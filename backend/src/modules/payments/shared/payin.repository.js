@@ -8,6 +8,7 @@ import { availableFunding, finishInstant, recordT1Funding, validateFundingRefere
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "../payinGateways.js";
 import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
+import { verifiedPg1CallbackOperator } from "../pg1/pg1.callback.js";
 
 const GATEWAY = "SILVER_PG_5";
 const PROVIDER_SETTLEMENT_POLICY = "PG5_PROVIDER_SETTLED_V1";
@@ -225,6 +226,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
       currency: "INR", requestedAmount: formatPaise(amountPaise), totalCustomerPayable: formatPaise(amountPaise), methods,
       modeMappings: checkoutPolicy.modeMappings, t1MinimumDelayHours: T1_DELAY_HOURS,
       ...(deferred ? { deferredMethodVerification: true } : {}),
+      ...(checkoutPolicy.callbackOperatorPricing ? { callbackOperatorPricing: true, corporateSubtypes: checkoutPolicy.corporateSubtypes } : {}),
       ...(checkoutPolicy.uniformOperatorCodes ? { uniformOperatorCodes: checkoutPolicy.uniformOperatorCodes } : {}),
       reservedPaise: "0" };
   }
@@ -454,7 +456,10 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
             try { confirmedPolicy = readCheckoutPolicy(payinPolicyEnv(GATEWAY, env)); }
             catch { /* Unconfirmed mode policy: retain pending order. */ }
           }
-          const method = resolveVerifiedMethod(hosted, evidence.paymentMode, confirmedPolicy);
+          const operator = hosted.callbackOperatorPricing === true
+            ? (GATEWAY === "SILVER_PG_1" ? await verifiedPg1CallbackOperator(connection,row,evidence,hosted) : null)
+            : evidence.paymentMode;
+          const method = resolveVerifiedMethod(hosted, operator, confirmedPolicy);
           const providerSettled = isProviderSettled(hosted);
           // A SUCCESS response alone must still match the immutable pricing and cover the net credit.
           // Invalid or incomplete evidence leaves a new order pending for reconciliation/retry.

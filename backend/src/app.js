@@ -10,6 +10,7 @@ import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
 import { createSilverPg5Router } from "./modules/payments/shared/payin.routes.js";
+import { createPg1CallbackRouter } from "./modules/payments/pg1/pg1.callback.routes.js";
 import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
@@ -62,11 +63,13 @@ app.use("/api/kyc", kycRoutes);
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
+// Receipt is authenticated independently of the customer JWT. Keep accepting
+// callbacks for outstanding payments even when new checkout is disabled.
+app.use("/api/payments/callbacks", createPg1CallbackRouter());
 // Explicit opt-in. Provider initiation has its own separate readiness checks.
 if (payinRoutesEnabled()) {
   app.use("/api/payments", createSilverPg5Router());
 }
-// No public PG callback until its transport, authentication and retry contract is confirmed.
 
 app.use(notFound);
 app.use(errorHandler);
