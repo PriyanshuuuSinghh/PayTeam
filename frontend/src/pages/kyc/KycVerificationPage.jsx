@@ -7,7 +7,6 @@ import {
   Camera,
   Send,
   ChevronRight,
-  ChevronLeft,
   RefreshCw,
   Smartphone,
   FileSignature,
@@ -1067,17 +1066,6 @@ export function KycVerificationPage() {
     // No client-only completion fallback. The backend must confirm every step.
   };
 
-  const handlePrevStep = () => {
-    if (bankRequestRef.current || panLoading) return;
-    if (isRestartFlow && currentStep <= 5) {
-      toast.info("Steps 1–4 remain verified. Restart continues at Step 5.");
-      return;
-    }
-    if (currentStep > 1) {
-      setCurrentStep((prev) => prev - 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
 
   const handleSelectStep = (stepId) => {
     if (bankRequestRef.current || panLoading) return;
@@ -1192,7 +1180,7 @@ export function KycVerificationPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
+    <div className="pk-kyc-page min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
       <header className="pk-page-head"><div><span className="pk-eyebrow">PAYTEAM / IDENTITY</span><h1>Complete your KYC</h1><p>Complete all seven steps for review. Payment access remains locked until approval and eligibility checks.{capabilities.aadhaar && " Live-provider testing is enabled."}</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
 
       <div className="pk-layout">
@@ -1250,11 +1238,6 @@ export function KycVerificationPage() {
                 onVerify={handleVerifyStep1Otp}
                 isVerifying={isVerifyingStep1Otp}
                 error={step1OtpError}
-                onBack={() => {
-                  setStep1OtpPhase(false);
-                  setStep1OtpError("");
-                  setStep1OtpValue(["", "", "", "", "", ""]);
-                }}
               />
             )}
 
@@ -1330,8 +1313,7 @@ export function KycVerificationPage() {
                   formData={formData}
                   onFileUpload={handleFileUpload}
                   onNext={handleNextStep}
-                  onPrev={isRestartFlow ? undefined : handlePrevStep}
-                  isSavingStep={isSavingStep}
+                    isSavingStep={isSavingStep}
                   uploadStates={uploadStates}
                 />
               </Suspense>
@@ -1364,17 +1346,7 @@ export function KycVerificationPage() {
           {/* Stepper Footer Controls */}
           {!isSubmitted && currentStep !== 5 && currentStep !== 6 && !step1OtpPhase && (
             <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={handlePrevStep}
-                disabled={currentStep === 1 || isSavingStep || panLoading}
-                className="flex items-center space-x-2 text-xs font-medium text-slate-700 hover:text-slate-900 px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer shadow-xs"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Previous Step</span>
-              </button>
-
-              <div className="flex items-center space-x-3">
+              <div className="flex items-center justify-end space-x-3">
                 {currentStep < 7 ? (
                   <button
                     type="button"

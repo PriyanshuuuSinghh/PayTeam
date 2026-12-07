@@ -79,6 +79,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   const activeRole = adminPath === "/admin/users" && permittedRoles.find(role => String(role.id) === roleId);
   const searchHint = admin ? "Find a customer directory, service or page…" : "Find a service, payment or page…";
   const overview = location.pathname === base + "/dashboard";
+  const customerKycPage = !admin && (location.pathname === "/kyc" || location.pathname === "/user/kyc" || location.pathname.startsWith("/user/kyc/"));
   const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
   const backDestination = admin
     ? (normalizedPath.startsWith("/admin/users/") ? "/admin/users"
@@ -227,7 +228,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   </button>;
   const compactClass = collapsed ? " gw-compact" : "";
   const workspace = <>
-      <aside className="gw-sidebar">
+      {!customerKycPage && <aside className="gw-sidebar">
         {admin && <div className="gw-admin-sidebar-top">
           {brand}
           <button type="button" className="gw-chip gw-admin-collapse" aria-label={collapseLabel} title={collapseLabel}
@@ -264,9 +265,9 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
           }}>
             {collapsed ? <PanelLeftOpen size={17}/> : <ChevronLeft size={17}/>}<span className="gw-nav-label">Collapse</span>
           </button>}
-      </aside>
+      </aside>}
       <header className="gw-header">
-        <button className="gw-round gw-menu" aria-label="Open navigation" onClick={() => setDialog("nav")}><Menu/></button>
+        {!customerKycPage && <button className="gw-round gw-menu" aria-label="Open navigation" onClick={() => setDialog("nav")}><Menu/></button>}
         {brand}
         <button className="gw-search" aria-label={"Search workspace. " + searchHint} onClick={openSearch}><i className="gw-orb"/><span>{searchHint}</span><Search size={21}/></button>
         <div className="gw-actions"><button className="gw-round" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>{theme === "dark" ? <Sun/> : <Moon/>}</button>
@@ -275,7 +276,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
       </header>
       <main className="gw-main" id="workspace-main" ref={mainRef}>
         {admin ? <div className={overview ? "gw-overview" : "gw-internal"}>
-          {backDestination && <Link className="gw-page-back group" to={backDestination}>
+          {!customerKycPage && backDestination && <Link className="gw-page-back group" to={backDestination}>
             <span className="gw-page-back__label">Back</span>
             <span className="gw-page-back__icon" aria-hidden="true"><ArrowLeft size={16}/></span>
           </Link>}
@@ -285,15 +286,15 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
         <motion.div key={location.pathname} className={overview ? "gw-overview" : "gw-internal"}
           initial={reduced ? false : { opacity: 0, filter: "blur(3px)" }} animate={{ opacity: 1, filter: "none", transition: { duration: .32 } }}
           exit={{ opacity: 0, transition: { duration: reduced ? 0 : .14 } }} style={{ filter: "none" }}
-        >{backDestination && <Link className="gw-page-back group" to={backDestination}>
+        >{!customerKycPage && backDestination && <Link className="gw-page-back group" to={backDestination}>
             <span className="gw-page-back__label">Back</span>
             <span className="gw-page-back__icon" aria-hidden="true"><ArrowLeft size={16}/></span>
           </Link>}{children}</motion.div></AnimatePresence>}
       </main>
   </>;
-  return <MotionConfig reducedMotion="user"><div className={admin ? "gw gw-admin-shell" + compactClass : "gw"} data-theme={theme}>
-    {admin ? workspace : <div className={"gw-frame" + compactClass}>{workspace}</div>}
-    <AnimatePresence>{dialog === "nav" && <WorkspaceDialog key="nav" title="Navigation" drawer close={() => setDialog("")}>
+  return <MotionConfig reducedMotion="user"><div className={(admin ? "gw gw-admin-shell" + compactClass : customerKycPage ? "gw gw-kyc-shell" : "gw")} data-theme={theme}>
+    {admin ? workspace : <div className={(customerKycPage ? "gw-frame gw-kyc-frame" : "gw-frame" + compactClass)}>{workspace}</div>}
+    <AnimatePresence>{dialog === "nav" && !customerKycPage && <WorkspaceDialog key="nav" title="Navigation" drawer close={() => setDialog("")}>
       {nav(true)}
       {admin && <div className="gw-admin-sidebar-footer">{adminSignOut}</div>}
     </WorkspaceDialog>}
