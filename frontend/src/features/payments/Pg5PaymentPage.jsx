@@ -163,6 +163,8 @@ function PaymentWorkspace({ owner }) {
   const [gatewayCode, setGatewayCode] = useState("");
   const [choosingGateway, setChoosingGateway] = useState(true);
   const stepHeading = useRef(null);
+  const paymentWorkspace = useRef(null);
+  const previousStep = useRef(null);
   const selectedGateway = gateways?.find(item => item.gatewayCode === gatewayCode && item.available !== false);
   const selectedMode = selectedGateway?.modes.find(mode => mode.settlementType === settlementType);
   const [suggestions, setSuggestions] = useState([]);
@@ -431,9 +433,18 @@ function PaymentWorkspace({ owner }) {
   const step = paymentFlowStep({ choosingGateway, selectedGateway, selectedMode, quote });
   const locked = busy || ratesRefreshing;
   useEffect(() => {
-    if (showTopup && step > 1) stepHeading.current?.focus({ preventScroll: true });
+    if (!showTopup) { previousStep.current = null; return; }
+    const changed = previousStep.current !== null && previousStep.current !== step;
+    previousStep.current = step;
+    if (!changed) return;
+    // The dashboard scrolls inside the workspace. Reset both the workspace
+    // and any outer scroll container when entering a new payment step.
+    const frame = paymentWorkspace.current?.closest(".gw-main");
+    if (frame) frame.scrollTop = 0;
+    paymentWorkspace.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    stepHeading.current?.focus({ preventScroll: true });
   }, [showTopup, step]);
-  return <div className={`pt-pay-workspace${showTopup ? " pt-pay-wizard" : ""}`}>
+  return <div ref={paymentWorkspace} className={`pt-pay-workspace${showTopup ? " pt-pay-wizard" : ""}`} data-step={showTopup ? step : undefined}>
     <header className="ptg-panel pt-pay-header">
       <div><Link className="pt-pay-back" to="/user/dashboard">← Dashboard</Link>
         <div className="pt-pay-eyebrow">PAYTEAM / WALLET</div><h1>{title}</h1>
@@ -498,7 +509,7 @@ function PaymentWorkspace({ owner }) {
       </nav>
       {ratesNotice && <p className="pt-pay-note" role="status">{ratesNotice}</p>}
       {step === 1 ? (
-      <section className="ptg-panel pt-pay-gateway-panel" aria-label="Payment gateways" aria-busy={ratesRefreshing}>
+      <section key="gateway-step" className="ptg-panel pt-pay-gateway-panel pt-pay-step-enter" aria-label="Payment gateways" aria-busy={ratesRefreshing}>
         <div className="pt-pay-gateway-heading">
           <div><h2 ref={stepHeading} tabIndex={-1}>Choose a payment gateway</h2><p className="pt-pay-muted">Compare published charges and choose a service to continue.</p></div>
           <button type="button" className="pt-pay-refresh-link" disabled={busy || ratesRefreshing} onClick={() => refreshRates.current?.()}>{ratesRefreshing ? "Refreshing…" : "Refresh charges"}</button>
@@ -525,7 +536,7 @@ function PaymentWorkspace({ owner }) {
         {gateways?.some(gateway => gateway.available !== false && gateway.modes.length) && <p className="pt-pay-muted pt-pay-card-footnote">T+1: service charge only. Instant: service charge + instant charge.</p>}
       </section>
       ) : step === 2 ? (
-        <section className="ptg-panel pt-pay-checkout-panel pt-pay-amount-step" aria-label="Loading type and amount" aria-busy={locked}>
+        <section key="amount-step" className="ptg-panel pt-pay-checkout-panel pt-pay-amount-step pt-pay-step-enter" aria-label="Loading type and amount" aria-busy={locked}>
           <div className="pt-pay-wizard-backline">
             <button type="button" className="pt-pay-refresh-link" disabled={locked} onClick={editGateway}>← Change gateway</button>
             <span className="pt-pay-muted">Step 2 of 3</span>
@@ -559,25 +570,36 @@ function PaymentWorkspace({ owner }) {
           <button type="button" className="pt-pay-primary pt-pay-compact-pay" disabled={locked || !selectedMode || !amountAllowed || isRoundAmount(amount)} onClick={review}>{busy ? "Checking charges…" : "Review charges →"}</button>
         </section>
       ) : (
-        <section className="ptg-panel pt-pay-checkout-panel pt-pay-review-step" aria-label="Review payment" aria-busy={locked}>
+        <section key="review-step" className="ptg-panel pt-pay-checkout-panel pt-pay-review-step pt-pay-step-enter" aria-label="Review payment" aria-busy={locked}>
           <div className="pt-pay-wizard-backline">
             <button type="button" className="pt-pay-refresh-link" disabled={locked} onClick={editAmount}>← Edit amount</button>
             <span className="pt-pay-muted">Step 3 of 3</span>
           </div>
           <div className="pt-pay-selected-heading">
             <h2 ref={stepHeading} tabIndex={-1}>Review your payment</h2>
-            <p className="pt-pay-muted">Confirm the details before opening the payment gateway.</p>
+            <p className="pt-pay-muted">Confirm your selection and continue to secure checkout.</p>
           </div>
-          <dl className="pt-pay-card-summary pt-pay-review-meta"><div><dt>Gateway</dt><dd>{selectedGateway.name}</dd></div><div><dt>Loading type</dt><dd>{settlementType === "INSTANT" ? "Instant" : "T+1"}</dd></div></dl>
-          <div className="pt-pay-compact-total"><span>Final payable</span><strong>₹{quote.amount}</strong></div>
-          <div className="pt-pay-compact-breakdown">
-            <h3>Payment summary</h3>
-            <ReviewAmounts data={quote}/>
+          <div className="pt-pay-review-hero">
+            <div className="pt-pay-review-identity">
+              <span className="pt-pay-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg></span>
+              <div><span className="pt-pay-muted">Selected gateway</span><strong>{selectedGateway.name}</strong>
+                <span className="pt-pay-review-mode">{settlementType === "INSTANT" ? "Instant loading" : "T+1 loading"}</span></div>
+            </div>
+            <div className="pt-pay-review-action">
+              <button type="button" className="pt-pay-primary pt-pay-review-pay" aria-describedby={selectedMode.verificationPending ? "pt-pay-review-warning pt-pay-review-disclosure" : "pt-pay-review-disclosure"} disabled={locked || !selectedMode || !quote || !amountAllowed || isRoundAmount(amount)} onClick={pay}>{busy ? "Opening checkout…" : "Pay now · ₹" + quote.amount}<span aria-hidden="true">→</span></button>
+              <span className="pt-pay-secure-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg> Secure checkout</span>
+            </div>
           </div>
-          {selectedMode.verificationPending && <p className="pt-pay-note" role="status">Development checkout only. Do not complete a real payment until method verification is configured.</p>}
-          <button type="button" className="pt-pay-primary pt-pay-compact-pay" disabled={locked || !selectedMode || !quote || !amountAllowed || isRoundAmount(amount)} onClick={pay}>{busy ? "Preparing checkout…" : "Pay ₹" + quote.amount}</button>
-        <div className="pt-pay-compact-footer"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg> Secure checkout</span></div>
-
+          {selectedMode.verificationPending && <p id="pt-pay-review-warning" className="pt-pay-note pt-pay-review-warning" role="status">Development checkout only. Do not complete a real payment until method verification is configured.</p>}
+          <p id="pt-pay-review-disclosure" className="pt-pay-muted">{quote.uniformPricing ? "The same deductions apply to every checkout method." : "Charges and wallet credit depend on the payment method chosen at checkout."}</p>
+          <details className="pt-pay-review-disclosure" key={quote.pricingFingerprint ?? quote.amount}>
+            <summary>
+              <span className="pt-pay-disclosure-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
+              <span className="pt-pay-disclosure-copy"><strong>View payment charges</strong><small>Service fees, wallet credit and Coins</small></span>
+              <svg className="pt-pay-disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <div className="pt-pay-disclosure-body"><ReviewAmounts data={quote}/></div>
+          </details>
         </section>
       )}
 
