@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod } from "./checkoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod, readGatewayCheckoutPolicy } from "./checkoutPolicy.js";
 const env={PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED:"true",PAYTEAM_PG5_MIN_AMOUNT:"10",PAYTEAM_PG5_MAX_AMOUNT:"5000",PAYTEAM_PG5_T1_MIN_DELAY_HOURS:"24",PAYTEAM_PG5_PROVIDER_MODE_MAP:'{"actual-upi-mode":"UPI","actual-card-mode":"RUPAY"}'};
 const policy=readCheckoutPolicy(env);
 const methods=[{operator:{code:"UPI"},walletCredit:"98.00"},{operator:{code:"RUPAY"},walletCredit:"95.00"}];
@@ -70,4 +70,18 @@ test("uniform quote must cover all configured operators with identical economic 
     assert.throws(()=>assertUniformPricing(bad,uniformPolicy),{code:"PG5_UNIFORM_PRICING_MISMATCH"});
     assert.equal(resolveVerifiedMethod({...snapshot,methods:bad},"unknown"),null);
   }
+});
+
+
+test("Silver 1 callback pricing is gated by approved authentication, methods and settlement", () => {
+  const env={PAYTEAM_PG1_CALLBACK_PRICING:"true",PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED:"true",PAYTEAM_PG1_CORPORATE_SUBTYPES:"business,commercial",
+    PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED:"true",NIXASOFT_SILVER_PG_1_CALLBACK_AUTH_CONFIRMED:"true",
+    NIXASOFT_SILVER_PG_1_CALLBACK_SECRET:"synthetic-test-secret-not-a-real-key-123",NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED:"true"};
+  const policyEnv={PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED:"true",PAYTEAM_PG5_PROVIDER_MODE_MAP:"{}",PAYTEAM_PG5_MIN_AMOUNT:"100",PAYTEAM_PG5_MAX_AMOUNT:"5000",PAYTEAM_PG5_T1_MIN_DELAY_HOURS:"24"};
+  const policy=readGatewayCheckoutPolicy("SILVER_PG_1",env,policyEnv);
+  assert.equal(policy.callbackOperatorPricing,true);assert.equal(policy.modeMappings.length,5);
+  for(const key of ["PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED","PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED","NIXASOFT_SILVER_PG_1_CALLBACK_AUTH_CONFIRMED","NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED","NIXASOFT_SILVER_PG_1_CALLBACK_SECRET","PAYTEAM_PG1_CORPORATE_SUBTYPES"]) {
+    assert.throws(()=>readGatewayCheckoutPolicy("SILVER_PG_1",{...env,[key]:""},policyEnv),{code:"PG5_POLICY_UNAVAILABLE"});
+  }
+  assert.throws(()=>readGatewayCheckoutPolicy("SILVER_PG_2",env,policyEnv),{code:"PG5_POLICY_UNAVAILABLE"});
 });

@@ -76,6 +76,9 @@ export async function verifiedPg1CallbackOperator(connection, row, evidence, sna
       AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.status'))='SUCCESS'
     ORDER BY id LIMIT 101 FOR SHARE`,[row.id,row.request_id,evidence.orderId]);
   if (!events.length || events.length > 100 || !Array.isArray(snapshot.corporateSubtypes)) return null;
+  if (evidence.status !== "SUCCESS" || typeof evidence.charges !== "string" || typeof evidence.settlementAmount !== "string") return null;
+  const paise = value => BigInt(value.replace(".",""));
+  if (paise(evidence.charges) + paise(evidence.settlementAmount) !== paise(evidence.amount)) return null;
   const candidates = new Set();
   for (const event of events) {
     const p = typeof event.payload === "string" ? JSON.parse(event.payload) : event.payload;
@@ -86,8 +89,9 @@ export async function verifiedPg1CallbackOperator(connection, row, evidence, sna
     const operator = callbackOperator(p,snapshot.corporateSubtypes);
     if (!operator) return null;
     // Explicit contradictions in the independent status response fail closed.
-    if (evidence.paymentMode === "UPI" && operator !== "UPI" ||
-        ["CARD","CREDIT_CARD","DEBIT_CARD"].includes(evidence.paymentMode) && operator === "UPI" ||
+    if ((evidence.paymentMode === "UPI" && operator !== "UPI") ||
+        (["CARD","CREDIT_CARD","DEBIT_CARD"].includes(evidence.paymentMode) && operator === "UPI") ||
+        (networks.has(evidence.paymentMode) && p.network !== evidence.paymentMode) ||
         evidence.paymentMode === "NETBANKING") return null;
     candidates.add(operator);
   }
