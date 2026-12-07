@@ -132,3 +132,65 @@
   .pk-page-head { align-items: flex-start; }
 }
 .gw-kyc-shell .gw-internal { min-height: 100%; padding: 0; }
+
+
+/* Layout correction: keep the KYC workspace full-width and place the stepper
+   beside the active verification form, below the page heading. */
+.gw.gw-kyc-shell .gw-main,
+.gw.gw-kyc-shell .gw-main > .gw-internal {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+.gw.gw-kyc-shell .gw-main > .gw-internal {
+  display: block;
+}
+.gw.gw-kyc-shell .pk-kyc,
+.gw.gw-kyc-shell .pk-kyc-page {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+.gw.gw-kyc-shell .pk-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 16vw) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: start;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+.gw.gw-kyc-shell .pk-stepper {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  min-width: 0;
+}
+.gw.gw-kyc-shell .pk-form-card {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
+}
+.gw.gw-kyc-shell .pk-layout > .mt-8 {
+  grid-column: 2;
+  grid-row: 2;
+  margin-top: 0;
+}
+@media (max-width: 850px) {
+  .gw.gw-kyc-shell .pk-layout {
+    grid-template-columns: minmax(175px, 205px) minmax(0, 1fr);
+    gap: 9px;
+  }
+}
+@media (max-width: 650px) {
+  .gw.gw-kyc-shell .pk-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .gw.gw-kyc-shell .pk-stepper,
+  .gw.gw-kyc-shell .pk-form-card,
+  .gw.gw-kyc-shell .pk-layout > .mt-8 {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
