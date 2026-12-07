@@ -40,6 +40,7 @@ function fixture({ endpoint, enabled, missingPrice = false }) {
     if (sql.includes("FROM service_operators m")) return [mappings];
     if (sql.includes("FROM schemes s JOIN scheme_versions")) return [[{ schemeId: "1", schemeName: "Default", versionId: "24" }]];
     if (sql.includes("FROM scheme_operator_pricing")) return [pricing];
+    if (sql.startsWith("UPDATE payment_gateway_configs")) { writes.push({ sql, args }); return [{ affectedRows: 1 }]; }
     if (sql.startsWith("UPDATE service_operators")) { writes.push({ sql, args }); return [{ affectedRows: 1 }]; }
     assert.fail("Unexpected query: " + sql);
   } } };
@@ -97,4 +98,31 @@ test("Silver 1 catalogue activation with database checkout disabled cannot activ
   const {connection,writes}=fixture({endpoint:"nixa-silver-1",enabled:0});
   const result=await transitionPayinOperators(connection,"SILVER_PG_1",{apply:true});
   assert.equal(result.preparation,true);assert.equal(result.changed,true);assert.equal(writes.length,6);
+});
+
+
+test("reviewed Silver 1 publication activates only a verified provider with complete published pricing", async t => {
+  const env = { APP_ENV:"development", NODE_ENV:"development", PAYTEAM_PAYIN_ROUTES_ENABLED:"true",
+    NIXASOFT_SILVER_PG_1_ENABLED:"true", NIXASOFT_SILVER_PG_1_API_TOKEN:"synthetic-token",
+    NIXASOFT_SILVER_PG_1_STATUS_SERVICE:"Silver-1", NIXASOFT_SILVER_PG_1_CHECKOUT_ALLOWED_HOSTS:"checkout.test",
+    NIXASOFT_SILVER_PG_1_REDIRECT_URL:"http://localhost:5173/user/payments/invoice",
+    NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED:"true",
+    PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED:"true", PAYTEAM_PG1_UNIFORM_OPERATOR_CODES:"",
+    PAYTEAM_PG1_PROVIDER_MODE_MAP:JSON.stringify(Object.fromEntries(PAYIN_OPERATOR_CODES.map(code=>["synthetic-"+code,code]))),
+    PAYTEAM_PG1_MIN_AMOUNT:"100", PAYTEAM_PG1_MAX_AMOUNT:"5000", PAYTEAM_PG1_T1_MIN_DELAY_HOURS:"24" };
+  const old = Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
+  Object.assign(process.env,env);
+  t.after(()=>{for(const [key,value] of Object.entries(old)) {if(value===undefined) delete process.env[key]; else process.env[key]=value;}});
+  const noReview = fixture({endpoint:"nixa-silver-1",enabled:0});
+  assert.equal((await transitionPayinOperators(noReview.connection,"SILVER_PG_1",{apply:true})).activated,false);
+  assert.ok(noReview.writes.every(write=>!write.sql.includes("UPDATE payment_gateway_configs")));
+  const incomplete = fixture({endpoint:"nixa-silver-1",enabled:0,missingPrice:true});
+  assert.equal((await transitionPayinOperators(incomplete.connection,"SILVER_PG_1",{apply:true,activateSilver1:true})).activated,false);
+  assert.equal(incomplete.writes.length,0);
+  const ready = fixture({endpoint:"nixa-silver-1",enabled:0});
+  assert.equal((await transitionPayinOperators(ready.connection,"SILVER_PG_1",{apply:true,activateSilver1:true})).activated,true);
+  assert.equal(ready.writes.filter(write=>write.sql.includes("UPDATE payment_gateway_configs")).length,1);
+  process.env.NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED="false";
+  const unverified=fixture({endpoint:"nixa-silver-1",enabled:0});
+  assert.equal((await transitionPayinOperators(unverified.connection,"SILVER_PG_1",{apply:true,activateSilver1:true})).activated,false);
 });

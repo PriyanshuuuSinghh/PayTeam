@@ -353,6 +353,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         {review.isError && <div role="alert">{schemeManagerError(review.error)}{" "}
           {!retry && <button className="underline" type="button" onClick={() => review.refetch()}>Retry review</button>}</div>}
         {review.data && <><VersionChanges review={review.data} />
+          {review.data.gatewayActivation && <p className="scheme-manager__muted text-sm">Publishing will activate verified Silver 1 for eligible customers when all affected schemes are ready.</p>}
           {review.data.operatorTransition && <p className="scheme-manager__muted text-sm">The five standard methods will replace previous methods automatically when provider configuration and all affected published schemes are ready. Until then, current checkout methods are preserved.</p>}
           {review.data.cashbackTransitions?.length > 0 && <ul className="list-disc pl-5 text-sm">
             {review.data.cashbackTransitions.map(row => <li key={`${row.serviceId}:${row.operatorId}`}>

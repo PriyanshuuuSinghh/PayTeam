@@ -21,7 +21,7 @@ function pricingPreparationAllowed(gatewayCode, gatewayEnabled, env = process.en
 // Only Silver 1 is newly provisioned by this workflow. Other gateways retain
 // their existing technical switches. Activation requires provider approval.
 function silver1ActivationReady(gatewayEnabled, env = process.env) {
-  return Number(gatewayEnabled) === 0 &&
+  return (gatewayEnabled === 0 || gatewayEnabled === "0") &&
     env.NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED === "true" &&
     independentGatewayReady("SILVER_PG_1", env);
 }

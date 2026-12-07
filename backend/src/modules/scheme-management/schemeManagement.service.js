@@ -821,8 +821,8 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     return { ...context, blocker: "This pricing version is already published." };
   }
   const audit = await model.latestSchemeAudit(connection, schemeId);
-  return { ...context, operatorTransition: pendingGroups.length > 0,
-    token: revisionFor(schemeId, version.id, previous?.id ?? null, before, after, approvedRows, audit.revision, pendingGroups.map(({ code, activate }) => ({ code, activate })) ) };
+  return { ...context, operatorTransition: pendingGroups.length > 0, gatewayActivation: pendingGroups.some(group => group.activate),
+    token: revisionFor(schemeId, version.id, previous?.id ?? null, before, after, approvedRows, audit.revision, pendingGroups.map(({ code, activate }) => ({ code, activate }))) };
 }
 
 function legacyCashbackRows(before, after) {
