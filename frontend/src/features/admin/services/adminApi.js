@@ -133,6 +133,11 @@ export const updateBackendUser = async (id, userData) => {
   return response.data;
 };
 
+export const setBackendUserStatus = async (id, status) => {
+  const response = await api.patch(`/users/${id}/status`, { status });
+  return response.data;
+};
+
 export const resetBackendUserPassword = async (id, { newPassword, confirmPassword }) => {
   const response = await api.post(`/users/${id}/reset-password`, { newPassword, confirmPassword });
   return response.data;

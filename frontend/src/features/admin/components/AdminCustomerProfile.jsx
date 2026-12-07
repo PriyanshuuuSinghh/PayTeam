@@ -7,7 +7,7 @@ import {
   ChevronRight, CreditCard, FileCheck2, FileText, KeyRound,
   LockKeyhole, Mail, Phone, ShieldCheck, Wallet,
 } from "lucide-react";
-import { fetchBackendUserById, fetchCustomerSchemeResolution, updateBackendUser } from "../services/adminApi";
+import { fetchBackendUserById, fetchCustomerSchemeResolution, updateBackendUser, setBackendUserStatus } from "../services/adminApi";
 import { getAdminUserSelfie } from "../services/adminKycApi";
 import PasswordUpdateForm from "../../auth/components/PasswordUpdateForm";
 import SchemeAssignmentModal from "../modals/SchemeAssignmentModal";
@@ -70,6 +70,13 @@ export default function AdminCustomerProfile({ userId }) {
   const [editError, setEditError] = useState("");
   const [editForm, setEditForm] = useState({});
   const queryClient = useQueryClient();
+  const accountStatusMutation = useMutation({
+    mutationFn: (status) => setBackendUserStatus(userId, status),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["admin-directory", "profile", userId] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-directory"] });
+    },
+  });
   const updateProfile = useMutation({
     mutationFn: (fields) => updateBackendUser(userId, fields),
     onSuccess: async () => {
@@ -220,6 +227,14 @@ export default function AdminCustomerProfile({ userId }) {
           <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg"><div className="min-w-0"><p className="text-xs font-extrabold text-slate-800">Password reset</p><p className="mt-1 text-[11px] text-slate-500">Set a new password for this customer.</p></div><button type="button" className={softButton} onClick={() => setPasswordOpen((open) => !open)}><KeyRound className="size-4" />{passwordOpen ? "Close" : "Reset"}</button></div>
           {passwordOpen && <div className="mt-4 rounded-2xl border border-white/90 bg-white/75 p-4 shadow-sm backdrop-blur-lg"><PasswordUpdateForm targetUserId={profile.id} compact /></div>}
           <p className="mt-3 text-[10px] leading-5 text-slate-400">Existing passwords are never displayed. Additional session controls are not exposed by the current API.</p>
+          <div className={`mt-5 flex flex-col justify-between gap-4 rounded-2xl border p-4 shadow-sm backdrop-blur-lg sm:flex-row sm:items-center ${profile.status === "active" ? "border-rose-200/90 bg-gradient-to-br from-rose-50/85 to-white/75" : "border-emerald-200/90 bg-gradient-to-br from-emerald-50/85 to-white/75"}`}>
+            <div className="flex min-w-0 items-start gap-3">
+              <span className={`grid size-10 shrink-0 place-items-center rounded-xl border border-white/90 bg-white/75 shadow-sm ${profile.status === "active" ? "text-rose-600" : "text-emerald-700"}`}><LockKeyhole className="size-5" /></span>
+              <div className="min-w-0"><p className="text-sm font-extrabold text-slate-900">Account actions</p><p className="mt-1 max-w-3xl text-[11px] leading-5 text-slate-600">Manage this customer’s account status. Deactivation blocks sign-in; customer, KYC, wallet and transaction records are retained.</p></div>
+            </div>
+            <button type="button" className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white/80 px-4 py-2.5 text-xs font-extrabold shadow-[0_6px_18px_rgba(45,91,157,0.10)] backdrop-blur-xl transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${profile.status === "active" ? "border-rose-300 text-rose-700 hover:border-rose-400 hover:bg-rose-50 focus-visible:outline-rose-600" : "border-emerald-300 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50 focus-visible:outline-emerald-600"}`} disabled={accountStatusMutation.isPending || profile.status === "blocked"} onClick={() => { const nextStatus = profile.status === "active" ? "inactive" : "active"; const action = nextStatus === "inactive" ? "deactivate" : "reactivate"; if (window.confirm(`Are you sure you want to ${action} ${profile.name || "this customer"}? ${nextStatus === "inactive" ? "They will be signed out and unable to sign in until reactivated." : "They will be able to sign in again."}`)) accountStatusMutation.mutate(nextStatus); }}>{accountStatusMutation.isPending ? "Updating…" : profile.status === "active" ? "Deactivate account" : profile.status === "inactive" ? "Reactivate account" : "Account blocked"}</button>
+          </div>
+          {accountStatusMutation.isError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{accountStatusMutation.error?.response?.data?.message || "Unable to update account status."}</p>}
         </section>)}
       {activeTab === "wallet" && (<section id="profile-wallet" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-3"><div><p className={eyebrow}>Funds and controls</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">Wallet management</h2><p className="mt-1 text-xs text-slate-500">Review wallet funds and apply controlled restrictions.</p></div><span className="grid size-10 place-items-center rounded-xl bg-cyan-50 text-cyan-700"><Wallet className="size-5" /></span></div>
