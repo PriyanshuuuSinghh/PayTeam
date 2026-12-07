@@ -194,3 +194,83 @@
     grid-row: auto;
   }
 }
+
+
+/* Approved KYC mockup layout: persistent left stepper, heading and active form on the right. */
+.gw.gw-kyc-shell .gw-main > .gw-internal {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+.gw.gw-kyc-shell .gw-main {
+  min-width: 0;
+}
+.gw.gw-kyc-shell .pk-kyc-page {
+  display: grid;
+  grid-template-columns: minmax(220px, 16vw) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  max-width: none;
+  padding: 0;
+  margin: 0;
+}
+.gw.gw-kyc-shell .pk-page-head {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  padding: 2px 3px 8px;
+}
+.gw.gw-kyc-shell .pk-layout {
+  display: contents;
+}
+.gw.gw-kyc-shell .pk-stepper {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.gw.gw-kyc-shell .pk-form-card {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  width: 100%;
+  min-width: 0;
+}
+.gw.gw-kyc-shell .pk-layout > .mt-8 {
+  grid-column: 2;
+  grid-row: 3;
+  margin-top: 0;
+}
+@media (max-width: 850px) and (min-width: 651px) {
+  .gw.gw-kyc-shell .pk-kyc-page {
+    grid-template-columns: minmax(185px, 220px) minmax(0, 1fr);
+    gap: 9px;
+  }
+}
+@media (max-width: 650px) {
+  .gw.gw-kyc-shell .pk-kyc-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    gap: 10px;
+  }
+  .gw.gw-kyc-shell .pk-page-head,
+  .gw.gw-kyc-shell .pk-stepper,
+  .gw.gw-kyc-shell .pk-form-card,
+  .gw.gw-kyc-shell .pk-layout > .mt-8 {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .gw.gw-kyc-shell .pk-layout {
+    display: contents;
+  }
+  .gw.gw-kyc-shell .pk-stepper {
+    height: auto;
+  }
+}
