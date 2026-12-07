@@ -3,11 +3,12 @@ import { getPayinGateway, gatewayReady, payinPolicyEnv } from "../payments/payin
 import { readCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { parseActivePricing } from "./schemePricing.validator.js";
 import ApiError from "../../utils/ApiError.js";
-import { pricingPreparationAllowed } from "./serviceIntegration.js";
+import { pricingPreparationAllowed, silver1ActivationReady } from "./serviceIntegration.js";
 
 // Caller owns the transaction. Recheck every affected published scheme before
-// changing the global service mappings. Never activate the gateway itself.
-export async function transitionPayinOperators(connection, code, { apply = false } = {}) {
+// changing the global service mappings. Only an explicitly reviewed admin
+// publication may activate a fully verified, newly provisioned Silver 1.
+export async function transitionPayinOperators(connection, code, { apply = false, activateSilver1 = false } = {}) {
   const profile = getPayinGateway(code);
   if (!profile) throw new ApiError(400, "Unsupported pay-in gateway");
   const [[service]] = await connection.execute(
@@ -49,9 +50,10 @@ export async function transitionPayinOperators(connection, code, { apply = false
     }
   }
   // Staged mappings do not activate checkout or permit wallet credit.
-  const preparation = pricingPreparationAllowed(code, gateway.enabled);
+  const activating = activateSilver1 && code === "SILVER_PG_1" && silver1ActivationReady(gateway.enabled);
+  const preparation = !activating && pricingPreparationAllowed(code, gateway.enabled);
   if (!preparation) {
-    if (Number(gateway.enabled) !== 1 || !gatewayReady(code)) blockers.push("Gateway runtime is not ready; verify its existing provider configuration");
+    if ((!activating && Number(gateway.enabled) !== 1) || !gatewayReady(code)) blockers.push("Gateway runtime is not ready; verify its existing provider configuration");
     try {
       const policy = readCheckoutPolicy(payinPolicyEnv(code));
       if (policy.uniformOperatorCodes) throw new Error("Uniform pricing is not allowed for this transition");
@@ -74,7 +76,15 @@ export async function transitionPayinOperators(connection, code, { apply = false
       }
     }
   }
-  return { gatewayCode: code, preparation, blockers, report, plan, versions, changed: Boolean(apply && !blockers.length && changed) };
+  if (activating && apply && !blockers.length) {
+    const [result] = await connection.execute(
+      "UPDATE payment_gateway_configs SET enabled = 1 WHERE gateway_code = ? AND endpoint_suffix = ? AND enabled = 0",
+      [code, profile.endpoint]);
+    if (result.affectedRows !== 1) throw new ApiError(409, "Gateway configuration changed during activation");
+  }
+  return { gatewayCode: code, preparation, blockers, report, plan, versions,
+    activated: Boolean(activating && apply && !blockers.length),
+    changed: Boolean(apply && !blockers.length && changed) };
 }
 
 // The standard catalogue is independent of provider runtime configuration.

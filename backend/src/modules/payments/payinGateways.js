@@ -4,7 +4,8 @@ import { createSilverPg5Provider } from "./pg5/pg5.provider.js";
 import { createSilverPg2Provider } from "./pg2/pg2.provider.js";
 import { createSilverPg3Provider } from "./pg3/pg3.provider.js";
 import { createPremiumPg3Provider } from "./premium-pg3/premiumPg3.provider.js";
-import { readGatewayCheckoutPolicy } from "./shared/checkoutPolicy.js";
+import { readGatewayCheckoutPolicy, assertMappedMethods } from "./shared/checkoutPolicy.js";
+import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
 const definitions = Object.freeze({
   SILVER_PG_1: Object.freeze({ code: "SILVER_PG_1", service: "Silver 1", displayName: "Nixa Silver 1", endpoint: "nixa-silver-1", prefix: "PG1", provider: createSilverPg1Provider }),
   SILVER_PG_5: Object.freeze({ code: "SILVER_PG_5", service: "Silver 5", displayName: "Nixa Silver 5", endpoint: "nixa-silver-5", prefix: "PG5", provider: createSilverPg5Provider }),
@@ -36,4 +37,14 @@ function gatewayReady(code, env = process.env) {
     return true;
   } catch { return false; }
 }
-export { gatewayCodes, getPayinGateway, payinPolicyEnv, payinRoutesEnabled, gatewayReady };
+// Independent pricing may only use the five real, explicitly confirmed methods.
+function independentGatewayReady(code, env = process.env) {
+  if (!gatewayReady(code, env)) return false;
+  try {
+    const policy = readGatewayCheckoutPolicy(code, env, payinPolicyEnv(code, env));
+    if (policy.uniformOperatorCodes || policy.deferredMethodVerification) return false;
+    assertMappedMethods(PAYIN_OPERATOR_CODES.map(code => ({ operator: { code } })), policy);
+    return true;
+  } catch { return false; }
+}
+export { gatewayCodes, getPayinGateway, payinPolicyEnv, payinRoutesEnabled, gatewayReady, independentGatewayReady };

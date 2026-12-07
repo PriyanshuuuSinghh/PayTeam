@@ -1,5 +1,5 @@
 import { getServiceDefinition } from "../schemes/serviceCatalogue.js";
-import { getPayinGateway } from "../payments/payinGateways.js";
+import { getPayinGateway, independentGatewayReady } from "../payments/payinGateways.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
 
 const ADD_MONEY = "ADD_MONEY";
@@ -18,6 +18,14 @@ function pricingPreparationAllowed(gatewayCode, gatewayEnabled, env = process.en
     (gatewayCode === "PREMIUM_PG_3" && env.NIXASOFT_PREMIUM_PG3_ENABLED === "false"));
 }
 
+// Only Silver 1 is newly provisioned by this workflow. Other gateways retain
+// their existing technical switches. Activation requires provider approval.
+function silver1ActivationReady(gatewayEnabled, env = process.env) {
+  return Number(gatewayEnabled) === 0 &&
+    env.NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED === "true" &&
+    independentGatewayReady("SILVER_PG_1", env);
+}
+
 function serviceIntegration(serviceCode, gateway, env = process.env) {
   if (serviceCode === ADD_MONEY) return { gatewayCode: null, status: "managed_separately" };
   const gatewayCode = verifiedGatewayCode(serviceCode);
@@ -30,11 +38,12 @@ function serviceIntegration(serviceCode, gateway, env = process.env) {
   const configured = Number.isInteger(timeout) && timeout >= 1000 && timeout <= 60000 &&
     paymentGatewayOperationallyAvailable(gateway, env);
   return { gatewayCode, status: configured ? "configured" : "unavailable",
-    ...(pricingPreparationAllowed(gatewayCode, gateway.enabled, env) ? { pricingPreparationAllowed: true } : {}) };
+    ...(pricingPreparationAllowed(gatewayCode, gateway.enabled, env) ? { pricingPreparationAllowed: true } : {}),
+    ...(gatewayCode === "SILVER_PG_1" && silver1ActivationReady(gateway.enabled, env) ? { activationReady: true } : {}) };
 }
 
 function hasRegisteredIntegration({ status }) {
   return status === "configured" || status === "unavailable" || status === "managed_separately";
 }
 
-export { verifiedGatewayCode, serviceIntegration, hasRegisteredIntegration, pricingPreparationAllowed };
+export { verifiedGatewayCode, serviceIntegration, hasRegisteredIntegration, pricingPreparationAllowed, silver1ActivationReady };

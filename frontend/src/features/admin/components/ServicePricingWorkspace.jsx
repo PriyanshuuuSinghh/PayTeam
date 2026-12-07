@@ -103,7 +103,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   const operators = historical ? service.operators.filter(operator => operator.approved || operator.pricing) :
     standardPayin ? STANDARD_PAYIN_OPERATORS.flatMap(code => service.operators.filter(operator => operator.code === code)) :
     service.operators.filter(operator => operator.code !== "PG5_CHECKOUT");
-  const pendingTransition = standardPayin && (legacyActive.length > 0 || operators.some(operator => !operator.approved));
+  const pendingTransition = standardPayin && (legacyActive.length > 0 || operators.some(operator => !operator.approved) || service.integration?.activationReady === true);
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;
@@ -283,7 +283,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       </button>}
     </header>
     {!dialog && errorNotice}
-    {preparing && <p className="scheme-manager__muted text-sm" role="status">Pricing preparation only. This gateway is disabled for customer payments until provider verification is complete.</p>}
+    {preparing && <p className="scheme-manager__muted text-sm" role="status">{service.integration?.activationReady ? "Provider verified. Enable and publish the service to activate Silver 1." : "Pricing preparation only. This gateway is disabled for customer payments until provider verification is complete."}</p>}
     {pendingTransition && <p className="scheme-manager__muted text-sm" role="status">{service.version?.status === "published" ? "Prices are published. Existing checkout methods remain in use until the provider supports the five-operator configuration." : "Save and publish all five operator prices. Publication applies the new mappings automatically when the provider configuration is ready."}</p>}
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">

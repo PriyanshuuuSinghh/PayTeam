@@ -12,7 +12,7 @@ import { createAddMoneyCalculationService } from "./addMoneyCalculation.service.
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
 import { isConfirmedPg5Operator, readCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
-import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payinGateways.js";
+import { getPayinGateway, payinPolicyEnv, gatewayCodes, independentGatewayReady } from "../payments/payinGateways.js";
 import { transitionPayinOperators, standardPayinGroups } from "./payinOperatorTransition.js";
 import { assertNoMonetaryCashback, comparePricingVersions, hasMonetaryCashback, parseWorkspaceSave, revisionFor, validRevision } from "./pricingWorkspace.js";
 
@@ -327,7 +327,7 @@ function publishVersion(rawId, rawVersionId, actor, body) {
         const review = await readPublicationReview(connection, schemeId, version, domains);
         if (!review.token || review.token !== body.reviewToken) throw new ApiError(409, review.blocker ?? "Review the latest published configuration.", "SCHEME_REVIEW_STALE");
         const rows = await validatePricingPublication(connection, schemeId, versionId);
-        const operatorWarnings = await synchronizePublishedOperators(connection, rows, actor);
+        const operatorWarnings = await synchronizePublishedOperators(connection, rows, actor, true);
         return { ...version, operatorWarnings };
       }
       throw new ApiError(409, "Only a draft scheme version can be published");
@@ -646,7 +646,8 @@ async function validateServiceEnable(connection, versionId, serviceId, code, cat
     throw new ApiError(409, "The service gateway configuration is unavailable", "SERVICE_INTEGRATION_UNAVAILABLE");
   }
   const operators = await pricingModel.listOperators(versionId, serviceId, { connection, catalogueOnly: true });
-  const approved = integration.gatewayCode === "SILVER_PG_1" && integration.pricingPreparationAllowed
+  const independent = ["SILVER_PG_1", "SILVER_PG_2"].includes(integration.gatewayCode) && independentGatewayReady(integration.gatewayCode);
+  const approved = (integration.gatewayCode === "SILVER_PG_1" && integration.pricingPreparationAllowed) || independent
     ? ["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"].map(code => operators.find(operator => operator.code === code))
     : operators.filter(({ approved: mapped }) => mapped);
   if (!approved.length || approved.some(operator => !operator?.pricing)) {
@@ -815,13 +816,13 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     if (!(error instanceof ApiError) || error.statusCode !== 409) throw error;
     return { ...context, blocker: error.message };
   }
-  const pendingGroups = standardPayinGroups(approvedRows).filter(group => group.pending);
+  const pendingGroups = await publicationTransitions(connection, approvedRows);
   if (version.status === "published" && !pendingGroups.length) {
     return { ...context, blocker: "This pricing version is already published." };
   }
   const audit = await model.latestSchemeAudit(connection, schemeId);
   return { ...context, operatorTransition: pendingGroups.length > 0,
-    token: revisionFor(schemeId, version.id, previous?.id ?? null, before, after, approvedRows, audit.revision) };
+    token: revisionFor(schemeId, version.id, previous?.id ?? null, before, after, approvedRows, audit.revision, pendingGroups.map(({ code, activate }) => ({ code, activate })) ) };
 }
 
 function legacyCashbackRows(before, after) {
@@ -849,20 +850,30 @@ function getPublicationReview(rawId, rawVersionId) {
   });
 }
 
-async function synchronizePublishedOperators(connection, rows, actor) {
+async function publicationTransitions(connection, rows) {
+  const groups = standardPayinGroups(rows);
+  for (const group of groups) {
+    if (group.code === "SILVER_PG_1") {
+      group.activate = (await readServiceIntegration("Silver 1", connection)).activationReady === true;
+    }
+  }
+  return groups.filter(group => group.pending || group.activate);
+}
+
+async function synchronizePublishedOperators(connection, rows, actor, reviewed = false) {
   const warnings = [];
-  for (const group of standardPayinGroups(rows).filter(item => item.pending)) {
-    const result = await transitionPayinOperators(connection, group.code, { apply: true });
+  for (const group of await publicationTransitions(connection, rows)) {
+    const result = await transitionPayinOperators(connection, group.code, { apply: true, activateSilver1: reviewed && group.activate === true });
     if (result.blockers.length) {
       warnings.push({ gatewayCode: group.code, message: "Prices published. Existing payment methods remain active until the provider and all affected schemes are ready." });
       continue;
     }
-    if (result.changed) {
+    if (result.changed || result.activated) {
       for (const version of result.versions) {
         await model.appendAudit(connection, { schemeId: version.schemeId, versionId: version.versionId, actor,
           action: "SERVICE_OPERATOR_APPROVED",
           before: { serviceId: group.serviceId, mappings: result.plan.map(row => ({ operator: row.operator, status: row.current })) },
-          after: { serviceId: group.serviceId, mappings: result.plan.map(row => ({ operator: row.operator, status: row.target })), preparationOnly: result.preparation } });
+          after: { serviceId: group.serviceId, mappings: result.plan.map(row => ({ operator: row.operator, status: row.target })), preparationOnly: result.preparation, gatewayActivated: result.activated } });
       }
     }
   }
@@ -884,7 +895,7 @@ async function publishPricing(connection, schemeId, versionId, actor, reviewToke
       schemeId, versionId, actor, action: "SCHEME_PRICING_PUBLISHED",
       before: { status: "draft" }, after: { status: "published", retiredVersionIds, ...(reviewToken ? { reviewToken } : {}) },
     });
-    const operatorWarnings = await synchronizePublishedOperators(connection, rows, actor);
+    const operatorWarnings = await synchronizePublishedOperators(connection, rows, actor, Boolean(reviewToken));
     const published = await requireVersion(schemeId, versionId, connection);
     return operatorWarnings.length ? { ...published, operatorWarnings } : published;
 }
