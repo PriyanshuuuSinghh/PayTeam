@@ -368,9 +368,9 @@ test("disabled Premium 3 can enable and publish independent operator rates witho
 });
 
 
-test("inactive Silver 1 is assignable for pricing only while provider is explicitly disabled", async t => {
+test("inactive Silver 1 is assignable for pricing with database checkout disabled even if transport is enabled", async t => {
   const previous = process.env.NIXASOFT_SILVER_PG_1_ENABLED;
-  process.env.NIXASOFT_SILVER_PG_1_ENABLED = "false";
+  process.env.NIXASOFT_SILVER_PG_1_ENABLED = "true";
   t.after(() => { if (previous === undefined) delete process.env.NIXASOFT_SILVER_PG_1_ENABLED; else process.env.NIXASOFT_SILVER_PG_1_ENABLED = previous; });
   t.mock.method(model, "findScheme", async () => ({ id: "5" }));
   t.mock.method(model, "listEligibleServices", async () => ({ items: [{ id: "7", serviceCode: "Silver 1", catalogueStatus: 0, assignedUuid: null }], pagination: { total: 1 } }));

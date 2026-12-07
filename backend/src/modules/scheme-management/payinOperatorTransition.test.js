@@ -90,9 +90,9 @@ test("missing published pricing prevents every mapping change", async t => {
   assert.equal(writes.length, 0);
 });
 
-test("Silver 1 catalogue activation while explicitly disabled cannot activate checkout", async t=>{
+test("Silver 1 catalogue activation with database checkout disabled cannot activate checkout even with transport enabled", async t=>{
   const previous=process.env.NIXASOFT_SILVER_PG_1_ENABLED;
-  process.env.NIXASOFT_SILVER_PG_1_ENABLED="false";
+  process.env.NIXASOFT_SILVER_PG_1_ENABLED="true";
   t.after(()=>{if(previous===undefined)delete process.env.NIXASOFT_SILVER_PG_1_ENABLED;else process.env.NIXASOFT_SILVER_PG_1_ENABLED=previous;});
   const {connection,writes}=fixture({endpoint:"nixa-silver-1",enabled:0});
   const result=await transitionPayinOperators(connection,"SILVER_PG_1",{apply:true});

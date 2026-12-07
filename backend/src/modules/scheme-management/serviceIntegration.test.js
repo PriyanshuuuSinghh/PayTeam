@@ -87,10 +87,13 @@ test("Premium 3 pricing preparation requires its registered gateway and explicit
   }
 });
 
-test("Silver 1 preparation requires explicit disablement at both layers",()=>{
+test("Silver 1 pricing preparation depends on database checkout disablement, not provider env switch",()=>{
   const pg1={code:"SILVER_PG_1",endpoint:"nixa-silver-1",enabled:0};
-  const env={NIXASOFT_SILVER_PG_1_ENABLED:"false"};
-  assert.equal(serviceIntegration("Silver 1",pg1,env).pricingPreparationAllowed,true);
-  assert.notEqual(serviceIntegration("Silver 1",{...pg1,enabled:1},env).pricingPreparationAllowed,true);
-  assert.notEqual(serviceIntegration("Silver 1",pg1,{}).pricingPreparationAllowed,true);
+  for (const env of [{NIXASOFT_SILVER_PG_1_ENABLED:"false"},{NIXASOFT_SILVER_PG_1_ENABLED:"true"},{}]) {
+    const result=serviceIntegration("Silver 1",pg1,env);
+    assert.equal(result.pricingPreparationAllowed,true);
+    assert.equal(result.status,"unavailable");
+    assert.notEqual(serviceIntegration("Silver 1",{...pg1,enabled:1},env).pricingPreparationAllowed,true);
+    assert.notEqual(serviceIntegration("Silver 1",{...pg1,endpoint:"wrong"},env).pricingPreparationAllowed,true);
+  }
 });

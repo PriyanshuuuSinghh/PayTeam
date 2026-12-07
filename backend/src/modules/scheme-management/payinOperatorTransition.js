@@ -3,6 +3,7 @@ import { getPayinGateway, gatewayReady, payinPolicyEnv } from "../payments/payin
 import { readCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { parseActivePricing } from "./schemePricing.validator.js";
 import ApiError from "../../utils/ApiError.js";
+import { pricingPreparationAllowed } from "./serviceIntegration.js";
 
 // Caller owns the transaction. Recheck every affected published scheme before
 // changing the global service mappings. Never activate the gateway itself.
@@ -47,11 +48,8 @@ export async function transitionPayinOperators(connection, code, { apply = false
       if (!valid) blockers.push(version.schemeName + " / " + operator.code + ": publish valid pricing");
     }
   }
-  // Premium 3 may finish catalogue setup while explicitly disabled at BOTH
-  // layers. This cannot activate checkout or permit any wallet credit.
-  const preparation = Number(gateway.enabled) === 0 && (
-    (code === "PREMIUM_PG_3" && process.env.NIXASOFT_PREMIUM_PG3_ENABLED === "false") ||
-    (code === "SILVER_PG_1" && process.env.NIXASOFT_SILVER_PG_1_ENABLED === "false"));
+  // Staged mappings do not activate checkout or permit wallet credit.
+  const preparation = pricingPreparationAllowed(code, gateway.enabled);
   if (!preparation) {
     if (Number(gateway.enabled) !== 1 || !gatewayReady(code)) blockers.push("Gateway runtime is not ready; verify its existing provider configuration");
     try {

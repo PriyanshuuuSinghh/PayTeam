@@ -10,6 +10,14 @@ function verifiedGatewayCode(serviceCode) {
   return profile?.service === serviceCode ? profile.code : null;
 }
 
+// Database checkout disablement is sufficient for Silver 1 pricing preparation.
+// The environment switch controls provider transport, not admin configuration.
+function pricingPreparationAllowed(gatewayCode, gatewayEnabled, env = process.env) {
+  return (gatewayEnabled === 0 || gatewayEnabled === "0") && (
+    gatewayCode === "SILVER_PG_1" ||
+    (gatewayCode === "PREMIUM_PG_3" && env.NIXASOFT_PREMIUM_PG3_ENABLED === "false"));
+}
+
 function serviceIntegration(serviceCode, gateway, env = process.env) {
   if (serviceCode === ADD_MONEY) return { gatewayCode: null, status: "managed_separately" };
   const gatewayCode = verifiedGatewayCode(serviceCode);
@@ -21,18 +29,12 @@ function serviceIntegration(serviceCode, gateway, env = process.env) {
   const timeout = Number(env.NIXASOFT_TIMEOUT_MS || 15000);
   const configured = Number.isInteger(timeout) && timeout >= 1000 && timeout <= 60000 &&
     paymentGatewayOperationallyAvailable(gateway, env);
-  // Pricing preparation is not permission to execute payments. Only the
-  // registered Premium 3 gateway, explicitly disabled at both layers, may
-  // be prepared before the provider's settlement contract is confirmed.
-  const pricingPreparationAllowed = (gateway.enabled === 0 || gateway.enabled === "0") && (
-    (gatewayCode === "PREMIUM_PG_3" && env.NIXASOFT_PREMIUM_PG3_ENABLED === "false") ||
-    (gatewayCode === "SILVER_PG_1" && env.NIXASOFT_SILVER_PG_1_ENABLED === "false"));
   return { gatewayCode, status: configured ? "configured" : "unavailable",
-    ...(pricingPreparationAllowed ? { pricingPreparationAllowed: true } : {}) };
+    ...(pricingPreparationAllowed(gatewayCode, gateway.enabled, env) ? { pricingPreparationAllowed: true } : {}) };
 }
 
 function hasRegisteredIntegration({ status }) {
   return status === "configured" || status === "unavailable" || status === "managed_separately";
 }
 
-export { verifiedGatewayCode, serviceIntegration, hasRegisteredIntegration };
+export { verifiedGatewayCode, serviceIntegration, hasRegisteredIntegration, pricingPreparationAllowed };
