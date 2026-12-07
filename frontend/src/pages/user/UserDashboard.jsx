@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useState } from "react";
-import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { Wallet, Plus, ArrowDownUp, IndianRupee, Gift, ChartNoAxesColumnIncreasing, LayoutGrid, History, ArrowRight, ArrowUpRight, ShieldAlert, Clock, RefreshCw, Check, X } from "lucide-react";
 import { services } from "../../components/workspace/catalog";
@@ -9,7 +9,7 @@ import { resolveAddMoneyAvailability } from "../../features/payments/addMoneyAva
 import { getPaymentOverview } from "../../features/payments/pg5Api";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
-const quickServices = ["Mobile recharge", "DTH", "Electricity", "Water", "Broadband", "BBPS"].map(name => services.find(service => service.name === name));
+const quickServices = services;
 const spendingCategories = [
   { label: "Recharges", color: "#0668f5" },
   { label: "Bill Payments", color: "#22c8ef" },
@@ -166,8 +166,8 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
     <div className="ptg-dashboard-grid">
       <Panel className="ptg-trends-panel" reduced={reduced} order={4}><header className="ptg-panel-head"><div><h2>Transaction Trends</h2><p>Your transaction amount over time</p></div></header><TrendChart series={f.trend} reduced={reduced} /></Panel>
       <Panel className="ptg-month-panel" reduced={reduced} order={5}><header className="ptg-panel-head"><ChartNoAxesColumnIncreasing className="ptg-summary-icon" aria-hidden="true" /><div><h2>This Month Summary</h2><p>Your spending by service category</p></div></header><MonthSummary categories={f.categories} total={f.monthSpent} reduced={reduced} /></Panel>
-      <Panel className="ptg-services-panel" id="services" tabIndex={-1} reduced={reduced} order={6}><header className="ptg-panel-head"><LayoutGrid aria-hidden="true" /><div><h2>Quick Services</h2><p>Pay, recharge and manage your bills</p></div><button className="ptg-pill" type="button" onClick={() => openAction("services")}>View All Services <ArrowRight aria-hidden="true" /></button></header>
-        <div className="ptg-service-grid">{quickServices.map(({ name, icon: Icon, color }) => <button key={name} id={"service-" + name} type="button" onClick={() => openAction("service", name)} className="ptg-service" aria-label={`${name} — currently unavailable`}><Icon aria-hidden="true" style={{ color: serviceColors[color] }} /><span>{name}</span></button>)}</div>
+      <Panel className="ptg-services-panel" id="services" tabIndex={-1} reduced={reduced} order={6}><header className="ptg-panel-head"><LayoutGrid aria-hidden="true" /><div><h2>Quick Services</h2><p>Manage your wallet payments</p></div></header>
+        <div className="ptg-service-grid">{quickServices.map(({ name, icon: Icon, color }) => <button key={name} id={"service-" + name} type="button" onClick={() => openAction("addMoney")} className="ptg-service" aria-label={name}><Icon aria-hidden="true" style={{ color: serviceColors[color] }} /><span>{name}</span></button>)}</div>
       </Panel>
     </div>
     <Panel className="ptg-transactions-panel" id="transactions" tabIndex={-1} reduced={reduced} order={7}>
@@ -209,18 +209,6 @@ export default function UserDashboard() {
     if (status === "approved") void load();
     return () => { clearTimeout(timer); controller.abort(); };
   }, [status]);
-  const location = useLocation();
-  useEffect(() => {
-    // The shared workspace search also contains services outside the six tiles.
-    // Open an unavailable-service notice rather than leaving those links inert.
-    let name;
-    try {
-      const hash = decodeURIComponent(location.hash.slice(1));
-      if (hash.startsWith("service-")) name = hash.slice(8);
-    } catch { /* Ignore malformed hashes. */ }
-    const extra = name && services.some(service => service.name === name) && !quickServices.some(service => service.name === name);
-    setAction(extra ? { kind: "service", name } : null);
-  }, [location.pathname, location.hash]);
   const openAction = (kind, name) => {
     if (kind === "addMoney" && status === "approved") return navigate("/user/payments/add-money");
     if (kind === "transactions" && status === "approved") return navigate("/user/payments/add-money?history=1");
@@ -228,7 +216,7 @@ export default function UserDashboard() {
   };
   const close = () => setAction(null);
   const addMoney = action?.kind === "addMoney" ? resolveAddMoneyAvailability(status) : null;
-  const title = action?.kind === "addMoney" ? "Add Money" : action?.kind === "services" ? "Payment services" : action?.kind === "transactions" ? "Transaction history" : action?.name;
+  const title = action?.kind === "addMoney" ? "Add Money" : action?.kind === "transactions" ? "Transaction history" : action?.name;
   return <>
     <DashboardContent financials={financials} kyc={kyc} retryKyc={result.retry} openAction={openAction} />
     {action && <FormDialog title={title} close={close}>
@@ -238,7 +226,7 @@ export default function UserDashboard() {
           <p><strong>{addMoney.title}</strong> {addMoney.message}</p>
           {addMoney.showKycLink && <Link className="ptg-pill" to="/kyc" onClick={close}>View KYC <ArrowRight/></Link>}
           <button className="ptg-pill" type="button" onClick={close}>Close</button>
-        </> : action.kind === "services" ? <div className="ptg-dialog-list">{services.map(({name, icon: Icon, color}) => <button key={name} type="button" className="ptg-dialog-row" onClick={() => openAction("service", name)}><Icon style={{color:serviceColors[color]}}/><span>{name}</span><small>Unavailable</small></button>)}</div> : <>
+        </> : <>
           <p>{action.kind === "transactions" ? "The payment ledger is not connected yet. Transaction history is unavailable." : status === "approved" ? "This payment capability is not enabled yet. No money will be moved." : status === "loading" || status === "error" ? "Your verification status could not be confirmed. Payments remain unavailable." : "Payment services require KYC approval, scheme eligibility and an enabled payment integration."}</p>
           {action.kind !== "transactions" && status !== "approved" && status !== "loading" && status !== "error" && <Link className="ptg-pill" to="/kyc" onClick={close}>View KYC <ArrowRight/></Link>}
           <button className="ptg-pill" type="button" onClick={close}>Close</button>

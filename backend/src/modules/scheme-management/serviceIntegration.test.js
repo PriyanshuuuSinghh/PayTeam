@@ -18,10 +18,10 @@ const configured = {
 test("only explicit, verified catalogue gateway mappings are accepted", () => {
   assert.equal(verifiedGatewayCode("Diamond 4"), "PREMIUM_PG_3");
   for (const [service, code] of Object.entries({ "Silver 1": "SILVER_PG_1", "Diamond 3": "SILVER_PG_2",
-    "Silver 2": "SILVER_PG_3", "Silver 4": "SILVER_PG_4", "Silver 5": "SILVER_PG_5", "Premium 5": "PREMIUM_PG_4" })) {
+    "Silver 2": "SILVER_PG_3", "Silver 5": "SILVER_PG_5" })) {
     assert.equal(verifiedGatewayCode(service), code);
   }
-  for (const service of ["Platinum 2", "Premium 6", "BBPS", "PREMIUM_PG_3"]) {
+  for (const service of ["Platinum 2", "Premium 6", "BBPS", "PREMIUM_PG_3", "Silver 4", "Premium 5"]) {
     assert.deepEqual(serviceIntegration(service, gateway, configured), { status: "unverified", gatewayCode: null });
   }
   assert.deepEqual(serviceIntegration("ADD_MONEY", gateway, configured), { status: "managed_separately", gatewayCode: null });

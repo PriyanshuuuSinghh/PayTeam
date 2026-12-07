@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useReducedMotion } from "motion/react";
-import { ArrowUpRight, ChevronLeft, ChevronRight, CircleCheck, LockKeyhole, ReceiptText } from "lucide-react";
+import { ArrowUpRight, ChevronRight, CircleCheck, LockKeyhole, ReceiptText } from "lucide-react";
 import { services } from "./catalog";
 
 import { count, metricState } from "./format";
@@ -39,25 +39,12 @@ export function PanelHeading({ title, detail, children }) {
 }
 
 export function ServiceTiles() {
-  const track = useRef(null);
-  const [edges, setEdges] = useState({ start: true, end: false });
-  useEffect(() => {
-    const el = track.current;
-    const sync = () => setEdges({ start: el.scrollLeft < 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 });
-    const observer = new ResizeObserver(sync);
-    observer.observe(el);
-    el.addEventListener("scroll", sync);
-    return () => { observer.disconnect(); el.removeEventListener("scroll", sync); };
-  }, []);
-  function scroll(direction) { track.current.scrollBy({ left: direction * track.current.clientWidth * .7, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); }
   return <section className="gw-panel gw-services" id="services" tabIndex={-1}>
-    <PanelHeading title="Quick services" detail="Payment services are currently unavailable.">
-      <div className="gw-tile-arrows"><button aria-label="Previous services" disabled={edges.start} onClick={() => scroll(-1)}><ChevronLeft size={14}/></button><button aria-label="More services" disabled={edges.end} onClick={() => scroll(1)}><ChevronRight size={14}/></button></div>
-    </PanelHeading>
-    <div className="gw-service-track" ref={track}>{services.map(({ name, icon: Icon, color }) =>
-      <div id={"service-" + name} key={name} className="gw-service" role="group" tabIndex={-1} aria-label={name + " unavailable"}>
+    <PanelHeading title="Quick services" detail="Manage your wallet payments."/>
+    <div className="gw-service-track">{services.map(({ name, icon: Icon, color, to }) =>
+      <Link to={to} key={name} className="gw-service">
         <Icon data-tone={color} size={24}/><span>{name}</span>
-      </div>)}</div>
+      </Link>)}</div>
   </section>;
 }
 

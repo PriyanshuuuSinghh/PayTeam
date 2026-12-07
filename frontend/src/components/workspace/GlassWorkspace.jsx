@@ -86,8 +86,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
     { label: "My profile", to: "/admin/profile", icon: UserRound },
   ] : [
     ...links,
-    ...services.filter(({ name }) => name !== "Wallet").map(({ name, icon }) =>
-      ({ label: name, to: base + "/dashboard#service-" + encodeURIComponent(name), icon, locked: true })),
+    ...services.map(({ name, icon, to }) => ({ label: name, to, icon })),
   ];
   const results = searchItems.filter(item => item.label.toLowerCase().includes(search.trim().toLowerCase()));
   function openSearch() { setSearch(""); setDialog("search"); }

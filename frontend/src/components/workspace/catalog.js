@@ -1,15 +1,9 @@
-import { ArrowLeftRight, ChartNoAxesCombined, CreditCard, Droplet, House, IdCard, Layers3, LayoutGrid, Radio, Settings, Smartphone, Tv, UserRound, Users, Wallet, Wifi, Zap } from "lucide-react";
+import { ArrowLeftRight, ChartNoAxesCombined, House, IdCard, LayoutGrid, Plus, Settings, UserRound, Users, Wallet, Zap } from "lucide-react";
 
+// The only implemented customer payment capability. Gateway availability is
+// resolved by the backend on the Add Money page, never by static service tiles.
 export const services = [
-  { name: "BBPS", icon: Layers3, color: "violet" },
-  { name: "Mobile recharge", icon: Smartphone, color: "green" },
-  { name: "DTH", icon: Tv, color: "violet" },
-  { name: "Electricity", icon: Zap, color: "amber" },
-  { name: "Water", icon: Droplet, color: "aqua" },
-  { name: "Broadband", icon: Wifi, color: "aqua" },
-  { name: "Wallet", icon: Wallet, color: "green" },
-  { name: "Credit card bills", icon: CreditCard, color: "violet" },
-  { name: "FASTag", icon: Radio, color: "amber" },
+  { name: "Add Money", icon: Plus, color: "green", to: "/user/payments/add-money" },
 ];
 
 export function workspaceLinks(admin, customerDirectory) {

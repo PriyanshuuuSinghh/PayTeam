@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pool from "../../config/db.js";
+import { gatewayCodes, getPayinGateway } from "../payments/payinGateways.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
   const SCHEME_FIELDS = `
@@ -333,8 +334,13 @@ function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
 }
 
 function listEligibleServices(schemeId, { catalogue, search, ...pagination }) {
-  const filters = catalogue ? [] : ["service.status = 1", "identity_row.uuid IS NULL"];
-  const params = [schemeId];
+  // Filter before pagination, not after fetching an arbitrary page.
+  // Disabled registered gateways remain visible for admin pricing preparation.
+  const profiles = gatewayCodes.map(getPayinGateway);
+  const registered = profiles.map(() =>
+    "(service.code = ? AND EXISTS (SELECT 1 FROM payment_gateway_configs AS gateway WHERE gateway.gateway_code = ? AND gateway.endpoint_suffix = ?))");
+  const filters = ["(" + registered.join(" OR ") + ")", ...(catalogue ? [] : ["service.status = 1", "identity_row.uuid IS NULL"])];
+  const params = [schemeId, ...profiles.flatMap(profile => [profile.service, profile.code, profile.endpoint])];
   if (search) {
     filters.push("(LOCATE(?, service.name) > 0 OR LOCATE(?, CONVERT(service.code USING utf8mb4) COLLATE utf8mb4_0900_ai_ci) > 0)");
     params.push(search, search);
