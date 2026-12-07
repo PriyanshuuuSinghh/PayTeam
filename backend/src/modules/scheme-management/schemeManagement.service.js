@@ -635,8 +635,10 @@ async function validateServiceEnable(connection, versionId, serviceId, code, cat
     throw new ApiError(409, "The service gateway configuration is unavailable", "SERVICE_INTEGRATION_UNAVAILABLE");
   }
   const operators = await pricingModel.listOperators(versionId, serviceId, { connection, catalogueOnly: true });
-  const approved = operators.filter(({ approved: mapped }) => mapped);
-  if (!approved.length || approved.some(({ pricing }) => !pricing)) {
+  const approved = integration.gatewayCode === "SILVER_PG_1" && integration.pricingPreparationAllowed
+    ? ["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"].map(code => operators.find(operator => operator.code === code))
+    : operators.filter(({ approved: mapped }) => mapped);
+  if (!approved.length || approved.some(operator => !operator?.pricing)) {
     throw new ApiError(409, "Configure pricing for every approved operator before enabling this service");
   }
   const profile = getPayinGateway(verifiedGatewayCode(code));
@@ -732,6 +734,9 @@ async function validatePricingPublication(connection, schemeId, versionId) {
       }
     }
     const unconfigured = new Map(rows.map(({ serviceId, serviceName }) => [serviceId, serviceName]));
+    const pg1Group = standardPayinGroups(rows).find(group => group.code === "SILVER_PG_1");
+    // New Silver 1 catalogue may be staged while explicitly disabled at both layers.
+    if (pg1Group && (await readServiceIntegration("Silver 1", connection)).pricingPreparationAllowed) unconfigured.delete(pg1Group.serviceId);
     for (const row of rows) {
       if (row.approved !== 1) continue;
       unconfigured.delete(row.serviceId);
@@ -765,7 +770,7 @@ async function validatePricingPublication(connection, schemeId, versionId) {
       const profile = getPayinGateway(gatewayCode);
       const methods = rows.filter(row => row.serviceCode === profile.service && row.approved === 1);
       if (!methods.length) continue;
-      if (gatewayCode === "PREMIUM_PG_3") {
+      if (gatewayCode === "PREMIUM_PG_3" || gatewayCode === "SILVER_PG_1") {
         const integration = await readServiceIntegration(profile.service, connection);
         if (integration.pricingPreparationAllowed) continue;
       }

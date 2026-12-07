@@ -30,9 +30,9 @@ function serviceIntegration(serviceCode, gateway, env = process.env) {
   // Pricing preparation is not permission to execute payments. Only the
   // registered Premium 3 gateway, explicitly disabled at both layers, may
   // be prepared before the provider's settlement contract is confirmed.
-  const pricingPreparationAllowed = gatewayCode === "PREMIUM_PG_3" &&
-    (gateway.enabled === 0 || gateway.enabled === "0") &&
-    env.NIXASOFT_PREMIUM_PG3_ENABLED === "false";
+  const pricingPreparationAllowed = (gateway.enabled === 0 || gateway.enabled === "0") && (
+    (gatewayCode === "PREMIUM_PG_3" && env.NIXASOFT_PREMIUM_PG3_ENABLED === "false") ||
+    (gatewayCode === "SILVER_PG_1" && env.NIXASOFT_SILVER_PG_1_ENABLED === "false"));
   return { gatewayCode, status: configured ? "configured" : "unavailable",
     ...(pricingPreparationAllowed ? { pricingPreparationAllowed: true } : {}) };
 }

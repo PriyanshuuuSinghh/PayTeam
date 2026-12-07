@@ -4,14 +4,15 @@
 import pool from "../src/config/db.js";
 import { PAYIN_OPERATOR_CODES, SERVICE_CATALOGUE } from "../src/modules/schemes/serviceCatalogue.js";
 
-const targetGateways = new Set(["SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"]);
+const args = process.argv.slice(2);
+const selected = args.filter(arg => arg !== "--apply");
+const targetGateways = new Set(selected.length ? selected : ["SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"]);
 const services = SERVICE_CATALOGUE.filter(service => targetGateways.has(service.gateway));
 const expectedTypes = { UPI: "TRANSFER_CHANNEL", VISA: "CARD_NETWORK", RUPAY: "CARD_NETWORK",
   MASTERCARD: "CARD_NETWORK", CORPORATE: "PAYMENT_METHOD" };
 let connection;
 try {
-  const args = process.argv.slice(2);
-  if (args.length > 1 || args.some(arg => arg !== "--apply")) throw new Error("Use --apply to persist the displayed additions.");
+  if (selected.length > 1 || args.filter(arg => arg === "--apply").length > 1 || selected.some(arg => arg !== "SILVER_PG_1")) throw new Error("Usage: prepare-payin-operators.js [SILVER_PG_1] [--apply]");
   const apply = args.includes("--apply");
   const config = pool.getDatabaseConfig();
   if (config.database !== "payteam_kyc") throw new Error("Unexpected database");
@@ -20,9 +21,9 @@ try {
   connection = await pool.getConnection();
   await connection.beginTransaction();
   const [serviceRows] = await connection.execute(
-    "SELECT id, code, name FROM services WHERE code IN (?, ?, ?, ?) ORDER BY id FOR UPDATE",
+    `SELECT id, code, name FROM services WHERE code IN (${services.map(() => "?").join(",")}) ORDER BY id FOR UPDATE`,
     services.map(service => service.id));
-  if (serviceRows.length !== 4) throw new Error("Expected all four existing payment services");
+  if (serviceRows.length !== services.length) throw new Error("Expected all selected existing payment services");
   const [operators] = await connection.execute(
     "SELECT id, code, name, operator_type, status FROM operators WHERE code IN (?, ?, ?, ?, ?) FOR UPDATE",
     PAYIN_OPERATOR_CODES);
@@ -45,7 +46,7 @@ try {
     console.log("Corporate master operator:", apply ? "created" : "would create");
   }
   const [mappings] = await connection.execute(
-    "SELECT m.service_id, o.code, m.status FROM service_operators m JOIN operators o ON o.id=m.operator_id WHERE m.service_id IN (?, ?, ?, ?) FOR UPDATE",
+    `SELECT m.service_id, o.code, m.status FROM service_operators m JOIN operators o ON o.id=m.operator_id WHERE m.service_id IN (${serviceRows.map(() => "?").join(",")}) FOR UPDATE`,
     serviceRows.map(service => service.id));
   const existing = new Map(mappings.map(row => [String(row.service_id) + ":" + row.code, row.status]));
   const plan = [];

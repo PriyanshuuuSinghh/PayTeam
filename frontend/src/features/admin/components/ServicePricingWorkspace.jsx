@@ -14,7 +14,7 @@ import { describePricing, newOperatorPricing, newRule, operatorPricingPayload, v
 const AdvancedPricing = lazy(() => import("./SchemePricingEditor"));
 const AddOperator = lazy(() => import("../modals/AddSchemeOperatorModal"));
 const hasLegacyCashback = ({ pricing }) => Boolean(pricing?.cashback && pricing.cashback.type !== "disabled");
-const STANDARD_PAYIN_GATEWAYS = new Set(["SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"]);
+const STANDARD_PAYIN_GATEWAYS = new Set(["SILVER_PG_1", "SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"]);
 const STANDARD_PAYIN_OPERATORS = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
 
 function PricingFields({ operator, rule, setRule, disabled, advanced }) {

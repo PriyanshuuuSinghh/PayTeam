@@ -49,8 +49,9 @@ export async function transitionPayinOperators(connection, code, { apply = false
   }
   // Premium 3 may finish catalogue setup while explicitly disabled at BOTH
   // layers. This cannot activate checkout or permit any wallet credit.
-  const preparation = code === "PREMIUM_PG_3" && Number(gateway.enabled) === 0 &&
-    process.env.NIXASOFT_PREMIUM_PG3_ENABLED === "false";
+  const preparation = Number(gateway.enabled) === 0 && (
+    (code === "PREMIUM_PG_3" && process.env.NIXASOFT_PREMIUM_PG3_ENABLED === "false") ||
+    (code === "SILVER_PG_1" && process.env.NIXASOFT_SILVER_PG_1_ENABLED === "false"));
   if (!preparation) {
     if (Number(gateway.enabled) !== 1 || !gatewayReady(code)) blockers.push("Gateway runtime is not ready; verify its existing provider configuration");
     try {
@@ -81,7 +82,7 @@ export async function transitionPayinOperators(connection, code, { apply = false
 // The standard catalogue is independent of provider runtime configuration.
 export function standardPayinGroups(rows) {
   const groups = [];
-  for (const code of ["SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"]) {
+  for (const code of ["SILVER_PG_1", "SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"]) {
     const profile = getPayinGateway(code);
     const all = rows.filter(row => row.serviceCode === profile.service);
     const standard = PAYIN_OPERATOR_CODES.map(operatorCode => all.find(row => row.operatorCode === operatorCode));

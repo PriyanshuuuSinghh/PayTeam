@@ -86,3 +86,11 @@ test("Premium 3 pricing preparation requires its registered gateway and explicit
     assert.notEqual(integration.pricingPreparationAllowed, true);
   }
 });
+
+test("Silver 1 preparation requires explicit disablement at both layers",()=>{
+  const pg1={code:"SILVER_PG_1",endpoint:"nixa-silver-1",enabled:0};
+  const env={NIXASOFT_SILVER_PG_1_ENABLED:"false"};
+  assert.equal(serviceIntegration("Silver 1",pg1,env).pricingPreparationAllowed,true);
+  assert.notEqual(serviceIntegration("Silver 1",{...pg1,enabled:1},env).pricingPreparationAllowed,true);
+  assert.notEqual(serviceIntegration("Silver 1",pg1,{}).pricingPreparationAllowed,true);
+});
