@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, invoiceNotice } from "./pg5Invoice.js";
+import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, invoiceNotice, invoiceDocument, invoiceMoney } from "./pg5Invoice.js";
 const base = { request_id: "PG5-invoice-123", amount: "12.00", settlementType: "T_PLUS_1" };
 
 test("TXN/unknown/cancelled checkout without verified terminal status stays pending", () => {
@@ -75,4 +75,32 @@ test("uncertain invoice has one truthful status notice without claiming failure 
   assert.match(invoiceNotice({...base,status:"PENDING",verificationPending:true}),/verification is pending/);
   assert.equal(invoiceNotice({...base,status:"FAILED"}),null);
   assert.match(invoiceNotice({...base,status:"SUCCESS",settlementStatus:"HELD",reconciliation_required:true}),/held for reconciliation/);
+});
+
+test("invoice uses provider order ID exactly once, separate from PayTeam reference and bank UTR", () => {
+  const payment = {...base, transactionId:"999", providerOrderId:"PG-ORDER-123", bankReference:"UTR-456", gateway:"SILVER_PG_2", status:"SUCCESS", settlementStatus:"SETTLED", walletCredit:"11.50", coinsEarned:"12.000000"};
+  const doc = invoiceDocument(payment,{name:"Test customer",mobile:"+919999999999"});
+  assert.equal(doc.gatewayId,"PG-ORDER-123");
+  assert.equal(doc.reference,base.request_id);
+  assert.equal(doc.status,"SUCCESS");
+  assert.equal(doc.totalLabel,"Total paid");
+  assert.equal(doc.details.find(([label])=>label==="Bank reference (UTR)")[1],"UTR-456");
+  assert.equal(JSON.stringify(doc).split("PG-ORDER-123").length,2);
+  assert.ok(!JSON.stringify(doc).includes('"999"'));
+  assert.deepEqual(doc.account,[["Name","Test customer"],["Mobile","Ending in 9999"]]);
+  assert.deepEqual(doc.charges,[["Wallet credit","₹11.50"],["Coins earned","12"]]);
+  assert.equal(invoiceMoney("50008.00"),"₹50,008.00");
+  assert.equal(invoiceMoney("12345678.90"),"₹1,23,45,678.90");
+});
+test("pending and failed invoices never substitute local IDs or claim wallet credit", () => {
+  for (const status of ["INITIATED","PENDING","FAILED","REVERSED"]) {
+    const doc=invoiceDocument({...base,status,transactionId:"987654321",walletCredit:"11.50",coinsEarned:"12"});
+    assert.equal(doc.gatewayId,"Not issued");
+    assert.equal(doc.totalLabel,"Requested amount");
+    assert.deepEqual(doc.charges,[]);
+    assert.ok(!JSON.stringify(doc).includes("987654321"));
+  }
+  const failed=invoiceDocument({...base,status:"FAILED",providerOrderId:"PG-FAIL-1"});
+  assert.equal(failed.gatewayId,"PG-FAIL-1");
+  assert.equal(failed.status,"FAILED");
 });

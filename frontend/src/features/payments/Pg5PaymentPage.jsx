@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { useAuth } from "../../context/AuthContext";
 import { getPaymentOverview, getPaymentGateways, previewPayment, initiatePayment, getPayment, verifyPayment } from "./pg5Api";
 import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./pg5AmountOptions";
-import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, invoiceNotice, gatewayName } from "./pg5Invoice";
+import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceDocument, gatewayName } from "./pg5Invoice";
 import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates, paymentFlowStep } from "./publishedRates.js";
 import "./pg5Payment.css";
 
@@ -113,17 +113,81 @@ function ReviewAmounts({ data }) {
     </div>
   </>;
 }
-async function downloadReceipt(data) {
+function InvoiceDetails({ rows }) {
+  return <dl className="pt-receipt-details">{rows.map(([label,value]) =>
+    <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
+function PaymentInvoice({ data, customer }) {
+  const doc = invoiceDocument(data, customer);
+  return <article className="pt-receipt" aria-label="Payment invoice">
+    <header className="pt-receipt-heading">
+      <div className="pt-receipt-brand"><img src="/payteam-mark.svg" alt="" width="44" height="44"/><div><strong>PayTeam</strong><small>Payments for everyday life</small></div></div>
+      <div className="pt-receipt-title"><h2>Payment Invoice</h2><p>{doc.date}</p></div>
+    </header>
+    <div className="pt-receipt-columns">
+      <section><h3>Customer details</h3><InvoiceDetails rows={doc.account}/></section>
+      <section><h3>Payment details</h3><InvoiceDetails rows={doc.details}/></section>
+    </div>
+    <div className="pt-receipt-table-wrap"><table className="pt-receipt-table">
+      <thead><tr><th scope="col">Transaction ID</th><th scope="col">Amount</th><th scope="col">Reference No.</th><th scope="col">Status</th></tr></thead>
+      <tbody><tr><td>{doc.gatewayId}</td><td>{doc.amount}</td><td>{doc.reference}</td><td><span className="pt-pay-status" data-status={doc.status}>{doc.status}</span></td></tr></tbody>
+    </table></div>
+    {doc.charges.length > 0 && <div className="pt-receipt-charges"><InvoiceDetails rows={doc.charges}/></div>}
+    <div className="pt-receipt-total" data-status={doc.status}><strong>{doc.totalLabel}</strong><strong>{doc.amount}</strong></div>
+    <div className="pt-receipt-settlement"><span>Wallet settlement</span><strong>{doc.settlement}</strong></div>
+    {doc.notice && <p className="pt-receipt-notice" role="status">{doc.notice}</p>}
+    <footer>{doc.footer}</footer>
+  </article>;
+}
+async function downloadReceipt(data, customer) {
   const { jsPDF } = await import("jspdf");
-  const pdf = new jsPDF();
-  pdf.setFontSize(20); pdf.text("PayTeam payment invoice", 18, 24);
-  pdf.setFontSize(11);
-  let y = 40;
-  for (const line of invoiceLines(data)) {
-    const lines = pdf.splitTextToSize(line, 174);
-    if (y + lines.length * 6 > 275) { pdf.addPage(); y = 24; }
-    pdf.text(lines, 18, y); y += lines.length * 6 + 3;
+  const doc = invoiceDocument(data, customer);
+  const pdf = new jsPDF({unit:"mm",format:"a4"});
+  const text = value => String(value).replaceAll("₹","INR ").replaceAll("·"," / ").replace(/[–—]/g,"-");
+  const left = 17, width = 176;
+  let y = 23;
+  const ensure = height => { if (y + height > 280) { pdf.addPage(); y = 20; } };
+  const write = (value,x,at,max=width,style="normal",size=10) => {
+    pdf.setFont("helvetica",style); pdf.setFontSize(size); pdf.setTextColor(20,35,55);
+    const lines=pdf.splitTextToSize(text(value),max); pdf.text(lines,x,at); return lines.length * size * 0.42;
+  };
+  const line = () => { pdf.setDrawColor(224,229,236); pdf.line(left,y,left+width,y); y+=8; };
+  pdf.setFillColor(15,118,110); pdf.roundedRect(left,y-8,13,13,3,3,"F");
+  pdf.setTextColor(255,255,255);pdf.setFont("helvetica","bold");pdf.setFontSize(19);pdf.text("P.",left+2,y+1);
+  write("PayTeam",left+17,y,65,"bold",20);
+  write("Payments for everyday life",left+17,y+6,72,"normal",9);
+  write("Payment Invoice",117,y,76,"bold",18); write(doc.date,117,y+6,76,"normal",9);
+  y+=17; line();
+  const columns = [[left,doc.account,"Customer details"],[108,doc.details,"Payment details"]];
+  const top = y;
+  let end = top;
+  for (const [x,rows,title] of columns) {
+    let at=top;
+    write(title,x,at,85,"bold",12); at+=8;
+    for(const [label,value] of rows) { at+=write(label+": "+value,x,at,84)+2; }
+    end=Math.max(end,at);
   }
+  y=end+5;
+  const headers=["Transaction ID","Amount","Reference No.","Status"];
+  const values=[doc.gatewayId,doc.amount,doc.reference,doc.status];
+  const widths=[57,32,64,23];
+  pdf.setFont("helvetica","normal");pdf.setFontSize(9);
+  const height=Math.max(...values.map((value,index)=>pdf.splitTextToSize(text(value),widths[index]-6).length))*4+9;
+  ensure(height+13);
+  pdf.setFillColor(241,245,249);pdf.rect(left,y,width,11,"F");
+  let x=left;
+  for(let j=0;j<headers.length;j++){write(headers[j],x+3,y+7,widths[j]-6,"bold",9);x+=widths[j];}
+  y+=11;x=left;
+  for(let j=0;j<values.length;j++){write(values[j],x+3,y+6,widths[j]-6,"normal",9);x+=widths[j];}
+  pdf.setDrawColor(224,229,236);pdf.rect(left,y-11,width,height+11);y+=height+9;
+  for(const [label,value] of doc.charges){
+    ensure(9);write(label,left,y,110);write(value,138,y,55,"bold");y+=7;
+  }
+  ensure(22);pdf.setFillColor(...(doc.status==="SUCCESS"?[232,247,238]:[241,245,249]));pdf.roundedRect(left,y,width,14,2,2,"F");
+  write(doc.totalLabel,left+4,y+9,110,"bold",12);write(doc.amount,135,y+9,54,"bold",12);y+=22;
+  ensure(20);y+=write("Wallet settlement: "+doc.settlement,left,y)+4;
+  if(doc.notice){const lines=pdf.splitTextToSize(text(doc.notice),width);ensure(lines.length*5+5);y+=write(doc.notice,left,y)+4;}
+  ensure(13);line();write(doc.footer,left,y,width,"normal",10);
   pdf.save("PayTeam-" + data.request_id.replace(/[^A-Za-z0-9_-]/g, "_") + ".pdf");
 }
 // Keep a rendering failure local to the payment route, rather than unmounting
@@ -146,10 +210,10 @@ export default function Pg5PaymentPage() {
   const owner = user?.id == null ? null : String(user.id);
   const location = useLocation();
   return <PaymentViewBoundary key={location.pathname + location.search}>
-    {owner ? <PaymentWorkspace key={owner} owner={owner} /> : <section className="ptg-panel pt-pay-invoice" role="status">Loading your payment account…</section>}
+    {owner ? <PaymentWorkspace key={owner} owner={owner} customer={user} /> : <section className="ptg-panel pt-pay-invoice" role="status">Loading your payment account…</section>}
   </PaymentViewBoundary>;
 }
-function PaymentWorkspace({ owner }) {
+function PaymentWorkspace({ owner, customer }) {
   const key = owner ? "payteam:pg5:attempt:" + owner : null;
   const [params] = useSearchParams();
   const location = useLocation();
@@ -424,7 +488,7 @@ function PaymentWorkspace({ owner }) {
     if (lock.current || !data || data.request_id !== requestId) return;
     const saved = readAttempt(key);
     if (saved && saved.requestId !== requestId) { setError("Another payment attempt is active. Recover that attempt first."); return; }
-    if (invoiceStatus(data) === "PENDING" && !window.confirm("Start a separate payment? This does not cancel or retry the existing order. If money was debited, verify this invoice instead of paying it again.")) return;
+    if (invoiceStatus(data) === "PENDING" && !window.confirm("Return to Add Money? Your current order will remain in transaction history. If money was debited, verify this invoice before making another payment.")) return;
     // Only dismiss the local navigation pointer. The original server order and
     // idempotency key remain intact and available in transaction history.
     if (saved) remember(null);
@@ -460,24 +524,15 @@ function PaymentWorkspace({ owner }) {
       </nav>
     </header>
     {error && <div className="pt-pay-alert" role="alert">{error}</div>}
-    {requestId ? <section className="ptg-panel pt-payment-invoice pt-pay-invoice" aria-busy={busy}>
+    {requestId ? <section className="pt-pay-invoice pt-payment-invoice pt-pay-receipt-shell" aria-busy={busy}>
       {matchingInvoice ? <>
-        <div className="pt-pay-invoice-top">
-          <div><div className="pt-pay-eyebrow">PAYMENT INVOICE</div><h2>₹{data.amount}</h2><p>{gatewayName(data.gateway)} · {data.createdAt ? new Date(data.createdAt).toLocaleString() : "Date unavailable"}</p></div>
-          <span className="pt-pay-status" data-status={invoiceStatus(data)} role="status">{invoiceStatus(data)}</span>
-        </div>
-        <div className="pt-pay-reference"><span>Transaction reference</span><strong>{data.request_id}</strong></div>
-        <div className="pt-pay-settlement"><span>Wallet settlement</span><strong>{invoiceSettlement(data)}</strong></div>
-        {invoiceStatus(data) === "SUCCESS" && data.settlementType === "T_PLUS_1" && ["AWAITING_FUNDS", "AWAITING_RELEASE"].includes(data.settlementStatus) && !data.reconciliation_required && data.walletCredit != null &&
-          <p className="pt-pay-note">Settlement Wallet: ₹{data.walletCredit}. {data.settlementStatus === "AWAITING_RELEASE" ? "Automatically released after the 24-hour holding period." : "Available to spend after settlement confirmation."}</p>}
-        {invoiceNotice(data) && <p className="pt-pay-note" role="status">{invoiceNotice(data)}</p>}
-        <div className="pt-pay-breakdown"><h3>Payment breakdown</h3><Amounts data={data}/></div>
+        <PaymentInvoice data={data} customer={customer}/>
         <div className="pt-pay-actions">
           {invoiceCanVerify(data) && <button type="button" className="pt-pay-primary" disabled={busy} onClick={refresh}>{busy ? "Checking…" : "Verify payment"}</button>}
           {invoiceCanVerify(data) && attempt?.requestId === requestId && data.canResumeCheckout === true && !data.reconciliation_required && <button type="button" className="ptg-pill" disabled={busy} onClick={pay}>Resume checkout</button>}
-          <button type="button" className="ptg-pill" disabled={busy} onClick={() => action(() => downloadReceipt(data))}>Download invoice</button>
+          <button type="button" className="ptg-pill" disabled={busy} onClick={() => action(() => downloadReceipt(data, customer))}>Download invoice</button>
           <button type="button" className="ptg-pill" onClick={() => window.print()}>Print invoice</button>
-          <button type="button" className="ptg-pill" disabled={busy} onClick={startSeparatePayment}>Start separate payment</button>
+          <button type="button" className="ptg-pill" disabled={busy} onClick={startSeparatePayment}>Back to Add Money</button>
         </div>
       </> : <div className="pt-pay-breakdown">
         <p role="status">{error ? "Payment details could not be loaded. Your transaction reference is preserved." : "Loading payment…"}</p>

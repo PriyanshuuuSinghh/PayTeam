@@ -195,7 +195,8 @@ function project(row, replayed = false, includeCheckout = false) {
     const settled = response?.settlementStatus === "SETTLED";
     const settlementStatus = response?.settlementStatus ?? (paymentStatus === "SUCCESS" ? "HELD" : paymentStatus === "FAILED" ? "CANCELLED" : "AWAITING_PAYMENT");
     const actual = response?.appliedPricing ?? null;
-    return { transactionId: row.id, request_id: row.request_id, gateway: row.gateway_code, status: paymentStatus,
+    return { transactionId: row.id, providerOrderId: row.provider_order_id ?? null, bankReference: row.utr ?? null,
+      request_id: row.request_id, gateway: row.gateway_code, status: paymentStatus,
       providerStatus: paymentStatus, settlementStatus, settlementType: hosted.settlementType, currency: row.currency,
       payment_url: includeCheckout && paymentStatus === "PENDING" && hosted.policy === HOSTED_POLICY && !Number(row.reconciliation_required) ? row.payment_link : null,
       amount: formatPaise(row.payable_amount_paise), requestedAmount: formatPaise(row.requested_amount_paise),
@@ -209,7 +210,8 @@ function project(row, replayed = false, includeCheckout = false) {
       ...(actual ? {} : { methods: hosted.methods.map(({ pricingRules, ...method }) => method) }),
       createdAt: row.created_at ?? null, reconciliation_required: Boolean(Number(row.reconciliation_required)) || settlementStatus === "HELD", replayed };
   }
-  return { transactionId: row.id, request_id: row.request_id, gateway: row.gateway_code, status: row.status,
+  return { transactionId: row.id, providerOrderId: row.provider_order_id ?? null, bankReference: row.utr ?? null,
+      request_id: row.request_id, gateway: row.gateway_code, status: row.status,
     payment_url: includeCheckout && row.status === "PENDING" ? row.payment_link : null,
     amount: formatPaise(row.payable_amount_paise), requestedAmount: formatPaise(row.requested_amount_paise),
     walletCredit: formatPaise(row.wallet_credit_paise), cashback: formatPaise(row.cashback_paise),

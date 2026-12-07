@@ -179,6 +179,7 @@ test("persists an eligible scheme-priced order before calling PG5; TXN remains p
   const f = fixture();
   const result = await f.service.initiate(input);
   assert.equal(result.status, "PENDING"); assert.equal(result.amount, "100.00"); assert.equal(result.payment_url, "https://checkout.example/pay/1");
+  assert.equal(result.providerOrderId, orderId); assert.equal(result.bankReference, null);
   assert.equal(result.walletCredit, "92.00"); assert.equal(result.cashback, "0.00");
   assert.equal(result.coinsEarned, "50.000000");
   assert.deepEqual(f.network[0].body, { beneficiaryName: customer.name, mobileNumber: customer.mobile.slice(3), emailId: customer.email,
@@ -215,7 +216,7 @@ test("ambiguous network outcome retains INITIATED and never automatically re-sen
   const waiting = await f.service.refresh({ userId, requestId });
   assert.equal(waiting.status, "INITIATED");
   assert.ok(waiting.verificationRetryAfterSeconds > 0);
-  assert.equal(waiting.payment_url, null);
+  assert.equal(waiting.payment_url, null); assert.equal(waiting.providerOrderId, null);
   assert.equal(f.network.length, 1);
   assert.equal(f.state().ledger.length, 0);
   f.state().payment.created_at = new Date(Date.now() - 180000);
@@ -236,6 +237,7 @@ test("ambiguous initiation with a real matching provider order is recovered and 
 test("confirmed initiation TXF is terminal and never credits the wallet", async () => {
   const f = fixture({ initiation: "FAILED" }); const result = await f.service.initiate(input);
   assert.equal(result.status, "FAILED"); assert.equal(result.payment_url, null); assert.equal(f.state().ledger.length, 0);
+  assert.equal(result.providerOrderId, orderId);
   assert.equal((await f.service.refresh({ userId, requestId })).status, "FAILED"); assert.equal(f.network.length, 1);
 });
 test("status lookup is owner scoped, no browser supplied amount or order ID is used", async () => {
@@ -385,6 +387,7 @@ test("verified T+1 payment is successful on invoice without premature wallet cre
   assert.equal((await f.service.overview({userId})).settlementBalance,"0.00");
   const result=await f.service.refresh({userId,requestId});
   assert.equal(result.status,"SUCCESS"); assert.equal(result.settlementStatus,"AWAITING_RELEASE"); assert.equal(result.walletCredited,false);
+  assert.equal(result.providerOrderId,orderId); assert.equal(result.bankReference,"UTR-TEST");
   assert.equal(result.walletCredit,"3.00"); assert.equal(f.state().balance,"10.00"); assert.equal(f.state().ledger.length,0);
   const wallets=await f.service.overview({userId});
   assert.equal(wallets.balance,"10.00"); assert.equal(wallets.settlementBalance,"3.00");

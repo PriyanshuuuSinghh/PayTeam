@@ -36,6 +36,8 @@ export function invoiceLines(payment) {
   const rows = ["Reference: " + payment.request_id, "Payment status: " + status,
     (providerPaid(payment) && status !== "REVERSED" && status !== "FAILED" ? "Amount paid: INR " : "Requested amount: INR ") + payment.amount,
     "Wallet settlement: " + settlement];
+  rows.push("Gateway transaction ID: " + (payment.providerOrderId ?? "Not issued"));
+  if (payment.bankReference && payment.bankReference !== payment.providerOrderId && payment.bankReference !== payment.request_id) rows.push("Bank reference (UTR): " + payment.bankReference);
   if (payment.settlementType) rows.push("Wallet loading: " + (payment.settlementType === "INSTANT" ? "Instant" : "T+1"));
   if (payment.paymentMethod) rows.push("Payment method: " + payment.paymentMethod);
   if (payment.serviceCharge != null) rows.push("Service charge: INR " + payment.serviceCharge);
@@ -60,4 +62,49 @@ export function invoiceNotice(payment) {
   if (payment.providerStatus === "SUCCESS" || payment.status === "SUCCESS") return "Payment confirmed by the provider. Wallet settlement is still pending.";
   if (payment.verificationPending || payment.reconciliation_required) return "Payment verification is pending. Keep your transaction reference and do not pay again for this order.";
   return "Awaiting provider confirmation. Closing or cancelling checkout does not confirm failure.";
+}
+
+// Use the actual stored gateway order ID (not the numeric database primary key).
+// A bank/UTR reference is distinct from PayTeam's own recoverable request ID.
+export function invoiceDocument(payment, customer = {}) {
+  const status = invoiceStatus(payment);
+  const settlement = invoiceSettlement(payment);
+  const paid = providerPaid(payment) && status !== "REVERSED" && status !== "FAILED";
+  const credited = settlement === "Wallet credited";
+  const usable = value => typeof value === "string" && value.trim() ? value.trim() : null;
+  const gatewayId = usable(payment.providerOrderId);
+  const reference = usable(payment.request_id) ?? "Unavailable";
+  const bankReference = usable(payment.bankReference);
+  const mobile = usable(customer.mobile ?? customer.phone);
+  const digits = mobile?.replace(/\D/g, "") ?? "";
+  const account = [["Name", usable(customer.name) ?? "PayTeam customer"]];
+  if (digits.length >= 4) account.push(["Mobile", "Ending in " + digits.slice(-4)]);
+  const details = [["Service", "Add Money · " + gatewayName(payment.gateway)]];
+  if (payment.settlementType) details.push(["Loading type", payment.settlementType === "INSTANT" ? "Instant" : "T+1"]);
+  if (payment.paymentMethod) details.push(["Payment method", payment.paymentMethod]);
+  if (bankReference && bankReference !== gatewayId && bankReference !== reference) details.push(["Bank reference (UTR)", bankReference]);
+  const charges = [];
+  if (paid) {
+    if (payment.serviceCharge != null) charges.push(["Service charge", invoiceMoney(payment.serviceCharge)]);
+    if (payment.settlementType === "INSTANT" && payment.instantCharge != null) charges.push(["Instant charge", invoiceMoney(payment.instantCharge)]);
+    if (payment.totalDeductions != null) charges.push(["Total deductions", invoiceMoney(payment.totalDeductions)]);
+    if (payment.walletCredit != null) charges.push([credited ? "Wallet credit" : "Expected wallet credit", invoiceMoney(payment.walletCredit)]);
+    if (payment.coinsEarned != null) charges.push([credited ? "Coins earned" : "Expected Coins", String(payment.coinsEarned).replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "")]);
+  }
+  const created = payment.createdAt ? new Date(payment.createdAt) : null;
+  const date = created && Number.isFinite(created.getTime()) ? new Intl.DateTimeFormat("en-IN", { dateStyle:"medium", timeStyle:"short", timeZone:"Asia/Kolkata" }).format(created) + " IST" : "Date unavailable";
+  return { status, settlement, date, account, details, charges,
+    gatewayId: gatewayId ?? "Not issued", reference, amount: invoiceMoney(payment.amount),
+    totalLabel: paid ? "Total paid" : "Requested amount",
+    notice: invoiceNotice(payment) ?? (status === "FAILED" ? "Payment failed. No wallet credit was confirmed." : status === "REVERSED" ? "Payment reversed." : null),
+    footer: status === "SUCCESS" ? "Thank you for using PayTeam." : "Keep this invoice for your records.",
+  };
+}
+export function invoiceMoney(value) {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(String(value ?? ""));
+  if (!match) return "Not confirmed";
+  const whole = match[1];
+  const tail = whole.slice(-3), prefix = whole.slice(0,-3);
+  const grouped = prefix ? prefix.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + tail : tail;
+  return "₹" + grouped + "." + (match[2] ?? "").padEnd(2,"0");
 }
