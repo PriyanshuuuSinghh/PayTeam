@@ -9,7 +9,7 @@ const definitions = Object.freeze({
   // Pricing uses the existing catalogue service; display name is independent.
   SILVER_PG_2: Object.freeze({ code: "SILVER_PG_2", service: "Diamond 3", displayName: "Nixa Silver 2", endpoint: "nixa-silver-2", prefix: "PG2", provider: createSilverPg2Provider }),
   SILVER_PG_3: Object.freeze({ code: "SILVER_PG_3", service: "Silver 2", displayName: "Nixa Silver 3", endpoint: "nixa-silver-3", prefix: "PG3", provider: createSilverPg3Provider }),
-  PREMIUM_PG_3: Object.freeze({ code: "PREMIUM_PG_3", service: "Diamond 4", displayName: "Nixa Premium 3", endpoint: "premium-pg-3", prefix: "PREMIUM_PG3", provider: createPremiumPg3Provider }),
+  PREMIUM_PG_3: Object.freeze({ code: "PREMIUM_PG_3", checkoutPaused: true, service: "Diamond 4", displayName: "Nixa Premium 3", endpoint: "premium-pg-3", prefix: "PREMIUM_PG3", provider: createPremiumPg3Provider }),
 });
 const gatewayCodes = Object.freeze(Object.keys(definitions));
 function getPayinGateway(code) { return typeof code === "string" && Object.hasOwn(definitions, code) ? definitions[code] : null; }
@@ -26,7 +26,7 @@ function payinRoutesEnabled(env = process.env) {
 }
 function gatewayReady(code, env = process.env) {
   const gateway = getPayinGateway(code);
-  if (!gateway || !payinRoutesEnabled(env)) return false;
+  if (!gateway || gateway.checkoutPaused || !payinRoutesEnabled(env)) return false;
   try {
     const policy = readGatewayCheckoutPolicy(code, env, payinPolicyEnv(code, env));
     if (policy.t1MinimumDelayHours !== 24) return false;

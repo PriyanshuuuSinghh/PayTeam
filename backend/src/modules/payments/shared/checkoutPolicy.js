@@ -34,8 +34,25 @@ function premiumDevelopmentCheckout(env) {
     !(env.PAYTEAM_PREMIUM_PG3_UNIFORM_OPERATOR_CODES || "").trim() &&
     (env.PAYTEAM_PREMIUM_PG3_PROVIDER_MODE_MAP || "").trim() === "{}";
 }
+function isProductionPaymentRuntime(env) {
+  return env.APP_ENV?.trim() === "production" || env.NODE_ENV?.trim() === "production";
+}
+function assertSilverSettlementContract(gatewayCode, env) {
+  if (isProductionPaymentRuntime(env) && /^SILVER_PG_[235]$/.test(gatewayCode) &&
+      env["NIXASOFT_" + gatewayCode + "_SETTLEMENT_CONFIRMED"] !== "true") {
+    throw new ApiError(503, "Provider settlement contract has not been approved for production", [], "PG5_POLICY_UNAVAILABLE");
+  }
+}
 function readGatewayCheckoutPolicy(gatewayCode, env, policyEnv) {
-  if (gatewayCode !== "PREMIUM_PG_3" || !premiumDevelopmentCheckout(env)) return readCheckoutPolicy(policyEnv);
+  if (gatewayCode !== "PREMIUM_PG_3" || !premiumDevelopmentCheckout(env)) {
+    const policy = readCheckoutPolicy(policyEnv);
+    assertSilverSettlementContract(gatewayCode, env);
+    if (isProductionPaymentRuntime(env) && /^SILVER_PG_[235]$/.test(gatewayCode)) {
+      const codes = new Set(policy.uniformOperatorCodes ?? policy.modeMappings.map(item => item.operatorCode));
+      if (codes.size !== PAYIN_OPERATOR_CODES.length || PAYIN_OPERATOR_CODES.some(code => !codes.has(code))) throw unavailable();
+    }
+    return policy;
+  }
   // No synthetic mode mappings. Only independent initiation in development.
   const minimumPaise = parsePaise(policyEnv.PAYTEAM_PG5_MIN_AMOUNT);
   const maximumPaise = parsePaise(policyEnv.PAYTEAM_PG5_MAX_AMOUNT);
@@ -121,4 +138,4 @@ function resolveVerifiedMethod(snapshot, mode, confirmedPolicy = null) {
   const methods = snapshot.methods.filter(x=>x.operator.code===matches[0].operatorCode);
   return methods.length===1 ? methods[0] : null;
 }
-export { HOSTED_POLICY, LEGACY_HOSTED_POLICY, SETTLEMENT_TYPES, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods, premiumDevelopmentCheckout, readGatewayCheckoutPolicy };
+export { HOSTED_POLICY, LEGACY_HOSTED_POLICY, SETTLEMENT_TYPES, readCheckoutPolicy, validateHostedSelection, enforceAmountLimits, assertMappedMethods, assertUniformPricing, isConfirmedPg5Operator, storedHostedCalculation, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods, premiumDevelopmentCheckout, readGatewayCheckoutPolicy, isProductionPaymentRuntime, assertSilverSettlementContract };

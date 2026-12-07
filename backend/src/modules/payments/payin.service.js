@@ -60,18 +60,16 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
       await context().repository.customerFor(userId);
       const offers = [];
       for (const code of gatewayCodes) {
-        const ready = gatewayReady(code, env);
-        const preparing = !ready && code === "PREMIUM_PG_3" && env.NIXASOFT_PREMIUM_PG3_ENABLED === "false";
-        if (!ready && !preparing) continue;
+        if (!gatewayReady(code, env)) continue;
         const selected = context(code);
-        const modes = await selected.repository.listOffers(userId, { preparationOnly: preparing });
+        const modes = await selected.repository.listOffers(userId);
         if (modes.length) {
-          const live = preparing ? [] : modes;
-          const standard = preparing ? [] : live.every(mode => mode.methods.length === 5) ? live : await selected.repository.listPublishedStandardRates(userId);
+          const live = modes;
+          const standard = live.every(mode => mode.methods.length === 5) ? live : await selected.repository.listPublishedStandardRates(userId);
           const applicable = applicableStandardRates(standard, live);
           offers.push({
             gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service,
-            modes: live, available: !preparing,
+            modes: live, available: true,
             // Keep the quote and actual payment policy untouched. A five-row
             // display is permitted only if every listed rule is truly applicable.
             displayModes: applicable.length === live.length ? applicable : [],

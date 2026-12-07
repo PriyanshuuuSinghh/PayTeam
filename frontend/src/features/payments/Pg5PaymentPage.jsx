@@ -382,8 +382,8 @@ function PaymentWorkspace({ owner }) {
         if (sameSession(session) && payload?.code === "PG5_RECONCILIATION_REQUIRED" &&
             typeof payload.requestId === "string" && /^[A-Za-z0-9._:-]{8,64}$/.test(payload.requestId)) {
           remember({ ...next, requestId: payload.requestId });
-          // Do not present a failed checkout launch as a completed handoff.
-          setError("Checkout could not be opened. The existing order is saved; view its invoice to verify the outcome. Do not pay again for this order.");
+          // A committed uncertain order belongs on its invoice, never a new checkout.
+          navigate(invoicePath(payload.requestId), { replace: true });
           return;
         }
         if (sameSession(session) && ["PG5_PREVIEW_STALE", "PG5_PRICING_CHANGED", "PG5_POLICY_UNAVAILABLE", "PG5_AMOUNT_LIMIT", "PG5_METHOD_PRICING_INCOMPLETE", "PG5_UNIFORM_PRICING_MISMATCH", "PG5_INSTANT_FUNDING_UNAVAILABLE"].includes(failure?.response?.data?.code)) { remember(null); setQuote(null); }
@@ -401,7 +401,7 @@ function PaymentWorkspace({ owner }) {
         return;
       }
       if (value.status === "INITIATED" || value.reconciliation_required) {
-        setError("Checkout is not available for this order. View its invoice to verify the outcome; do not pay again for this order.");
+        navigate(invoicePath(value.request_id), { replace: true });
         return;
       }
       // Terminal results or previously created orders without a usable link are

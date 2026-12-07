@@ -164,3 +164,10 @@ test("application-level status rejection remains unresolved even with HTTP 200",
   await assert.rejects(fake({ statuscode: "ERR", message: "Please contact admin for this transaction" }).provider.checkStatus(order),
     { code: "PG5_STATUS_LOOKUP_REJECTED" });
 });
+
+test("stored checkout links are revalidated against the current exact allowlist", () => {
+  const {provider}=fake(success);
+  assert.equal(provider.validateCheckoutUrl(success.payment_link),success.payment_link);
+  assert.throws(()=>provider.validateCheckoutUrl("https://checkout.example.evil.test/pay"),{code:"PG5_CHECKOUT_HOST_REJECTED"});
+  assert.throws(()=>provider.validateCheckoutUrl("http://checkout.example/pay"),{code:"PG5_INVALID_CHECKOUT_URL"});
+});

@@ -133,6 +133,13 @@ function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globa
   // Normal gateways require independent verification configuration.
   function assertReady() { assertInitiationReady(); expectedStatusService(); }
 
+  function validateCheckoutUrl(value) {
+    const hosts = new Set((env[profile.hostsKey] || "").split(",").map(host => host.trim().toLowerCase()).filter(Boolean));
+    if (!hosts.size) fail("CHECKOUT_HOST_REQUIRED");
+    const checkout = httpsUrl(text(value, 4096, "INVALID_RESPONSE"), "INVALID_CHECKOUT_URL");
+    if (!hosts.has(checkout.hostname.toLowerCase())) fail("CHECKOUT_HOST_REJECTED");
+    return checkout.toString();
+  }
   async function initiate({ customer, amount, requestId } = {}) {
     if (env[profile.enabledKey] !== "true") fail("DISABLED");
     const settings = config();
@@ -169,9 +176,7 @@ function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globa
       if (body[profile.checkoutField] !== "") fail("INVALID_RESPONSE");
       return { requestId: reference, orderId, amount: payable, status: "FAILED", paymentUrl: null };
     }
-    const checkout = httpsUrl(text(body[profile.checkoutField], 4096, "INVALID_RESPONSE"), "INVALID_CHECKOUT_URL");
-    if (!hosts.has(checkout.hostname.toLowerCase())) fail("CHECKOUT_HOST_REJECTED");
-    return { requestId: reference, orderId, amount: payable, status: "PENDING", paymentUrl: checkout.toString() };
+    return { requestId: reference, orderId, amount: payable, status: "PENDING", paymentUrl: validateCheckoutUrl(body[profile.checkoutField]) };
   }
 
   // Check existing orders even when new initiations are disabled. The caller must
@@ -201,7 +206,7 @@ function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globa
       utr: optionalText(body.utr), paymentMode: optionalText(body.mode, 64),
     };
   }
-  return Object.freeze({ assertReady, assertInitiationReady, initiate, checkStatus });
+  return Object.freeze({ assertReady, assertInitiationReady, validateCheckoutUrl, initiate, checkStatus });
 }
 
 export { createNixaPayinProvider, createValidation, makeProviderError, STATUSES };

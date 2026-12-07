@@ -53,7 +53,7 @@ test("prepared rates are hidden if scheme is unpublished or gateway is not expli
   const repository = createSilverPg5Repository(fixture(), { env: { ...env, NIXASOFT_PREMIUM_PG3_ENABLED: "true" }, gatewayCode: "PREMIUM_PG_3" });
   assert.deepEqual(await repository.listOffers("1", { preparationOnly: true }), []);
 });
-test("prepared gateway is marked unavailable and cannot preview a payment", async () => {
+test("paused Premium gateway is absent from customer offers and cannot preview a payment", async () => {
   const contexts = new Map(gatewayCodes.map(code => [code, {
     gateway: getPayinGateway(code), repository: {
       async customerFor() {},
@@ -67,10 +67,7 @@ test("prepared gateway is marked unavailable and cannot preview a payment", asyn
   }]));
   const service = createPayinService({}, { env, contexts });
   const offers = await service.listGateways({ userId: "1" });
-  assert.equal(offers.length, 1);
-  assert.equal(offers[0].gatewayCode, "PREMIUM_PG_3");
-  assert.equal(offers[0].available, false);
-  assert.deepEqual(offers[0].modes, []);
+  assert.deepEqual(offers, []);
   await assert.rejects(service.preview({ gatewayCode: "PREMIUM_PG_3" }), { statusCode: 503 });
 });
 

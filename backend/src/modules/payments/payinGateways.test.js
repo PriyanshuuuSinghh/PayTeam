@@ -42,19 +42,19 @@ test("PG2 has its own credentials, policy and observed status service", () => {
   assert.equal(gatewayReady("SILVER_PG_5", pg2), true);
 });
 
-test("Premium 3 uses existing Diamond 4 identity, isolated policy and explicit approval", () => {
+test("Premium 3 retains its registry identity but is paused for new checkout", () => {
   assert.equal(getPayinGateway("PREMIUM_PG_3").service,"Diamond 4");
   assert.equal(getPayinGateway("PREMIUM_PG_3").endpoint,"premium-pg-3");
   assert.equal(gatewayReady("PREMIUM_PG_3",pg3),false);
   const premium={...pg3,NIXASOFT_PREMIUM_PG3_ENABLED:"true",NIXASOFT_PREMIUM_PG3_API_TOKEN:"synthetic-premium-token",NIXASOFT_PREMIUM_PG3_REDIRECT_URL:"https://merchant.test/invoice",NIXASOFT_PREMIUM_PG3_CHECKOUT_ALLOWED_HOSTS:"cashfree.test",NIXASOFT_PREMIUM_PG3_STATUS_SERVICE:"synthetic-premium-service",NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED:"true",PAYTEAM_PREMIUM_PG3_CHECKOUT_METHODS_CONFIRMED:"true",PAYTEAM_PREMIUM_PG3_PROVIDER_MODE_MAP:'{"CARD":"VISA"}',PAYTEAM_PREMIUM_PG3_MIN_AMOUNT:"30",PAYTEAM_PREMIUM_PG3_MAX_AMOUNT:"1000",PAYTEAM_PREMIUM_PG3_T1_MIN_DELAY_HOURS:"24"};
-  assert.equal(gatewayReady("PREMIUM_PG_3",premium),true);
+  assert.equal(gatewayReady("PREMIUM_PG_3",premium),false);
   assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED:"false"}),false);
   assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,PAYTEAM_PREMIUM_PG3_MIN_AMOUNT:""}),false);
   assert.equal(payinPolicyEnv("PREMIUM_PG_3",premium).PAYTEAM_PG5_MIN_AMOUNT,"30");
   assert.equal(gatewayReady("SILVER_PG_3",premium),true);
 });
 
-test("Premium readiness accepts explicit independent development initiation only", () => {
+test("Premium remains paused even with independent development initiation configured", () => {
   const premium={...env,APP_ENV:"development",NODE_ENV:"development",
     NIXASOFT_PREMIUM_PG3_ENABLED:"true",NIXASOFT_PREMIUM_PG3_API_TOKEN:"synthetic-premium-token",
     NIXASOFT_PREMIUM_PG3_REDIRECT_URL:"http://localhost:5173/user/payments/invoice",
@@ -62,8 +62,16 @@ test("Premium readiness accepts explicit independent development initiation only
     NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED:"false",PAYTEAM_PREMIUM_PG3_CHECKOUT_METHODS_CONFIRMED:"false",
     PAYTEAM_PREMIUM_PG3_UNIFORM_OPERATOR_CODES:"",PAYTEAM_PREMIUM_PG3_PROVIDER_MODE_MAP:"{}",
     PAYTEAM_PREMIUM_PG3_MIN_AMOUNT:"100",PAYTEAM_PREMIUM_PG3_MAX_AMOUNT:"100000",PAYTEAM_PREMIUM_PG3_T1_MIN_DELAY_HOURS:"24"};
-  assert.equal(gatewayReady("PREMIUM_PG_3",premium),true);
+  assert.equal(gatewayReady("PREMIUM_PG_3",premium),false);
   assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,APP_ENV:"production",NODE_ENV:"production"}),false);
   assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,NIXASOFT_PREMIUM_PG3_ENABLED:"false"}),false);
   assert.equal(gatewayReady("PREMIUM_PG_3",{...premium,PAYTEAM_PREMIUM_PG3_MIN_AMOUNT:""}),false);
+});
+
+test("Silver production checkout requires explicit settlement approval and all five methods", () => {
+  const production = {...env,APP_ENV:"production",NODE_ENV:"production",
+    PAYTEAM_PG5_PROVIDER_MODE_MAP: JSON.stringify(Object.fromEntries(["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"].map(code => [code,code])))};
+  assert.equal(gatewayReady("SILVER_PG_5",production),false);
+  assert.equal(gatewayReady("SILVER_PG_5",{...production,NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED:"true"}),true);
+  assert.equal(gatewayReady("SILVER_PG_5",{...production,NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED:"true",PAYTEAM_PG5_PROVIDER_MODE_MAP:'{"UPI":"UPI"}'}),false);
 });

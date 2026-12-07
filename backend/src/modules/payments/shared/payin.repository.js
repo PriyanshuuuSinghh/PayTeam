@@ -3,7 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { parsePricing } from "../../scheme-management/schemePricing.validator.js";
 import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods, readGatewayCheckoutPolicy } from "./checkoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods, readGatewayCheckoutPolicy, assertSilverSettlementContract } from "./checkoutPolicy.js";
 import { availableFunding, finishInstant, recordT1Funding, validateFundingReference } from "./funding.js";
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "../payinGateways.js";
@@ -537,6 +537,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
     return { available: formatPaise(await availableFunding(db)) };
   }
   function assertProviderSettlement(row, evidence, credit) {
+    assertSilverSettlementContract(GATEWAY, env);
     if (evidence.status !== "SUCCESS" || typeof evidence.settlementAmount !== "string") throw mismatch();
     const received = decimalPaise(evidence.settlementAmount);
     if (credit <= 0n || received < credit || received > unsigned(row.payable_amount_paise)) throw mismatch();

@@ -618,7 +618,16 @@ test("Silver 5 development cutover requires all five and is unavailable in produ
   await assert.rejects(incomplete.service.preview({userId,amount:"11.00",settlementType:"INSTANT"}),{code:"PG5_METHOD_PRICING_INCOMPLETE"});
   assert.equal(incomplete.network.length,0);
   const production=fixture({policyEnv:{...uniformPolicyEnv,APP_ENV:"production",NODE_ENV:"production"},hostedOperators:cardOperators});
-  const quote=await production.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
-  assert.equal(quote.uniformPricing,true);
-  assert.equal(quote.verificationPending,undefined);
+  await assert.rejects(production.service.preview({userId,amount:"11.00",settlementType:"INSTANT"}),{code:"PG5_POLICY_UNAVAILABLE"});
+  assert.equal(production.network.length,0);
+});
+
+test("paused Premium never creates or resumes checkout, even with a previously saved order", async () => {
+  const repository = {
+    async findByKey() { return null; },
+    async customerFor() { assert.fail("Paused gateway must not start pricing"); }
+  };
+  const provider = { async assertReady() { assert.fail("Paused gateway must not initiate"); } };
+  const service = createSilverPg5Service({ repository, provider, gatewayCode:"PREMIUM_PG_3", env:{} });
+  await assert.rejects(service.initiate({userId,amount:"11.00",idempotencyKey,settlementType:"INSTANT",pricingFingerprint:"a".repeat(64)}),{code:"PG5_UNAVAILABLE"});
 });

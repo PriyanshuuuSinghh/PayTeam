@@ -3,7 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { validateIdempotencyKey, hashIdempotencyPayload, assertIdempotencyPayloadMatches } from "../paymentIdempotency.js";
 import { formatPaise } from "./payin.repository.js";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, enforceAmountLimits, validateHostedSelection, storedHostedCalculation, readGatewayCheckoutPolicy } from "./checkoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, enforceAmountLimits, validateHostedSelection, storedHostedCalculation, readGatewayCheckoutPolicy, isProductionPaymentRuntime } from "./checkoutPolicy.js";
 
 import { getPayinGateway, payinPolicyEnv } from "../payinGateways.js";
 const unavailable = () => new ApiError(503, "Payment service is temporarily unavailable", [], "PG5_UNAVAILABLE");
@@ -26,6 +26,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     return hashIdempotencyPayload({ operation: "PG5_PREVIEW_V1", userId, calculation });
   }
   async function eligibleCalculation(userId, requestedAmount, settlementType) {
+    if (gateway.checkoutPaused) throw unavailable();
     await repository.customerFor(userId);
     const calculation = await calculator.calculate({ customerId: userId, serviceCode: "ADD_MONEY", requestedAmount, context: { gatewayCode: GATEWAY, ...(settlementType === undefined ? {} : { settlementType }) } });
     if (calculation?.selectedGateway?.code !== GATEWAY || calculation.selectedGateway.operationallyAvailable !== true ||
@@ -53,7 +54,31 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
   async function overview({ userId }) {
     validateOwner(userId);
     const { balance, settlementBalance, payments } = await repository.overview(userId);
-    return { balance, settlementBalance, transactions: payments.map(row => project(row)) };
+    return { balance, settlementBalance, transactions: payments.map(row => { const result = project(row); return getPayinGateway(row.gateway_code)?.checkoutPaused ? { ...result, canResumeCheckout: false } : result; }) };
+  }
+  function checkoutAllowed(row) {
+    if (gateway.checkoutPaused) return false;
+    if (isProductionPaymentRuntime(env)) {
+      const snapshot = storedHostedCalculation(row);
+      if (!snapshot || snapshot.deferredMethodVerification) return false;
+      try { readGatewayCheckoutPolicy(GATEWAY, env, policyEnv); } catch { return false; }
+    }
+    return true;
+  }
+  function view(row, replayed = false, includeCheckout = false) {
+    const allowed = checkoutAllowed(row);
+    const result = project(row, replayed, includeCheckout && allowed);
+    return allowed ? result : { ...result, payment_url: null, canResumeCheckout: false };
+  }
+  async function replayCheckout(row, includeCheckout) {
+    if (row.status === "PENDING" && row.payment_link && checkoutAllowed(row)) {
+      await repository.customerFor(row.user_id);
+      try {
+        await provider.assertReady();
+        provider.validateCheckoutUrl?.(row.payment_link);
+      } catch { return { ...view(row, true), canResumeCheckout: false }; }
+    }
+    return view(row, true, includeCheckout);
   }
   async function initiate({ userId, amount, idempotencyKey, pricingFingerprint, settlementType }) {
     validateOwner(userId);
@@ -71,10 +96,10 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       if (replay.gateway_code !== GATEWAY) throw new ApiError(409, "Payment gateway mismatch");
       // Active, approved customer is required to resume a checkout, but not to
       // record a payment already completed by the provider.
-      if (replay.status === "PENDING" && replay.payment_link) await repository.customerFor(userId);
       if (settlementType !== undefined && !storedHostedCalculation(replay)) throw unavailable();
-      return project(replay, true, previous?.policy !== LEGACY_HOSTED_POLICY);
+      return replayCheckout(replay, previous?.policy !== LEGACY_HOSTED_POLICY);
     }
+    if (gateway.checkoutPaused) throw unavailable();
     if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readGatewayCheckoutPolicy(GATEWAY, env, policyEnv));
     const calculation = await eligibleCalculation(userId, requestedAmount, settlementType);
     if (settlementType !== undefined && (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType)) throw unavailable();
@@ -89,15 +114,14 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     assertIdempotencyPayloadMatches(creation.payment, hash);
     if (creation.payment.gateway_code !== GATEWAY) throw new ApiError(409, "Payment gateway mismatch");
     if (!creation.created) {
-      if (creation.payment.status === "PENDING" && creation.payment.payment_link) await repository.customerFor(userId);
-      return project(creation.payment, true, true);
+      return replayCheckout(creation.payment, true);
     }
     let stage = "provider_initiation";
     try {
       const payment = await provider.initiate({ customer: creation.customer, amount: formatPaise(creation.payment.payable_amount_paise), requestId: creation.payment.request_id });
       // TXN means link created, never paid. Only a status check can settle money.
       stage = "persist_initiation";
-      return project(await repository.saveInitiation(userId, creation.payment.request_id, payment), false, true);
+      return view(await repository.saveInitiation(userId, creation.payment.request_id, payment), false, true);
     } catch (error) {
       const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
       console.error("[PayTeam pay-in initiation]", { gatewayCode: GATEWAY,
@@ -114,12 +138,12 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     }
   }
   async function getStatus({ userId, requestId }) {
-    return project(await get(userId, requestId));
+    return view(await get(userId, requestId));
   }
   async function refresh({ userId, requestId }) {
     const row = await get(userId, requestId);
-    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status)) return project(row);
-    if (provider.canVerify?.() === false) return project(row);
+    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status)) return view(row);
+    if (provider.canVerify?.() === false) return view(row);
     const recovering = row.status === "INITIATED" && !row.provider_order_id;
     if (!recovering && (!row.provider_order_id || row.status !== "PENDING")) throw uncertain();
     // Give the original request (maximum provider timeout 60s) time to finish.
@@ -129,20 +153,20 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     }
     const stored = storedHostedCalculation(row);
     const response = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
-    if (stored && response?.status === "SUCCESS") return project(row);
+    if (stored && response?.status === "SUCCESS") return view(row);
     let verificationStage = "provider_status";
     try {
       const verified = await provider.checkStatus({ requestId: row.request_id, orderId: row.provider_order_id, amount: formatPaise(row.payable_amount_paise) });
       verificationStage = "apply_verified_status";
-      return project(await repository.applyVerifiedStatus(userId, row.request_id, verified));
+      return view(await repository.applyVerifiedStatus(userId, row.request_id, verified));
     } catch (error) {
       if (recovering && error?.code === gateway.prefix + "_ORDER_NOT_FOUND") {
         const current = await get(userId, row.request_id);
         // Never mark failed or release reserved funding on a not-found response.
         if (current.status === "INITIATED" && !current.provider_order_id && !current.payment_link) {
-          return { ...project(current), providerLookup: "NOT_FOUND" };
+          return { ...view(current), providerLookup: "NOT_FOUND" };
         }
-        return project(current);
+        return view(current);
       }
       await repository.markUncertain(userId, row.request_id).catch(() => {});
       const failure = uncertain();
