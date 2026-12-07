@@ -494,16 +494,22 @@ function addSchemeService(rawId, body, actor) {
   return write(async (connection) => {
     await requireScheme(schemeId, connection, true);
     const existing = await model.findServiceIdentity(schemeId, serviceId, connection, false);
-    if (existing) return existing;
-    const master = await model.findMasterService(connection, serviceId);
+    const master = await model.findMasterService(connection, serviceId, true);
+    if (existing && master?.code !== "Silver 1") return existing;
     if (!master) throw new ApiError(404, "Master service not found");
     if (master.status !== 1) throw new ApiError(409, "Master service is inactive");
-    if (!hasRegisteredIntegration(await readServiceIntegration(master.code, connection))) {
+    const integration = await readServiceIntegration(master.code, connection);
+    if (!hasRegisteredIntegration(integration)) {
       throw new ApiError(409, "This service has no verified registered integration", "SERVICE_INTEGRATION_UNVERIFIED");
     }
-    const identity = await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
+    const added = integration.gatewayCode === "SILVER_PG_1"
+      ? await pricingModel.prepareStandardPayinMappings(connection, serviceId) : [];
+    if (existing && !added.length) return existing;
+    const identity = existing ?? await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
     const version = await ensureWorkingDraft(connection, schemeId, actor);
     await linkInactive(connection, schemeId, identity, version, actor, "SCHEME_SERVICE_ADDED");
+    if (added.length) await model.appendAudit(connection, { schemeId, versionId: version.id, actor,
+      action: "SERVICE_OPERATOR_APPROVED", after: { serviceId, stagedOperators: added, preparationOnly: true } });
     return identity;
   });
 }

@@ -256,10 +256,12 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
 
   const enabled = service.status === 1;
   const preparing = service.integration?.pricingPreparationAllowed === true;
+  const requiredOperators = service.integration?.gatewayCode === "SILVER_PG_1" && preparing
+    ? STANDARD_PAYIN_OPERATORS.map(code => operators.find(operator => operator.code === code)) : approved;
   const activationBlockers = !enabled ? [
     service.catalogueStatus !== 1 && "The master catalogue service is inactive.",
     service.integration?.status !== "configured" && !preparing && "The gateway configuration is unavailable.",
-    (!approved.length || approved.some(operator => !operator.pricing)) && "Save pricing for every approved operator before enabling this service.",
+    (!requiredOperators.length || requiredOperators.some(operator => !operator?.pricing)) && "Save pricing for every required operator before enabling this service.",
   ].filter(Boolean) : [];
   if (separate) activationBlockers.push("Add Money availability is managed separately.");
   const disabled = busy || Boolean(retry);
