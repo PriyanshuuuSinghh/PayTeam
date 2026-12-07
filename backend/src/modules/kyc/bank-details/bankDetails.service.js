@@ -262,10 +262,16 @@ async function findEligibleBankCase(userId) {
   } finally { if (connection) await releaseConnection(connection); }
 }
 
+// Only an explicit operator-set outage marker permits collecting later details.
+function panAllowsBank(step) {
+  return step?.status === "completed" ||
+    (step?.status === "failed" && step.failure_code === "PAN_DEFERRED_PROVIDER_BUSY");
+}
+
 async function assertBankStepAvailable(connection, caseId) {
   const pan = await bankDetailsModel.findKycStepForUpdate(connection, caseId, 3);
   const bank = await bankDetailsModel.findKycStepForUpdate(connection, caseId, 4);
-  if (pan?.status !== "completed" || !bank || bank.status === "completed") {
+  if (!panAllowsBank(pan) || !bank || bank.status === "completed") {
     throw new ApiError(409, "Bank verification is not available for this step", [], "KYC_PREREQUISITE_NOT_COMPLETED");
   }
 }
@@ -334,7 +340,7 @@ async function persistVerifiedBankDetails(userId, bankDetails, verification, exp
       3,
     );
 
-    if (!panStep || panStep.status !== "completed") {
+    if (!panAllowsBank(panStep)) {
       throw new ApiError(
         httpStatus.CONFLICT,
         "Complete PAN verification before submitting bank details.",

@@ -58,8 +58,12 @@ async function getKycStatus(userId, { includeSubmission = false } = {}) {
     .filter((step) => step.status === "completed")
     .map((step) => Number(step.step_number));
 
-  const currentStepRow =
-    steps.find((step) => step.status !== "completed") || null;
+  const panDeferred = kycCase.status === "pending" && completedSteps.includes(1) && completedSteps.includes(2) &&
+    steps.some(step => Number(step.step_number) === 3 && step.status === "failed" && step.failure_code === "PAN_DEFERRED_PROVIDER_BUSY");
+  const currentStepRow = (panDeferred
+    ? steps.find(step => [4,5,6].includes(Number(step.step_number)) && step.status !== "completed") ||
+      steps.find(step => Number(step.step_number) === 3)
+    : steps.find(step => step.status !== "completed")) || null;
 
   // Aadhaar completion is preserved across KYC rejection/restart. Only read
   // its display data after Step 2 has actually been completed.
@@ -140,6 +144,7 @@ async function getKycStatus(userId, { includeSubmission = false } = {}) {
   return {
     hasCase: true,
     status: kycCase.status,
+    ...(panDeferred ? { panDeferred: true } : {}),
     ...(aadhaar ? { aadhaar } : {}),
     ...(pan ? { pan } : {}),
     ...(includeSubmission ? { submission: buildSubmissionStatus(kycCase, steps) } : {}),
