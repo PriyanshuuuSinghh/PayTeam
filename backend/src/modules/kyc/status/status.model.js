@@ -19,7 +19,7 @@ async function findCaseProgressByUserId(userId) {
   const [rows] = await pool.execute(
     `SELECT c.id AS case_id, c.status AS case_status, c.steps_completed,
             c.submitted_at, c.reviewed_at, c.rejection_reason,
-            s.step_number, s.status AS step_status, s.completed_at, s.failure_code
+            s.step_number, s.status AS step_status, s.completed_at
        FROM users u
        INNER JOIN roles r ON r.id = u.role_id
        LEFT JOIN (
@@ -50,7 +50,7 @@ async function findCaseProgressByUserId(userId) {
       });
     }
     if (row.step_number != null) {
-      steps.push({ step_number: row.step_number, status: row.step_status, completed_at: row.completed_at, ...(row.failure_code ? { failure_code: row.failure_code } : {}) });
+      steps.push({ step_number: row.step_number, status: row.step_status, completed_at: row.completed_at });
     }
   }
   return { active: rows.length > 0, cases: [...cases.values()], steps: cases.size === 1 ? steps : [] };

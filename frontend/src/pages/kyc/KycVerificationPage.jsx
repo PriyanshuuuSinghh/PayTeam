@@ -132,7 +132,6 @@ export function KycVerificationPage() {
     1
   );
   const [completedSteps, setCompletedSteps] = useState([]);
-  const [panDeferred, setPanDeferred] = useState(false);
   const [kycStatus, setKycStatus] = useState(null);
   const [rejectionReason, setRejectionReason] = useState(null);
   const [isLoadingKycStatus, setIsLoadingKycStatus] = useState(true);
@@ -415,7 +414,6 @@ export function KycVerificationPage() {
         const state = interpretKycStatus(response?.data);
         setKycStatus(state.status);
         setCompletedSteps(state.completedSteps);
-        setPanDeferred(state.panDeferred === true);
         setCurrentStep(state.currentStep || 1);
 
         if (response?.data?.hasCase === false) {
@@ -832,7 +830,6 @@ export function KycVerificationPage() {
       const status = await getKycStatus();
       if (!status?.data?.completedSteps?.includes(3)) throw new Error("PAN completion was not confirmed by the backend");
       setPanVerified(true);
-      setPanDeferred(false);
       setCompletedSteps(prev => Array.from(new Set([...prev, 3])));
       setFormData(prev => ({ ...prev, panNumber: "", panMasked: data.maskedIdentifier || "", panName: data.verifiedName || "" }));
       toast.success("PAN verification confirmed.");
@@ -992,8 +989,7 @@ export function KycVerificationPage() {
 
     // STEP 3 VALIDATION (PAN)
     if (currentStep === 3) {
-      if (completedSteps.includes(3)) { setCurrentStep([4,5,6].find(step => !completedSteps.includes(step)) || 7); return; }
-      if (panDeferred) { setCurrentStep([4,5,6].find(step => !completedSteps.includes(step)) || 3); return; }
+      if (completedSteps.includes(3)) { setCurrentStep(4); return; }
       toast.error("Complete PAN verification before proceeding.");
       return;
     }
@@ -1062,7 +1058,7 @@ export function KycVerificationPage() {
     // STEP 6 VALIDATION (Agreement)
     if (currentStep === 6) {
       if (completedSteps.includes(6) && formData.currentAgreementAccepted) {
-        setCurrentStep(panDeferred ? 3 : 7);
+        setCurrentStep(7);
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
@@ -1077,7 +1073,7 @@ export function KycVerificationPage() {
         setFormData(prev => ({ ...prev, currentAgreementAccepted: true }));
         setCompletedSteps((prev) => Array.from(new Set([...prev, 6])));
         toast.success("Customer agreement accepted.");
-        setCurrentStep(panDeferred ? 3 : 7);
+        setCurrentStep(7);
         window.scrollTo({ top: 0, behavior: "smooth" });
       } catch (err) {
         const parsed = parseApiError(err);
@@ -1116,7 +1112,7 @@ export function KycVerificationPage() {
 
     const precedingDone = steps
       .filter((s) => s.id < stepId)
-      .every((s) => completedSteps.includes(s.id) || (panDeferred && s.id === 3 && stepId <= 6));
+      .every((s) => completedSteps.includes(s.id));
 
     if (!precedingDone && stepId > 1) {
       toast.error(`Please complete preceding steps before accessing Step ${stepId}.`);
@@ -1227,7 +1223,6 @@ export function KycVerificationPage() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
-      {panDeferred && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">PAN verification is temporarily deferred due to a provider outage. Complete bank, media and agreement steps now; return to PAN before final submission. Payments remain locked.</p>}
       <header className="pk-page-head"><div><span className="pk-eyebrow">PAYTEAM / IDENTITY</span><h1>Complete your KYC</h1><p>Complete all seven steps for review. Payment access remains locked until approval and eligibility checks.{capabilities.aadhaar && " Live-provider testing is enabled."}</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
 
       <div className="pk-layout">
@@ -1236,7 +1231,6 @@ export function KycVerificationPage() {
           steps={steps}
           currentStep={currentStep}
           completedSteps={completedSteps}
-          panDeferred={panDeferred}
           onSelectStep={handleSelectStep}
           lockedBeforeStep={isRestartFlow ? 5 : 1}
           isSubmitted={isSubmitted}
@@ -1414,7 +1408,7 @@ export function KycVerificationPage() {
                   <button
                     type="button"
                     onClick={handleNextStep}
-                    disabled={isSavingStep || (currentStep >= 2 && currentStep <= 6 && capabilitiesState !== "ready") || (currentStep === 2 && !aadhaarVerified) || (currentStep === 3 && !panVerified && (!panDeferred || [4,5,6].every(step => completedSteps.includes(step)))) || (currentStep === 4 && !completedSteps.includes(4) && (!capabilities.bank || !formData.bankConsent || !bankPreview?.previewToken))}
+                    disabled={isSavingStep || (currentStep >= 2 && currentStep <= 6 && capabilitiesState !== "ready") || (currentStep === 2 && !aadhaarVerified) || (currentStep === 3 && !panVerified) || (currentStep === 4 && !completedSteps.includes(4) && (!capabilities.bank || !formData.bankConsent || !bankPreview?.previewToken))}
                     className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] disabled:opacity-60 text-white text-xs font-medium px-6 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
                   >
                     {isSavingStep ? (

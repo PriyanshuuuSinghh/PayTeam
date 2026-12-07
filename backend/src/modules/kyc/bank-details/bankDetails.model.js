@@ -33,7 +33,7 @@ async function findCasesByUserIdForUpdate(connection, userId) {
 
 async function findKycStepForUpdate(connection, caseId, stepNumber) {
   const [rows] = await connection.execute(
-    `SELECT id, status, failure_code
+    `SELECT id, status
        FROM kyc_steps
       WHERE case_id = ? AND step_number = ?
       LIMIT 1

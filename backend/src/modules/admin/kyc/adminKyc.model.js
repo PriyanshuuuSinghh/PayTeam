@@ -340,10 +340,7 @@ async function approveKycCase(connection, caseId) {
             rejection_reason = NULL,
             updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
-        AND status IN ('submitted', 'under_review')
-        AND EXISTS (SELECT 1 FROM kyc_steps s WHERE s.case_id = kyc_cases.id AND s.step_number = 3 AND s.status = 'completed')
-        AND EXISTS (SELECT 1 FROM kyc_verifications v JOIN kyc_identity_data i ON i.verification_id = v.id AND i.case_id = v.case_id AND i.user_id = kyc_cases.user_id AND i.identity_type = 'pan'
-          WHERE v.case_id = kyc_cases.id AND v.verification_type = 'pan' AND v.provider = 'idto_pan_detailed_v2' AND v.status = 'verified' AND v.verified_at IS NOT NULL)`,
+        AND status IN ('submitted', 'under_review')`,
     [caseId],
   );
 

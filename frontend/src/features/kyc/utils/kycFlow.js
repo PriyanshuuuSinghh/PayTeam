@@ -93,17 +93,14 @@ export function interpretKycStatus(data) {
   }
 
   // Continue from the first incomplete KYC step.
-  const panDeferred = data.panDeferred === true && completedSteps.includes(1) && completedSteps.includes(2) && !completedSteps.includes(3);
-  const currentStep = panDeferred
-    ? [4,5,6].find(step => !completedSteps.includes(step)) || 3
-    : KYC_STEPS.find((step) => !completedSteps.includes(step)) || 7;
+  const currentStep =
+    KYC_STEPS.find((step) => !completedSteps.includes(step)) || 7;
 
   return {
     status,
     view: "wizard",
     completedSteps,
     currentStep,
-    ...(panDeferred ? { panDeferred: true } : {}),
   };
 }
 

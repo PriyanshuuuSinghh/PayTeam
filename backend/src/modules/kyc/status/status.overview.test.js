@@ -189,24 +189,3 @@ test("standalone status rejects inactive accounts and ambiguous cases without id
   progress = { active: true, cases: [caseRow, { ...caseRow, id: 14 }], steps: [] };
   await assert.rejects(statusService.getKycStatus("52"), { statusCode: 409, code: "KYC_CASE_AMBIGUOUS" });
 });
-
-
-test("operator-deferred PAN remains incomplete and prevents final submission", async t => {
-  const deferred = steps.map(step => step.step_number === 3 ? {...step,status:"failed",failure_code:"PAN_DEFERRED_PROVIDER_BUSY"} : step);
-  let current = deferred;
-  t.mock.method(statusModel,"findCaseProgressByUserId",async()=>({active:true,cases:[caseRow],steps:current}));
-  t.mock.method(statusModel,"findVerifiedAadhaarByCaseId",async()=>[]);
-  t.mock.method(statusModel,"findVerifiedPanByCaseId",async()=>assert.fail("Deferred PAN is not verified"));
-  let result = await statusService.getKycStatus("52",includeSubmission);
-  assert.equal(result.panDeferred,true);
-  assert.equal(result.currentStep,4);
-  assert.deepEqual(result.completedSteps,[1,2]);
-  current=deferred.map(step=>[4,5,6].includes(step.step_number)?{...step,status:"completed"}:step);
-  result=await statusService.getKycStatus("52",includeSubmission);
-  assert.equal(result.currentStep,3);
-  assert.equal(result.submission.isReadyForSubmission,false);
-  assert.deepEqual(result.submission.incompleteSteps.map(step=>step.stepNumber),[3]);
-  current=current.map(step=>step.step_number===3?{...step,failure_code:"PAN_INVALID"}:step);
-  result=await statusService.getKycStatus("52",includeSubmission);
-  assert.equal(result.panDeferred,undefined);
-});
