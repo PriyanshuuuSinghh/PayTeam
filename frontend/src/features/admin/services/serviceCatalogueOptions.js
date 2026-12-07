@@ -7,7 +7,7 @@ const labels = {
 };
 
 export function integrationLabel(integration) {
-  if (integration?.activationReady) return "Provider verified · ready to activate on publication";
+  if (integration?.activationReady) return "Ready to activate on publication";
   if (integration?.pricingPreparationAllowed) return "Ready for pricing setup · checkout disabled";
   return labels[integration?.status] ?? labels.unverified;
 }

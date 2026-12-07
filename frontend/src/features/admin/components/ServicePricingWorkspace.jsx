@@ -283,7 +283,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       </button>}
     </header>
     {!dialog && errorNotice}
-    {preparing && <p className="scheme-manager__muted text-sm" role="status">{service.integration?.activationReady ? "Provider verified. Enable and publish the service to activate Silver 1." : "Pricing preparation only. This gateway is disabled for customer payments until provider verification is complete."}</p>}
+    {preparing && <p className="scheme-manager__muted text-sm" role="status">{service.integration?.activationReady ? "Enable and publish Silver 1 for the configured checkout environment. Unverified payment methods remain pending." : "Pricing preparation only. This gateway is disabled for customer payments until provider verification is complete."}</p>}
     {pendingTransition && <p className="scheme-manager__muted text-sm" role="status">{service.version?.status === "published" ? "Prices are published. Existing checkout methods remain in use until the provider supports the five-operator configuration." : "Save and publish all five operator prices. Publication applies the new mappings automatically when the provider configuration is ready."}</p>}
     <div className="scheme-manager__surface scheme-table-wrap scheme-pricing-scroll" role="region" aria-label="Operator pricing" tabIndex={0}>
       <table className="scheme-table scheme-pricing-table">
@@ -353,7 +353,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         {review.isError && <div role="alert">{schemeManagerError(review.error)}{" "}
           {!retry && <button className="underline" type="button" onClick={() => review.refetch()}>Retry review</button>}</div>}
         {review.data && <><VersionChanges review={review.data} />
-          {review.data.gatewayActivation && <p className="scheme-manager__muted text-sm">Publishing will activate verified Silver 1 for eligible customers when all affected schemes are ready.</p>}
+          {review.data.gatewayActivation && <p className="scheme-manager__muted text-sm">Publishing activates Silver 1 in the configured environment when all affected schemes are ready. Unverified payments cannot credit wallets.</p>}
           {review.data.operatorTransition && <p className="scheme-manager__muted text-sm">The five standard methods will replace previous methods automatically when provider configuration and all affected published schemes are ready. Until then, current checkout methods are preserved.</p>}
           {review.data.cashbackTransitions?.length > 0 && <ul className="list-disc pl-5 text-sm">
             {review.data.cashbackTransitions.map(row => <li key={`${row.serviceId}:${row.operatorId}`}>

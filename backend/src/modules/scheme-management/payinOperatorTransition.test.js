@@ -125,4 +125,15 @@ test("reviewed Silver 1 publication activates only a verified provider with comp
   process.env.NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED="false";
   const unverified=fixture({endpoint:"nixa-silver-1",enabled:0});
   assert.equal((await transitionPayinOperators(unverified.connection,"SILVER_PG_1",{apply:true,activateSilver1:true})).activated,false);
+  const extraKeys=["PAYTEAM_PG1_CALLBACK_PRICING","PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED","PAYTEAM_PG1_CORPORATE_SUBTYPES"];
+  const extra=Object.fromEntries(extraKeys.map(key=>[key,process.env[key]]));
+  t.after(()=>{for(const [key,value] of Object.entries(extra)) {if(value===undefined) delete process.env[key]; else process.env[key]=value;}});
+  Object.assign(process.env,{PAYTEAM_PG1_CALLBACK_PRICING:"true",PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED:"false",
+    PAYTEAM_PG1_CORPORATE_SUBTYPES:"",PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED:"false",PAYTEAM_PG1_PROVIDER_MODE_MAP:"{}"});
+  const dev=fixture({endpoint:"nixa-silver-1",enabled:0});
+  assert.equal((await transitionPayinOperators(dev.connection,"SILVER_PG_1",{apply:true,activateSilver1:true})).activated,true);
+  process.env.APP_ENV="production";
+  process.env.NODE_ENV="production";
+  const prod=fixture({endpoint:"nixa-silver-1",enabled:0});
+  assert.equal((await transitionPayinOperators(prod.connection,"SILVER_PG_1",{apply:true,activateSilver1:true})).activated,false);
 });

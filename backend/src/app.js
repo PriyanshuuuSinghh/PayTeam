@@ -63,8 +63,8 @@ app.use("/api/kyc", kycRoutes);
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
-// Receipt is authenticated independently of the customer JWT. Keep accepting
-// callbacks for outstanding payments even when new checkout is disabled.
+// Callback receipt is an untrusted notification, never proof of payment.
+// The configured endpoint is independent of customer JWT and new checkout.
 app.use("/api/payments/callbacks", createPg1CallbackRouter());
 // Explicit opt-in. Provider initiation has its own separate readiness checks.
 if (payinRoutesEnabled()) {
