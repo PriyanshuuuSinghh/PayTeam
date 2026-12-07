@@ -3,9 +3,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
-  ArrowLeft, ArrowUpRight, BadgeCheck, Building2, CalendarDays, CheckCircle2, Edit3,
-  ChevronRight, CircleUserRound, CreditCard, FileCheck2, FileText, KeyRound,
-  LockKeyhole, Mail, MapPin, Phone, ShieldCheck, Store, UserRound, Wallet,
+  ArrowLeft, ArrowUpRight, BadgeCheck, CalendarDays, CheckCircle2, Edit3,
+  ChevronRight, CreditCard, FileCheck2, FileText, KeyRound,
+  LockKeyhole, Mail, Phone, ShieldCheck, Wallet,
 } from "lucide-react";
 import { fetchBackendUserById, fetchCustomerSchemeResolution, updateBackendUser } from "../services/adminApi";
 import { getAdminUserSelfie } from "../services/adminKycApi";
@@ -37,13 +37,6 @@ function StatusPill({ status }) {
   </span>;
 }
 
-function Detail({ title, content, icon: Icon }) {
-  return <div className="flex min-w-0 items-start gap-3 rounded-2xl border border-white/90 bg-white/55 p-3.5 shadow-[0_5px_16px_rgba(45,91,157,0.045)] backdrop-blur-lg transition hover:bg-white/80 hover:shadow-[0_8px_20px_rgba(45,91,157,0.08)]">
-    {Icon && <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl border border-white bg-gradient-to-br from-blue-50 to-blue-100/80 text-blue-600 shadow-sm"><Icon className="size-4" aria-hidden="true" /></span>}
-    <div className="min-w-0"><dt className={label}>{title}</dt><dd className={value}>{content || "Not provided"}</dd></div>
-  </div>;
-}
-
 function SectionLink({ id, icon: Icon, children, active, onSelect }) {
   return <button
     type="button"
@@ -71,7 +64,7 @@ function WalletMetric({ title, amount, icon: Icon, tone }) {
 
 export default function AdminCustomerProfile({ userId }) {
   const [schemeModalOpen, setSchemeModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState("scheme");
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState("");
@@ -119,15 +112,7 @@ export default function AdminCustomerProfile({ userId }) {
   </div>;
 
   const kycStatus = profile.kyc?.status || "not_started";
-  const basicDetails = [
-    ["Full name", profile.name, UserRound],
-    ["Mobile number", profile.mobile, Phone],
-    ["Email address", profile.email, Mail],
-    ["Shop / outlet", profile.shopname, Store],
-    ["Location", [profile.city, profile.state, profile.pincode].filter(Boolean).join(", "), MapPin],
-    ["Address", profile.address, Building2],
-    ["Joined", formatDate(profile.created_at), CalendarDays],
-  ];
+
 
   return <main className="relative mx-auto w-full max-w-[1500px] space-y-5 rounded-[28px] bg-gradient-to-br from-[#f8fbff]/85 via-[#edf5ff]/70 to-[#e6f0ff]/80 px-3 py-4 text-slate-900 sm:space-y-6 sm:px-5 sm:py-5">
     {/* Page heading */}
@@ -161,10 +146,11 @@ export default function AdminCustomerProfile({ userId }) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-xl font-extrabold tracking-tight text-slate-950 sm:text-[26px]">{profile.name || "Customer"}</h2><StatusPill status={profile.status} /></div>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600"><span className="inline-flex items-center gap-1.5"><Phone className="size-3.5" />{profile.mobile || "Mobile not provided"}</span><span className="inline-flex items-center gap-1.5"><Mail className="size-3.5" />{profile.email || "Email not provided"}</span></p>
-            <p className="mt-2 text-xs font-semibold text-slate-500">{profile.shopname || "No shop / outlet name"} <span className="px-1.5 text-slate-300">•</span> Customer #{profile.id}</p>
+            <p className="mt-2 text-xs font-semibold text-slate-500">{[profile.address, profile.city, profile.state, profile.pincode].filter(Boolean).join(", ") || "Address not provided"} <span className="px-1.5 text-slate-300">•</span> Customer #{profile.id}</p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div className="rounded-2xl border border-white/90 bg-white/70 px-4 py-3 shadow-[0_7px_18px_rgba(45,91,157,0.08)] backdrop-blur-xl"><p className={label}>Account status</p><div className="mt-1.5"><StatusPill status={profile.status} /></div></div>
           <div className="rounded-2xl border border-white/90 bg-white/65 px-4 py-3 shadow-[0_7px_18px_rgba(45,91,157,0.07)] backdrop-blur-xl"><p className={label}>KYC verification</p><div className="mt-1.5"><StatusPill status={kycStatus} /></div></div>
           <div className="rounded-2xl border border-white bg-white/75 px-4 py-3 shadow-sm"><p className={label}>Member since</p><p className="mt-1.5 text-xs font-extrabold text-slate-800">{formatDate(profile.created_at)}</p></div>
           <button type="button" className={profileActionButton} onClick={() => { setEditForm({ mobile: profile.mobile || "", email: profile.email || "", shopname: profile.shopname || "", address: profile.address || "", city: profile.city || "", state: profile.state || "", pincode: profile.pincode || "" }); setEditError(""); setEditing(true); }}><Edit3 className="size-4" /> Edit details</button>
@@ -175,7 +161,6 @@ export default function AdminCustomerProfile({ userId }) {
     {/* Horizontal tabs: only the selected panel is rendered. */}
     <div className="sticky top-2 z-20 rounded-[22px] border border-white/95 bg-white/75 p-1.5 shadow-[0_12px_28px_rgba(48,95,163,0.10)] backdrop-blur-2xl">
       <nav aria-label="Customer profile sections" role="tablist" className="!flex !flex-row !flex-nowrap items-center gap-1 overflow-x-auto">
-        <SectionLink id="overview" icon={CircleUserRound} active={activeTab === "overview"} onSelect={setActiveTab}>Overview</SectionLink>
         <SectionLink id="scheme" icon={BadgeCheck} active={activeTab === "scheme"} onSelect={setActiveTab}>Scheme</SectionLink>
         <SectionLink id="kyc" icon={FileCheck2} active={activeTab === "kyc"} onSelect={setActiveTab}>KYC documents</SectionLink>
         <SectionLink id="security" icon={ShieldCheck} active={activeTab === "security"} onSelect={setActiveTab}>Security</SectionLink>
@@ -185,32 +170,45 @@ export default function AdminCustomerProfile({ userId }) {
     </div>
 
     <div role="tabpanel" id={`profile-panel-${activeTab}`} aria-labelledby={`profile-tab-${activeTab}`} className="min-w-0">
-      {activeTab === "overview" && <div className="grid items-start gap-5 xl:grid-cols-2"><section id="profile-overview" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
-          <div className="mb-5 flex items-center justify-between gap-3"><div><p className={eyebrow}>Customer information</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">Profile details</h2></div><span className="grid size-10 place-items-center rounded-xl bg-blue-50 text-blue-700"><UserRound className="size-5" /></span></div>
-          <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">{basicDetails.map(([title, content, Icon]) => <Detail key={title} title={title} content={content} icon={Icon} />)}</dl>
-        </section>
-        <section className={`${panel} p-5 sm:p-6`}>
-          <div className="mb-5 flex items-center gap-3">
-            <span className="grid size-11 place-items-center rounded-2xl border border-white bg-gradient-to-br from-blue-50 to-blue-100 text-blue-600 shadow-sm"><ShieldCheck className="size-5" /></span>
-            <div><p className={eyebrow}>Account overview</p><h2 className="mt-1 text-lg font-extrabold tracking-tight text-slate-900">Account status</h2><p className="mt-1 text-xs text-slate-500">Current account and verification status</p></div>
-          </div>
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg">
-              <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-blue-50 text-blue-600"><FileCheck2 className="size-4" /></span><span className="text-xs font-extrabold text-slate-800">KYC status</span><StatusPill status={kycStatus} /></div>
-              <Link to={`/admin/kyc?userId=${encodeURIComponent(profile.id)}`} className={softButton}>Review KYC <ArrowUpRight className="size-3.5" /></Link>
+      {activeTab === "scheme" && (<section id="profile-scheme" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-white bg-gradient-to-br from-emerald-50 to-emerald-100 text-emerald-700 shadow-sm"><BadgeCheck className="size-5" /></span>
+              <div><h2 className="text-lg font-extrabold tracking-tight">Scheme</h2><p className="mt-1 text-xs text-slate-500">Assigned schemes and benefits for this customer</p></div>
             </div>
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg">
-              <span className="grid size-9 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><CheckCircle2 className="size-4" /></span><span className="text-xs font-extrabold text-slate-800">Account status</span><StatusPill status={profile.status} />
-            </div>
+            <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(5,150,105,0.22)] transition hover:-translate-y-0.5 hover:from-emerald-700 hover:to-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => setSchemeModalOpen(true)}>
+              <span aria-hidden="true" className="text-base leading-none">+</span> Assign Scheme
+            </button>
           </div>
-        </section></div>}
-      {activeTab === "scheme" && (<section id="profile-scheme" className={`${panel} scroll-mt-24 p-4 sm:p-5`}>
-          <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Customer benefits</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">Scheme management</h2><p className="mt-1 text-xs text-slate-500">Assigned plan and scheme eligibility.</p></div><span className="grid size-10 place-items-center rounded-xl bg-indigo-50 text-indigo-700"><BadgeCheck className="size-5" /></span></div>
-          {schemeQuery.isPending ? <p role="status" className="mt-5 text-xs text-slate-500">Loading scheme information…</p> : schemeQuery.isError ? <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Scheme assignment information is currently unavailable.</div> : <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl border border-white/90 bg-gradient-to-br from-white/85 to-blue-50/80 p-4 shadow-[0_7px_18px_rgba(45,91,157,0.06)] backdrop-blur-lg"><p className={label}>Assigned scheme</p><p className="mt-2 text-sm font-extrabold text-slate-800">{schemeQuery.data?.assignedScheme?.name || "No scheme assigned"}</p></div>
-            <div className="rounded-2xl border border-white/90 bg-gradient-to-br from-white/85 to-indigo-50/80 p-4 shadow-[0_7px_18px_rgba(75,78,170,0.06)] backdrop-blur-lg"><p className={label}>Effective scheme</p><p className="mt-2 text-sm font-extrabold text-slate-800">{schemeQuery.data?.effectiveScheme?.name || "Not available"}</p><p className="mt-1 text-[10px] text-slate-500">{schemeQuery.data?.source === "default" ? "Default scheme" : "Customer assignment"}</p></div>
-          </div>}
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="max-w-sm text-[11px] leading-5 text-slate-500">Assign or change the scheme associated with this customer.</p><button type="button" className={profileActionButton} onClick={() => setSchemeModalOpen(true)}>Manage scheme <ChevronRight className="size-4" /></button></div>
+          {schemeQuery.isPending ? <p role="status" className="mt-6 text-xs text-slate-500">Loading scheme information…</p>
+            : schemeQuery.isError ? <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">Scheme assignment information is currently unavailable.</div>
+            : <div className="mt-6 overflow-x-auto rounded-2xl border border-blue-100/80 bg-white/55">
+              <table className="w-full min-w-[850px] border-collapse text-left">
+                <thead className="bg-blue-50/85 text-[11px] font-extrabold text-slate-700">
+                  <tr>
+                    <th className="px-4 py-4">#</th>
+                    <th className="px-4 py-4">Scheme Name</th>
+                    <th className="px-4 py-4">Scheme Type</th>
+                    <th className="px-4 py-4">Status</th>
+                    <th className="px-4 py-4">Assigned On</th>
+                    <th className="px-4 py-4">Valid Till</th>
+                    <th className="px-4 py-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-blue-100/80 text-xs text-slate-800">
+                  {schemeQuery.data?.effectiveScheme ? <tr className="transition hover:bg-blue-50/45">
+                    <td className="px-4 py-5 font-semibold">1</td>
+                    <td className="px-4 py-5"><span className="font-extrabold">{schemeQuery.data.effectiveScheme.name}</span>
+                      {schemeQuery.data.source === "default" && <span className="ml-2 rounded-full border border-blue-200 bg-blue-50 px-2 py-1 text-[9px] font-bold text-blue-700">Default scheme</span>}</td>
+                    <td className="px-4 py-5 text-slate-500">Not specified</td>
+                    <td className="px-4 py-5"><StatusPill status={schemeQuery.data.effectiveScheme.status === 1 ? "active" : "inactive"} /></td>
+                    <td className="px-4 py-5 text-slate-600">Not available</td>
+                    <td className="px-4 py-5 text-slate-600">Not available</td>
+                    <td className="px-4 py-5 text-right"><button type="button" className={softButton} onClick={() => setSchemeModalOpen(true)}>Manage</button></td>
+                  </tr> : <tr><td colSpan={7} className="px-4 py-10 text-center text-xs text-slate-500">No effective scheme is currently available for this customer.</td></tr>}
+                </tbody>
+              </table>
+            </div>}
         </section>)}
       {activeTab === "kyc" && (<section id="profile-kyc" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
           <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Identity verification</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">KYC documents</h2><p className="mt-1 text-xs text-slate-500">Verification status and document review.</p></div><span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><FileCheck2 className="size-5" /></span></div>
