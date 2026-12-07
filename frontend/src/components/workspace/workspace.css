@@ -353,3 +353,12 @@
     border-color: rgba(210,225,255,.20) !important;
   }
 }
+
+/* Contextual page-level back control; dashboards and scheme pages keep their own navigation. */
+.gw-page-back{position:relative;display:inline-flex;align-items:center;justify-content:center;isolation:isolate;overflow:hidden;width:132px;min-height:38px;margin:0 0 14px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--glass);color:var(--ink);font-size:13px;font-weight:650;text-decoration:none;transition:background-color .3s ease,border-color .3s ease,transform .3s ease}
+.gw-page-back:hover{background:var(--tint);border-color:var(--accent);transform:translateY(-1px)}
+.gw-page-back__label{width:100%;text-align:center;transition:opacity .5s ease}
+.gw-page-back__icon{position:absolute;inset:0 auto 0 0;z-index:1;display:grid;width:36px;place-items:center;background:color-mix(in srgb,var(--ink) 8%,transparent);transition:width .5s ease}
+.gw-page-back:hover .gw-page-back__label{opacity:0}
+.gw-page-back:hover .gw-page-back__icon{width:100%}
+@media(prefers-reduced-motion:reduce){.gw-page-back,.gw-page-back__label,.gw-page-back__icon{transition:none}}

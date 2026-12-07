@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, ChartNoAxesCombined, ChevronLeft, LogOut, Menu, Moon, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, ChevronLeft, LogOut, Menu, Moon, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { adminNavigationGroups } from "../../features/admin/adminNavigation";
 import { preloadAdminPage } from "../../features/admin/adminPageLoaders";
@@ -79,6 +79,13 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   const activeRole = adminPath === "/admin/users" && permittedRoles.find(role => String(role.id) === roleId);
   const searchHint = admin ? "Find a customer directory, service or page…" : "Find a service, payment or page…";
   const overview = location.pathname === base + "/dashboard";
+  const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
+  const backDestination = admin
+    ? (normalizedPath.startsWith("/admin/users/") ? "/admin/users"
+      : normalizedPath.startsWith("/admin/reports/") ? "/admin/reports"
+      : ["/admin/dashboard", "/admin/schemes", "/admin"].includes(normalizedPath) || normalizedPath.startsWith("/admin/schemes/") ? null
+      : normalizedPath.startsWith("/admin/") ? "/admin/dashboard" : null)
+    : (["/user/dashboard", "/dashboard"].includes(normalizedPath) ? null : "/user/dashboard");
   const searchItems = dialog !== "search" ? [] : admin ? [
     ...adminNavigationGroups.flatMap(({ items }) => items.map(({ label, path, icon, unavailable }) =>
       ({ label, to: path, icon, locked: unavailable }))),
@@ -267,12 +274,21 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
           : <CustomerAccountMenu name={user?.name} theme={theme} onSignOut={logout}/>}</div>
       </header>
       <main className="gw-main" id="workspace-main" ref={mainRef}>
-        {admin ? <div className={overview ? "gw-overview" : "gw-internal"}>{children}</div> :
+        {admin ? <div className={overview ? "gw-overview" : "gw-internal"}>
+          {backDestination && <Link className="gw-page-back group" to={backDestination}>
+            <span className="gw-page-back__label">Back</span>
+            <span className="gw-page-back__icon" aria-hidden="true"><ArrowLeft size={16}/></span>
+          </Link>}
+          {children}
+        </div> :
         <AnimatePresence mode="wait" initial={false}>
         <motion.div key={location.pathname} className={overview ? "gw-overview" : "gw-internal"}
           initial={reduced ? false : { opacity: 0, filter: "blur(3px)" }} animate={{ opacity: 1, filter: "none", transition: { duration: .32 } }}
           exit={{ opacity: 0, transition: { duration: reduced ? 0 : .14 } }} style={{ filter: "none" }}
-        >{children}</motion.div></AnimatePresence>}
+        >{backDestination && <Link className="gw-page-back group" to={backDestination}>
+            <span className="gw-page-back__label">Back</span>
+            <span className="gw-page-back__icon" aria-hidden="true"><ArrowLeft size={16}/></span>
+          </Link>}{children}</motion.div></AnimatePresence>}
       </main>
   </>;
   return <MotionConfig reducedMotion="user"><div className={admin ? "gw gw-admin-shell" + compactClass : "gw"} data-theme={theme}>

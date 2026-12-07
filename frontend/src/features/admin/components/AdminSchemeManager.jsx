@@ -77,12 +77,12 @@ function BackButton({ to, state }) {
   const navigate = useNavigate();
   const location = useLocation();
   const content = <>
-    <span className="w-20 translate-x-2 transition-opacity duration-500 group-hover:opacity-0">Back</span>
-    <span aria-hidden="true" className="absolute inset-0 z-10 grid w-1/4 place-items-center bg-primary-foreground/15 transition-all duration-500 group-hover:w-full">
+    <span className="w-full text-center transition-opacity duration-500 group-hover:opacity-0">Back</span>
+    <span aria-hidden="true" className="absolute inset-y-0 left-0 z-10 grid w-9 place-items-center bg-primary-foreground/15 transition-all duration-500 group-hover:w-full">
       <ArrowLeft className="opacity-60" size={16} strokeWidth={2} />
     </span>
   </>;
-  const className = "scheme-button scheme-button--secondary group relative overflow-hidden";
+  const className = "scheme-button scheme-button--secondary group relative w-[132px] overflow-hidden";
 
   return to
     ? <Link to={to} state={state} className={className}>{content}</Link>
