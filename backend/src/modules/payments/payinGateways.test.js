@@ -75,3 +75,17 @@ test("Silver production checkout requires explicit settlement approval and all f
   assert.equal(gatewayReady("SILVER_PG_5",{...production,NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED:"true"}),true);
   assert.equal(gatewayReady("SILVER_PG_5",{...production,NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED:"true",PAYTEAM_PG5_PROVIDER_MODE_MAP:'{"UPI":"UPI"}'}),false);
 });
+
+test("PG1 uses isolated credentials and five-method policy; production additionally requires settlement approval", () => {
+  const pg1 = {...env, NIXASOFT_SILVER_PG_1_ENABLED:"true",NIXASOFT_SILVER_PG_1_API_TOKEN:"synthetic-pg1-token",
+    NIXASOFT_SILVER_PG_1_CHECKOUT_ALLOWED_HOSTS:"nexaeducation.in",NIXASOFT_SILVER_PG_1_STATUS_SERVICE:"synthetic-status-service",
+    PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED:"false",PAYTEAM_PG1_UNIFORM_OPERATOR_CODES:"UPI,VISA,RUPAY,MASTERCARD,CORPORATE",
+    PAYTEAM_PG1_PROVIDER_MODE_MAP:"{}",PAYTEAM_PG1_MIN_AMOUNT:"1000",PAYTEAM_PG1_MAX_AMOUNT:"5000",PAYTEAM_PG1_T1_MIN_DELAY_HOURS:"24"};
+  assert.equal(getPayinGateway("SILVER_PG_1").service,"Silver 1");
+  assert.equal(gatewayReady("SILVER_PG_1",env),false);
+  assert.equal(gatewayReady("SILVER_PG_1",pg1),true);
+  for (const patch of [{NIXASOFT_SILVER_PG_1_API_TOKEN:""},{NIXASOFT_SILVER_PG_1_STATUS_SERVICE:""},{PAYTEAM_PG1_UNIFORM_OPERATOR_CODES:"UPI"}]) assert.equal(gatewayReady("SILVER_PG_1",{...pg1,...patch}),false);
+  const prod={...pg1,APP_ENV:"production",NODE_ENV:"production"};
+  assert.equal(gatewayReady("SILVER_PG_1",prod),false);
+  assert.equal(gatewayReady("SILVER_PG_1",{...prod,NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED:"true"}),true);
+});

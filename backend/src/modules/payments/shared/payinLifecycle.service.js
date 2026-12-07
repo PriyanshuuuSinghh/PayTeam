@@ -123,7 +123,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       stage = "persist_initiation";
       return view(await repository.saveInitiation(userId, creation.payment.request_id, payment), false, true);
     } catch (error) {
-      const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
+      const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
       console.error("[PayTeam pay-in initiation]", { gatewayCode: GATEWAY,
         requestId: creation.payment.request_id, stage, code,
         ...(["SilverPg5Error", "NixaPayinError", "SilverPg2Error"].includes(error?.name) ? error.details : {}),
@@ -177,7 +177,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       // Internal only: preserve the machine-readable cause, not raw provider
       // messages, customer fields, checkout URLs or credentials.
       failure.verificationStage = verificationStage;
-      failure.verificationCause = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code)
+      failure.verificationCause = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code)
         ? error.code : "PG5_UNCLASSIFIED_ERROR";
       throw failure;
     }

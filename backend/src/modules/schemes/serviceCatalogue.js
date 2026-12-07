@@ -1,6 +1,6 @@
 const PAYIN_OPERATOR_CODES = Object.freeze(["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"]);
 const SERVICE_CATALOGUE = Object.freeze([
-  { id: "Silver 1", provider: "Nixa Silver 1", gateway: "SILVER_PG_1" },
+  { id: "Silver 1", provider: "Nixa Silver 1", gateway: "SILVER_PG_1", operators: PAYIN_OPERATOR_CODES },
   { id: "DYNAMICQR", provider: null },
   { id: "QRMTB", provider: null },
   { id: "PREPAID", provider: null },

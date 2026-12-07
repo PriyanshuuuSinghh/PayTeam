@@ -1,5 +1,5 @@
 // Use only the owner-scoped API response, never status or amount from the return URL.
-const gatewayNames = Object.freeze({ SILVER_PG_2: "Nixa Silver 2", SILVER_PG_3: "Nixa Silver 3", SILVER_PG_5: "Nixa Silver 5", PREMIUM_PG_3: "Nixa Premium 3" });
+const gatewayNames = Object.freeze({ SILVER_PG_1: "Nixa Silver 1", SILVER_PG_2: "Nixa Silver 2", SILVER_PG_3: "Nixa Silver 3", SILVER_PG_5: "Nixa Silver 5", PREMIUM_PG_3: "Nixa Premium 3" });
 export function gatewayName(code) { return typeof code === "string" && Object.hasOwn(gatewayNames, code) ? gatewayNames[code] : "Unknown gateway"; }
 const providerPaid = payment => payment.status === "SUCCESS" || payment.providerStatus === "SUCCESS";
 const walletSettled = payment => payment.walletCredited === true || payment.settlementStatus === "SETTLED";

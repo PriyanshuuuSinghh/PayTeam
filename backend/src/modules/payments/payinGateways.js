@@ -1,10 +1,12 @@
 // Server-owned registry. Only implemented, verified API profiles belong here.
+import { createSilverPg1Provider } from "./pg1/pg1.provider.js";
 import { createSilverPg5Provider } from "./pg5/pg5.provider.js";
 import { createSilverPg2Provider } from "./pg2/pg2.provider.js";
 import { createSilverPg3Provider } from "./pg3/pg3.provider.js";
 import { createPremiumPg3Provider } from "./premium-pg3/premiumPg3.provider.js";
 import { readGatewayCheckoutPolicy } from "./shared/checkoutPolicy.js";
 const definitions = Object.freeze({
+  SILVER_PG_1: Object.freeze({ code: "SILVER_PG_1", service: "Silver 1", displayName: "Nixa Silver 1", endpoint: "nixa-silver-1", prefix: "PG1", provider: createSilverPg1Provider }),
   SILVER_PG_5: Object.freeze({ code: "SILVER_PG_5", service: "Silver 5", displayName: "Nixa Silver 5", endpoint: "nixa-silver-5", prefix: "PG5", provider: createSilverPg5Provider }),
   // Pricing uses the existing catalogue service; display name is independent.
   SILVER_PG_2: Object.freeze({ code: "SILVER_PG_2", service: "Diamond 3", displayName: "Nixa Silver 2", endpoint: "nixa-silver-2", prefix: "PG2", provider: createSilverPg2Provider }),

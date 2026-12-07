@@ -38,7 +38,7 @@ function isProductionPaymentRuntime(env) {
   return env.APP_ENV?.trim() === "production" || env.NODE_ENV?.trim() === "production";
 }
 function assertSilverSettlementContract(gatewayCode, env) {
-  if (isProductionPaymentRuntime(env) && /^SILVER_PG_[235]$/.test(gatewayCode) &&
+  if (isProductionPaymentRuntime(env) && /^SILVER_PG_[1235]$/.test(gatewayCode) &&
       env["NIXASOFT_" + gatewayCode + "_SETTLEMENT_CONFIRMED"] !== "true") {
     throw new ApiError(503, "Provider settlement contract has not been approved for production", [], "PG5_POLICY_UNAVAILABLE");
   }
@@ -47,7 +47,7 @@ function readGatewayCheckoutPolicy(gatewayCode, env, policyEnv) {
   if (gatewayCode !== "PREMIUM_PG_3" || !premiumDevelopmentCheckout(env)) {
     const policy = readCheckoutPolicy(policyEnv);
     assertSilverSettlementContract(gatewayCode, env);
-    if (isProductionPaymentRuntime(env) && /^SILVER_PG_[235]$/.test(gatewayCode)) {
+    if (gatewayCode === "SILVER_PG_1" || (isProductionPaymentRuntime(env) && /^SILVER_PG_[1235]$/.test(gatewayCode))) {
       const codes = new Set(policy.uniformOperatorCodes ?? policy.modeMappings.map(item => item.operatorCode));
       if (codes.size !== PAYIN_OPERATOR_CODES.length || PAYIN_OPERATOR_CODES.some(code => !codes.has(code))) throw unavailable();
     }

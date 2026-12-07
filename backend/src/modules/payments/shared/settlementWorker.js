@@ -9,7 +9,7 @@ export function createPg5SettlementWorker({ repository, service, intervalMs = 30
   const maxDelay = Math.max(retryDelayMs, 1800000);
   let stopped = true, timer, running = null;
   function errorCode(error) {
-    return typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_JOB_ERROR";
+    return typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_JOB_ERROR";
   }
   function report(kind, error, details = {}) {
     try { onError("[PayTeam pay-in settlement worker]", { ...(gatewayCode ? { gatewayCode } : {}), kind, code: errorCode(error), ...details }); } catch { /* reporting must not stop processing */ }
@@ -38,7 +38,7 @@ export function createPg5SettlementWorker({ repository, service, intervalMs = 30
         if (retries.size >= maxTracked) retries.delete(retries.keys().next().value);
         retries.set(row.id, { delay, nextAt: now() + delay });
         const code = errorCode(error);
-        const cause = typeof error?.verificationCause === "string" && /^(?:PG5_|PG3_|PG2_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.verificationCause) ? error.verificationCause : undefined;
+        const cause = typeof error?.verificationCause === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.verificationCause) ? error.verificationCause : undefined;
         const stage = ["provider_status", "apply_verified_status"].includes(error?.verificationStage) ? error.verificationStage : undefined;
         const key = [code, cause, stage].join(":");
         const group = failures.get(key) ?? { error, cause, stage, count: 0, retryInMs: delay };

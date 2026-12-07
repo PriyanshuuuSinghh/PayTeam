@@ -74,7 +74,7 @@ test("scheme service validates scoped service/operator configuration and delegat
   await assert.rejects(service.setConfiguration(3, "Diamond 4", "UPI", {
     serviceCharge: { type: "flat", value: 1 }, instantCharge: null,
   }, "1"), { code: "RATE_CONFIGURATION_INVALID" });
-  await assert.rejects(service.setConfiguration(3, "Silver 1", "UPI", { serviceCharge: { type: "flat", value: "1" } }, "1"), { code: "OPERATOR_INVALID" });
+  await assert.rejects(service.setConfiguration(3, "Silver 1", "UNKNOWN", { serviceCharge: { type: "flat", value: "1" } }, "1"), { code: "OPERATOR_INVALID" });
 });
 
 test("service catalogue preserves names and declares the five standard pay-in operators", () => {
@@ -86,11 +86,11 @@ test("service catalogue preserves names and declares the five standard pay-in op
     ["Silver 4", "Nixa Silver 4"], ["Silver 5", "Nixa Silver 5"],
     ["Platinum 2", "Pinlab Yana Grocery"],
   ]);
-  for (const id of ["Diamond 3", "Diamond 4", "Silver 2", "Silver 5"]) {
+  for (const id of ["Silver 1", "Diamond 3", "Diamond 4", "Silver 2", "Silver 5"]) {
     assert.deepEqual(SERVICE_CATALOGUE.find(service => service.id === id).operators, ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"]);
   }
   assert.equal(validateServiceOperator("Diamond 4", "UPI"), true);
-  assert.equal(validateServiceOperator("Silver 1", "UPI"), false);
+  assert.equal(validateServiceOperator("Silver 1", "UPI"), true);
   assert.equal(validateServiceOperator("Diamond 4", "NOT_MAPPED"), false);
 });
 
