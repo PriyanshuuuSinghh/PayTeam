@@ -509,7 +509,7 @@ function addSchemeService(rawId, body, actor) {
     const version = await ensureWorkingDraft(connection, schemeId, actor);
     await linkInactive(connection, schemeId, identity, version, actor, "SCHEME_SERVICE_ADDED");
     if (added.length) await model.appendAudit(connection, { schemeId, versionId: version.id, actor,
-      action: "SERVICE_OPERATOR_APPROVED", after: { serviceId, stagedOperators: added, preparationOnly: true } });
+      action: "SERVICE_OPERATOR_LINKED", after: { serviceId, stagedOperators: added, preparationOnly: true } });
     return identity;
   });
 }
