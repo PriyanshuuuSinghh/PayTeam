@@ -457,8 +457,10 @@ function listEligibleServices(rawId, query) {
     const gateways = new Map((await model.listPaymentGateways(codes)).map(gateway => [gateway.code, gateway]));
     return { ...page, items: page.items.map(item => {
       const integration = serviceIntegration(item.serviceCode, gateways.get(verifiedGatewayCode(item.serviceCode)));
-      const canAssign = !item.assignedUuid && item.catalogueStatus === 1 && hasRegisteredIntegration(integration);
-      return { ...item, integration, canAssign };
+      const canPrepareCatalogue = item.catalogueStatus === 0 && integration.gatewayCode === "SILVER_PG_1" &&
+        integration.pricingPreparationAllowed === true;
+      const canAssign = !item.assignedUuid && (item.catalogueStatus === 1 || canPrepareCatalogue) && hasRegisteredIntegration(integration);
+      return { ...item, integration, canAssign, ...(canPrepareCatalogue ? { canPrepareCatalogue: true } : {}) };
     }) };
   });
 }
@@ -497,19 +499,22 @@ function addSchemeService(rawId, body, actor) {
     const master = await model.findMasterService(connection, serviceId, true);
     if (existing && master?.code !== "Silver 1") return existing;
     if (!master) throw new ApiError(404, "Master service not found");
-    if (master.status !== 1) throw new ApiError(409, "Master service is inactive");
     const integration = await readServiceIntegration(master.code, connection);
+    const prepareCatalogue = master.status === 0 && integration.gatewayCode === "SILVER_PG_1" &&
+      integration.pricingPreparationAllowed === true;
+    if (master.status !== 1 && !prepareCatalogue) throw new ApiError(409, "Master service is inactive");
     if (!hasRegisteredIntegration(integration)) {
       throw new ApiError(409, "This service has no verified registered integration", "SERVICE_INTEGRATION_UNVERIFIED");
     }
+    if (prepareCatalogue) await model.prepareSilver1Catalogue(connection, serviceId);
     const added = integration.gatewayCode === "SILVER_PG_1"
       ? await pricingModel.prepareStandardPayinMappings(connection, serviceId) : [];
-    if (existing && !added.length) return existing;
+    if (existing && !added.length && !prepareCatalogue) return existing;
     const identity = existing ?? await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
     const version = await ensureWorkingDraft(connection, schemeId, actor);
     await linkInactive(connection, schemeId, identity, version, actor, "SCHEME_SERVICE_ADDED");
-    if (added.length) await model.appendAudit(connection, { schemeId, versionId: version.id, actor,
-      action: "SERVICE_OPERATOR_LINKED", after: { serviceId, stagedOperators: added, preparationOnly: true } });
+    if (added.length || prepareCatalogue) await model.appendAudit(connection, { schemeId, versionId: version.id, actor,
+      action: "SERVICE_OPERATOR_LINKED", after: { serviceId, stagedOperators: added, cataloguePrepared: prepareCatalogue, preparationOnly: true } });
     return identity;
   });
 }

@@ -366,3 +366,19 @@ test("disabled Premium 3 can enable and publish independent operator rates witho
   assert.deepEqual(await service.publishVersion("5", "4", "1"), published);
   assert.equal(publish.mock.callCount(), 1);
 });
+
+
+test("inactive Silver 1 is assignable for pricing only while provider is explicitly disabled", async t => {
+  const previous = process.env.NIXASOFT_SILVER_PG_1_ENABLED;
+  process.env.NIXASOFT_SILVER_PG_1_ENABLED = "false";
+  t.after(() => { if (previous === undefined) delete process.env.NIXASOFT_SILVER_PG_1_ENABLED; else process.env.NIXASOFT_SILVER_PG_1_ENABLED = previous; });
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  t.mock.method(model, "listEligibleServices", async () => ({ items: [{ id: "7", serviceCode: "Silver 1", catalogueStatus: 0, assignedUuid: null }], pagination: { total: 1 } }));
+  const gateway = { code: "SILVER_PG_1", endpoint: "nixa-silver-1", enabled: 0 };
+  const lookup = t.mock.method(model, "listPaymentGateways", async () => [gateway]);
+  const result = await service.listEligibleServices("5", { view: "catalogue" });
+  assert.equal(result.items[0].canAssign, true);
+  assert.equal(result.items[0].canPrepareCatalogue, true);
+  lookup.mock.mockImplementation(async () => [{ ...gateway, enabled: 1 }]);
+  assert.equal((await service.listEligibleServices("5", { view: "catalogue" })).items[0].canAssign, false);
+});

@@ -7,6 +7,7 @@ const labels = {
 };
 
 export function integrationLabel(integration) {
+  if (integration?.pricingPreparationAllowed) return "Ready for pricing setup · checkout disabled";
   return labels[integration?.status] ?? labels.unverified;
 }
 
