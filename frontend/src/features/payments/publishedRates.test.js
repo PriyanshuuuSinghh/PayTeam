@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates } from "./publishedRates.js";
+import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates, paymentFlowStep } from "./publishedRates.js";
 
 const gateway = (code, rate, available = true) => ({
   gatewayCode: code, available,
@@ -59,4 +59,19 @@ test("standard operator prices remain individual and appear in the approved orde
   assert.deepEqual(applicableDisplayModes(offer)[0].methods.map(item => item.operator.code),
     ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"]);
   assert.deepEqual(applicableDisplayModes({ ...offer, displayModes: [] }), []);
+});
+
+test("payment flow advances only with an available gateway and current server quote", () => {
+  const selectedGateway = gateway("A", "1.5000");
+  const selectedMode = selectedGateway.modes[0];
+  const quote = { gatewayCode: "A", settlementType: "INSTANT" };
+  const state = { choosingGateway: false, selectedGateway, selectedMode, quote };
+  assert.equal(paymentFlowStep({...state, choosingGateway: true}),1);
+  assert.equal(paymentFlowStep({...state, selectedGateway: undefined}),1);
+  assert.equal(paymentFlowStep({...state, selectedGateway: {...selectedGateway, available:false}}),1);
+  assert.equal(paymentFlowStep({...state, quote:null}),2);
+  assert.equal(paymentFlowStep({...state, selectedMode:undefined}),2);
+  assert.equal(paymentFlowStep({...state, quote:{...quote,gatewayCode:"B"}}),2);
+  assert.equal(paymentFlowStep({...state, quote:{...quote,settlementType:"T_PLUS_1"}}),2);
+  assert.equal(paymentFlowStep(state),3);
 });

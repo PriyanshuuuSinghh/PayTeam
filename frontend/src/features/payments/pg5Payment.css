@@ -163,21 +163,22 @@
 @media print { .pt-pay-invoice-top { background:white!important; border-color:#ddd!important; } }
 
 
-/* Add Money: direct gateway cards with a single payment panel. */
-.pt-pay-card-layout {
-  grid-template-columns:minmax(0,1fr) minmax(280px,29%);
-  grid-template-areas:"header checkout" "gateways checkout";
-  align-items:start; align-content:start; gap:16px;
-}
-.pt-pay-card-layout:has(>.pt-pay-alert) {grid-template-areas:"header checkout" "error checkout" "gateways checkout";}
-.pt-pay-card-layout>.pt-pay-header {grid-area:header; min-width:0;}
-.pt-pay-card-layout>.pt-pay-alert {grid-area:error;}
-.pt-pay-gateway-panel {grid-area:gateways; min-width:0; display:grid; gap:18px; padding:20px; border-radius:22px;}
+/* Add Money: sequential wizard with only one active screen. */
+.pt-pay-wizard {grid-template-columns:minmax(0,1fr);align-items:start;align-content:start;gap:18px;}
+.pt-pay-wizard-progress {width:100%;max-width:850px;justify-self:center;}
+.pt-pay-wizard-progress ol {list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;padding:0;}
+.pt-pay-wizard-progress li {display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;font-weight:650;padding:11px 13px;color:var(--ptg-muted,#41597d);border-bottom:2px solid var(--ptg-line,#c5d5ed);}
+.pt-pay-wizard-progress li[data-active=true] {border-color:#0868e9;color:inherit;}
+.pt-pay-wizard-progress li[data-complete=true] {border-color:#6f9cd9;}
+.pt-pay-wizard-number {display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ptg-inner,#e0ebff);color:inherit;flex:none;}
+.pt-pay-wizard-progress li[data-active=true] .pt-pay-wizard-number {background:#0868e9;color:white;}
+.pt-pay-wizard-progress li[data-complete=true] .pt-pay-wizard-number {background:#dceaff;color:#0755c7;}
+.pt-pay-gateway-panel { min-width:0; display:grid; gap:18px; padding:20px; border-radius:22px;}
 .pt-pay-gateway-heading {display:flex; justify-content:space-between; align-items:flex-start; gap:12px;}
 .pt-pay-gateway-heading h2 {font-size:21px; margin-bottom:4px;}
 .pt-pay-refresh-link {border:0; background:none; color:var(--ptg-ink,#142b50); font:inherit; font-size:12px; font-weight:650; text-decoration:underline; text-underline-offset:3px; cursor:pointer; padding:4px; flex:none;}
 .pt-pay-card-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:12px; align-items:stretch; min-width:0;}
-.pt-pay-gateway-card {display:grid; grid-template-rows:auto 1fr; min-width:0; overflow:hidden; border:1px solid var(--ptg-rim,#b8cbe4); border-radius:18px; background:var(--ptg-inner,#f2f7ff);}
+.pt-pay-gateway-card {display:grid; grid-template-rows:auto 1fr auto; min-width:0; overflow:hidden; border:1px solid var(--ptg-rim,#b8cbe4); border-radius:18px; background:var(--ptg-inner,#f2f7ff);}
 .pt-pay-gateway-card[data-selected=true] {border-color:#0870ee; box-shadow:0 0 0 1px #0870ee,0 7px 20px #205bc91c;}
 .pt-pay-gateway-select {width:100%; display:flex; align-items:center; gap:9px; text-align:left; min-width:0; min-height:87px; padding:13px; color:inherit; background:transparent; border:0; cursor:pointer;}
 .pt-pay-card-icon {display:grid; place-items:center; width:39px; height:39px; flex:none; color:#0755c7; background:#e0ebff; border:1px solid #ceddf4; border-radius:11px;}
@@ -200,7 +201,7 @@
 .pt-pay-card-rates tbody tr:last-child :is(th,td) {border-bottom:0;}
 .pt-pay-card-unavailable {padding:16px 13px; border-top:1px solid var(--ptg-line,#c5d5ed); font-size:13px; color:var(--ptg-muted,#41597d);}
 .pt-pay-card-footnote {font-size:12px;}
-.pt-pay-checkout-panel {grid-area:checkout; display:grid; gap:17px; padding:20px; min-width:0; border-radius:22px; align-self:start;}
+.pt-pay-checkout-panel { display:grid; gap:17px; padding:20px; min-width:0; border-radius:22px; align-self:start;}
 .pt-pay-selected-heading {display:grid; gap:7px;}
 .pt-pay-selected-heading>div {display:flex; gap:10px; align-items:center;}
 .pt-pay-selected-heading h2 {font-size:18px; line-height:1.25;}
@@ -226,5 +227,37 @@
 .pt-pay-compact-footer {display:flex; align-items:center; font-size:12px; color:var(--ptg-muted,#41597d);}
 .pt-pay-compact-footer span {display:flex; align-items:center; gap:6px;}
 .pt-pay-compact-footer svg {width:16px; height:16px;}
-@media(max-width:1050px) {.pt-pay-card-layout {grid-template-columns:minmax(0,1fr); grid-template-areas:"header" "gateways" "checkout";} .pt-pay-card-layout:has(>.pt-pay-alert) {grid-template-areas:"header" "error" "gateways" "checkout";}}
+
 @media(max-width:620px) {.pt-pay-gateway-panel,.pt-pay-checkout-panel {padding:14px; gap:14px;} .pt-pay-gateway-heading {flex-wrap:wrap;} .pt-pay-card-grid {grid-template-columns:minmax(0,1fr);}}
+
+.pt-pay-wizard .pt-pay-gateway-panel {padding:24px;gap:20px;}
+.pt-pay-wizard .pt-pay-card-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;}
+.pt-pay-wizard .pt-pay-gateway-select {min-height:82px;padding:16px;}
+.pt-pay-wizard .pt-pay-card-rates {padding:14px 14px 10px;}
+.pt-pay-wizard .pt-pay-card-rates table {font-size:13px;}
+.pt-pay-wizard .pt-pay-card-rates :is(th,td) {padding:11px 5px;}
+.pt-pay-select-service {margin:8px 14px 14px;min-height:43px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;}
+.pt-pay-amount-step {width:min(100%,550px);justify-self:center;padding:26px;gap:22px;}
+.pt-pay-review-step {width:min(100%,850px);justify-self:center;padding:26px;gap:20px;}
+.pt-pay-wizard-backline {display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.pt-pay-wizard-backline .pt-pay-refresh-link {padding:0;text-decoration:none;}
+.pt-pay-wizard-backline .pt-pay-refresh-link:hover {text-decoration:underline;}
+.pt-pay-wizard .pt-pay-selected-heading h2 {font-size:24px;letter-spacing:-.025em;}
+.pt-pay-wizard .pt-pay-selected-heading h2:focus,.pt-pay-wizard .pt-pay-gateway-heading h2:focus {outline:none;}
+.pt-pay-amount-step .pt-pay-compact-modes button {display:grid;gap:5px;padding:13px;text-align:left;min-height:62px;}
+.pt-pay-amount-step .pt-pay-compact-modes button small {font-size:11px;font-weight:500;line-height:1.35;}
+.pt-pay-amount-step .pt-pay-input {padding:12px 16px;}
+.pt-pay-amount-step .pt-pay-input input {font-size:30px;}
+.pt-pay-review-meta {padding:14px;border:1px solid var(--ptg-line,#c5d5ed);border-radius:12px;}
+.pt-pay-review-table table {min-width:470px;font-variant-numeric:tabular-nums;}
+.pt-pay-review-table td,.pt-pay-review-table th {padding:12px 9px;}
+.pt-pay-review-table td {white-space:nowrap;}
+.pt-pay-review-table td:nth-last-child(2) {font-weight:700;}
+.pt-pay-review-step .pt-pay-compact-pay {max-width:420px;justify-self:center;}
+.pt-pay-review-step .pt-pay-compact-footer {justify-content:center;}
+@media(max-width:620px) {
+  .pt-pay-wizard-progress ol {gap:5px;}
+  .pt-pay-wizard-progress li {padding:8px 3px;font-size:11px;gap:5px;flex-direction:column;text-align:center;}
+  .pt-pay-wizard .pt-pay-gateway-panel,.pt-pay-amount-step,.pt-pay-review-step {padding:16px;}
+  .pt-pay-wizard .pt-pay-card-grid {grid-template-columns:minmax(0,1fr);}
+}

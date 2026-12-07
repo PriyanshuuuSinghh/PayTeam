@@ -36,3 +36,12 @@ export function applicableDisplayModes(gateway) {
     return [{ ...mode, methods: standardOperatorCodes.map(code => mode.methods.find(method => method.operator.code === code)) }];
   });
 }
+
+// Derive the visible screen from validated selections and the current quote.
+// A withdrawn offer cannot leave a customer on a stale payment review.
+export function paymentFlowStep({ choosingGateway, selectedGateway, selectedMode, quote }) {
+  if (choosingGateway || !selectedGateway || selectedGateway.available === false || !selectedGateway.modes?.length) return 1;
+  if (!selectedMode || !quote || quote.settlementType !== selectedMode.settlementType ||
+      (quote.gatewayCode != null && quote.gatewayCode !== selectedGateway.gatewayCode)) return 2;
+  return 3;
+}

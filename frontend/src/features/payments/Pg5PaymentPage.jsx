@@ -4,7 +4,7 @@ import { useAuth } from "../../context/AuthContext";
 import { getPaymentOverview, getPaymentGateways, previewPayment, initiatePayment, getPayment, verifyPayment } from "./pg5Api";
 import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./pg5AmountOptions";
 import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, gatewayName } from "./pg5Invoice";
-import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates } from "./publishedRates.js";
+import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates, paymentFlowStep } from "./publishedRates.js";
 import "./pg5Payment.css";
 
 const route = "/user/payments/add-money";
@@ -87,6 +87,28 @@ function Amounts({ data, quote = false }) {
     {!quote && data.cashback != null && data.cashback !== "0.00" && <div className="flex justify-between gap-4"><dt>Cashback</dt><dd>₹{data.cashback}</dd></div>}
   </dl>;
 }
+// The provider chooses the actual method on its hosted page. Review the
+// original server-calculated amounts without creating a second pricing engine.
+function ReviewAmounts({ data }) {
+  const methods = Array.isArray(data.methods) ? data.methods : [];
+  if (!methods.length || data.uniformPricing) return <Amounts data={data} quote/>;
+  const order = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
+  const sorted = [...methods].sort((a,b) => {
+    const rank = item => { const i = order.indexOf(item.operator.code); return i < 0 ? order.length : i; };
+    return rank(a) - rank(b);
+  });
+  return <>
+    <p className="pt-pay-muted">Your payment method determines the exact deductions and wallet credit.</p>
+    <div className="pt-pay-operator-table pt-pay-review-table">
+      <table aria-label="Quoted charges by payment method">
+        <thead><tr><th scope="col">Operator</th><th scope="col">Service charge</th>{data.settlementType === "INSTANT" && <th scope="col">Instant charge</th>}<th scope="col">Wallet credit</th><th scope="col">Coins</th></tr></thead>
+        <tbody>{sorted.map(method => <tr key={method.operator.code}>
+          <th scope="row">{method.operator.name}</th><td>₹{method.serviceCharge}</td>{data.settlementType === "INSTANT" && <td>₹{method.instantCharge}</td>}<td>₹{method.walletCredit}</td><td>{method.coinsEarned}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </>;
+}
 async function downloadReceipt(data) {
   const { jsPDF } = await import("jspdf");
   const pdf = new jsPDF();
@@ -135,6 +157,8 @@ function PaymentWorkspace({ owner }) {
   const [settlementType, setSettlementType] = useState("");
   const [gateways, setGateways] = useState(null);
   const [gatewayCode, setGatewayCode] = useState("");
+  const [choosingGateway, setChoosingGateway] = useState(true);
+  const stepHeading = useRef(null);
   const selectedGateway = gateways?.find(item => item.gatewayCode === gatewayCode && item.available !== false);
   const selectedMode = selectedGateway?.modes.find(mode => mode.settlementType === settlementType);
   const [suggestions, setSuggestions] = useState([]);
@@ -291,7 +315,22 @@ function PaymentWorkspace({ owner }) {
     return () => { stopped = true; clearTimeout(timer); controller.abort(); };
   }, [owner, requestId, history, invoiceRoute]);
   function updateAmount(value) { setAmount(value); setSuggestions(nearbyAmounts(value, Math.random, selectedMode ?? {})); setQuote(null); setError(""); }
-  function chooseGateway(value) { setGatewayCode(value); setSettlementType(""); setAmount(""); setSuggestions([]); setQuote(null); setError(""); }
+  function chooseGateway(value) {
+    if (lock.current || ratesBusy.current) return;
+    if (!gateways?.some(item => item.gatewayCode === value && item.available !== false && item.modes.length)) return;
+    if (value !== gatewayCode) {
+      setGatewayCode(value); setSettlementType(""); setAmount(""); setSuggestions([]);
+    }
+    setQuote(null); setError(""); setChoosingGateway(false);
+  }
+  function editGateway() {
+    if (lock.current || ratesBusy.current || readAttempt(key)) return;
+    setQuote(null); setError(""); setChoosingGateway(true);
+  }
+  function editAmount() {
+    if (lock.current || ratesBusy.current || readAttempt(key)) return;
+    setQuote(null); setError("");
+  }
   function chooseSettlement(value) { setSettlementType(value); setAmount(""); setSuggestions([]); setQuote(null); setError(""); }
   async function action(work) {
     if (lock.current || ratesBusy.current || !owner) return;
@@ -303,6 +342,7 @@ function PaymentWorkspace({ owner }) {
       if (sameSession(session)) {
         setError(errorText(failure));
         reloadRates = ["PG5_PREVIEW_STALE", "PG5_PRICING_CHANGED", "PG5_POLICY_UNAVAILABLE", "PG5_AMOUNT_LIMIT", "PG5_METHOD_PRICING_INCOMPLETE", "PG5_UNIFORM_PRICING_MISMATCH", "PG5_INSTANT_FUNDING_UNAVAILABLE", "PG5_UNAVAILABLE"].includes(failure?.response?.data?.code);
+        if (reloadRates && !readAttempt(key)) setQuote(null);
       }
     }
     finally {
@@ -377,14 +417,19 @@ function PaymentWorkspace({ owner }) {
     // Only dismiss the local navigation pointer. The original server order and
     // idempotency key remain intact and available in transaction history.
     if (saved) remember(null);
-    setAmount(""); setGatewayCode(""); setSettlementType(""); setSuggestions([]); setQuote(null); setData(null);
+    setAmount(""); setGatewayCode(""); setSettlementType(""); setSuggestions([]); setQuote(null); setData(null); setChoosingGateway(true);
     navigate(route);
   }
   const amountAllowed = withinAmountLimits(amount, selectedMode);
   const title = requestId ? "Payment invoice" : history ? "Transaction history" : "Add Money";
   const matchingInvoice = data?.request_id === requestId ? data : null;
-  const showTopup = !requestId && !history && !attempt;
-  return <div className={`pt-pay-workspace${showTopup ? " pt-pay-card-layout" : ""}`}>
+  const showTopup = !invoiceRoute && !requestId && !history && !attempt;
+  const step = paymentFlowStep({ choosingGateway, selectedGateway, selectedMode, quote });
+  const locked = busy || ratesRefreshing;
+  useEffect(() => {
+    if (showTopup && step > 1) stepHeading.current?.focus({ preventScroll: true });
+  }, [showTopup, step]);
+  return <div className={`pt-pay-workspace${showTopup ? " pt-pay-wizard" : ""}`}>
     <header className="ptg-panel pt-pay-header">
       <div><Link className="pt-pay-back" to="/user/dashboard">← Dashboard</Link>
         <div className="pt-pay-eyebrow">PAYTEAM / WALLET</div><h1>{title}</h1>
@@ -440,44 +485,58 @@ function PaymentWorkspace({ owner }) {
       <p>{attempt.requestId ? "This order is saved. View its invoice to check payment status before making another payment." : "There is an existing payment attempt for ₹" + attempt.amount + ". Recover its reference before creating another order. Retrying uses the same payment key."}</p>
       {attempt.requestId ? <Link className="pt-pay-primary" to={invoicePath(attempt.requestId)}>View existing payment</Link> : <button type="button" className="pt-pay-primary" disabled={busy} onClick={pay}>{busy ? "Checking…" : "Recover existing payment"}</button>}
     </section> : <>
+      <nav className="pt-pay-wizard-progress" aria-label="Payment progress">
+        <ol>{["Choose gateway", "Loading type & amount", "Review & pay"].map((label,index) =>
+          <li key={label} aria-current={step === index + 1 ? "step" : undefined} data-active={step === index + 1} data-complete={step > index + 1}>
+            <span className="pt-pay-wizard-number" aria-hidden="true">{step > index + 1 ? "✓" : index + 1}</span>
+            <span>{label}</span>
+          </li>)}</ol>
+      </nav>
+      {ratesNotice && <p className="pt-pay-note" role="status">{ratesNotice}</p>}
+      {step === 1 ? (
       <section className="ptg-panel pt-pay-gateway-panel" aria-label="Payment gateways" aria-busy={ratesRefreshing}>
         <div className="pt-pay-gateway-heading">
-          <div><h2>Choose a payment gateway</h2><p className="pt-pay-muted">Compare published charges and select a gateway.</p></div>
+          <div><h2 ref={stepHeading} tabIndex={-1}>Choose a payment gateway</h2><p className="pt-pay-muted">Compare published charges and choose a service to continue.</p></div>
           <button type="button" className="pt-pay-refresh-link" disabled={busy || ratesRefreshing} onClick={() => refreshRates.current?.()}>{ratesRefreshing ? "Refreshing…" : "Refresh charges"}</button>
         </div>
-        {ratesNotice && <p className="pt-pay-note" role="status">{ratesNotice}</p>}
         {gateways === null ? <p className="pt-pay-muted" role="status">Loading payment gateways…</p> : !gateways.length ? <p className="pt-pay-muted" role="status">No payment gateway is currently available for your scheme.</p> :
           <div className="pt-pay-card-grid" role="group" aria-label="Select payment gateway">
             {gateways.map(gateway => {
               const available = gateway.available !== false && gateway.modes.length > 0;
               const selected = available && gatewayCode === gateway.gatewayCode;
               return <article key={gateway.gatewayCode} className="pt-pay-gateway-card" data-selected={selected} data-available={available}>
-                <button type="button" className="pt-pay-gateway-select" aria-pressed={selected} disabled={!available || busy || ratesRefreshing} onClick={() => { if (!selected) chooseGateway(gateway.gatewayCode); }}>
+                <button type="button" className="pt-pay-gateway-select" aria-pressed={selected} disabled={!available || busy || ratesRefreshing} onClick={() => chooseGateway(gateway.gatewayCode)}>
                   <span className="pt-pay-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg></span>
                   <span className="pt-pay-card-name"><strong>{gateway.name}</strong>
                     <span className="pt-pay-mode-chips">{available ? gateway.modes.map(mode => <span key={mode.settlementType} data-instant={mode.settlementType === "INSTANT"}>{mode.settlementType === "INSTANT" ? "Instant" : "T+1"}</span>) : <small>Temporarily unavailable</small>}</span>
                   </span>
-                  <span className="pt-pay-card-radio" aria-hidden="true">{selected ? "✓" : ""}</span>
+                  <span className="pt-pay-card-radio" aria-hidden="true">→</span>
                 </button>
                 {available ? <div className="pt-pay-card-rates"><h3>{applicableDisplayModes(gateway).length ? "Published charges" : "Payment charges"}</h3><GatewayRates gateway={gateway}/></div> :
                   <div className="pt-pay-card-unavailable">Payments are currently unavailable.</div>}
+                {available && <button type="button" className="pt-pay-primary pt-pay-select-service" disabled={locked} onClick={() => chooseGateway(gateway.gatewayCode)}>Select gateway <span aria-hidden="true">→</span></button>}
               </article>;
             })}
           </div>}
         {gateways?.some(gateway => gateway.available !== false && gateway.modes.length) && <p className="pt-pay-muted pt-pay-card-footnote">T+1: service charge only. Instant: service charge + instant charge.</p>}
       </section>
-      <aside className="ptg-panel pt-pay-checkout-panel" aria-label="Payment review" aria-busy={busy || ratesRefreshing}>
-        <div className="pt-pay-selected-heading"><span className="pt-pay-muted">Selected gateway</span>
-          <div><span className="pt-pay-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg></span>
-          <h2>{selectedGateway?.name ?? "Select a gateway"}</h2></div>
-        </div>
+      ) : step === 2 ? (
+        <section className="ptg-panel pt-pay-checkout-panel pt-pay-amount-step" aria-label="Loading type and amount" aria-busy={locked}>
+          <div className="pt-pay-wizard-backline">
+            <button type="button" className="pt-pay-refresh-link" disabled={locked} onClick={editGateway}>← Change gateway</button>
+            <span className="pt-pay-muted">Step 2 of 3</span>
+          </div>
+          <div className="pt-pay-selected-heading"><span className="pt-pay-muted">Selected gateway</span>
+            <h2 ref={stepHeading} tabIndex={-1}>{selectedGateway.name}</h2>
+            <p className="pt-pay-muted">Choose how to load your wallet and enter the amount.</p>
+          </div>
         <fieldset className="pt-pay-compact-fields" disabled={busy || ratesRefreshing || !selectedGateway}>
           <div className="pt-pay-compact-field">
             <div className="pt-pay-field-label" id="pg5-loading-label">Loading type</div>
             <div className="pt-pay-compact-modes" role="group" aria-labelledby="pg5-loading-label">
-              {[{ id: "T_PLUS_1", name: "T+1" }, { id: "INSTANT", name: "Instant" }].map(option =>
+              {[{ id: "T_PLUS_1", name: "T+1", description: "Service charge only" }, { id: "INSTANT", name: "Instant", description: "Service + instant charge" }].map(option =>
                 <button key={option.id} type="button" disabled={!selectedGateway?.modes.some(mode => mode.settlementType === option.id)} aria-pressed={settlementType === option.id}
-                  onClick={() => { if (settlementType !== option.id) chooseSettlement(option.id); }}><strong>{option.name}</strong></button>)}
+                  onClick={() => { if (settlementType !== option.id) chooseSettlement(option.id); }}><strong>{option.name}</strong><small>{option.description}</small></button>)}
             </div>
           </div>
           <div className="pt-pay-compact-field">
@@ -492,17 +551,32 @@ function PaymentWorkspace({ owner }) {
             </div>}
           </div>
         </fieldset>
-        {selectedMode?.verificationPending && <p className="pt-pay-note" role="status">Development checkout only. Do not complete a real payment until method verification is configured.</p>}
-        <div className="pt-pay-compact-total"><span>Final payable</span><strong>{selectedMode && amountAllowed && !isRoundAmount(amount) ? "₹" + (quote?.amount ?? amount) : "—"}</strong></div>
-        {quote ? <button type="button" className="pt-pay-primary pt-pay-compact-pay" disabled={busy || ratesRefreshing || !selectedMode} onClick={pay}>{busy ? "Preparing checkout…" : "Pay ₹" + quote.amount}</button> :
-          <button type="button" className="pt-pay-primary pt-pay-compact-pay" disabled={busy || ratesRefreshing || !selectedMode || !amountAllowed || isRoundAmount(amount)} onClick={review}>{busy ? "Checking charges…" : "Review charges"}</button>}
-        <div className="pt-pay-compact-breakdown">
-          <h3>Payment summary</h3>
-          <dl className="pt-pay-card-summary"><div><dt>Gateway</dt><dd>{selectedGateway?.name ?? "—"}</dd></div><div><dt>Loading type</dt><dd>{selectedMode ? settlementType === "INSTANT" ? "Instant" : "T+1" : "—"}</dd></div></dl>
-          {quote ? <Amounts data={quote} quote/> : <p className="pt-pay-muted">Review your amount to see wallet credit, charges and Coins.</p>}
-        </div>
+          <div className="pt-pay-compact-total"><span>Final payable</span><strong>{selectedMode && amountAllowed && !isRoundAmount(amount) ? "₹" + amount : "—"}</strong></div>
+          <button type="button" className="pt-pay-primary pt-pay-compact-pay" disabled={locked || !selectedMode || !amountAllowed || isRoundAmount(amount)} onClick={review}>{busy ? "Checking charges…" : "Review charges →"}</button>
+        </section>
+      ) : (
+        <section className="ptg-panel pt-pay-checkout-panel pt-pay-review-step" aria-label="Review payment" aria-busy={locked}>
+          <div className="pt-pay-wizard-backline">
+            <button type="button" className="pt-pay-refresh-link" disabled={locked} onClick={editAmount}>← Edit amount</button>
+            <span className="pt-pay-muted">Step 3 of 3</span>
+          </div>
+          <div className="pt-pay-selected-heading">
+            <h2 ref={stepHeading} tabIndex={-1}>Review your payment</h2>
+            <p className="pt-pay-muted">Confirm the details before opening the payment gateway.</p>
+          </div>
+          <dl className="pt-pay-card-summary pt-pay-review-meta"><div><dt>Gateway</dt><dd>{selectedGateway.name}</dd></div><div><dt>Loading type</dt><dd>{settlementType === "INSTANT" ? "Instant" : "T+1"}</dd></div></dl>
+          <div className="pt-pay-compact-total"><span>Final payable</span><strong>₹{quote.amount}</strong></div>
+          <div className="pt-pay-compact-breakdown">
+            <h3>Payment summary</h3>
+            <ReviewAmounts data={quote}/>
+          </div>
+          {selectedMode.verificationPending && <p className="pt-pay-note" role="status">Development checkout only. Do not complete a real payment until method verification is configured.</p>}
+          <button type="button" className="pt-pay-primary pt-pay-compact-pay" disabled={locked || !selectedMode || !quote || !amountAllowed || isRoundAmount(amount)} onClick={pay}>{busy ? "Preparing checkout…" : "Pay ₹" + quote.amount}</button>
         <div className="pt-pay-compact-footer"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg> Secure checkout</span></div>
-      </aside>
+
+        </section>
+      )}
+
     </>}
   </div>;
 }
