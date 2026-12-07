@@ -292,7 +292,7 @@
 .pt-pay-review-pay>span {font-size:18px;line-height:1;}
 .pt-pay-secure-inline {display:flex;justify-content:center;align-items:center;gap:5px;color:var(--ptg-muted,#41597d);font-size:11px;}
 .pt-pay-secure-inline svg {width:14px;height:14px;flex:none;}
-.pt-pay-review-warning {padding:9px 12px;font-size:12px;}
+.pt-pay-test-disclosure {font-size:12px;line-height:1.5;color:var(--ptg-muted,#41597d);border-left:2px solid var(--ptg-accent,#0755d9);padding:2px 10px;margin:0;}
 .pt-pay-review-disclosure {border-radius:15px;min-width:0;overflow:hidden;}
 .pt-pay-review-disclosure summary {display:flex;align-items:center;gap:11px;padding:13px 15px;cursor:pointer;list-style:none;min-width:0;}
 .pt-pay-review-disclosure summary::-webkit-details-marker {display:none;}

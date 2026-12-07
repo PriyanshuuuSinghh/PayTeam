@@ -147,9 +147,13 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     const recovering = row.status === "INITIATED" && !row.provider_order_id;
     if (!recovering && (!row.provider_order_id || row.status !== "PENDING")) throw uncertain();
     // Give the original request (maximum provider timeout 60s) time to finish.
-    if (recovering && (!row.created_at || !Number.isFinite(new Date(row.created_at).getTime()) ||
-        Date.now() - new Date(row.created_at).getTime() < 120000)) {
-      throw new ApiError(409, "Initiation is still being checked. Verify again shortly.", [], "PG5_INITIATION_IN_PROGRESS");
+    if (recovering) {
+      const createdAt = row.created_at ? new Date(row.created_at).getTime() : NaN;
+      if (!Number.isFinite(createdAt)) throw uncertain();
+      const remaining = 120000 - (Date.now() - createdAt);
+      // A recently created order is in a normal waiting state. Return its
+      // persisted pending view, not a provider error or a new payment request.
+      if (remaining > 0) return { ...view(row), verificationRetryAfterSeconds: Math.ceil(remaining / 1000) };
     }
     const stored = storedHostedCalculation(row);
     const response = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;

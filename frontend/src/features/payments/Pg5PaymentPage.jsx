@@ -305,9 +305,14 @@ function PaymentWorkspace({ owner }) {
             const verified = await verifyPayment(requestId, controller.signal);
             if (!verified || verified.request_id !== requestId || typeof verified.status !== "string") throw new Error("Invalid verification response");
             value = verified;
-          } catch (failure) { if (active()) setError(errorText(failure)); return; }
+          } catch (failure) {
+            if (active()) setError(failure?.response?.data?.code === "PG5_INITIATION_IN_PROGRESS" ? "" : errorText(failure));
+            return;
+          }
         }
-        firstRead = false;
+        // A deferred check has not contacted the provider. Try once when the
+        // server's recovery window has elapsed rather than losing the first check.
+        firstRead = Boolean(value.verificationRetryAfterSeconds > 0);
         if (!active() || lock.current) return;
         setData(previous => value.status === "INITIATED" && previous?.request_id === requestId && previous.providerLookup === "NOT_FOUND" && !value.providerLookup
           ? { ...value, providerLookup: "NOT_FOUND" } : value);
@@ -583,11 +588,11 @@ function PaymentWorkspace({ owner }) {
                 <span className="pt-pay-review-mode">{settlementType === "INSTANT" ? "Instant loading" : "T+1 loading"}</span></div>
             </div>
             <div className="pt-pay-review-action">
-              <button type="button" className="pt-pay-primary pt-pay-review-pay" aria-describedby={selectedMode.verificationPending ? "pt-pay-review-warning pt-pay-review-disclosure" : "pt-pay-review-disclosure"} disabled={locked || !selectedMode || !quote || !amountAllowed || isRoundAmount(amount)} onClick={pay}>{busy ? "Opening checkout…" : "Pay now · ₹" + quote.amount}<span aria-hidden="true">→</span></button>
+              <button type="button" className="pt-pay-primary pt-pay-review-pay" aria-describedby={selectedMode.verificationPending ? "pt-pay-review-warning pt-pay-review-disclosure" : "pt-pay-review-disclosure"} disabled={locked || !selectedMode || !quote || !amountAllowed || isRoundAmount(amount)} onClick={pay}>{busy ? "Opening checkout…" : (selectedMode.verificationPending ? "Open test checkout · ₹" : "Pay now · ₹") + quote.amount}<span aria-hidden="true">→</span></button>
               <span className="pt-pay-secure-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg> Secure checkout</span>
             </div>
           </div>
-          {selectedMode.verificationPending && <p id="pt-pay-review-warning" className="pt-pay-note pt-pay-review-warning" role="status">Development checkout only. Do not complete a real payment until method verification is configured.</p>}
+          {selectedMode.verificationPending && <p id="pt-pay-review-warning" className="pt-pay-test-disclosure" role="status">Development test only — do not complete a real payment. Payment-method verification is not configured.</p>}
           <p id="pt-pay-review-disclosure" className="pt-pay-muted">{quote.uniformPricing ? "The same deductions apply to every checkout method." : "Charges and wallet credit depend on the payment method chosen at checkout."}</p>
           <details className="pt-pay-review-disclosure" key={quote.pricingFingerprint ?? quote.amount}>
             <summary>

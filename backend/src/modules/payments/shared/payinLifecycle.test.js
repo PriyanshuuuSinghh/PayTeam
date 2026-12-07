@@ -211,6 +211,13 @@ test("ambiguous network outcome retains INITIATED and never automatically re-sen
   const f = fixture({ providerError: true });
   await assert.rejects(f.service.initiate(input), { code: "PG5_RECONCILIATION_REQUIRED", paymentRequestId: requestId });
   const replay = await f.service.initiate(input); assert.equal(replay.status, "INITIATED"); assert.equal(replay.reconciliation_required, true); assert.equal(replay.payment_url, null);
+  f.state().payment.created_at = new Date();
+  const waiting = await f.service.refresh({ userId, requestId });
+  assert.equal(waiting.status, "INITIATED");
+  assert.ok(waiting.verificationRetryAfterSeconds > 0);
+  assert.equal(waiting.payment_url, null);
+  assert.equal(f.network.length, 1);
+  assert.equal(f.state().ledger.length, 0);
   f.state().payment.created_at = new Date(Date.now() - 180000);
   const checked = await f.service.refresh({ userId, requestId });
   assert.equal(checked.status, "INITIATED"); assert.equal(checked.providerLookup, "NOT_FOUND");
