@@ -177,7 +177,7 @@
 .pt-pay-gateway-heading {display:flex; justify-content:space-between; align-items:flex-start; gap:12px;}
 .pt-pay-gateway-heading h2 {font-size:21px; margin-bottom:4px;}
 .pt-pay-refresh-link {border:0; background:none; color:var(--ptg-ink,#142b50); font:inherit; font-size:12px; font-weight:650; text-decoration:underline; text-underline-offset:3px; cursor:pointer; padding:4px; flex:none;}
-.pt-pay-card-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr)); gap:12px; align-items:stretch; min-width:0;}
+.pt-pay-card-grid {--pt-pay-gateway-width:340px; display:grid; grid-template-columns:repeat(auto-fill,min(100%,var(--pt-pay-gateway-width))); justify-content:start; gap:16px; align-items:start; min-width:0;}
 .pt-pay-gateway-card {display:grid; grid-template-rows:auto 1fr auto; min-width:0; overflow:hidden; border:1px solid var(--ptg-rim,#b8cbe4); border-radius:18px; background:var(--ptg-inner,#f2f7ff);}
 .pt-pay-gateway-card[data-selected=true] {border-color:#0870ee; box-shadow:0 0 0 1px #0870ee,0 7px 20px #205bc91c;}
 .pt-pay-gateway-select {width:100%; display:flex; align-items:center; gap:9px; text-align:left; min-width:0; min-height:87px; padding:13px; color:inherit; background:transparent; border:0; cursor:pointer;}
@@ -228,10 +228,10 @@
 .pt-pay-compact-footer span {display:flex; align-items:center; gap:6px;}
 .pt-pay-compact-footer svg {width:16px; height:16px;}
 
-@media(max-width:620px) {.pt-pay-gateway-panel,.pt-pay-checkout-panel {padding:14px; gap:14px;} .pt-pay-gateway-heading {flex-wrap:wrap;} .pt-pay-card-grid {grid-template-columns:minmax(0,1fr);}}
+@media(max-width:620px) {.pt-pay-gateway-panel,.pt-pay-checkout-panel {padding:14px; gap:14px;} .pt-pay-gateway-heading {flex-wrap:wrap;} }
 
 .pt-pay-wizard .pt-pay-gateway-panel {padding:24px;gap:20px;}
-.pt-pay-wizard .pt-pay-card-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;}
+/* Fixed-width tracks retain empty space instead of stretching a lone gateway. */
 .pt-pay-wizard .pt-pay-gateway-select {min-height:82px;padding:16px;}
 .pt-pay-wizard .pt-pay-card-rates {padding:14px 14px 10px;}
 .pt-pay-wizard .pt-pay-card-rates table {font-size:13px;}
@@ -258,7 +258,7 @@
   .pt-pay-wizard-progress ol {gap:5px;}
   .pt-pay-wizard-progress li {padding:8px 3px;font-size:11px;gap:5px;flex-direction:column;text-align:center;}
   .pt-pay-wizard .pt-pay-gateway-panel,.pt-pay-amount-step,.pt-pay-review-step {padding:16px;}
-  .pt-pay-wizard .pt-pay-card-grid {grid-template-columns:minmax(0,1fr);}
+  
 }
 
 /* Match the existing optical-glass dashboard tokens; keep the payment
