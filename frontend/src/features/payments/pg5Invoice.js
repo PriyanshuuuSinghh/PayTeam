@@ -52,7 +52,9 @@ export function invoiceLines(payment) {
 
  // One customer-facing notice per invoice, prioritizing uncertainty over routine status.
 export function invoiceNotice(payment) {
-  if (invoiceStatus(payment) !== "PENDING") return null;
+  const status = invoiceStatus(payment);
+  if (status === "SUCCESS" && (payment.reconciliation_required || payment.settlementStatus === "HELD")) return "Payment confirmed by the provider. Wallet credit is held for reconciliation.";
+  if (status !== "PENDING") return null;
   if (payment.providerLookup === "NOT_FOUND") return "The provider cannot locate this order yet. Keep your reference; no payment or wallet credit has been confirmed.";
   if (payment.status === "INITIATED") return "Checkout creation could not be confirmed. Check this existing order before making another payment.";
   if (payment.providerStatus === "SUCCESS" || payment.status === "SUCCESS") return "Payment confirmed by the provider. Wallet settlement is still pending.";

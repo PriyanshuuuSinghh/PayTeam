@@ -77,7 +77,7 @@ test("scheme service validates scoped service/operator configuration and delegat
   await assert.rejects(service.setConfiguration(3, "Silver 1", "UPI", { serviceCharge: { type: "flat", value: "1" } }, "1"), { code: "OPERATOR_INVALID" });
 });
 
-test("service catalogue preserves names and only declares confirmed provider mappings/operators", () => {
+test("service catalogue preserves names and declares the five standard pay-in operators", () => {
   assert.equal(SERVICE_CATALOGUE.length, 28);
   assert.deepEqual(SERVICE_CATALOGUE.filter((service) => service.provider).map(({ id, provider }) => [id, provider]), [
     ["Silver 1", "Nixa Silver 1"], ["Diamond 3", "Nixa Silver 2"],
@@ -86,7 +86,9 @@ test("service catalogue preserves names and only declares confirmed provider map
     ["Silver 4", "Nixa Silver 4"], ["Silver 5", "Nixa Silver 5"],
     ["Platinum 2", "Pinlab Yana Grocery"],
   ]);
-  assert.deepEqual(SERVICE_CATALOGUE.find((service) => service.id === "Diamond 4").operators, ["MASTERCARD", "RUPAY", "VISA", "UPI"]);
+  for (const id of ["Diamond 3", "Diamond 4", "Silver 2", "Silver 5"]) {
+    assert.deepEqual(SERVICE_CATALOGUE.find(service => service.id === id).operators, ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"]);
+  }
   assert.equal(validateServiceOperator("Diamond 4", "UPI"), true);
   assert.equal(validateServiceOperator("Silver 1", "UPI"), false);
   assert.equal(validateServiceOperator("Diamond 4", "NOT_MAPPED"), false);

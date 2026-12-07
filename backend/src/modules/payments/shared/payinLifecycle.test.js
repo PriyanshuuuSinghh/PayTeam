@@ -645,3 +645,39 @@ test("paused Premium never creates or resumes checkout, even with a previously s
   assert.equal(replay.canResumeCheckout,false);
   assert.equal((await service.getStatus({userId,requestId})).canResumeCheckout,false);
 });
+
+test("production settlement approval is required before wallet and Coins credit", async () => {
+  const policy = {...productionPolicyEnv};
+  const f = fixture({policyEnv:policy});
+  const quote=await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
+  await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
+  // Simulate moving a persisted pending order into a production process.
+  policy.APP_ENV="production";
+  policy.NODE_ENV="production";
+  await assert.rejects(f.service.refresh({userId,requestId}),{code:"PG5_RECONCILIATION_REQUIRED"});
+  assert.equal(f.state().payment.status,"PENDING");
+  assert.equal(f.state().ledger.length,0);
+  assert.equal(f.state().coins.length,0);
+  policy.NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED="true";
+  const result=await f.service.refresh({userId,requestId});
+  assert.equal(result.status,"SUCCESS");
+  assert.equal(f.state().ledger.length,1);
+  assert.equal(f.state().coins.length,1);
+});
+test("production T+1 release waits for approved settlement contract", async () => {
+  const policy = {...productionPolicyEnv};
+  const f=fixture({policyEnv:policy});
+  const quote=await f.service.preview({userId,amount:"11.00",settlementType:"T_PLUS_1"});
+  await f.service.initiate({userId,amount:"11.00",settlementType:"T_PLUS_1",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
+  await f.service.refresh({userId,requestId});
+  policy.APP_ENV="production";
+  policy.NODE_ENV="production";
+  await assert.rejects(f.repository.releaseProviderT1({requestId}),{code:"PG5_POLICY_UNAVAILABLE"});
+  assert.equal(f.state().ledger.length,0);
+  assert.equal(f.state().coins.length,0);
+  policy.NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED="true";
+  assert.equal(await f.repository.releaseProviderT1({requestId}),true);
+  assert.equal(await f.repository.releaseProviderT1({requestId}),false);
+  assert.equal(f.state().ledger.length,1);
+  assert.equal(f.state().coins.length,1);
+});

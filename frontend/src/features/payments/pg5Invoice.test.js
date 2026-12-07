@@ -74,4 +74,5 @@ test("uncertain invoice has one truthful status notice without claiming failure 
   assert.match(invoiceNotice({...base,status:"INITIATED",providerLookup:"NOT_FOUND"}),/cannot locate/);
   assert.match(invoiceNotice({...base,status:"PENDING",verificationPending:true}),/verification is pending/);
   assert.equal(invoiceNotice({...base,status:"FAILED"}),null);
+  assert.match(invoiceNotice({...base,status:"SUCCESS",settlementStatus:"HELD",reconciliation_required:true}),/held for reconciliation/);
 });
