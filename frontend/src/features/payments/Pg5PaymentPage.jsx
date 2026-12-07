@@ -91,7 +91,11 @@ function Amounts({ data, quote = false }) {
 // original server-calculated amounts without creating a second pricing engine.
 function ReviewAmounts({ data }) {
   const methods = Array.isArray(data.methods) ? data.methods : [];
-  if (!methods.length || data.uniformPricing) return <Amounts data={data} quote/>;
+  if (!methods.length) return <Amounts data={data} quote/>;
+  if (data.uniformPricing) {
+    const method = methods[0];
+    return <><p className="pt-pay-muted">These amounts apply regardless of the payment method selected at checkout.</p><dl className="pt-pay-card-summary"><div><dt>Service charge</dt><dd>₹{method.serviceCharge}</dd></div>{data.settlementType === "INSTANT" && <div><dt>Instant charge</dt><dd>₹{method.instantCharge}</dd></div>}<div><dt>Wallet credit</dt><dd>₹{method.walletCredit}</dd></div><div><dt>Coins</dt><dd>{method.coinsEarned}</dd></div></dl></>;
+  }
   const order = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
   const sorted = [...methods].sort((a,b) => {
     const rank = item => { const i = order.indexOf(item.operator.code); return i < 0 ? order.length : i; };
@@ -505,16 +509,16 @@ function PaymentWorkspace({ owner }) {
               const available = gateway.available !== false && gateway.modes.length > 0;
               const selected = available && gatewayCode === gateway.gatewayCode;
               return <article key={gateway.gatewayCode} className="pt-pay-gateway-card" data-selected={selected} data-available={available}>
-                <button type="button" className="pt-pay-gateway-select" aria-pressed={selected} disabled={!available || busy || ratesRefreshing} onClick={() => chooseGateway(gateway.gatewayCode)}>
+                <div className="pt-pay-gateway-select" style={{cursor:"default"}}>
                   <span className="pt-pay-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg></span>
                   <span className="pt-pay-card-name"><strong>{gateway.name}</strong>
                     <span className="pt-pay-mode-chips">{available ? gateway.modes.map(mode => <span key={mode.settlementType} data-instant={mode.settlementType === "INSTANT"}>{mode.settlementType === "INSTANT" ? "Instant" : "T+1"}</span>) : <small>Temporarily unavailable</small>}</span>
                   </span>
-                  <span className="pt-pay-card-radio" aria-hidden="true">→</span>
-                </button>
+                  {selected && <span className="pt-pay-card-radio" aria-label="Previously selected">✓</span>}
+                </div>
                 {available ? <div className="pt-pay-card-rates"><h3>{applicableDisplayModes(gateway).length ? "Published charges" : "Payment charges"}</h3><GatewayRates gateway={gateway}/></div> :
                   <div className="pt-pay-card-unavailable">Payments are currently unavailable.</div>}
-                {available && <button type="button" className="pt-pay-primary pt-pay-select-service" disabled={locked} onClick={() => chooseGateway(gateway.gatewayCode)}>Select gateway <span aria-hidden="true">→</span></button>}
+                {available && <button type="button" className="pt-pay-primary pt-pay-select-service" disabled={locked} onClick={() => chooseGateway(gateway.gatewayCode)} aria-label={"Select " + gateway.name}>Select gateway <span aria-hidden="true">→</span></button>}
               </article>;
             })}
           </div>}
