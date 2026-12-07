@@ -3,7 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { validateIdempotencyKey, hashIdempotencyPayload, assertIdempotencyPayloadMatches } from "../paymentIdempotency.js";
 import { formatPaise } from "./payin.repository.js";
-import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, enforceAmountLimits, validateHostedSelection, storedHostedCalculation, readGatewayCheckoutPolicy, isProductionPaymentRuntime } from "./checkoutPolicy.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, enforceAmountLimits, validateHostedSelection, storedHostedCalculation, readGatewayCheckoutPolicy, isProductionPaymentRuntime, assertStandardMethods } from "./checkoutPolicy.js";
 
 import { getPayinGateway, payinPolicyEnv } from "../payinGateways.js";
 const unavailable = () => new ApiError(503, "Payment service is temporarily unavailable", [], "PG5_UNAVAILABLE");
@@ -60,8 +60,8 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     if (gateway.checkoutPaused) return false;
     if (isProductionPaymentRuntime(env)) {
       const snapshot = storedHostedCalculation(row);
-      if (!snapshot || snapshot.deferredMethodVerification) return false;
-      try { readGatewayCheckoutPolicy(GATEWAY, env, policyEnv); } catch { return false; }
+      if (!snapshot || snapshot.deferredMethodVerification || !Array.isArray(snapshot.methods)) return false;
+      try { assertStandardMethods(snapshot.methods); readGatewayCheckoutPolicy(GATEWAY, env, policyEnv); } catch { return false; }
     }
     return true;
   }

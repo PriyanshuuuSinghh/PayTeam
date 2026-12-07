@@ -5,6 +5,7 @@ import { createSilverPg5Provider } from "../pg5/pg5.provider.js";
 import { createSilverPg3Provider } from "../nixaPayin.provider.js";
 import { createSilverPg5Repository, buildPg5Calculation } from "./payin.repository.js";
 import { createSilverPg5Service } from "./payinLifecycle.service.js";
+import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 
 const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token",
   NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.example", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.example/return",
@@ -623,11 +624,24 @@ test("Silver 5 development cutover requires all five and is unavailable in produ
 });
 
 test("paused Premium never creates or resumes checkout, even with a previously saved order", async () => {
+  let row = null;
   const repository = {
-    async findByKey() { return null; },
+    async findByKey() { return row; },
+    async findOwned() { return row; },
     async customerFor() { assert.fail("Paused gateway must not start pricing"); }
   };
   const provider = { async assertReady() { assert.fail("Paused gateway must not initiate"); } };
   const service = createSilverPg5Service({ repository, provider, gatewayCode:"PREMIUM_PG_3", env:{} });
-  await assert.rejects(service.initiate({userId,amount:"11.00",idempotencyKey,settlementType:"INSTANT",pricingFingerprint:"a".repeat(64)}),{code:"PG5_UNAVAILABLE"});
+  const request = {userId,amount:"11.00",idempotencyKey,settlementType:"INSTANT",pricingFingerprint:"a".repeat(64)};
+  await assert.rejects(service.initiate(request),{code:"PG5_UNAVAILABLE"});
+  row = { id:"1",user_id:userId,request_id:requestId,gateway_code:"PREMIUM_PG_3",status:"PENDING",
+    payable_amount_paise:"1100",requested_amount_paise:"1100",currency:"INR",payment_link:"https://checkout.example/pay/1",
+    reconciliation_required:0,calculation_snapshot:{policy:"PG5_HOSTED_METHODS_V2",settlementType:"INSTANT",methods:[]},
+    idempotency_payload_hash:hashIdempotencyPayload({operation:"PG5_HOSTED_METHODS_V2",requestedAmount:"11.00",currency:"INR",
+      gatewayCode:"PREMIUM_PG_3",settlementType:"INSTANT",pricingFingerprint:request.pricingFingerprint}) };
+  const replay = await service.initiate(request);
+  assert.equal(replay.status,"PENDING");
+  assert.equal(replay.payment_url,null);
+  assert.equal(replay.canResumeCheckout,false);
+  assert.equal((await service.getStatus({userId,requestId})).canResumeCheckout,false);
 });

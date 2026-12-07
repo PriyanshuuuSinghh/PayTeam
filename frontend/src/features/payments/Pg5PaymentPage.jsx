@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { useAuth } from "../../context/AuthContext";
 import { getPaymentOverview, getPaymentGateways, previewPayment, initiatePayment, getPayment, verifyPayment } from "./pg5Api";
 import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./pg5AmountOptions";
-import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, gatewayName } from "./pg5Invoice";
+import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, invoiceNotice, gatewayName } from "./pg5Invoice";
 import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates, paymentFlowStep } from "./publishedRates.js";
 import "./pg5Payment.css";
 
@@ -465,10 +465,7 @@ function PaymentWorkspace({ owner }) {
         <div className="pt-pay-settlement"><span>Wallet settlement</span><strong>{invoiceSettlement(data)}</strong></div>
         {invoiceStatus(data) === "SUCCESS" && data.settlementType === "T_PLUS_1" && ["AWAITING_FUNDS", "AWAITING_RELEASE"].includes(data.settlementStatus) && !data.reconciliation_required && data.walletCredit != null &&
           <p className="pt-pay-note">Settlement Wallet: ₹{data.walletCredit}. {data.settlementStatus === "AWAITING_RELEASE" ? "Automatically released after the 24-hour holding period." : "Available to spend after settlement confirmation."}</p>}
-        {invoiceStatus(data) === "PENDING" && <p className="pt-pay-note">{data.providerStatus === "SUCCESS" || data.status === "SUCCESS" ? "Provider payment confirmed. Wallet settlement is still pending." : data.status === "INITIATED" ? "Checkout creation is not confirmed. Keep this reference and verify the existing order." : "Awaiting provider confirmation. Closing or cancelling checkout does not confirm failure."}</p>}
-        {data.verificationPending && <p className="pt-pay-note">Payment method verification is pending. Wallet credit will require verified provider evidence.</p>}
-        {data.reconciliation_required && <p className="pt-pay-note">This transaction requires verification or reconciliation. Do not pay again for this order.</p>}
-        {data.providerLookup === "NOT_FOUND" && <p className="pt-pay-note" role="status">The provider cannot locate this order yet. Keep its reference; no payment or credit has been confirmed.</p>}
+        {invoiceNotice(data) && <p className="pt-pay-note" role="status">{invoiceNotice(data)}</p>}
         <div className="pt-pay-breakdown"><h3>Payment breakdown</h3><Amounts data={data}/></div>
         <div className="pt-pay-actions">
           {invoiceCanVerify(data) && <button type="button" className="pt-pay-primary" disabled={busy} onClick={refresh}>{busy ? "Checking…" : "Verify payment"}</button>}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines } from "./pg5Invoice.js";
+import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, invoiceNotice } from "./pg5Invoice.js";
 const base = { request_id: "PG5-invoice-123", amount: "12.00", settlementType: "T_PLUS_1" };
 
 test("TXN/unknown/cancelled checkout without verified terminal status stays pending", () => {
@@ -67,4 +67,11 @@ test("Premium 3 invoice uses the existing status rules and correct gateway name"
   const row = {...base, gateway:"PREMIUM_PG_3", status:"PENDING"};
   assert.equal(invoiceStatus(row), "PENDING");
   assert.ok(invoiceLines(row).includes("Gateway: Nixa Premium 3"));
+});
+
+test("uncertain invoice has one truthful status notice without claiming failure or credit", () => {
+  assert.match(invoiceNotice({...base,status:"INITIATED",reconciliation_required:true,verificationPending:true}),/Checkout creation could not be confirmed/);
+  assert.match(invoiceNotice({...base,status:"INITIATED",providerLookup:"NOT_FOUND"}),/cannot locate/);
+  assert.match(invoiceNotice({...base,status:"PENDING",verificationPending:true}),/verification is pending/);
+  assert.equal(invoiceNotice({...base,status:"FAILED"}),null);
 });

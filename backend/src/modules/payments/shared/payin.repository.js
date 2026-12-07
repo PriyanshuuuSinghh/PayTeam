@@ -440,6 +440,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
       }
       if (row.status !== "PENDING") throw unavailable();
       const next = evidence.status;
+      if (next === "SUCCESS") assertSilverSettlementContract(GATEWAY, env);
       const safeEvidence = { source: "check-status", status: next, amount: evidence.amount,
         charges: evidence.charges ?? null, settlementAmount: evidence.settlementAmount ?? null };
       const hosted = storedHostedCalculation(row);

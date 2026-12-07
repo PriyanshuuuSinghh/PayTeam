@@ -49,3 +49,13 @@ export function invoiceLines(payment) {
   if (status === "SUCCESS" && settlement !== "Wallet credited") rows.push("Payment confirmed; wallet credit is not confirmed.");
   return rows;
 }
+
+ // One customer-facing notice per invoice, prioritizing uncertainty over routine status.
+export function invoiceNotice(payment) {
+  if (invoiceStatus(payment) !== "PENDING") return null;
+  if (payment.providerLookup === "NOT_FOUND") return "The provider cannot locate this order yet. Keep your reference; no payment or wallet credit has been confirmed.";
+  if (payment.status === "INITIATED") return "Checkout creation could not be confirmed. Check this existing order before making another payment.";
+  if (payment.providerStatus === "SUCCESS" || payment.status === "SUCCESS") return "Payment confirmed by the provider. Wallet settlement is still pending.";
+  if (payment.verificationPending || payment.reconciliation_required) return "Payment verification is pending. Keep your transaction reference and do not pay again for this order.";
+  return "Awaiting provider confirmation. Closing or cancelling checkout does not confirm failure.";
+}
