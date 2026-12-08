@@ -3,17 +3,23 @@ import assert from "node:assert/strict";
 import { createPanService } from "../pan.service.js";
 import { createPanDocumentProvider } from "../pan.provider.js";
 
+const request = { panNumber: "ABCDE1234F", name: "Rahul Kumar Sharma", dob: "1990-01-01", consent: true };
 const validResponse = {
   status: "success",
   error_code: null,
   data: {
-    pan_number: "ABCDE1234F",
-    full_name: "SHARMA, Rahul Kumar",
-    dob: "1900-01-01",
+    pan: "ABCDE1234F",
+    name: "SHARMA, Rahul Kumar",
+    dob: "1990-01-01",
+    name_match: "Y",
+    dob_match: "Y",
   },
 };
 
-function createService({ response = validResponse, providerError, aadhaarError, aadhaarName = "Rahul Kumar Sharma", failPersistenceError, compareNames, providerMode = "idto" } = {}) {
+function createService({
+  response = validResponse, providerError, aadhaarError, aadhaarName = "Rahul Kumar Sharma",
+  failPersistenceError, compareNames, providerMode = "idto",
+} = {}) {
   const calls = { provider: [], create: [], complete: [], fail: [] };
   const service = createPanService({
     aadhaarModel: {
@@ -25,8 +31,8 @@ function createService({ response = validResponse, providerError, aadhaarError, 
     },
     provider: {
       mode: providerMode,
-      providerName: providerMode === "mock" ? "idto_pan_detailed_v2_mock" : "idto_pan_detailed_v2",
-      async verifyPanDetailed(body) {
+      providerName: providerMode === "mock" ? "idto_pan_lite_mock" : "idto_pan_lite",
+      async verifyPanLite(body) {
         calls.provider.push(body);
         if (providerError) throw providerError;
         return typeof response === "function" ? response(body) : response;
@@ -51,159 +57,124 @@ function createService({ response = validResponse, providerError, aadhaarError, 
   return { service, calls };
 }
 
-test("PAN service sends only submitted PAN, explicit consent, and trusted Aadhaar name then completes Step 3", async () => {
+test("PAN Lite sends user-entered PAN/name/DOB and completes only after both provider flags and Aadhaar name match", async () => {
   const { service, calls } = createService();
-  const result = await service.verifyPan(42, { panNumber: "abcde1234f", consent: true });
+  const result = await service.verifyPan(42, request);
   assert.equal(calls.aadhaarUserId, 42);
-  assert.deepEqual(calls.provider, [{
-    pan_number: "ABCDE1234F",
-    user_consent: true,
-    name: "Rahul Kumar Sharma",
-  }]);
+  assert.deepEqual(calls.provider, [{ pan: "ABCDE1234F", name: "Rahul Kumar Sharma", dob: "1990-01-01" }]);
   assert.equal(calls.complete.length, 1);
   assert.equal(calls.complete[0].aadhaarVerifiedName, "Rahul Kumar Sharma");
+  assert.equal(calls.complete[0].providerName, "idto_pan_lite");
   assert.equal(result.status, "verified");
   assert.equal(result.maskedIdentifier, "XXXXXX234F");
   assert.equal(Object.hasOwn(result, "panNumber"), false);
   assert.equal(calls.fail.length, 0);
 });
 
-test("PAN service rejects name mismatch without identity persistence or Step 3 completion", async () => {
+test("rejects Aadhaar/PAN name mismatch without completing Step 3", async () => {
   const { service, calls } = createService({
-    response: {
-      ...validResponse,
-      data: { ...validResponse.data, full_name: "Rahul Sharma" },
-    },
+    response: { ...validResponse, data: { ...validResponse.data, name: "Different Person" } },
   });
-  await assert.rejects(service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true }), (error) => {
-    assert.equal(error.code, "PAN_NAME_MISMATCH");
-    assert.equal(error.statusCode, 422);
-    return true;
-  });
+  await assert.rejects(service.verifyPan(42, request), { code: "PAN_NAME_MISMATCH", statusCode: 422 });
   assert.equal(calls.complete.length, 0);
   assert.equal(calls.fail[0].failureCode, "PAN_NAME_MISMATCH");
 });
 
-test("PAN service maps IDTO_202 business response separately from provider failure", async () => {
-  const { service, calls } = createService({
-    response: { status: "success", error_code: "IDTO_202", data: null },
-  });
-  await assert.rejects(service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true }), (error) => {
-    assert.equal(error.code, "PAN_NOT_FOUND");
-    assert.equal(error.statusCode, 422);
-    return true;
-  });
-  assert.equal(calls.complete.length, 0);
-  assert.equal(calls.fail[0].failureCode, "PAN_NOT_FOUND");
-});
-
-test("PAN service maps every documented IDTO business code to a safe distinct result", async (t) => {
-  const expectations = [
-    ["IDTO_001", 400, "PAN_INVALID"],
-    ["IDTO_004", 409, "PAN_DUPLICATE_REFERENCE"],
-    ["IDTO_005", 400, "PAN_CONSENT_REQUIRED"],
-    ["IDTO_006", 429, "PAN_RATE_LIMITED"],
-    ["IDTO_007", 503, "PAN_PROVIDER_CONFIGURATION_ERROR"],
-    ["IDTO_008", 503, "PAN_PROVIDER_BUSY"],
-    ["IDTO_009", 503, "PAN_PROVIDER_UNAVAILABLE"],
-  ];
-  for (const [providerCode, expectedStatus, expectedCode] of expectations) {
-    await t.test(providerCode, async () => {
+test("rejects provider name_match and dob_match mismatches without completing Step 3", async (t) => {
+  for (const [field, value, code] of [
+    ["name_match", "N", "PAN_NAME_MISMATCH"],
+    ["dob_match", "N", "PAN_DOB_MISMATCH"],
+  ]) {
+    await t.test(field, async () => {
       const { service, calls } = createService({
-        response: { status: "success", error_code: providerCode, data: null },
+        response: { ...validResponse, data: { ...validResponse.data, [field]: value } },
       });
-      await assert.rejects(service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true }), (error) => {
-        assert.equal(error.statusCode, expectedStatus);
-        assert.equal(error.code, expectedCode);
-        return true;
-      });
+      await assert.rejects(service.verifyPan(42, request), { code, statusCode: 422 });
       assert.equal(calls.complete.length, 0);
-      assert.equal(calls.fail[0].failureCode, expectedCode);
+      assert.equal(calls.fail[0].failureCode, code);
     });
   }
 });
 
-test("PAN service maps provider rate limits and timeouts without treating them as name mismatches", async (t) => {
-  await t.test("rate limit", async () => {
-    const { service, calls } = createService({
-      providerError: { code: "IDTO_HTTP_ERROR", responseMetadata: { providerErrorCode: "IDTO_006" } },
+test("maps PAN not found, insufficient credits and documented provider error codes", async (t) => {
+  const cases = [
+    [{ status: "failed", error_code: "IDTO_202", data: null }, 422, "PAN_NOT_FOUND"],
+    [{ status: "failed", error_code: null, message: "Insufficient credits for this operation.", data: null }, 400, "PAN_PROVIDER_INSUFFICIENT_CREDITS"],
+    [{ status: "failed", error_code: "IDTO_101", data: null }, 400, "PAN_NUMBER_REQUIRED"],
+    [{ status: "failed", error_code: "IDTO_102", data: null }, 400, "PAN_DETAILS_REQUIRED"],
+    [{ status: "failed", error_code: "IDTO_001", data: null }, 400, "PAN_INVALID"],
+    [{ status: "failed", error_code: "IDTO_006", data: null }, 429, "PAN_RATE_LIMITED"],
+    [{ status: "failed", error_code: "IDTO_007", data: null }, 503, "PAN_PROVIDER_CONFIGURATION_ERROR"],
+    [{ status: "failed", error_code: "IDTO_008", data: null }, 503, "PAN_PROVIDER_BUSY"],
+  ];
+  for (const [response, statusCode, code] of cases) {
+    await t.test(code, async () => {
+      const { service, calls } = createService({ response });
+      await assert.rejects(service.verifyPan(42, request), { code, statusCode });
+      assert.equal(calls.complete.length, 0);
+      assert.equal(calls.fail[0].failureCode, code);
     });
-    await assert.rejects(service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true }), (error) => {
-      assert.equal(error.code, "PAN_RATE_LIMITED");
-      assert.equal(error.statusCode, 429);
-      return true;
-    });
-    assert.equal(calls.fail[0].failureCode, "PAN_RATE_LIMITED");
-    assert.equal(calls.complete.length, 0);
-  });
-  await t.test("timeout", async () => {
-    const { service, calls } = createService({ providerError: { code: "IDTO_TIMEOUT" } });
-    await assert.rejects(service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true }), (error) => {
-      assert.equal(error.code, "PAN_PROVIDER_TIMEOUT");
-      assert.equal(error.statusCode, 503);
-      return true;
-    });
-    assert.equal(calls.fail[0].failureCode, "PAN_PROVIDER_TIMEOUT");
-  });
+  }
 });
 
-test("PAN service requires the internally verified Aadhaar name and rejects client-supplied identity", async () => {
+test("maps provider rate limits, timeout and credentials failure safely", async (t) => {
+  const cases = [
+    [{ code: "IDTO_HTTP_ERROR", responseMetadata: { providerErrorCode: "IDTO_006" } }, "PAN_RATE_LIMITED", 429],
+    [{ code: "IDTO_TIMEOUT" }, "PAN_PROVIDER_TIMEOUT", 503],
+    [{ code: "IDTO_HTTP_ERROR", statusCode: 401 }, "PAN_PROVIDER_CONFIGURATION_ERROR", 503],
+  ];
+  for (const [providerError, code, statusCode] of cases) {
+    await t.test(code, async () => {
+      const { service, calls } = createService({ providerError });
+      await assert.rejects(service.verifyPan(42, request), { code, statusCode });
+      assert.equal(calls.complete.length, 0);
+    });
+  }
+});
+
+test("requires persisted Aadhaar identity and rejects client-supplied identity fields", async () => {
   const missing = createService({ aadhaarError: new Error("AADHAAR_VERIFICATION_NOT_COMPLETED") });
-  await assert.rejects(missing.service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true }), {
-    code: "AADHAAR_PREREQUISITE_NOT_COMPLETED",
-  });
+  await assert.rejects(missing.service.verifyPan(42, request), { code: "AADHAAR_PREREQUISITE_NOT_COMPLETED" });
   assert.equal(missing.calls.create.length, 0);
   assert.equal(missing.calls.provider.length, 0);
 
   const normal = createService();
-  await assert.rejects(normal.service.verifyPan(42, {
-    panNumber: "ABCDE1234F", consent: true, name: "client supplied",
-  }), { code: "VALIDATION_ERROR" });
+  await assert.rejects(normal.service.verifyPan(42, { ...request, aadhaarName: "untrusted" }), { code: "VALIDATION_ERROR" });
   assert.equal(normal.calls.provider.length, 0);
 });
 
-test("PAN service rejects invalid trusted Aadhaar names before provider or attempt creation", async (t) => {
-  for (const aadhaarName of ["", "   ", "Aadhaar\nName", "A".repeat(101)]) {
-    await t.test(JSON.stringify(aadhaarName), async () => {
-      const { service, calls } = createService({ aadhaarName });
-      await assert.rejects(service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true }), {
-        code: "AADHAAR_VERIFIED_NAME_UNAVAILABLE",
-      });
-      assert.equal(calls.create.length, 0);
-      assert.equal(calls.provider.length, 0);
+test("rejects empty or unreadable provider data without completing Step 3", async (t) => {
+  for (const response of [
+    { status: "success", error_code: null, data: {} },
+    { status: "success", error_code: null, data: null },
+    { status: "success", error_code: null, data: { ...validResponse.data, name: "" } },
+  ]) {
+    await t.test(JSON.stringify(response.data), async () => {
+      const { service, calls } = createService({ response });
+      await assert.rejects(service.verifyPan(42, request), { code: "PAN_PROVIDER_INVALID_RESPONSE" });
       assert.equal(calls.complete.length, 0);
     });
   }
 });
 
-test("PAN service distinguishes malformed response and does not complete KYC", async () => {
-  const { service, calls } = createService({ response: { status: "success", error_code: null, data: null } });
-  await assert.rejects(service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true }), {
-    code: "PAN_PROVIDER_INVALID_RESPONSE",
-  });
-  assert.equal(calls.complete.length, 0);
-});
-
-test("PAN service rejects a missing PAN holder name before completion", async () => {
+test("supports token-order and punctuation-insensitive Aadhaar/PAN name matching", async () => {
   const { service, calls } = createService({
-    response: { ...validResponse, data: { pan_number: "ABCDE1234F" } },
+    response: { ...validResponse, data: { ...validResponse.data, name: "SHARMA, RAHUL KUMAR" } },
   });
-  await assert.rejects(service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true }), {
-    code: "PAN_PROVIDER_INVALID_RESPONSE",
-  });
-  assert.equal(calls.complete.length, 0);
+  const result = await service.verifyPan(42, request);
+  assert.equal(result.status, "verified");
+  assert.equal(calls.complete.length, 1);
 });
 
-test("PAN service marks mock completion explicitly as development-unverified", async () => {
+test("mock completion is explicitly development-unverified", async () => {
   const { service, calls } = createService({ providerMode: "mock" });
-  const result = await service.verifyPan(42, { panNumber: "ABCDE1234F", consent: true });
+  const result = await service.verifyPan(42, request);
   assert.equal(result.status, "development_unverified");
   assert.equal(result.developmentOnly, true);
-  assert.equal(calls.complete[0].providerName, "idto_pan_detailed_v2_mock");
-  assert.equal(result.maskedIdentifier, "XXXXXX234F");
+  assert.equal(calls.complete[0].providerName, "idto_pan_lite_mock");
 });
 
-test("PAN service never logs or returns the raw PAN when provider and failure persistence fail", async () => {
+test("never logs or returns raw PAN when provider and failure persistence fail", async () => {
   const rawPan = "ABCDE1234F";
   const { service, calls } = createService({
     providerError: new Error(`sensitive provider detail ${rawPan}`),
@@ -213,8 +184,8 @@ test("PAN service never logs or returns the raw PAN when provider and failure pe
   const logOutput = [];
   console.error = (...values) => logOutput.push(values.join(" "));
   try {
-    await assert.rejects(service.verifyPan(42, { panNumber: rawPan, consent: true }), (error) => {
-      assert.notEqual(error.message.includes(rawPan), true);
+    await assert.rejects(service.verifyPan(42, request), (error) => {
+      assert.equal(error.message.includes(rawPan), false);
       return true;
     });
   } finally {
@@ -225,14 +196,11 @@ test("PAN service never logs or returns the raw PAN when provider and failure pe
   assert.equal(calls.complete.length, 0);
 });
 
-test("PAN development mock provider never invokes the network client", async () => {
+test("PAN Lite development mock never invokes network client", async () => {
   const provider = createPanDocumentProvider({
     env: { APP_ENV: "development", IDTO_PROVIDER_MODE: "mock" },
     fetchImpl: async () => { throw new Error("network must not be used"); },
   });
-  assert.equal(provider.mode, "mock");
-  const result = await provider.verifyPanDetailed({
-    pan_number: "ABCDE1234F", user_consent: true, name: "Synthetic Person",
-  });
-  assert.equal(result.error_code, null);
+  const result = await provider.verifyPanLite({ pan: "ABCDE1234F", name: "Synthetic Person", dob: "1990-01-01" });
+  assert.equal(result.data.name_match, "Y");
 });

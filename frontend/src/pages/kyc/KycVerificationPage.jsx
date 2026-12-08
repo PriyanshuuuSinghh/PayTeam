@@ -191,6 +191,9 @@ export function KycVerificationPage() {
     fullName: storedUser?.name || "",
     phone: storedUser?.mobile?.replace(/^\+91/, "") || "",
     email: storedUser?.email || "",
+    panNumber: "",
+    panHolderName: "",
+    panDob: "",
     businessType: "Sole Proprietorship",
     shopAddress: storedUser?.address || "",
     address: storedUser?.address || "",
@@ -264,7 +267,6 @@ export function KycVerificationPage() {
       ...(finalName
         ? {
             fullName: finalName,
-            panName: finalName.toUpperCase(),
           }
         : {}),
       aadhaarNumber: last4 || "",
@@ -802,13 +804,25 @@ export function KycVerificationPage() {
     setPanLoading(true);
     setPanError("");
     try {
-      const { data } = await verifyPanDetails({ panNumber, consent: true, consentVersion: capabilities.consentVersion });
+      const panHolderName = String(formData.panHolderName || "").trim().replace(/\s+/g, " ");
+      const panDob = String(formData.panDob || "").trim();
+      if (!panHolderName || !panDob) {
+        setPanError("Enter the name and date of birth exactly as registered on PAN.");
+        return;
+      }
+      const { data } = await verifyPanDetails({
+        panNumber,
+        name: panHolderName,
+        dob: panDob,
+        consent: true,
+        consentVersion: capabilities.consentVersion,
+      });
       if (data?.status !== "verified" || data.developmentOnly === true) throw new Error("Real PAN verification was not confirmed");
       const status = await getKycStatus();
       if (!status?.data?.completedSteps?.includes(3)) throw new Error("PAN completion was not confirmed by the backend");
       setPanVerified(true);
       setCompletedSteps(prev => Array.from(new Set([...prev, 3])));
-      setFormData(prev => ({ ...prev, panNumber: "", panMasked: data.maskedIdentifier || "", panName: data.verifiedName || "" }));
+      setFormData(prev => ({ ...prev, panNumber: "", panHolderName: "", panDob: "", panMasked: data.maskedIdentifier || "", panName: data.verifiedName || "" }));
       toast.success("PAN verification confirmed.");
     } catch (error) {
       setPanError(parseApiError(error).message || "PAN verification failed.");

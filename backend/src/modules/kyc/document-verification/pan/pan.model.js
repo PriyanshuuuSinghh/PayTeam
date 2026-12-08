@@ -1,8 +1,8 @@
 import pool from "../../../../config/db.js";
 import identityDataModel from "../shared/identityData.model.js";
 
-const PROVIDER_NAME = "idto_pan_detailed_v2";
-const MOCK_PROVIDER_NAME = "idto_pan_detailed_v2_mock";
+const PROVIDER_NAME = "idto_pan_lite";
+const MOCK_PROVIDER_NAME = "idto_pan_lite_mock";
 const ATTEMPT_TTL_MINUTES = 10;
 
 function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {}) {

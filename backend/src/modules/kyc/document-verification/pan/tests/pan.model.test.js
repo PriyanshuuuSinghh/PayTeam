@@ -89,7 +89,7 @@ const completionData = {
   maskedIdentifier: "XXXXXX234F",
   verifiedName: "Rahul Kumar Sharma",
   aadhaarVerifiedName: "Rahul Kumar Sharma",
-  providerName: "idto_pan_detailed_v2",
+  providerName: "idto_pan_lite",
 };
 
 test("PAN model creates a pending attempt only after locking and rechecking Aadhaar Step 2", async () => {
@@ -117,7 +117,7 @@ test("PAN model refuses initiation before completed Aadhaar Step 2", async () =>
 test("PAN model rejects a concurrent active verification attempt", async () => {
   const harness = createHarness({
     panStep: "in_progress",
-    existingVerification: { id: 11, status: "pending", provider: "idto_pan_detailed_v2" },
+    existingVerification: { id: 11, status: "pending", provider: "idto_pan_lite" },
     activeAttempt: 1,
   });
   await assert.rejects(harness.model.createPendingVerification(42, {
@@ -130,7 +130,7 @@ test("PAN model rejects a concurrent active verification attempt", async () => {
 test("PAN model marks failed attempts retryable without overwriting verified identity", async () => {
   const harness = createHarness({
     panStep: "in_progress",
-    existingVerification: { id: 11, status: "pending", provider: "idto_pan_detailed_v2" },
+    existingVerification: { id: 11, status: "pending", provider: "idto_pan_lite" },
   });
   await harness.model.failVerification({
     userId: "42", caseId: "9", verificationId: "11", failureCode: "PAN_NAME_MISMATCH",
@@ -151,7 +151,7 @@ test("PAN model marks failed attempts retryable without overwriting verified ide
 test("PAN model completion encrypts identity and commits verification, Step 3 and progress together", async () => {
   const harness = createHarness({
     panStep: "in_progress",
-    existingVerification: { id: 11, status: "pending", provider: "idto_pan_detailed_v2" },
+    existingVerification: { id: 11, status: "pending", provider: "idto_pan_lite" },
   });
   const result = await harness.model.completeVerification(completionData);
   assert.deepEqual(result, { stepNumber: 3, steps_completed: 3 });
@@ -166,7 +166,7 @@ test("PAN model completion encrypts identity and commits verification, Step 3 an
 test("PAN model rolls back identity and step changes when encrypted persistence fails", async () => {
   const harness = createHarness({
     panStep: "in_progress",
-    existingVerification: { id: 11, status: "pending", provider: "idto_pan_detailed_v2" },
+    existingVerification: { id: 11, status: "pending", provider: "idto_pan_lite" },
     identityError: new Error("encryption insert failed"),
   });
   await assert.rejects(harness.model.completeVerification(completionData));
@@ -178,7 +178,7 @@ test("PAN model rolls back identity and step changes when encrypted persistence 
 test("PAN model never overwrites an already verified record", async () => {
   const harness = createHarness({
     panStep: "completed",
-    existingVerification: { id: 11, status: "verified", provider: "idto_pan_detailed_v2" },
+    existingVerification: { id: 11, status: "verified", provider: "idto_pan_lite" },
   });
   await assert.rejects(harness.model.completeVerification(completionData), {
     message: "VERIFICATION_ALREADY_COMPLETED",

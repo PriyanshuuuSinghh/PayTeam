@@ -18,8 +18,10 @@ export function Step3PanVerification({ enabled, disclosure, formData, onChange, 
       </div>}
       {!panVerified && <>
         <label className="pk-field">PAN number<input type="text" inputMode="text" autoComplete="off" maxLength={10} value={formData.panNumber || ""} onChange={e => onChange("panNumber", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} disabled={panLoading} placeholder="Enter PAN number" aria-describedby={panError ? "pan-verification-error" : undefined}/></label>
+        <label className="pk-field">Name as on PAN<input type="text" autoComplete="name" maxLength={100} value={formData.panHolderName || ""} onChange={e => onChange("panHolderName", e.target.value)} disabled={panLoading} placeholder="Enter name exactly as printed on PAN"/></label>
+        <label className="pk-field">Date of birth<input type="date" autoComplete="bday" max={new Date().toISOString().slice(0, 10)} value={formData.panDob || ""} onChange={e => onChange("panDob", e.target.value)} disabled={panLoading}/></label>
         <KycDisclosure text={disclosure} checked={consent} onChange={setConsent} disabled={panLoading}/>
-        <button type="button" className="pk-primary" disabled={!consent || panLoading || !/^[A-Z]{5}\d{4}[A-Z]$/.test(formData.panNumber || "")} onClick={onVerifyPan}>{panLoading ? "Verifying…" : "Verify PAN"}</button>
+        <button type="button" className="pk-primary" disabled={!consent || panLoading || !/^[A-Z]{5}\d{4}[A-Z]$/.test(formData.panNumber || "") || !(formData.panHolderName || "").trim() || !formData.panDob} onClick={onVerifyPan}>{panLoading ? "Verifying…" : "Verify PAN"}</button>
       </>}
       {panError && <p id="pan-verification-error" className="pk-error" role="alert">{panError}</p>}
     </section>
