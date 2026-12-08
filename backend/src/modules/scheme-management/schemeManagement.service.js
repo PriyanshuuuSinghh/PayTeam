@@ -15,6 +15,7 @@ import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } fro
 import { getPayinGateway, payinPolicyEnv, gatewayCodes, independentGatewayReady } from "../payments/payinGateways.js";
 import { transitionPayinOperators, standardPayinGroups } from "./payinOperatorTransition.js";
 import { assertNoMonetaryCashback, comparePricingVersions, hasMonetaryCashback, parseWorkspaceSave, revisionFor, validRevision } from "./pricingWorkspace.js";
+import { DMT, dmtOperatorBasis, requireDmtPricing, validateDmtOperator } from "./transferPricing.js";
 
 const addMoneyCalculator = createAddMoneyCalculationService({ repository: createAddMoneyConfigurationRepository() });
 
@@ -79,11 +80,11 @@ function schemeState({ code, name, description, status }) {
   return { code, name, description, status };
 }
 
-async function addDraft(connection, schemeId, actor, sourceVersionId = null) {
+async function addDraft(connection, schemeId, actor, sourceVersionId = null, { copyAddMoney = true } = {}) {
   const version = await model.insertDraft(connection, schemeId, actor);
   await model.initializeServices(connection, version.id, sourceVersionId);
   if (sourceVersionId) await pricingModel.clonePricing(connection, sourceVersionId, version.id);
-  await model.cloneAddMoneyConfigurations(connection, version.id, sourceVersionId, actor);
+  if (copyAddMoney) await model.cloneAddMoneyConfigurations(connection, version.id, sourceVersionId, actor);
   await model.appendAudit(connection, {
     schemeId, versionId: version.id, actor, action: sourceVersionId ? "DRAFT_CLONED" : "DRAFT_CREATED",
     after: { versionNumber: version.versionNumber, status: version.status, sourceVersionId },
@@ -337,27 +338,31 @@ function publishVersion(rawId, rawVersionId, actor, body) {
     const publishedDomains = domains.filter(row => row.status === "published");
     // Add Money keeps effective-dated publications. Operator pricing retires all older
     // publications and its quote resolver requires a single current published version.
-    if (draft?.addMoney ? draft.operatorPricing || publishedDomains.some(row => row.operatorPricing) :
-      publishedDomains.some(row => row.addMoney)) {
+    const keptAddMoneyHistory = keepsAddMoneyHistory(draft, domains);
+    if (!keptAddMoneyHistory && (draft?.addMoney ? draft.operatorPricing || publishedDomains.some(row => row.operatorPricing) :
+      publishedDomains.some(row => row.addMoney))) {
       throw new ApiError(409, "Add Money and operator pricing cannot share this publication history",
         "SCHEME_PUBLICATION_CONFLICT");
     }
+    let reviewToken;
     if (reviewed) {
       const review = await readPublicationReview(connection, schemeId, version, domains);
       if (!review.token || review.token !== body.reviewToken) {
         throw new ApiError(409, review.blocker ?? "The scheme changed. Review the latest draft before publishing.", "SCHEME_REVIEW_STALE");
       }
-      return publishPricing(connection, schemeId, versionId, actor, review.token);
+      if (!draft?.addMoney && !keptAddMoneyHistory) return publishPricing(connection, schemeId, versionId, actor, review.token);
+      reviewToken = review.token;
     }
-    if (!draft?.addMoney) return publishPricing(connection, schemeId, versionId, actor);
+    if (!draft?.addMoney && !keptAddMoneyHistory) return publishPricing(connection, schemeId, versionId, actor);
 
-    const overlap = await model.findPublishedAddMoneyOverlap(connection, schemeId, versionId);
+    const overlap = draft?.addMoney && await model.findPublishedAddMoneyOverlap(connection, schemeId, versionId);
     if (overlap) throw new ApiError(409, `Add Money effective dates overlap for service ${overlap.serviceCode}`, [], "ADD_MONEY_EFFECTIVE_DATE_CONFLICT");
+    if (draft?.transferPricing) validateTransferPublication(await pricingModel.publicationRows(connection, versionId));
     const published = await model.publishVersion(connection, schemeId, versionId, actor);
     if (!published || published.status !== "published") throw new ApiError(409, "Scheme version could not be published");
     await model.appendAudit(connection, {
       schemeId, versionId, actor, action: "SCHEME_VERSION_PUBLISHED",
-      before: { status: "draft" }, after: { status: published.status, publishedAt: published.publishedAt },
+      before: { status: "draft" }, after: { status: published.status, publishedAt: published.publishedAt, ...(reviewToken ? { reviewToken } : {}) },
     });
     return published;
   });
@@ -446,6 +451,42 @@ function listServiceIdentities(rawId, query) {
   });
 }
 
+function setServiceAvailability(rawId, uuid, body, actor) {
+  const schemeId = parseId(rawId, "scheme");
+  if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 2 ||
+      ![0, 1].includes(body.status) || typeof body.revision !== "string" ||
+      !/^(0|[1-9]\d{0,19})$/.test(body.revision) || BigInt(body.revision) > 18446744073709551615n) {
+    throw new ApiError(400, "Provide the current status revision and requested status.");
+  }
+  return write(async connection => {
+    const scheme = await requireScheme(schemeId, connection, true);
+    const identity = await requireIdentity(schemeId, uuid, connection);
+    if (identity.serviceCode !== DMT) {
+      throw new ApiError(409, "Payment gateway availability is managed through scheme publication.");
+    }
+    const current = await model.findLiveAvailability(connection, schemeId, identity.serviceId, true);
+    if (!current) throw new ApiError(503, "Service availability is not initialized.", [], "SCHEME_AVAILABILITY_NOT_READY");
+    if (String(current.revision) !== body.revision || current.status === body.status) {
+      throw new ApiError(409, "The service status changed. Reload and try again.", [], "SCHEME_STATUS_STALE");
+    }
+    if (body.status === 1) {
+      if (scheme.status !== 1) throw new ApiError(409, "Activate the scheme first.", [], "SCHEME_INACTIVE");
+      const { published } = await model.findWorkspaceVersions(schemeId, null, connection);
+      if (!published || !await model.findLinkedService(published.id, identity.serviceId, connection)) {
+        throw new ApiError(409, "Publish service pricing before enabling it.", [], "SCHEME_PRICING_REQUIRED");
+      }
+      await validateServiceEnable(connection, published.id, identity.serviceId, identity.serviceCode, identity.catalogueStatus);
+    }
+    if (!await model.setLiveAvailability(connection, schemeId, identity.serviceId, body.status, body.revision, actor)) {
+      throw new ApiError(409, "The service status changed. Reload and try again.", [], "SCHEME_STATUS_STALE");
+    }
+    await model.appendAudit(connection, { schemeId, actor, action: "LIVE_SERVICE_STATUS_CHANGED",
+      before: { serviceId: identity.serviceId, status: current.status },
+      after: { serviceId: identity.serviceId, status: body.status } });
+    return { uuid: identity.uuid, status: body.status, revision: (BigInt(body.revision) + 1n).toString() };
+  });
+}
+
 function listEligibleServices(rawId, query) {
   const schemeId = parseId(rawId, "scheme");
   const options = parseServiceOptions(query);
@@ -473,9 +514,9 @@ async function readServiceIntegration(serviceCode, connection) {
   return serviceIntegration(serviceCode, gateway);
 }
 
-async function ensureWorkingDraft(connection, schemeId, actor) {
+async function ensureWorkingDraft(connection, schemeId, actor, serviceCode) {
   const { draft, published } = await getCurrentVersions(schemeId, connection);
-  return draft ?? addDraft(connection, schemeId, actor, published?.id);
+  return draft ?? addDraft(connection, schemeId, actor, published?.id, { copyAddMoney: serviceCode !== DMT });
 }
 
 async function linkInactive(connection, schemeId, identity, version, actor, action) {
@@ -511,7 +552,7 @@ function addSchemeService(rawId, body, actor) {
       ? await pricingModel.prepareStandardPayinMappings(connection, serviceId) : [];
     if (existing && !added.length && !prepareCatalogue) return existing;
     const identity = existing ?? await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
-    const version = await ensureWorkingDraft(connection, schemeId, actor);
+    const version = await ensureWorkingDraft(connection, schemeId, actor, identity.serviceCode);
     await linkInactive(connection, schemeId, identity, version, actor, "SCHEME_SERVICE_ADDED");
     if (added.length || prepareCatalogue) await model.appendAudit(connection, { schemeId, versionId: version.id, actor,
       action: "SERVICE_OPERATOR_LINKED", after: { serviceId, stagedOperators: added, cataloguePrepared: prepareCatalogue, preparationOnly: true } });
@@ -532,9 +573,12 @@ async function pricingWorkspace(connection, scheme, identity, versionId = null) 
     ]);
     const statusFor = (id) => links.find(link => link.versionId === id)?.status ?? null;
     const status = statusFor(version?.id);
-    const revision = revisionFor(identity.uuid, version?.id ?? null, version?.status ?? null, status, operators, audit.revision);
+    const visibleOperators = identity.serviceCode === DMT
+      ? operators.filter(({ code }) => dmtOperatorBasis(code)).map(operator => ({ ...operator, pricingBasis: dmtOperatorBasis(operator.code) }))
+      : operators;
+    const revision = revisionFor(identity.uuid, version?.id ?? null, version?.status ?? null, status, visibleOperators, audit.revision);
     return { scheme, ...identity, integration, version, status,
-      publishedStatus: statusFor(published?.id), operators, revision };
+      publishedStatus: statusFor(published?.id), operators: visibleOperators, revision };
 }
 
 function getSchemeService(rawId, uuid, rawVersionId) {
@@ -556,6 +600,7 @@ function addSchemeServiceOperator(rawId, uuid, body, actor) {
     await requireScheme(schemeId, connection, true);
     const identity = await requireIdentity(schemeId, uuid, connection);
     if (identity.serviceCode === "ADD_MONEY") throw new ApiError(409, "Add Money uses separate configuration.");
+    if (identity.serviceCode === DMT) throw new ApiError(409, "DMT uses the four existing operators.");
     // The master service row serializes catalogue changes across schemes sharing the service.
     const master = await model.findMasterService(connection, identity.serviceId, true);
     if (master?.status !== 1) throw new ApiError(409, "The master catalogue service is inactive.");
@@ -590,6 +635,7 @@ function savePricingWorkspace(rawId, uuid, body, actor) {
     for (const id of input.rows.keys()) {
       if (!operators.has(id)) throw new ApiError(409, "An operator is no longer configurable.", "SCHEME_WORKSPACE_STALE");
       assertNoMonetaryCashback(input.rows.get(id), operators.get(id).pricing?.cashback);
+      if (identity.serviceCode === DMT) validateDmtOperator(operators.get(id).code, input.rows.get(id));
     }
     const changes = [...input.rows].filter(([id, pricing]) => !isDeepStrictEqual(operators.get(id).pricing, pricing));
     const statusChanged = input.status !== undefined && input.status !== current.status;
@@ -599,12 +645,12 @@ function savePricingWorkspace(rawId, uuid, body, actor) {
     }
     if (!changes.length && !statusChanged) return current;
     const domains = await model.listPublicationDomains(connection, schemeId, current.version?.id ?? null);
-    if (domains.some(row => row.addMoney)) {
+    if (identity.serviceCode !== DMT && domains.some(row => row.addMoney)) {
       throw new ApiError(409, "This draft or published history contains Add Money. Its configuration must stay separate.",
         "SCHEME_PUBLICATION_CONFLICT");
     }
     const version = current.version?.status === "draft" ? current.version :
-      await addDraft(connection, schemeId, actor, current.version?.id ?? null);
+      await addDraft(connection, schemeId, actor, current.version?.id ?? null, { copyAddMoney: identity.serviceCode !== DMT });
     await linkInactive(connection, schemeId, identity, version, actor, "DRAFT_SERVICE_CONFIGURED");
     for (const [id, pricing] of changes) {
       await saveOperatorPricing(connection, schemeId, version.id, identity.serviceId, id, actor, operators.get(id).pricing, pricing);
@@ -628,7 +674,7 @@ function prepareServiceDraft(rawId, uuid, body, actor) {
   return write(async (connection) => {
     await requireScheme(schemeId, connection, true);
     const identity = await requireIdentity(schemeId, uuid, connection);
-    const version = await ensureWorkingDraft(connection, schemeId, actor);
+    const version = await ensureWorkingDraft(connection, schemeId, actor, identity.serviceCode);
     await linkInactive(connection, schemeId, identity, version, actor, "DRAFT_SERVICE_CONFIGURED");
     return version;
   });
@@ -641,6 +687,10 @@ function resolveServiceId(schemeId, value, connection) {
 
 async function validateServiceEnable(connection, versionId, serviceId, code, catalogueStatus) {
   if (catalogueStatus !== 1) throw new ApiError(409, "Master service is inactive");
+  if (code === DMT) {
+    requireDmtPricing(await pricingModel.listOperators(versionId, serviceId, { connection, catalogueOnly: true }));
+    return;
+  }
   const integration = await readServiceIntegration(code, connection);
   if (integration.status !== "configured" && !integration.pricingPreparationAllowed) {
     throw new ApiError(409, "The service gateway configuration is unavailable", "SERVICE_INTEGRATION_UNAVAILABLE");
@@ -670,7 +720,7 @@ function configureService(rawId, rawVersionId, rawServiceId, body, actor) {
     const version = await requireVersion(schemeId, versionId, connection, true);
     if (version.status !== "draft") throw new ApiError(409, "Only draft service configuration can change");
     const master = await model.findMasterService(connection, serviceId);
-    if (!master) throw new ApiError(404, "Master service not found");
+    if (!master || master.code === "ACCOUNT_VERIFY") throw new ApiError(404, "Master service not found");
     if (status === 1 && master.status !== 1) throw new ApiError(409, "Master service is inactive");
     const current = await model.findLinkedService(versionId, serviceId, connection);
     if (current?.status === status) return current;
@@ -716,6 +766,7 @@ function configurePricing(rawId, rawVersionId, rawServiceId, rawOperatorId, body
     const operator = await pricingModel.findOperator(connection, versionId, serviceId, operatorId);
     if (!operator) throw new ApiError(404, "No catalogue mapping for this version, service and operator");
     if (operator.approved !== 1) throw new ApiError(409, "This operator mapping is inactive");
+    if (operator.serviceCode === DMT) validateDmtOperator(operator.code, pricing);
     const previous = operator.charge === null ? null : { charge: operator.charge, cashback: operator.cashback,
       commission: operator.commission ?? { type: "disabled" }, instantCharge: operator.instantCharge,
       coinsMultiplier: operator.coinsMultiplier ?? "0.0000" };
@@ -738,6 +789,7 @@ async function saveOperatorPricing(connection, schemeId, versionId, serviceId, o
 
 async function validatePricingPublication(connection, schemeId, versionId) {
     const rows = await pricingModel.publicationRows(connection, versionId);
+  validateTransferPublication(rows);
     // An existing scheme must be able to withdraw its last active service in a new version.
     if (!rows.length) {
       const published = await model.findLatestVersion(schemeId, "published", connection);
@@ -745,12 +797,12 @@ async function validatePricingPublication(connection, schemeId, versionId) {
         throw new ApiError(409, "Enable at least one service before publishing");
       }
     }
-    const unconfigured = new Map(rows.map(({ serviceId, serviceName }) => [serviceId, serviceName]));
+  const unconfigured = new Map(rows.filter(row => row.serviceCode !== DMT).map(({ serviceId, serviceName }) => [serviceId, serviceName]));
     const pg1Group = standardPayinGroups(rows).find(group => group.code === "SILVER_PG_1");
     // New Silver 1 catalogue may be staged while explicitly disabled at both layers.
     if (pg1Group && (await readServiceIntegration("Silver 1", connection)).pricingPreparationAllowed) unconfigured.delete(pg1Group.serviceId);
     for (const row of rows) {
-      if (row.approved !== 1) continue;
+      if (row.approved !== 1 || row.serviceCode === DMT) continue;
       unconfigured.delete(row.serviceId);
       try {
         parsePricing({ charge: row.charge, cashback: row.cashback, commission: row.commission,
@@ -794,11 +846,24 @@ async function validatePricingPublication(connection, schemeId, versionId) {
     return rows;
 }
 
+function validateTransferPublication(rows) {
+  const dmt = rows.filter(row => row.serviceCode === DMT);
+  if (dmt.length) requireDmtPricing(dmt.map(({ operatorCode, approved, charge, cashback, commission, instantCharge, coinsMultiplier }) => ({
+    code: operatorCode, approved: approved === 1, pricing: { charge, cashback, commission, instantCharge, coinsMultiplier },
+  })));
+}
+
+function keepsAddMoneyHistory(draft, domains) {
+  return draft?.transferPricing && domains.some(row => row.addMoney) && !domains.some(row => row.operatorPricing);
+}
+
 async function readPublicationReview(connection, schemeId, version, domains) {
-  if (domains.some(row => row.addMoney)) {
+  const draft = domains.find(row => row.status === "draft");
+  const addMoneyWithTransfers = keepsAddMoneyHistory(draft, domains);
+  if (domains.some(row => row.addMoney) && !addMoneyWithTransfers) {
     return { version, blocker: "This draft or published history contains Add Money. Use its separate publication workflow.", changes: [] };
   }
-  if (domains.filter(row => row.status === "published").length > 1) {
+  if (!addMoneyWithTransfers && domains.filter(row => row.status === "published").length > 1) {
     return { version, blocker: "The previous effective pricing version is ambiguous.", changes: [] };
   }
   const previous = await model.findLatestVersion(schemeId, "published", connection);
@@ -811,7 +876,14 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     return { ...context, cashbackTransitions, blocker: "Monetary cashback requires an explicit transition decision before publication." };
   }
   let approvedRows;
-  try { approvedRows = await validatePricingPublication(connection, schemeId, version.id); }
+  try {
+    if (addMoneyWithTransfers) {
+      const overlap = draft.addMoney && await model.findPublishedAddMoneyOverlap(connection, schemeId, version.id);
+      if (overlap) throw new ApiError(409, `Add Money effective dates overlap for service ${overlap.serviceCode}`);
+      approvedRows = await pricingModel.publicationRows(connection, version.id);
+      validateTransferPublication(approvedRows);
+    } else approvedRows = await validatePricingPublication(connection, schemeId, version.id);
+  }
   catch (error) {
     if (!(error instanceof ApiError) || error.statusCode !== 409) throw error;
     return { ...context, blocker: error.message };
@@ -907,6 +979,6 @@ export {
   setSchemeStatus, replaceDefault, getCustomerResolution,
   listAssignmentOptions, listAssignmentHistory, assignCustomers,
   listAssignedCustomers, listAuditEvents,
-  listServiceIdentities, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
+  listServiceIdentities, setServiceAvailability, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
   listPricingOperators, configurePricing,
 };

@@ -1,3 +1,4 @@
+import { DMT } from "./transferPricing.js";
 import { getServiceDefinition } from "../schemes/serviceCatalogue.js";
 import { getPayinGateway, independentGatewayReady } from "../payments/payinGateways.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
@@ -28,6 +29,7 @@ function silver1ActivationReady(gatewayEnabled, env = process.env) {
 }
 
 function serviceIntegration(serviceCode, gateway, env = process.env) {
+  if (serviceCode === DMT) return { gatewayCode: null, status: "pricing_only" };
   if (serviceCode === ADD_MONEY) return { gatewayCode: null, status: "managed_separately" };
   const gatewayCode = verifiedGatewayCode(serviceCode);
   if (!gatewayCode) return { gatewayCode: null, status: "unverified" };
@@ -44,7 +46,7 @@ function serviceIntegration(serviceCode, gateway, env = process.env) {
 }
 
 function hasRegisteredIntegration({ status }) {
-  return status === "configured" || status === "unavailable" || status === "managed_separately";
+  return status === "configured" || status === "unavailable" || status === "managed_separately" || status === "pricing_only";
 }
 
 export { verifiedGatewayCode, serviceIntegration, hasRegisteredIntegration, pricingPreparationAllowed, silver1ActivationReady };

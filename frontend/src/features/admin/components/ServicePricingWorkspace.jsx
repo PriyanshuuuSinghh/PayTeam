@@ -18,7 +18,7 @@ const hasLegacyCashback = ({ pricing }) => Boolean(pricing?.cashback && pricing.
 const STANDARD_PAYIN_GATEWAYS = new Set(["SILVER_PG_1", "SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"]);
 const STANDARD_PAYIN_OPERATORS = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
 
-function PricingFields({ operator, rule, setRule, disabled, advanced }) {
+function PricingFields({ operator, rule, setRule, disabled, advanced, fixed = false }) {
   // Previously saved caps still affect the server calculation. Show them only
   // when present; this UI cleanup must not silently change existing rates.
   const savedCaps = rule.type && rule.type !== "disabled" ? [
@@ -29,7 +29,7 @@ function PricingFields({ operator, rule, setRule, disabled, advanced }) {
     <td><select aria-label={`${operator} Service Charge Type`} value={rule.type} disabled={disabled} onChange={event => setRule(newRule(event.target.value))}>
       <option value="" disabled>Not set</option>
       <option value="disabled">No charge</option>
-      <option value="flat">Flat</option><option value="percentage">Percentage</option><option value="slab">Slab</option>
+      <option value="flat">Flat</option>{!fixed && <><option value="percentage">Percentage</option><option value="slab">Slab</option></>}
     </select></td>
     <td><div className="scheme-charge-cell">{rule.type === "slab" ?
       <button type="button" className="scheme-button scheme-button--secondary scheme-range-button"
@@ -39,18 +39,18 @@ function PricingFields({ operator, rule, setRule, disabled, advanced }) {
       <input aria-label={`${operator} Service Charge (${rule.type === "flat" ? "INR" : "%"})`} inputMode="decimal"
         value={rule.value} disabled={disabled} onChange={event => setRule({ ...rule, value: event.target.value })} /> :
       <input aria-label={`${operator} Service Charge`} disabled value={rule.type === "disabled" ? "0" : ""} placeholder="Not set" />}
-      {["flat", "percentage"].includes(rule.type) && <button type="button" className="scheme-text-action" aria-label={`Advanced settings for ${operator} service charge`} disabled={disabled} onClick={advanced}>Limits</button>}
+      {!fixed && ["flat", "percentage"].includes(rule.type) && <button type="button" className="scheme-text-action" aria-label={`Advanced settings for ${operator} service charge`} disabled={disabled} onClick={advanced}>Limits</button>}
       {savedCaps && <small className="scheme-manager__muted scheme-saved-caps">{savedCaps}</small>}
     </div></td>
   </>;
 }
 
-function InstantChargeFields({ operator, rule, setRule, disabled }) {
+function InstantChargeFields({ operator, rule, setRule, disabled, fixed = false }) {
   const valueDisabled = disabled || rule.type === "disabled";
   return <>
     <td><select aria-label={`${operator} Instant Charge Type`} value={rule.type} disabled={disabled}
       onChange={event => setRule(newRule(event.target.value))}>
-      <option value="disabled">No Charge</option><option value="flat">Flat</option><option value="percentage">Percentage</option>
+      <option value="disabled">No Charge</option><option value="flat">Flat</option>{!fixed && <option value="percentage">Percentage</option>}
     </select></td>
     <td><input aria-label={`${operator} Instant Charge`} inputMode="decimal"
       value={rule.type === "disabled" ? "0" : rule.value} disabled={valueDisabled}
@@ -100,6 +100,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   const focusOperator = useRef(null);
   const addButton = useRef(null);
   const approved = service.operators.filter(operator => operator.approved);
+  const dmt = service.serviceCode === "DMT";
   const standardPayin = !historical && STANDARD_PAYIN_GATEWAYS.has(service.integration?.gatewayCode);
   const legacyActive = standardPayin ? service.operators.filter(operator => operator.approved && !STANDARD_PAYIN_OPERATORS.includes(operator.code)) : [];
   const operators = historical ? service.operators.filter(operator => operator.approved || operator.pricing) :
@@ -278,8 +279,8 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   return <section className="space-y-3">
     <header className="scheme-manager__header">
       <h1 className="text-2xl font-semibold">{service.scheme.name} ({schemeId}) / {service.name}</h1>
-      {editable && <button type="button" className="scheme-button scheme-button--secondary" disabled={dirty || disabled} onClick={() => setDialog({ type: "status" })}>Service availability</button>}
-      {editable && !standardPayin && <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
+      {editable && !dmt && <button type="button" className="scheme-button scheme-button--secondary" disabled={dirty || disabled} onClick={() => setDialog({ type: "status" })}>Service availability</button>}
+      {editable && !standardPayin && !dmt && <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
         disabled={dirty || disabled || service.catalogueStatus !== 1} onClick={() => setDialog({ type: "operator" })}>
         <Plus size={16} aria-hidden="true" /> Add Operator
       </button>}
@@ -291,25 +292,27 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       <table className="scheme-table scheme-pricing-table">
       <thead><tr><th scope="col">Operator</th>
         <th scope="col">Service Charge Type</th><th scope="col">Service Charge</th><th scope="col">Instant Charge Type</th>
-        <th scope="col">Instant Charge</th><th scope="col">Coins <details className="scheme-coins-help">
+        <th scope="col">Instant Charge</th>{!dmt && <th scope="col">Coins <details className="scheme-coins-help">
           <summary aria-label="Coins information" title={COINS_HELP}><Info size={14} aria-hidden="true" /></summary>
           <span id="scheme-coins-help" role="tooltip">{COINS_HELP}</span>
-        </details></th><th scope="col">Action</th></tr></thead>
+        </details></th>}<th scope="col">Action</th></tr></thead>
       <tbody>{operators.map(operator => {
         const charge = chargeFor(operator);
         const instantCharge = instantChargeFor(operator);
         const canEdit = editable && operator.configurable && !hasLegacyCashback(operator);
         return <tr key={operator.id} id={`operator-${operator.id}`}>
           <th scope="row">{operator.name}
+            {operator.pricingBasis && <small className="scheme-manager__muted block">{operator.pricingBasis}</small>}
             {!operator.approved && !standardPayin && <small className="scheme-manager__muted block">Unavailable to customers</small>}
           </th>
-          <PricingFields operator={operator.name} rule={charge}
+          <PricingFields operator={operator.name} rule={charge} fixed={dmt}
             setRule={rule => change(operator, "charge", rule)} disabled={!canEdit || disabled}
             advanced={() => setDialog({ type: "advanced", operatorId: operator.id })} />
-          <InstantChargeFields operator={operator.name} rule={instantCharge}
-            setRule={rule => change(operator, "instantCharge", rule)} disabled={!canEdit || disabled} />
-          <CoinsField operator={operator.name} value={coinsMultiplierFor(operator)} disabled={!canEdit || disabled}
-            onChange={value => change(operator, "coinsMultiplier", value)} />
+          {operator.code === "DMT_ACCOUNT_VERIFY" ? <td colSpan={2}>Not applicable</td> :
+            <InstantChargeFields operator={operator.name} rule={instantCharge} fixed={dmt}
+              setRule={rule => change(operator, "instantCharge", rule)} disabled={!canEdit || disabled} />}
+          {!dmt && <CoinsField operator={operator.name} value={coinsMultiplierFor(operator)} disabled={!canEdit || disabled}
+            onChange={value => change(operator, "coinsMultiplier", value)} />}
           <td>{editable && <button type="button" className="scheme-button scheme-button--primary"
             aria-label={`Submit ${operator.name}`} disabled={!canEdit || disabled || !editing?.rows[operator.id]}
             onClick={() => save({ operatorId: operator.id })}>Submit</button>}</td>

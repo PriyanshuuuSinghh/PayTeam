@@ -1,3 +1,4 @@
+import { pg5Failure } from "./pg5Diagnostics.js";
 import { randomUUID } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
@@ -165,7 +166,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       verificationStage = "apply_verified_status";
       return view(await repository.applyVerifiedStatus(userId, row.request_id, verified));
     } catch (error) {
-      if (recovering && error?.code === gateway.prefix + "_ORDER_NOT_FOUND") {
+      if (verificationStage === "provider_status" && recovering && error?.code === gateway.prefix + "_ORDER_NOT_FOUND") {
         const current = await get(userId, row.request_id);
         // Never mark failed or release reserved funding on a not-found response.
         if (current.status === "INITIATED" && !current.provider_order_id && !current.payment_link) {
@@ -181,7 +182,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       if (verificationStage === "provider_status") Object.defineProperty(failure, "verificationDiagnostic", { value: safeProviderDiagnostic(error?.details) });
       failure.verificationCause = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code)
         ? error.code : "PG5_UNCLASSIFIED_ERROR";
-      throw failure;
+      throw pg5Failure(failure, verificationStage, error);
     }
   }
   return Object.freeze({ preview, overview, initiate, getStatus, refresh });

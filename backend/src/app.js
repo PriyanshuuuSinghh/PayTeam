@@ -11,6 +11,7 @@ import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
 import { createSilverPg5Router } from "./modules/payments/shared/payin.routes.js";
 import { createPg1CallbackRouter } from "./modules/payments/pg1/pg1.callback.routes.js";
+import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
@@ -45,6 +46,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);
+app.use("/api/dmt", createDmtCustomerRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }

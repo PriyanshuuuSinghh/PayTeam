@@ -1,3 +1,4 @@
+import { pg5WorkerDiagnostic } from "./pg5Diagnostics.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
@@ -26,10 +27,10 @@ const evidence = { status: "SUCCESS", requestId, orderId, amount: "100.00", utr:
 
 // In-memory SQL test double. It checks the repository's SQL parameters, not real
 // InnoDB locking or schema installation. Transactions are serialized for tests.
-function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, settlementAmount = undefined, statusDetails = {}, statusHttpError = null, gatewayCode = "SILVER_PG_5" } = {}) {
+function fixture({ activePayoutReservations = [], startingBalance = "10.00", eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, settlementAmount = undefined, statusDetails = {}, statusHttpError = null, gatewayCode = "SILVER_PG_5" } = {}) {
   const serviceCode = gatewayCode === "SILVER_PG_1" ? "Silver 1" : gatewayCode === "SILVER_PG_2" ? "Diamond 3" : gatewayCode === "SILVER_PG_3" ? "Silver 2" : "Silver 5";
   const endpoint = gatewayCode === "SILVER_PG_1" ? "nixa-silver-1" : gatewayCode === "SILVER_PG_2" ? "nixa-silver-2" : gatewayCode === "SILVER_PG_3" ? "nixa-silver-3" : "nixa-silver-5";
-  let state = { payment: null, balance: "10.00", ledger: [], points: [], coins: [], events: [], availableFunding, fundingEvents: [] };
+  let state = { payment: null, balance: startingBalance, ledger: [], points: [], coins: [], events: [], availableFunding, fundingEvents: [] };
   let tail = Promise.resolve();
   const trace = [], network = [];
   const row = () => state.payment ? { ...state.payment } : null;
@@ -51,6 +52,10 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
       return [[{ balance: state.balance, settlementPaise: outstanding ? p.wallet_credit_paise : "0" }]];
     }
     if (normalized.includes("ORDER BY id DESC LIMIT 20")) return [state.payment?.user_id === args[0] && state.payment?.gateway_code === args[1] ? [row()] : []];
+    if (failAt === "status-update" && (normalized.startsWith("UPDATE payment_transactions SET status = ?, provider_response") || normalized.startsWith("UPDATE payment_transactions SET status='SUCCESS', provider_response="))) {
+      throw Object.assign(Error("synthetic private status update failure"), { code: "ER_LOCK_DEADLOCK" });
+    }
+    if (normalized.includes("FROM payout_reservations")) return [activePayoutReservations.map(amount_paise => ({ amount_paise }))];
     if (failAt === "ledger" && normalized.startsWith("INSERT INTO wallet_ledger_entries")) throw Error("synthetic DB failure");
     if (failAt === "coin-ledger" && normalized.startsWith("INSERT INTO coin_ledger_entries")) throw Error("synthetic coin-ledger failure");
     if (normalized.startsWith("SELECT u.name")) return [eligible && args[0] === owner ? [{ ...customer }] : []];
@@ -801,4 +806,29 @@ test("status HTTP rejection retains safe diagnostics without changing payment or
   });
   assert.equal(f.state().payment.status,"PENDING");
   assert.equal(f.state().ledger.length,0);
+});
+
+test("verified status update failure rolls back credit and preserves its diagnostic stage", async () => {
+  const f = fixture({ failAt: "status-update" });
+  await f.service.initiate(input);
+  await assert.rejects(f.service.refresh({ userId, requestId }), error => {
+    assert.equal(error.code, "PG5_RECONCILIATION_REQUIRED");
+    const diagnostic = pg5WorkerDiagnostic("verify", "verify_payment", error, requestId);
+    assert.equal(diagnostic.stage, "verify_status_update");
+    assert.equal(diagnostic.code, "ER_LOCK_DEADLOCK");
+    assert.ok(!JSON.stringify(diagnostic).includes("synthetic private"));
+    return true;
+  });
+  assert.equal(f.state().balance, "10.00");
+  assert.equal(f.state().payment.status, "PENDING");
+  assert.deepEqual(f.state().ledger, []);
+});
+
+test("pay-in credit leaves wallet capacity to refund active payout reservations", async () => {
+  const f = fixture({ startingBalance: "9999999999999800.00", activePayoutReservations: ["15000"] });
+  await f.service.initiate(input);
+  await assert.rejects(f.service.refresh({ userId, requestId }), { code: "PG5_RECONCILIATION_REQUIRED" });
+  assert.equal(f.state().balance, "9999999999999800.00");
+  assert.equal(f.state().payment.status, "PENDING");
+  assert.deepEqual(f.state().ledger, []);
 });

@@ -1,3 +1,4 @@
+import { pg5Failure } from "./pg5Diagnostics.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -116,4 +117,25 @@ test("worker separates provider HTTP and network diagnostics without leaking raw
   t.after(()=>worker.stop());worker.start();await until(()=>errors.length===2);await worker.stop();
   assert.deepEqual(errors.map(([,v])=>[v.reason,v.httpStatus,v.providerStatus,v.count]),[["IP_RESTRICTION",403,"ERR",1],["TIMEOUT",undefined,undefined,1]]);
   assert.ok(!JSON.stringify(errors).includes("secret"));
+});
+
+test("worker reports release lookup and wallet posting stages without raw database data", async t => {
+  const logs = [];
+  let queries = 0;
+  const repository = {
+    async listProviderSettlementJobs(kind) {
+      if (kind !== "release") return [];
+      if (++queries === 1) throw Object.assign(Error("private query parameters"), { code: "ER_LOCK_DEADLOCK" });
+      return [{ id: "2", requestId: "fixture-release-2" }];
+    },
+    async releaseProviderT1() {
+      throw pg5Failure(Object.assign(Error("private wallet parameters"), { code: "ER_SIGNAL_EXCEPTION" }), "wallet_posting");
+    },
+  };
+  const worker = createPg5SettlementWorker({ repository, service: { async refresh() {} }, intervalMs: 20, onError: (_label, fields) => logs.push(fields) });
+  t.after(() => worker.stop()); worker.start(); await until(() => logs.length >= 2); await worker.stop();
+  assert.deepEqual(logs.slice(0, 2).map(({ stage, code }) => ({ stage, code })), [
+    { stage: "job_query", code: "ER_LOCK_DEADLOCK" }, { stage: "wallet_posting", code: "ER_SIGNAL_EXCEPTION" },
+  ]);
+  assert.ok(!JSON.stringify(logs).includes("private"));
 });

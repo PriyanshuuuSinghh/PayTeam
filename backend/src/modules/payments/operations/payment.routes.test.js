@@ -7,10 +7,36 @@ import { getAuthConfig, JWT_AUDIENCE, JWT_ISSUER } from "../../../config/auth.js
 import { errorHandler } from "../../../middlewares/error.middleware.js";
 import { createPaymentRouter } from "./payment.routes.js";
 import { createSchemeRouter } from "../../schemes/scheme.routes.js";
+import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 
 const ENV_KEYS = ["JWT_SECRET", "JWT_EXPIRES_IN"];
 
-async function withApi({ schemeRepository, paymentRepository, payoutProvider, billProvider }, run) {
+test("the application leaves payout routes unmounted even with PG5 routes enabled", async () => {
+  const original = process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED;
+  const originalIsActive = authModel.isUserActive;
+  process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED = "true";
+  authModel.isUserActive = async () => true;
+  let server;
+  try {
+    const { default: app } = await import("../../../app.js");
+    server = app.listen(0, "127.0.0.1");
+    await new Promise(resolve => server.once("listening", resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const token = jwt.sign({ ver: 0 }, getAuthConfig().secret, { subject: "52", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m" });
+    const headers = bearer(token);
+    const pg5 = await fetch(`${base}/api/payments/add-money/preview`, { method: "POST", headers });
+    assert.equal(pg5.status, 400);
+    const response = await fetch(`${base}/api/payments/payouts`, { method: "POST", headers });
+    assert.equal(response.status, 404);
+  } finally {
+    if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    authModel.isUserActive = originalIsActive;
+    if (original === undefined) delete process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED;
+    else process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED = original;
+  }
+});
+
+async function withApi({ schemeRepository, paymentRepository, billProvider }, run) {
   const oldEnv = Object.fromEntries(ENV_KEYS.map((name) => [name, process.env[name]]));
   const oldActive = authModel.isUserActive;
   const oldAdmin = authModel.isAdmin;
@@ -24,9 +50,9 @@ async function withApi({ schemeRepository, paymentRepository, payoutProvider, bi
   app.use("/api/schemes", createSchemeRouter({ repository: schemeRepository }));
   app.use("/api/payments", createPaymentRouter({
     repository: paymentRepository,
-    payoutProvider,
     billProvider,
   }));
+  
   app.use(errorHandler);
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
@@ -90,24 +116,16 @@ test("scheme admin list and unavailable persistence are protected at the HTTP bo
   });
 });
 
-test("payout and bill creation routes return 200 for stored idempotency replays", async () => {
-  const payouts = new Map();
+test("unmounted payout router refuses new payouts and supports stored replays, while bill creation stays enabled", async () => {
   const enquiries = new Map();
   const scopeKey = ({ userId, operation, idempotencyKey }) => `${userId}:${operation}:${idempotencyKey}`;
-  let payoutProviderCalls = 0;
   let billProviderCalls = 0;
   const paymentRepository = {
-    async findIdempotentPayout(scope) { return payouts.get(scopeKey(scope)) || null; },
-    async findBeneficiaryForUser({ userId, beneficiaryId }) { return String(userId) === "52" ? { id: beneficiaryId } : null; },
-    async assertPayoutBeneficiaryEligible() {},
-    async persistPayout(transaction) {
-      const key = scopeKey({ userId: transaction.user_id, operation: transaction.operation, idempotencyKey: transaction.idempotency_key });
-      if (payouts.has(key)) return { created: false, transaction: payouts.get(key) };
-      const stored = { ...transaction, id: 11 };
-      payouts.set(key, stored);
-      return { created: true, transaction: stored };
+    async findIdempotentPayout(scope) {
+      if (scopeKey(scope) !== "52:PAYOUT:payout-stored-123") return null;
+      return { id: "11", request_id: "payout-stored", amount_paise: "1000", currency: "INR", status: "PENDING",
+        idempotency_payload_hash: hashIdempotencyPayload({ operation: "PAYOUT", beneficiaryId: "17", amountPaise: "1000" }) };
     },
-    async updatePayout(requestId, patch) { const stored = [...payouts.values()].find((item) => item.request_id === requestId); Object.assign(stored, patch); return stored; },
     async findIdempotentBillEnquiry(scope) { return enquiries.get(scopeKey(scope)) || null; },
     async persistBillEnquiry(transaction) {
       const key = scopeKey({ userId: transaction.user_id, operation: transaction.operation, idempotencyKey: transaction.idempotency_key });
@@ -118,17 +136,16 @@ test("payout and bill creation routes return 200 for stored idempotency replays"
     },
     async updateBillEnquiry(requestId, patch) { const stored = [...enquiries.values()].find((item) => item.request_id === requestId); Object.assign(stored, patch); return stored; },
   };
-  const payoutProvider = { assertConfigured() {}, async initiatePayout() { payoutProviderCalls++; return { status: "PENDING", providerReference: "provider-ref" }; } };
   const billProvider = { assertConfigured() {}, async enquireBill() { billProviderCalls++; return { normalized: true }; } };
-  await withApi({ paymentRepository, payoutProvider, billProvider }, async ({ base, token }) => {
-    const payoutBody = JSON.stringify({ beneficiaryId: "beneficiary-1", amount: "10.00" });
+  await withApi({ paymentRepository, billProvider }, async ({ base, token }) => {
+    const payoutBody = JSON.stringify({ beneficiaryId: "17", amount: "10.00" });
     const payoutHeaders = { ...bearer(token(52)), "Content-Type": "application/json", "Idempotency-Key": "payout-route-123" };
     const payoutFirst = await fetch(`${base}/api/payments/payouts`, { method: "POST", headers: payoutHeaders, body: payoutBody });
-    const payoutReplay = await fetch(`${base}/api/payments/payouts`, { method: "POST", headers: payoutHeaders, body: payoutBody });
-    assert.equal(payoutFirst.status, 201);
+    const payoutReplay = await fetch(`${base}/api/payments/payouts`, { method: "POST",
+      headers: { ...payoutHeaders, "Idempotency-Key": "payout-stored-123" }, body: payoutBody });
+    assert.equal(payoutFirst.status, 503);
     assert.equal(payoutReplay.status, 200);
     assert.equal((await payoutReplay.json()).data.replayed, true);
-    assert.equal(payoutProviderCalls, 1);
 
     const billBody = JSON.stringify({ customerReference: "customer-ref" });
     const billHeaders = { ...bearer(token(52)), "Content-Type": "application/json", "Idempotency-Key": "bill-route-123" };
@@ -178,11 +195,10 @@ test("unconfirmed provider callback transport has no registered route and cannot
 test("payout and bill routes require authentication and use JWT identity for record ownership", async () => {
   const lookups = [];
   const paymentRepository = {
-    async findIdempotentPayout() { return null; },
-    async findBeneficiaryForUser(args) { lookups.push(["beneficiary", args.userId]); return null; },
+    async findIdempotentPayout(args) { lookups.push(["payout", args.userId]); return null; },
     async findBillEnquiryForUser(args) { lookups.push(["enquiry", args.userId]); return null; },
   };
-  await withApi({ paymentRepository, payoutProvider: { assertConfigured() {} } }, async ({ base, token }) => {
+  await withApi({ paymentRepository }, async ({ base, token }) => {
     const noAuthPayout = await fetch(`${base}/api/payments/payouts/beneficiaries`);
     assert.equal(noAuthPayout.status, 401);
     const noAuthBill = await fetch(`${base}/api/payments/credit-card-bill-2/enquiries/enquiry-123`);
@@ -191,11 +207,11 @@ test("payout and bill routes require authentication and use JWT identity for rec
     const payout = await fetch(`${base}/api/payments/payouts`, {
       method: "POST",
       headers: { ...bearer(token(52)), "Content-Type": "application/json", "Idempotency-Key": "payout-route-123" },
-      body: JSON.stringify({ beneficiaryId: "beneficiary-1", amount: "10.00", userId: 999, actorId: 999 }),
+      body: JSON.stringify({ beneficiaryId: "17", amount: "10.00", userId: 999, actorId: 999 }),
     });
-    assert.equal(payout.status, 404);
+    assert.equal(payout.status, 503);
     const bill = await fetch(`${base}/api/payments/credit-card-bill-2/enquiries/enquiry-123`, { headers: bearer(token(52)) });
     assert.equal(bill.status, 404);
-    assert.deepEqual(lookups, [["beneficiary", "52"], ["enquiry", "52"]]);
+    assert.deepEqual(lookups, [["payout", "52"], ["enquiry", "52"]]);
   });
 });

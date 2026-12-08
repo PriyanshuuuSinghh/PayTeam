@@ -74,7 +74,9 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   const [[selected]] = await setup.query("SELECT DATABASE() AS name");
   assert.equal(selected.name, schema);
   const names = (await readdir(migrationDir)).filter(name => /^\d+_[a-z0-9_]+\.sql$/.test(name)).sort();
-  assert.deepEqual(names.map(name => name.slice(0, 3)), Array.from({length: 16}, (_, i) => String(i + 1).padStart(3, "0")), "Review fixture for new migrations before running");
+  const expectedNumbers = Array.from({length: 38}, (_, i) => String(i + 1).padStart(3, "0"));
+  expectedNumbers.splice(14, 0, "014"); // Historical duplicate approved by the migration runner.
+  assert.deepEqual(names.map(name => name.slice(0, 3)), expectedNumbers, "Review fixture for new migrations before running");
   for (const name of names) {
     const sql = (await readFile(new URL(name, migrationDir), "utf8")).replace(/\r\n/g, "\n");
     // Migration files must operate on the selected random schema, never switch databases.
@@ -90,7 +92,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   const [[gateway]] = await setup.execute("SELECT endpoint_suffix, enabled, callback_auth_confirmed FROM payment_gateway_configs WHERE gateway_code = ?", [GATEWAY]);
   assert.deepEqual(gateway, { endpoint_suffix: "nixa-silver-5", enabled: 0, callback_auth_confirmed: 0 });
   await assert.rejects(setup.execute("UPDATE payment_gateway_configs SET endpoint_suffix = 'wrong-endpoint' WHERE gateway_code = ?", [GATEWAY]), { code: "ER_CHECK_CONSTRAINT_VIOLATED" });
-  t.diagnostic("All 16 migrations applied; PG5 endpoint constraint enforced and gateway disabled by default.");
+  t.diagnostic("All fixture migrations applied; PG5 endpoint constraint enforced and gateway disabled by default.");
 
   // Only the disposable database has the provider enabled, and fetch is mocked below.
   for (const key of Object.keys(process.env)) if (/^(?:DB_|NIXASOFT_)/i.test(key)) delete process.env[key];

@@ -146,4 +146,25 @@
 .gw-form-dialog.gw-wide {width:min(900px,calc(100vw - 24px))}
 .gw-form-dialog::backdrop {background:#20242f55;backdrop-filter:blur(4px)}
 .gw-form-dialog[open] {animation:gw-enter .18s both}
+.gw-form-dialog.gw-side-drawer {margin:0 0 0 auto;width:min(440px,100vw);height:100dvh;max-height:100dvh;border-radius:18px 0 0 18px;overflow:auto}
+.gw-form-dialog.gw-side-drawer::backdrop {background:#20242f66}
+.dmt-bank-table-wrap {min-width:0;max-width:100%;overflow:hidden;border:1px solid color-mix(in srgb,currentColor 14%,transparent);border-radius:14px}
+.dmt-bank-table {width:100%;table-layout:fixed;border-collapse:collapse}
+.dmt-bank-table th,.dmt-bank-table td {padding:12px 10px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.dmt-bank-table th {font-size:12px;font-weight:700;color:var(--ptg-muted);background:var(--payteam-field)}
+.dmt-bank-table tbody tr+tr {border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+.dmt-bank-table th:nth-child(1) {width:23%}.dmt-bank-table th:nth-child(2) {width:21%}.dmt-bank-table th:nth-child(3) {width:19%}.dmt-bank-table th:nth-child(4) {width:17%}.dmt-bank-table th:nth-child(5) {width:20%}
+.dmt-bank-primary,.dmt-bank-secondary {display:block;overflow-wrap:anywhere}
+.dmt-bank-primary {font-weight:650}.dmt-bank-secondary {margin-top:3px;font-size:12px;color:var(--ptg-muted)}
+.dmt-bank-table td[data-label="Action"] button {max-width:100%;white-space:normal}
+@media(max-width:700px) {
+  .gw-form-dialog.gw-side-drawer {width:100vw;border-radius:0}
+  .dmt-bank-table,.dmt-bank-table tbody {display:block;width:100%}
+  .dmt-bank-table thead {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  .dmt-bank-table tbody tr {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px 14px;padding:13px}
+  .dmt-bank-table tbody tr+tr {border-top:1px solid color-mix(in srgb,currentColor 12%,transparent)}
+  .dmt-bank-table td {display:block;min-width:0;padding:0;font-size:13px}
+  .dmt-bank-table td::before {display:block;margin-bottom:3px;color:var(--ptg-muted);font-size:11px;font-weight:700;content:attr(data-label)}
+  .dmt-bank-table td[data-label="Bank & account"],.dmt-bank-table td[data-label="Action"] {grid-column:1/-1}
+}
 .gw-account-details {gap:10px}

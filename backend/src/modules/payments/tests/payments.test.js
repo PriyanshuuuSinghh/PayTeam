@@ -10,6 +10,7 @@ import { createReconciliationService } from "../operations/reconciliation.servic
 import { createPayoutProvider } from "../payout/payout.provider.js";
 import { createCreditCardBillProvider } from "../credit-card-bill-2/bill.provider.js";
 import { createPayoutService } from "../payout/payout.service.js";
+import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 import { createCreditCardBill2Service } from "../credit-card-bill-2/creditCardBill2.service.js";
 
 test("money uses integer paise and rejects invalid precision", () => {
@@ -101,7 +102,7 @@ test("Payout and Bill 2 contracts require idempotency and return NOT_CONFIGURED 
   };
   const products = createProductContracts(repository);
   await assert.rejects(products.createPayout({ actorId: "52", beneficiaryId: "b", amount: "1" }), { code: "IDEMPOTENCY_KEY_REQUIRED" });
-  await assert.rejects(products.createPayout({ actorId: "52", beneficiaryId: "b", amount: "1", idempotencyKey: "key-12345678" }), { code: "NOT_CONFIGURED", statusCode: 503 });
+  await assert.rejects(products.createPayout({ actorId: "52", beneficiaryId: "17", amount: "1", idempotencyKey: "key-12345678" }), { code: "NOT_CONFIGURED", statusCode: 503 });
   await assert.rejects(products.createBillEnquiry({ actorId: "52", customerReference: "customer-reference", idempotencyKey: "key-12345678" }), { code: "NOT_CONFIGURED", statusCode: 503 });
 });
 
@@ -120,58 +121,27 @@ test("Payout and Bill 2 use separate injected client/mapper boundaries, never PG
   assert.deepEqual(calls, [["payout-client", { mapped: 15 }], ["bill-client", { reference: "ref" }]]);
 });
 
-test("payout persists before provider initiation and replays idempotently within the owner scope", async () => {
-  const records = new Map();
-  let providerCalls = 0;
-  let beneficiaryChecks = 0;
-  const keyOf = ({ userId, operation, idempotencyKey }) => `${userId}:${operation}:${idempotencyKey}`;
+test("disabled payouts can replay an owner-scoped stored record but cannot create one", async t => {
+  const command = { userId: "52", beneficiaryId: "17", amount: "10.00", idempotencyKey: "payout-key-1234" };
+  const stored = {
+    id: "7", request_id: "payout-request-1", amount_paise: "1000", currency: "INR", status: "UNKNOWN", reconciliation_required: 1,
+    idempotency_payload_hash: hashIdempotencyPayload({ operation: "PAYOUT", beneficiaryId: command.beneficiaryId, amountPaise: "1000" }),
+  };
+  const confirmPayoutQuote = t.mock.fn();
   const repository = {
-    async findIdempotentPayout(scope) { return records.get(keyOf(scope)) || null; },
-    async findBeneficiaryForUser({ userId, beneficiaryId }) { return String(userId) === "52" && beneficiaryId === "beneficiary-1" ? { id: beneficiaryId, user_id: userId } : null; },
-    async assertPayoutBeneficiaryEligible() { beneficiaryChecks++; },
-    async persistPayout(transaction) {
-      const key = keyOf({ userId: transaction.user_id, operation: transaction.operation, idempotencyKey: transaction.idempotency_key });
-      if (records.has(key)) return { created: false, transaction: records.get(key) };
-      const stored = { ...transaction, id: 7 };
-      records.set(key, stored);
-      return { created: true, transaction: stored };
-    },
-    async updatePayout(requestId, patch) {
-      const stored = [...records.values()].find((record) => record.request_id === requestId);
-      Object.assign(stored, patch);
-      return stored;
+    confirmPayoutQuote,
+    async findIdempotentPayout(scope) {
+      return scope.userId === command.userId && scope.idempotencyKey === command.idempotencyKey ? stored : null;
     },
   };
-  const provider = { assertConfigured() {}, async initiatePayout({ payout }) { assert.equal(records.size, 1); assert.equal(payout.status, "PENDING"); providerCalls++; return { status: "PENDING", providerReference: "opaque-reference" }; } };
-  const service = createPayoutService({ repository, provider, requestId: () => "payout-request-1" });
-  const command = { userId: "52", beneficiaryId: "beneficiary-1", amount: "10.00", idempotencyKey: "payout-key-1234" };
-  const first = await service.createPayout(command);
-  const replay = await service.createPayout(command);
-  assert.equal(first.status, "PENDING");
-  assert.equal(replay.replayed, true);
-  assert.equal(first.payoutId, replay.payoutId);
-  assert.equal(providerCalls, 1);
-  assert.equal(beneficiaryChecks, 1);
-  await assert.rejects(service.createPayout({ ...command, amount: "11.00" }), { code: "IDEMPOTENCY_KEY_REUSED", statusCode: 409 });
-});
-
-test("payout timeout becomes UNKNOWN and replay does not initiate another provider request", async () => {
-  const records = new Map();
-  let providerCalls = 0;
-  const repository = {
-    async findIdempotentPayout({ idempotencyKey }) { return records.get(idempotencyKey) || null; },
-    async findBeneficiaryForUser() { return { id: "beneficiary-1" }; },
-    async assertPayoutBeneficiaryEligible() {},
-    async persistPayout(transaction) { const stored = { ...transaction, id: 8 }; records.set(transaction.idempotency_key, stored); return { created: true, transaction: stored }; },
-    async updatePayout(requestId, patch) { const stored = [...records.values()].find((record) => record.request_id === requestId); Object.assign(stored, patch); return stored; },
-  };
-  const service = createPayoutService({ repository, provider: { assertConfigured() {}, async initiatePayout() { providerCalls++; throw new Error("timeout details are private"); } } });
-  const command = { userId: "52", beneficiaryId: "beneficiary-1", amount: "10.00", idempotencyKey: "payout-key-1234" };
-  await assert.rejects(service.createPayout(command), { code: "PAYMENT_CAPABILITY_UNAVAILABLE" });
+  const service = createPayoutService({ repository });
   const replay = await service.createPayout(command);
   assert.equal(replay.status, "UNKNOWN");
   assert.equal(replay.reconciliation_required, true);
-  assert.equal(providerCalls, 1);
+  assert.equal(replay.replayed, true);
+  await assert.rejects(service.createPayout({ ...command, amount: "11.00" }), { code: "IDEMPOTENCY_KEY_REUSED", statusCode: 409 });
+  await assert.rejects(service.createPayout({ ...command, userId: "53" }), { code: "NOT_CONFIGURED" });
+  assert.equal(confirmPayoutQuote.mock.callCount(), 0);
 });
 
 test("credit card bill enquiry and payment use owner-scoped persisted snapshots and separate provider methods", async () => {
