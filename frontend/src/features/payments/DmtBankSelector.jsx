@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { searchBanks } from "./dmtApi";
 import { dmtError } from "./dmtJourney";
 
-export default function DmtBankSelector({ selected, onSelect, field, disabled }) {
+export default function DmtBankSelector({ selected, onSelect, field, disabled, inputRef }) {
   const id = useId();
   const input = useRef(null);
   const [query, setQuery] = useState("");
@@ -10,6 +10,9 @@ export default function DmtBankSelector({ selected, onSelect, field, disabled })
   const [active, setActive] = useState(null);
   const [result, setResult] = useState(null);
   const [revision, setRevision] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState("");
+  const moreRequest = useRef(0);
   const term = query.trim();
   const search = open && !disabled && term.length >= 2;
   useEffect(() => {
@@ -31,11 +34,32 @@ export default function DmtBankSelector({ selected, onSelect, field, disabled })
   const optionId = bank => `${id}-bank-${bank.id}`;
 
   function select(bank) {
+    moreRequest.current++;
+    setLoadingMore(false);
+    setMoreError("");
     onSelect(bank);
     setQuery(bank.name);
     input.current?.focus();
     setOpen(false);
     setActive(null);
+  }
+
+  async function loadMore() {
+    if (!current?.page || loadingMore) return;
+    const request = ++moreRequest.current;
+    const offset = current.page.offset + current.page.items.length;
+    setLoadingMore(true);
+    setMoreError("");
+    try {
+      const page = await searchBanks(term, offset);
+      if (request !== moreRequest.current || query.trim() !== term) return;
+      setResult(previous => previous?.term === term && previous?.revision === revision
+        ? { ...previous, page: { ...page, offset: previous.page.offset, items: [...previous.page.items, ...page.items] } } : previous);
+    } catch (failure) {
+      if (request === moreRequest.current) setMoreError(dmtError(failure));
+    } finally {
+      if (request === moreRequest.current) setLoadingMore(false);
+    }
   }
 
   return <div className="relative min-w-0 space-y-2" onBlur={event => {
@@ -44,12 +68,15 @@ export default function DmtBankSelector({ selected, onSelect, field, disabled })
       setActive(null);
     }
   }}>
-    <label htmlFor={id} className="block font-semibold">Find a bank</label>
-    <input ref={input} id={id} name="bankSearch" className={field} role="combobox" aria-autocomplete="list"
+    <label htmlFor={id} className="block font-semibold">Bank name</label>
+    <input ref={element => { input.current = element; if (inputRef) inputRef.current = element; }} id={id} name="bankSearch" className={field} role="combobox" aria-autocomplete="list"
       aria-expanded={expanded} aria-controls={expanded ? `${id}-options` : undefined}
       aria-activedescendant={index >= 0 ? optionId(options[index]) : undefined} aria-describedby={`${id}-help`}
       type="search" autoComplete="off" placeholder="Search bank name or IFSC" value={query} maxLength={80} disabled={disabled}
-      onInput={event => {
+      onChange={event => {
+        moreRequest.current++;
+        setLoadingMore(false);
+        setMoreError("");
         setQuery(event.currentTarget.value);
         setOpen(true);
         setActive(null);
@@ -95,9 +122,15 @@ export default function DmtBankSelector({ selected, onSelect, field, disabled })
         </li>)}
       </ul>
       {current.page.total > options.length && <p className="text-sm">Type a more specific name or IFSC to narrow the matches.</p>}
+      {current.page.total > options.length && <div className="flex items-center gap-3 p-2">
+        <button type="button" className="ptg-pill" disabled={loadingMore} onClick={() => void loadMore()}>
+          {loadingMore ? "Loading banks…" : moreError ? "Retry loading more" : "Load more banks"}
+        </button>
+        {moreError && <p role="alert" className="text-sm">{moreError}</p>}
+      </div>}
     </>}
-    {selected && <label className="block text-sm font-medium">Global IFSC
-      <input className={field} value={selected.ifsc} readOnly />
-    </label>}
+    <label className="block text-sm font-medium">Global IFSC
+      <input className={field} value={selected?.ifsc ?? ""} readOnly />
+    </label>
   </div>;
 }
