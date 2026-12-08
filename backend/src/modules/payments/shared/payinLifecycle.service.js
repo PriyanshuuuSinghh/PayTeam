@@ -6,6 +6,7 @@ import { formatPaise } from "./payin.repository.js";
 import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, enforceAmountLimits, validateHostedSelection, storedHostedCalculation, readGatewayCheckoutPolicy, isProductionPaymentRuntime, assertStandardMethods } from "./checkoutPolicy.js";
 
 import { getPayinGateway, payinPolicyEnv } from "../payinGateways.js";
+import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 const unavailable = () => new ApiError(503, "Payment service is temporarily unavailable", [], "PG5_UNAVAILABLE");
 const uncertain = () => new ApiError(503, "Payment outcome is not confirmed. Do not create a replacement order; check the existing transaction", [], "PG5_RECONCILIATION_REQUIRED");
 const noPayment = () => new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
@@ -177,6 +178,7 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       // Internal only: preserve the machine-readable cause, not raw provider
       // messages, customer fields, checkout URLs or credentials.
       failure.verificationStage = verificationStage;
+      if (verificationStage === "provider_status") Object.defineProperty(failure, "verificationDiagnostic", { value: safeProviderDiagnostic(error?.details) });
       failure.verificationCause = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code)
         ? error.code : "PG5_UNCLASSIFIED_ERROR";
       throw failure;

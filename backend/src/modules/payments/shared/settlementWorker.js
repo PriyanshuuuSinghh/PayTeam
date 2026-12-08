@@ -1,3 +1,5 @@
+import { safeProviderDiagnostic } from "./nixaPayin.client.js";
+
 // Runs only in the PayTeam API process. No customer session or browser is needed.
 // Each refresh and release reuses the repository's transactional/owner-scoped lifecycle.
 export function createPg5SettlementWorker({ repository, service, intervalMs = 30000, retryDelayMs = 300000, gatewayCode = null, canVerify = () => true, now = Date.now, onError = console.error }) {
@@ -40,14 +42,15 @@ export function createPg5SettlementWorker({ repository, service, intervalMs = 30
         const code = errorCode(error);
         const cause = typeof error?.verificationCause === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.verificationCause) ? error.verificationCause : undefined;
         const stage = ["provider_status", "apply_verified_status"].includes(error?.verificationStage) ? error.verificationStage : undefined;
-        const key = [code, cause, stage].join(":");
-        const group = failures.get(key) ?? { error, cause, stage, count: 0, retryInMs: delay };
+        const diagnostic = safeProviderDiagnostic(error?.verificationDiagnostic);
+        const key = [code, cause, stage, diagnostic.reason, diagnostic.httpStatus, diagnostic.providerStatus].join(":");
+        const group = failures.get(key) ?? { error, cause, stage, diagnostic, count: 0, retryInMs: delay };
         group.count++;
         group.retryInMs = Math.min(group.retryInMs, delay);
         failures.set(key, group);
       }
     }
-    for (const group of failures.values()) report(kind, group.error, { ...(group.cause ? { cause: group.cause } : {}), ...(group.stage ? { stage: group.stage } : {}), count: group.count, retryInSeconds: Math.ceil(group.retryInMs / 1000) });
+    for (const group of failures.values()) report(kind, group.error, { ...(group.cause ? { cause: group.cause } : {}), ...(group.stage ? { stage: group.stage } : {}), ...group.diagnostic, count: group.count, retryInSeconds: Math.ceil(group.retryInMs / 1000) });
     if (rows.length < 10) cursors[kind] = "0";
   }
   async function sweep() {

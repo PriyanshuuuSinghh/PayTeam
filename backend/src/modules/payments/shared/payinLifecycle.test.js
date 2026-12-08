@@ -26,7 +26,7 @@ const evidence = { status: "SUCCESS", requestId, orderId, amount: "100.00", utr:
 
 // In-memory SQL test double. It checks the repository's SQL parameters, not real
 // InnoDB locking or schema installation. Transactions are serialized for tests.
-function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, settlementAmount = undefined, statusDetails = {}, gatewayCode = "SILVER_PG_5" } = {}) {
+function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, settlementAmount = undefined, statusDetails = {}, statusHttpError = null, gatewayCode = "SILVER_PG_5" } = {}) {
   const serviceCode = gatewayCode === "SILVER_PG_1" ? "Silver 1" : gatewayCode === "SILVER_PG_2" ? "Diamond 3" : gatewayCode === "SILVER_PG_3" ? "Silver 2" : "Silver 5";
   const endpoint = gatewayCode === "SILVER_PG_1" ? "nixa-silver-1" : gatewayCode === "SILVER_PG_2" ? "nixa-silver-2" : gatewayCode === "SILVER_PG_3" ? "nixa-silver-3" : "nixa-silver-5";
   let state = { payment: null, balance: "10.00", ledger: [], points: [], coins: [], events: [], availableFunding, fundingEvents: [] };
@@ -168,6 +168,7 @@ function fixture({ eligible = true, pricingEligible = true, gatewayAvailable = t
         amount: body.amount, payment_link: initiation === "FAILED" ? "" : "https://checkout.example/pay/1" }));
     }
     assert.equal(url, "https://api.nixasoft.in/api/service/check-status");
+    if (statusHttpError) return new Response(JSON.stringify(statusHttpError.body), { status: statusHttpError.status });
     if (providerError === true) return new Response(JSON.stringify({ status: "ERR", message: "Transaction not found" }), { status: 404 });
     return new Response(JSON.stringify({ ...evidence, amount: formatStoredAmount(state.payment.payable_amount_paise), status, service: gatewayCode === "SILVER_PG_1" ? settings.NIXASOFT_SILVER_PG_1_STATUS_SERVICE : gatewayCode === "SILVER_PG_2" ? settings.NIXASOFT_SILVER_PG_2_STATUS_SERVICE : gatewayCode === "SILVER_PG_3" ? "Silver-3" : env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE,
       mode: paymentMode, ...statusDetails, settlement_amount: settlementAmount === undefined ? (state.payment.calculation_snapshot.fundingPolicy ? formatStoredAmount(state.payment.payable_amount_paise) : "97.00") : settlementAmount }));
@@ -784,4 +785,20 @@ test("Silver 1 trusted status evidence chooses original card pricing and settles
     await f.service.refresh({userId,requestId});
     assert.equal(f.state().ledger.length,1);assert.equal(f.state().coins.length,1);
   }
+});
+
+
+test("status HTTP rejection retains safe diagnostics without changing payment or wallet outcome", async () => {
+  const f=fixture({statusHttpError:{status:403,body:{status:"ERR",message:"IP address not whitelisted",privateValue:"sensitive"}}});
+  await f.service.initiate(input);
+  await assert.rejects(f.service.refresh({userId,requestId}),error=>{
+    assert.equal(error.code,"PG5_RECONCILIATION_REQUIRED");
+    assert.equal(error.verificationStage,"provider_status");
+    assert.equal(error.verificationCause,"PG5_PROVIDER_OUTCOME_UNKNOWN");
+    assert.deepEqual(error.verificationDiagnostic,{reason:"IP_RESTRICTION",httpStatus:403,providerStatus:"ERR"});
+    assert.equal(Object.keys(error).includes("verificationDiagnostic"),false);
+    return true;
+  });
+  assert.equal(f.state().payment.status,"PENDING");
+  assert.equal(f.state().ledger.length,0);
 });

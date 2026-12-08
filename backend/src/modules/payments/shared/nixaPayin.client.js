@@ -75,6 +75,24 @@ function providerDetails(httpStatus, body) {
   return { httpStatus, providerStatus, reason, ...(reason === "AMOUNT_REJECTED" && minimum ? { minimumAmount: minimum } : {}) };
 }
 
+// Allow only fixed machine codes and bounded numeric HTTP status in logs.
+// Never copy raw provider bodies, error messages, credentials or customer data.
+const DIAGNOSTIC_REASONS = new Set([
+  "REFERENCE_REJECTED","RETURN_URL_REJECTED","IP_RESTRICTION","AUTH_REJECTED",
+  "MOBILE_REJECTED","EMAIL_REJECTED","AMOUNT_REJECTED","SERVICE_REJECTED",
+  "UNCLASSIFIED_PROVIDER_RESPONSE","NON_JSON_RESPONSE","TIMEOUT","NETWORK_OR_REDIRECT",
+  "ENOTFOUND","EAI_AGAIN","ECONNREFUSED","ECONNRESET","ETIMEDOUT","UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET","CERT_HAS_EXPIRED","UNABLE_TO_VERIFY_LEAF_SIGNATURE","SELF_SIGNED_CERT_IN_CHAIN"
+]);
+const DIAGNOSTIC_STATUSES = new Set(["TXN","TXF","ERR","ERROR","SUCCESS","FAILED","PENDING","UNKNOWN"]);
+export function safeProviderDiagnostic(details) {
+  return {
+    ...(DIAGNOSTIC_REASONS.has(details?.reason) ? { reason: details.reason } : {}),
+    ...(Number.isInteger(details?.httpStatus) && details.httpStatus >= 100 && details.httpStatus <= 599 ? { httpStatus: details.httpStatus } : {}),
+    ...(DIAGNOSTIC_STATUSES.has(details?.providerStatus) ? { providerStatus: details.providerStatus } : {}),
+  };
+}
+
 function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const makeError = makeProviderError(profile);
   const { fail, record, text, requestReference, money, httpsUrl, redirectUrl, optionalText, optionalMoney } = createValidation(makeError);

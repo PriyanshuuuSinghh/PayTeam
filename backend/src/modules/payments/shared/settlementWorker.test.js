@@ -103,3 +103,17 @@ test("worker groups verification failures by safe internal cause, never raw mess
   ]);
   assert.ok(!JSON.stringify(errors).includes("private response"));
 });
+
+
+test("worker separates provider HTTP and network diagnostics without leaking raw fields",async t=>{
+  const errors=[];
+  const repository={async listProviderSettlementJobs(kind){return kind==="release"?[]:[{id:"1",userId:"1",requestId:"one"},{id:"2",userId:"1",requestId:"two"}];}};
+  const service={async refresh(row){throw Object.assign(new Error("private"),{
+    code:"PG5_RECONCILIATION_REQUIRED",verificationCause:"PG1_PROVIDER_OUTCOME_UNKNOWN",verificationStage:"provider_status",
+    verificationDiagnostic:row.id==="1"?{reason:"IP_RESTRICTION",httpStatus:403,providerStatus:"ERR",message:"secret"}:{reason:"TIMEOUT",httpStatus:"secret",providerStatus:"secret"}
+  });}};
+  const worker=createPg5SettlementWorker({repository,service,intervalMs:100,onError:(...args)=>errors.push(args)});
+  t.after(()=>worker.stop());worker.start();await until(()=>errors.length===2);await worker.stop();
+  assert.deepEqual(errors.map(([,v])=>[v.reason,v.httpStatus,v.providerStatus,v.count]),[["IP_RESTRICTION",403,"ERR",1],["TIMEOUT",undefined,undefined,1]]);
+  assert.ok(!JSON.stringify(errors).includes("secret"));
+});
