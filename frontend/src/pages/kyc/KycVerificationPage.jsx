@@ -1181,20 +1181,20 @@ export function KycVerificationPage() {
 
   return (
     <div className="pk-kyc-page min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
-      <header className="pk-page-head"><div><span className="pk-eyebrow">PAYTEAM / IDENTITY</span><h1>Complete your KYC</h1><p>Complete all seven steps for review. Payment access remains locked until approval and eligibility checks.{capabilities.aadhaar && " Live-provider testing is enabled."}</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
+      <KycStepper
+        steps={steps}
+        currentStep={currentStep}
+        completedSteps={completedSteps}
+        onSelectStep={handleSelectStep}
+        lockedBeforeStep={isRestartFlow ? 5 : 1}
+        isSubmitted={isSubmitted}
+      />
 
-      <div className="pk-layout">
-        {/* Stepper Progress */}
-        <KycStepper
-          steps={steps}
-          currentStep={currentStep}
-          completedSteps={completedSteps}
-          onSelectStep={handleSelectStep}
-          lockedBeforeStep={isRestartFlow ? 5 : 1}
-          isSubmitted={isSubmitted}
-        />
+      <section className="pk-main-column">
+        <header className="pk-page-head"><div><span className="pk-eyebrow">PAYTEAM / IDENTITY</span><h1>Complete your KYC</h1><p>Complete all seven steps for review. Payment access remains locked until approval and eligibility checks.{capabilities.aadhaar && " Live-provider testing is enabled."}</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
 
-        {/* Form Card Container */}
+        <div className="pk-layout">
+          {/* Form Card Container */}
         <div className="pk-panel pk-form-card">
           {/* Card Sub-header */}
           {currentStep !== 5 && currentStep !== 6 && (
@@ -1397,7 +1397,8 @@ export function KycVerificationPage() {
             Verification progress is confirmed by the server. Payment services remain subject to approval and eligibility.
           </span>
         </div>
-      </div>
+       </div>
+      </section>
     </div>
   );
 }
