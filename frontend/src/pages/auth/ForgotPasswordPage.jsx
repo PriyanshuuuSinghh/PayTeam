@@ -15,7 +15,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { LightAnimatedBackground } from "../../components/common/LightAnimatedBackground";
+import Velaris from "../../components/common/Velaris";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
 import { forgotPassword, resetPassword } from "../../api/auth.api";
@@ -205,9 +205,9 @@ export const ForgotPasswordPage = () => {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-3 sm:p-6 md:p-8 lg:p-12 relative overflow-hidden bg-[#f1f5fa]">
+    <div className="min-h-screen w-full flex items-center justify-center p-3 sm:p-6 md:p-8 lg:p-12 relative overflow-hidden bg-[#f1f5fa] pt-live-gradient-host">
       {/* Light animated backdrop */}
-      <LightAnimatedBackground />
+      <Velaris preset={step === 1 ? "auth" : "kyc"} />
 
       {/* Main Container Card */}
       <div className="relative z-10 w-full max-w-[1100px] xl:max-w-[1160px] rounded-[28px] sm:rounded-[36px] lg:rounded-[40px] shadow-[0_20px_60px_-15px_rgba(56,104,176,0.14),0_10px_30px_-10px_rgba(15,23,42,0.06)] border border-slate-200/90 backdrop-blur-md bg-white flex flex-col lg:flex-row overflow-hidden">

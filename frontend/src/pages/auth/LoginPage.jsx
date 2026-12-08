@@ -146,7 +146,7 @@ export const LoginPage = () => {
   };
   const onBack = () => { if (!busyRef.current && !successRoute) { setChallenge(null); setOtp(""); setApiError(null); } };
 
-  return <AuthShell mode="login">
+  return <AuthShell mode="login" verification={Boolean(challenge)}>
     {successRoute && !challenge ? <AuthSuccess title="You're signed in" description="Opening your PayTeam account…" /> : <>
       <AuthHeading title="Welcome back" description="Sign in to your PayTeam account." />
       <form className="pt-form" onSubmit={handleSubmit(onSubmit)} noValidate>

@@ -47,7 +47,7 @@ export const getAadhaarVerificationStatus = async (sessionId) => {
 export const verifyPanDetails = async ({ panNumber, name, dob, consent = true, consentVersion }) => {
   const response = await api.post(
     "/kyc/pan/verify",
-    { panNumber, consent },
+    { panNumber, name, dob, consent },
     { timeout: 180000, headers: { "X-KYC-Consent-Version": consentVersion } }
   );
   return response.data;

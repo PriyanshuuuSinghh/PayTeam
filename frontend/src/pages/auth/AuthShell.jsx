@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ArrowRight, Check, Eye, EyeOff, LockKeyhole, ShieldCheck, Wallet, Zap, ChartNoAxesCombined } from "lucide-react";
 import "./authExperience.css";
+import Velaris from "../../components/common/Velaris";
 
 function Brand({ mobile = false }) {
   return <div className={"pt-brand" + (mobile ? " pt-mobile-brand" : "")}>
@@ -19,8 +20,9 @@ function WalletArtwork() {
   </div>;
 }
 
-export function AuthShell({ mode, children }) {
-  return <main className="pt-auth">
+export function AuthShell({ mode, verification = false, children }) {
+  return <main className="pt-auth pt-live-gradient-host">
+    <Velaris preset={verification ? "kyc" : "auth"} />
     <div className="pt-shell">
       <section className="pt-visual" aria-label="About PayTeam">
         <Brand/>

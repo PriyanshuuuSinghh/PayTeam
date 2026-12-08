@@ -1,0 +1,12 @@
+/* The existing hosts are positioned already (fixed workspace, relative auth).
+   Absolute decoration is excluded from grid sizing and scroll calculations. */
+.pt-live-gradient-host { isolation: isolate; }
+.pt-velaris { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; user-select: none; }
+.pt-velaris-canvas { display: block; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce), (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .pt-velaris-canvas { display: none; }
+}
+@media (forced-colors: active) {
+  .pt-velaris { background: Canvas !important; }
+  .pt-velaris-canvas { display: none; }
+}

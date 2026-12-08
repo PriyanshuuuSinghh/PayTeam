@@ -9,6 +9,8 @@ import { adminNavigationGroups } from "../../features/admin/adminNavigation";
 import { preloadAdminPage } from "../../features/admin/adminPageLoaders";
 import { services, workspaceLinks } from "./catalog";
 import CustomerAccountMenu from "./CustomerAccountMenu";
+import Velaris from "../common/Velaris";
+import { selectWorkspacePreset } from "../common/velarisRenderer";
 import "@fontsource-variable/manrope";
 import "./workspace.css";
 import "./workspace-pages.css";
@@ -315,7 +317,8 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
           </Link>}{children}</motion.div></AnimatePresence>}
       </main>
   </>;
-  return <MotionConfig reducedMotion="user"><div className={(admin ? "gw gw-admin-shell" + compactClass : customerKycPage ? "gw gw-kyc-shell" : "gw")} data-theme={theme}>
+  return <MotionConfig reducedMotion="user"><div className={(admin ? "gw gw-admin-shell" + compactClass : customerKycPage ? "gw gw-kyc-shell" : "gw") + " pt-live-gradient-host"} data-theme={theme}>
+    <Velaris preset={selectWorkspacePreset(location.pathname, { admin, kyc: customerKycPage })} theme={theme} />
     {admin ? workspace : <div className={(customerKycPage ? "gw-frame gw-kyc-frame" : "gw-frame" + compactClass)}>{workspace}</div>}
     {!customerKycPage && <AnimatePresence>{dialog === "nav" && <WorkspaceDialog key="nav" title="Navigation" drawer close={() => setDialog("")}>
       {nav(true)}
