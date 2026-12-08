@@ -20,6 +20,7 @@ router.get("/:schemeId/services", controller.listServiceIdentities);
 router.post("/:schemeId/services", controller.addSchemeService);
 router.get("/:schemeId/service-options", controller.listEligibleServices);
 router.get("/:schemeId/services/:uuid", controller.getSchemeService);
+router.put("/:schemeId/services/:uuid/availability", controller.setServiceAvailability);
 router.post("/:schemeId/services/:uuid/operators", controller.addSchemeServiceOperator);
 router.post("/:schemeId/services/:uuid/draft", controller.prepareServiceDraft);
 router.put("/:schemeId/services/:uuid/pricing-draft", controller.savePricingWorkspace);

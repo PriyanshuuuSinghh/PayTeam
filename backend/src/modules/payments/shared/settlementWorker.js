@@ -1,3 +1,4 @@
+import { storedPaymentDiagnostic } from "./pg5Diagnostics.js";
 import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 
 // Runs only in the PayTeam API process. No customer session or browser is needed.
@@ -19,7 +20,7 @@ export function createPg5SettlementWorker({ repository, service, intervalMs = 30
   async function batch(kind) {
     let rows;
     try { rows = await repository.listProviderSettlementJobs(kind, cursors[kind]); }
-    catch (error) { report(kind, error); return; }
+    catch (error) { report(kind, error, { stage: "job_query" }); return; }
     if (!rows.length) { cursors[kind] = "0"; return; }
     const failures = new Map();
     for (const row of rows) {
@@ -34,14 +35,15 @@ export function createPg5SettlementWorker({ repository, service, intervalMs = 30
           retries.delete(row.id);
         }
       } catch (error) {
-        if (kind !== "verify") { report(kind, error); continue; }
+        if (kind !== "verify") { const saved = storedPaymentDiagnostic(error); report(kind, error, { stage: saved?.stage ?? "release_transaction" }); continue; }
         const delay = Math.min(maxDelay, previous ? previous.delay * 2 : retryDelayMs);
         retries.delete(row.id);
         if (retries.size >= maxTracked) retries.delete(retries.keys().next().value);
         retries.set(row.id, { delay, nextAt: now() + delay });
         const code = errorCode(error);
         const cause = typeof error?.verificationCause === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.verificationCause) ? error.verificationCause : undefined;
-        const stage = ["provider_status", "apply_verified_status"].includes(error?.verificationStage) ? error.verificationStage : undefined;
+        const saved = storedPaymentDiagnostic(error);
+        const stage = saved?.stage ?? (["provider_status", "apply_verified_status"].includes(error?.verificationStage) ? error.verificationStage : undefined);
         const diagnostic = safeProviderDiagnostic(error?.verificationDiagnostic);
         const key = [code, cause, stage, diagnostic.reason, diagnostic.httpStatus, diagnostic.providerStatus].join(":");
         const group = failures.get(key) ?? { error, cause, stage, diagnostic, count: 0, retryInMs: delay };

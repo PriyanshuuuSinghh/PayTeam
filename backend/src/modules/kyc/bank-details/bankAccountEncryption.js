@@ -29,6 +29,27 @@ function assertBankAccountEncryptionConfiguration() {
   return true;
 }
 
+function fingerprintPayoutRecipientNumber(userId, number) {
+  return fingerprintPayoutData(["payteam:payout-recipient-number:v1", userId, number]);
+}
+
+function fingerprintPayoutBankDestination(userId, recipientId, ifscCode, accountNumber, catalogue) {
+  if (catalogue) return fingerprintPayoutData(["payteam:payout-bank-destination:v3",
+    userId, recipientId, ifscCode, accountNumber, catalogue.id, catalogue.name, catalogue.holder]);
+  return fingerprintPayoutData(["payteam:payout-bank-destination:v2", userId, recipientId, ifscCode, accountNumber]);
+}
+
+function fingerprintSavedBankIdentity(payerId, recipientId, ifscCode, accountNumber) {
+  return fingerprintPayoutData(["payteam:dmt-saved-bank-identity:v1", payerId, recipientId, ifscCode, accountNumber]);
+}
+
+function fingerprintPayoutData(fields) {
+  const key = getEncryptionKey();
+  try {
+    return crypto.createHmac("sha256", key).update(JSON.stringify(fields)).digest("hex");
+  } finally { key.fill(0); }
+}
+
 function encryptAccountNumber(accountNumber) {
   if (typeof accountNumber !== "string" || !/^\d{9,18}$/.test(accountNumber)) {
     throw new Error("Invalid bank account number");
@@ -130,5 +151,8 @@ export {
   readBankPreviewToken,
   assertBankAccountEncryptionConfiguration,
   encryptAccountNumber,
+  fingerprintPayoutBankDestination,
+  fingerprintSavedBankIdentity,
+  fingerprintPayoutRecipientNumber,
   decryptAccountNumber,
 };
