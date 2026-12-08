@@ -39,7 +39,6 @@ function PricingFields({ operator, rule, setRule, disabled, advanced, fixed = fa
       <input aria-label={`${operator} Service Charge (${rule.type === "flat" ? "INR" : "%"})`} inputMode="decimal"
         value={rule.value} disabled={disabled} onChange={event => setRule({ ...rule, value: event.target.value })} /> :
       <input aria-label={`${operator} Service Charge`} disabled value={rule.type === "disabled" ? "0" : ""} placeholder="Not set" />}
-      {!fixed && ["flat", "percentage"].includes(rule.type) && <button type="button" className="scheme-text-action" aria-label={`Advanced settings for ${operator} service charge`} disabled={disabled} onClick={advanced}>Limits</button>}
       {savedCaps && <small className="scheme-manager__muted scheme-saved-caps">{savedCaps}</small>}
     </div></td>
   </>;
