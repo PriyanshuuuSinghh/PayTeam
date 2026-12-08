@@ -644,7 +644,7 @@ function PaymentWorkspace({ owner, customer }) {
                 <span className="pt-pay-review-mode">{settlementType === "INSTANT" ? "Instant loading" : "T+1 loading"}</span></div>
             </div>
             <div className="pt-pay-review-action">
-              <button type="button" className="pt-pay-primary pt-pay-review-pay" aria-describedby={selectedMode.verificationPending ? "pt-pay-review-warning pt-pay-review-disclosure" : "pt-pay-review-disclosure"} disabled={locked || !selectedMode || !quote || !amountAllowed || isRoundAmount(amount)} onClick={pay}>{busy ? "Opening checkout…" : (selectedMode.verificationPending ? "Open test checkout · ₹" : "Pay now · ₹") + quote.amount}<span aria-hidden="true">→</span></button>
+              <button type="button" className="pt-pay-primary pt-pay-review-pay" aria-describedby={selectedMode.verificationPending ? "pt-pay-review-warning pt-pay-review-disclosure" : "pt-pay-review-disclosure"} disabled={locked || !selectedMode || !quote || !amountAllowed || isRoundAmount(amount)} onClick={pay}>{busy ? "Opening checkout…" : "Pay now · ₹" + quote.amount}<span aria-hidden="true">→</span></button>
               <span className="pt-pay-secure-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg> Secure checkout</span>
             </div>
           </div>
