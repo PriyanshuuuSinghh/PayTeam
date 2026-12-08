@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bankRowAction, dmtBankFieldErrors, dmtBankRows, dmtBankSaveError, dmtError, dmtReviewCharges, dmtStatusBadge, formatDmtPaise, validateDmtBankDetails, verificationStatus } from "./dmtJourney.js";
+import { bankRowAction, dmtBankFieldErrors, dmtBankRows, dmtBankSaveError, dmtError, dmtReviewCharges, dmtStatusBadge, formatDmtPaise, validateDmtBankDetails, verificationOffer, verificationStatus } from "./dmtJourney.js";
 
 test("verification and payout charges display exact paise independently", () => {
   assert.equal(formatDmtPaise("400"), "₹4.00");
@@ -20,7 +20,7 @@ test("the bank form requires a selection and preserves leading zeroes when confi
 });
 
 test("blocked and uncertain verification do not imply a completed request", () => {
-  assert.match(verificationStatus({ attempt: { status: "BLOCKED" } }), /no fee was charged/);
+  assert.match(verificationStatus({ attempt: { status: "BLOCKED" } }), /without contacting the provider/);
   assert.match(verificationStatus({ attempt: { status: "UNKNOWN" } }), /cannot receive a payout/);
   assert.match(verificationStatus({ status: "NOT_VERIFIED" }), /Verification is required/);
   assert.match(verificationStatus({ status: "EVIDENCE_UNAVAILABLE", attempt: { status: "VERIFIED" } }), /unavailable/);
@@ -29,14 +29,18 @@ test("blocked and uncertain verification do not imply a completed request", () =
 test("only a currently verified bank exposes payout preparation", () => {
   assert.equal(bankRowAction({ status: "VERIFIED" }), "Pay now");
   assert.equal(bankRowAction({ status: "NOT_VERIFIED" }), "Verify bank");
-  for (const status of ["BLOCKED", "QUEUED", "PENDING", "SUBMITTED", "UNKNOWN", "FAILED", "VERIFIED"]) {
+  assert.equal(bankRowAction({ status: "NOT_VERIFIED", attempt: { status: "BLOCKED" } }), "Verify bank");
+  for (const status of ["QUEUED", "PENDING", "SUBMITTED"]) {
+    assert.equal(bankRowAction({ status: "NOT_VERIFIED", attempt: { status } }), "Check status");
+  }
+  for (const status of ["UNKNOWN", "FAILED", "VERIFIED", "EVIDENCE_UNAVAILABLE"]) {
     const bank = { status: "NOT_VERIFIED", attempt: { status } };
-    assert.equal(bankRowAction(bank), "Check status");
+    assert.equal(bankRowAction(bank), null);
     assert.doesNotMatch(verificationStatus(bank), /^Verified$/);
   }
-  assert.equal(bankRowAction({ status: "EVIDENCE_UNAVAILABLE" }), "Check status");
+  assert.equal(bankRowAction({ status: "EVIDENCE_UNAVAILABLE" }), null);
   assert.equal(bankRowAction({ status: "FAILED" }), null);
-  const awaiting = { status: "NOT_VERIFIED", attempt: { status: "AWAITING_ACCEPTANCE" } };
+  const awaiting = { status: "NOT_VERIFIED", attempt: { id: "91", status: "AWAITING_ACCEPTANCE", verifiedAccountHolderName: "Provider Name" } };
   assert.equal(bankRowAction(awaiting), "Review verified details");
   assert.match(verificationStatus(awaiting), /Review/);
   assert.equal(bankRowAction({ status: "NOT_VERIFIED", attempt: { status: "DECLINED" } }), null);
@@ -57,9 +61,9 @@ test("saved-bank data controls every action and status badge through confirmatio
   const afterSave = dmtBankRows({ verifiedBanks: [], otherBanks: [bank] })[0];
   assert.equal(bankRowAction(afterSave), "Verify bank");
   assert.equal(dmtStatusBadge(afterSave).label, "Unverified");
-  const row = status => dmtBankRows({ otherBanks: [{ ...bank, attempt: { status } }] })[0];
+  const row = status => dmtBankRows({ otherBanks: [{ ...bank, attempt: { id: "91", status, verifiedAccountHolderName: "Provider Name" } }] })[0];
   assert.equal(dmtStatusBadge(row("SUBMITTED")).tone, "Pending");
-  assert.equal(bankRowAction(row("UNKNOWN")), "Check status");
+  assert.equal(bankRowAction(row("UNKNOWN")), null);
   assert.equal(dmtStatusBadge(row("AWAITING_ACCEPTANCE")).label, "Awaiting confirmation");
   assert.equal(bankRowAction(row("DECLINED")), null);
   assert.equal(dmtStatusBadge(row("FAILED")).tone, "Failed");
@@ -67,11 +71,34 @@ test("saved-bank data controls every action and status badge through confirmatio
   assert.equal(bankRowAction(dmtBankRows({ verifiedBanks: [bank] })[0]), "Pay now");
 });
 
-test("the review renders separate charges and never fills in an absent price or a final total", () => {
+test("an acceptance offer requires a provider name and exact attempt ID", () => {
+  const bank = { status: "NOT_VERIFIED", accountHolderName: "Entered Name" };
+  const attempt = { id: "91", status: "AWAITING_ACCEPTANCE", verifiedAccountHolderName: "Provider Name" };
+  assert.equal(verificationOffer({ ...bank, attempt }), attempt);
+  for (const invalid of [{ ...attempt, id: undefined }, { ...attempt, verifiedAccountHolderName: " " }]) {
+    assert.equal(bankRowAction({ ...bank, attempt: invalid }), null);
+    assert.equal(dmtStatusBadge({ ...bank, attempt: invalid }).label, "Details unavailable");
+  }
+});
+
+test("saved-bank rows keep distinct backend IDs even when masked account endings match", () => {
+  const rows = dmtBankRows({
+    verifiedBanks: [{ id: "101", bankName: "Example Bank", maskedAccount: "ending in 4321", accountHolderName: "Accepted Holder" }],
+    otherBanks: [{ id: "202", bankName: "Example Bank", maskedAccount: "ending in 4321", accountHolderName: "Entered Holder", status: "NOT_VERIFIED" }],
+  });
+  assert.deepEqual(rows.map(bank => bank.id), ["101", "202"]);
+  assert.equal(rows[0].accountHolderName, "Accepted Holder");
+  assert.equal(rows[1].accountHolderName, "Entered Holder");
+  assert.equal(rows.some(bank => Object.hasOwn(bank, "accountNumber")), false);
+});
+
+test("the payout review shows the principal, published charges and exact preview total only", () => {
   const review = { principalPaise: "10000", slabChargePaise: "2100", accountVerificationChargePaise: "400" };
-  assert.equal(dmtReviewCharges(review).length, 2);
+  assert.equal(dmtReviewCharges(review).length, 3);
   const first = dmtReviewCharges({ ...review, firstPayout: true });
-  assert.equal(first[2].amount, formatDmtPaise("400"));
-  assert.match(first[2].label, /first successful payout/);
+  assert.equal(first.length, 3);
+  assert.deepEqual(dmtReviewCharges({ ...review, instantChargePaise: "200", previewTotalPaise: "12300" }).map(row => row.label),
+    ["Principal", "DMT slab charge", "Instant charge", "Review total (principal + published charges)"]);
   assert.equal(dmtReviewCharges({ principalPaise: "10000" })[1].amount, "Unavailable");
+  assert.equal(dmtReviewCharges({ ...review, previewTotalPaise: undefined }).at(-1).amount, "Unavailable");
 });
