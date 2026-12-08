@@ -29,6 +29,9 @@ async function resetSubordinatePassword({ actorId, targetUserId, newPassword }) 
     if (!(await model.updatePasswordHash(connection, target.id, passwordHash))) {
       throw new Error("Password update did not affect one user");
     }
+    await model.recordAccountSecurityEvent(connection, {
+      actorId: actor.id, targetId: target.id, eventType: "admin_password_reset",
+    });
     await connection.commit();
     return { message: "User password reset successfully" };
   } catch (error) {

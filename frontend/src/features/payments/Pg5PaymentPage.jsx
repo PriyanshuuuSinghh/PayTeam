@@ -1,3 +1,4 @@
+import { getSessionTag } from "../../api/sessionState";
 import { Component, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -246,9 +247,9 @@ function PaymentWorkspace({ owner, customer }) {
   const [ratesNotice, setRatesNotice] = useState("");
   latestRates.current = { gateways, gatewayCode, settlementType, amount };
   const current = useRef(null);
-  current.current = { owner, token: localStorage.getItem("accessToken"), requestId };
+  current.current = { owner, token: getSessionTag(), requestId };
   const sameSession = session => current.current.owner === session.owner && current.current.token === session.token &&
-    localStorage.getItem("accessToken") === session.token && current.current.requestId === session.requestId;
+    getSessionTag() === session.token && current.current.requestId === session.requestId;
   function remember(next) {
     if (!key) throw new Error("Customer unavailable");
     if (next) localStorage.setItem(key, JSON.stringify(next));

@@ -10,7 +10,7 @@ import { getIdtoErrors, requestLatency } from "./platformHealth/requestLatency.j
 import { getBusinessPerformance } from "./businessPerformance/businessPerformance.js";
 import { getBusinessInsights } from "./businessPerformance/businessInsights.js";
 import { getAccountSummary } from "./businessPerformance/accountSummary.js";
-import { getAddMoneySummary } from "./analytics/analytics.service.js";
+import { getAddMoneySummary, getUnresolvedAddMoneyRequests } from "./analytics/analytics.service.js";
 
 const router = Router();
 router.use((_req, res, next) => {
@@ -52,6 +52,15 @@ router.get("/platform-health", requireActiveAdmin, (_req, res) => {
 router.get("/analytics-summary", requireActiveAdmin, async (req, res, next) => {
   try {
     const data = await getAddMoneySummary(req.query);
+    res.json(new ApiResponse(200, data));
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get("/analytics-summary/unresolved", requireActiveAdmin, async (req, res, next) => {
+  try {
+    const data = await getUnresolvedAddMoneyRequests(req.query);
     res.json(new ApiResponse(200, data));
   } catch (error) {
     next(error);

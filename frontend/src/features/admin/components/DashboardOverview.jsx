@@ -3,15 +3,11 @@ import { count, metricState } from "../../../components/workspace/format";
 import { useAdminMetric } from "../hooks/useAdminMetric";
 import { fetchAccountSummary } from "../services/adminApi";
 import { BusinessPerformance } from "./BusinessPerformance";
-import { OperationalQueues } from "./OperationalQueues";
-import { PlatformHealth } from "./PlatformHealth";
 
 export function DashboardOverview() {
   return (
     <div className="payteam-admin-glass space-y-3 rounded-2xl p-3 sm:space-y-4">
       <BusinessPerformance />
-      <OperationalQueues />
-      <PlatformHealth />
     </div>
   );
 }

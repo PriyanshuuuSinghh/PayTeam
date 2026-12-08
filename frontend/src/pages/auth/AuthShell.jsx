@@ -1,4 +1,4 @@
-import React, { useId, useState } from "react";
+import React, { useState } from "react";
 import { ArrowRight, Check, Eye, EyeOff, LockKeyhole, ShieldCheck, Wallet, Zap, ChartNoAxesCombined } from "lucide-react";
 import "./authExperience.css";
 
@@ -19,16 +19,6 @@ function WalletArtwork() {
   </div>;
 }
 
-function InsightArtwork() {
-  const id = useId();
-  return <svg className="pt-insight-art" viewBox="0 0 320 120" preserveAspectRatio="none" aria-hidden="true">
-    <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop stopColor="#1689fa" stopOpacity=".74"/><stop offset="1" stopColor="#a0d9ff" stopOpacity=".05"/></linearGradient></defs>
-    <path d="M0 111 C34 111 49 103 71 87 S108 105 132 90 S166 45 190 51 S230 79 250 53 S283 8 320 29 V120 H0Z" fill={`url(#${id})`}/>
-    <path className="pt-insight-line" pathLength="1" d="M0 111 C34 111 49 103 71 87 S108 105 132 90 S166 45 190 51 S230 79 250 53 S283 8 320 29" fill="none" stroke="#fff" strokeWidth="1.6" vectorEffect="non-scaling-stroke"/>
-    <circle cx="190" cy="51" r="5" fill="white" className="pt-insight-point"/>
-  </svg>;
-}
-
 export function AuthShell({ mode, children }) {
   return <main className="pt-auth">
     <div className="pt-shell">
@@ -41,7 +31,7 @@ export function AuthShell({ mode, children }) {
         <div className="pt-benefits">
           <article className="pt-benefit"><span className="pt-benefit-icon"><ShieldCheck size={39} strokeWidth={1.8}/></span><div><h3>Secure sign-in</h3><p>Password and verification code protect access to your account.</p></div></article>
           <article className="pt-benefit"><span className="pt-benefit-icon pt-violet"><Zap size={39} strokeWidth={1.8}/></span><div><h3>Recharge &amp; BBPS</h3><p>Mobile, DTH and bill payments, subject to service availability.</p></div></article>
-          <article className="pt-benefit pt-benefit-wide"><InsightArtwork/><span className="pt-benefit-icon"><ChartNoAxesCombined size={39} strokeWidth={1.8}/></span><div><h3>Wallet &amp; transaction insights</h3><p>Manage your wallet and track payments when available.</p></div></article>
+          <article className="pt-benefit pt-benefit-wide"><span className="pt-benefit-icon"><ChartNoAxesCombined size={39} strokeWidth={1.8}/></span><div><h3>Wallet &amp; transaction insights</h3><p>Manage your wallet and track payments when available.</p></div></article>
         </div>
         <div className="pt-visual-bottom"><span>Payment services require KYC approval and eligibility.</span></div>
       </section>

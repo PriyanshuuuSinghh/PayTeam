@@ -79,8 +79,8 @@ export function BusinessPerformance() {
   const window = currentResult.data?.window;
   const status = currentResult.failed ? "Could not load" : currentResult.loading ? "Loading…" : "Unavailable";
 
-  return <section aria-labelledby="business-performance-heading" className="admin-glass-section rounded-2xl border p-2.5 sm:p-3">
-      <div className="admin-glass-section-heading mb-2 flex flex-wrap items-center justify-between gap-2.5">
+  return <section aria-labelledby="business-performance-heading" className="admin-glass-section admin-glass-performance rounded-2xl border p-2.5 sm:p-3">
+      <div className="admin-glass-section-heading admin-glass-performance-heading mb-2 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-3">
           <span className="admin-glass-icon grid size-9 shrink-0 place-items-center rounded-[10px] text-violet-700">
             <BarChart3 aria-hidden="true" className="size-5" />
@@ -156,7 +156,7 @@ export function BusinessPerformance() {
         </form>
       )}
 
-      <div className="grid items-start gap-2.5">
+      <div className="admin-glass-performance-content grid items-start gap-2.5">
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-slate-950">Key Business Metrics</h3>
@@ -170,7 +170,7 @@ export function BusinessPerformance() {
               <button type="button" className={`font-semibold underline ${focus}`} onClick={currentResult.retry}>Retry</button>
             </p>
           )}
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="admin-glass-metrics grid gap-2.5 sm:grid-cols-2">
             <BusinessMetric title="New Customer Signups" icon={Users} accent="bg-blue-100 text-blue-800"
               value={signups ? integer.format(signups.current) : null} status={status} change={signups?.changePercent}
               freshness={currentResult}

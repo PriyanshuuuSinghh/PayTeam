@@ -1,4 +1,5 @@
 import { isDevelopmentEnvironment } from "../../config/env.js";
+import { createMobirouteOtpSender, hasMobiroutePurposeConfig } from "./mobirouteLoginSms.js";
 
 function providerConfig(type) {
   if (type !== "email" && type !== "mobile") return null;
@@ -19,18 +20,35 @@ function providerConfig(type) {
   return { endpoint: url.toString(), apiKey };
 }
 
-function validBaseUrl() {
+function validBaseUrl({ httpsOnly = false } = {}) {
   try {
     const url = new URL(process.env.AUTH_RECOVERY_BASE_URL);
-    return url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost");
+    return !url.username && !url.password && (url.protocol === "https:" ||
+      (!httpsOnly && url.protocol === "http:" && url.hostname === "localhost"));
   } catch {
     return false;
   }
 }
 
 function isConfigured(type) {
+  if (type === "mobile" && hasMobiroutePurposeConfig("recovery")) {
+    if (!validBaseUrl({ httpsOnly: true })) return false;
+    try {
+      createMobirouteOtpSender({ purpose: "recovery" });
+      return true;
+    } catch {
+      return false;
+    }
+  }
   if (type) return Boolean(providerConfig(type) && validBaseUrl());
-  return Boolean((providerConfig("email") || providerConfig("mobile")) && validBaseUrl());
+  return isConfigured("email") || isConfigured("mobile");
+}
+
+function usesDevelopmentConsole(type) {
+  if (!isDevelopmentEnvironment()) return false;
+  if (type !== "mobile") return true;
+  return !hasMobiroutePurposeConfig("recovery") &&
+    !process.env.AUTH_RECOVERY_SMS_URL?.trim() && !process.env.AUTH_RECOVERY_SMS_API_KEY?.trim();
 }
 
 async function send(type, payload) {
@@ -51,7 +69,7 @@ async function send(type, payload) {
 }
 
 async function sendPasswordReset({ destination, type, token, otp }) {
-  if (isDevelopmentEnvironment()) {
+  if (usesDevelopmentConsole(type)) {
     console.info(`[PayTeam DEVELOPMENT OTP] ${otp}`);
     return;
   }
@@ -59,6 +77,12 @@ async function sendPasswordReset({ destination, type, token, otp }) {
 
   const resetUrl = new URL("/reset-password", process.env.AUTH_RECOVERY_BASE_URL);
   resetUrl.searchParams.set("token", token);
+  if (type === "mobile" && hasMobiroutePurposeConfig("recovery")) {
+    await createMobirouteOtpSender({ purpose: "recovery" })({
+      mobile: destination, otp, resetUrl: resetUrl.toString(),
+    });
+    return;
+  }
   const message = type === "email"
     ? {
         to: destination,
@@ -69,23 +93,30 @@ async function sendPasswordReset({ destination, type, token, otp }) {
   await send(type, message);
 }
 
-async function sendPasswordChanged(account) {
-  const type = providerConfig("email") ? "email" : "mobile";
-  if (!isConfigured(type)) return;
-  const destination = type === "email" ? account.email : account.mobile;
+async function sendSecurityNotice({ type, destination, subject, text }) {
+  if (!destination || isDevelopmentEnvironment() || !providerConfig(type) || !validBaseUrl()) return;
   const message = type === "email"
-    ? {
-        to: destination,
-        subject: "Your PayTeam password was changed",
-        text: "Your PayTeam password was changed. If this was not you, contact support.",
-      }
-    : {
-        to: destination,
-        message: "Your PayTeam password was changed. If this was not you, contact support.",
-      };
+    ? { to: destination, subject, text }
+    : { to: destination, message: text };
   await send(type, message);
 }
 
-export { isConfigured, sendPasswordReset, sendPasswordChanged };
+function sendPasswordChanged(recovery) {
+  return sendSecurityNotice({
+    ...recovery,
+    subject: "Your PayTeam password was changed",
+    text: "Your PayTeam password was changed. If this was not you, contact support.",
+  });
+}
 
-export default { isConfigured, sendPasswordReset, sendPasswordChanged };
+function sendContactChanged(previous) {
+  return sendSecurityNotice({
+    ...previous,
+    subject: "Your PayTeam contact details were changed",
+    text: "A contact on your PayTeam account was changed. If this was not you, contact support.",
+  });
+}
+
+export { isConfigured, sendPasswordReset, sendPasswordChanged, sendContactChanged };
+
+export default { isConfigured, usesDevelopmentConsole, sendPasswordReset, sendPasswordChanged, sendContactChanged };

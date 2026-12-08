@@ -19,59 +19,26 @@ export const registerCustomer = async (details) => {
   return response.data;
 };
 
-const pendingProfiles = new Map();
+export const getCurrentUser = async ({ restoreSession = false } = {}) =>
+  (await api.get("/auth/me", { payteamRestoreSession: restoreSession })).data;
 
-export const getCurrentUser = async (customToken) => {
-  const token = customToken || localStorage.getItem("accessToken");
-  if (!token) return (await api.get("/auth/me")).data;
-
-  const pending = pendingProfiles.get(token);
-  if (pending) return pending;
-
-  // Share only concurrent work for the same credential. A later check still
-  // makes an authoritative request, and a new login never shares the old one.
-  const request = api.get("/auth/me", { headers: { Authorization: `Bearer ${token}` } })
-    .then(response => response.data)
-    .finally(() => pendingProfiles.delete(token));
-  pendingProfiles.set(token, request);
-  return request;
-};
-
-/**
- * Full authentication flow:
- * 1. Authenticate credentials via POST /api/auth/login
- * 2. Retrieve authoritative user & role details via GET /api/auth/me
- */
 export const authenticateWithMe = async ({ identifier, password }) => {
-  const loginRes = await api.post("/auth/login", {
-    identifier: identifier.trim(),
-    password,
-  });
-
-  if (!loginRes?.data?.success) {
-    throw new Error(loginRes?.data?.message || "Authentication failed");
+  const response = await loginUser({ identifier: identifier.trim(), password });
+  const challenge = response?.data;
+  if (!response?.success || challenge?.otpRequired !== true || !challenge.loginToken) {
+    throw new Error("Invalid login challenge");
   }
-
-  const data = loginRes.data.data;
-  if (data?.otpRequired === true) {
-    if (!data.loginToken || data.accessToken) throw new Error("Invalid login challenge");
-    return data;
-  }
-  return verifyAuthenticatedSession(data);
+  return challenge;
 };
-
-async function verifyAuthenticatedSession(data) {
-  const accessToken = data?.accessToken;
-  if (!accessToken) throw new Error("Authentication token is missing");
-  const meRes = await getCurrentUser(accessToken);
-  if (!meRes?.success || !meRes?.data?.id) throw new Error("Could not verify the authenticated account");
-  return { accessToken, user: meRes.data };
-}
 
 export const verifyLoginOtp = async ({ loginToken, otp }) => {
   const response = await api.post("/auth/login/verify-otp", { loginToken, otp });
   if (!response.data?.success) throw new Error(response.data?.message || "OTP verification failed");
-  return verifyAuthenticatedSession(response.data.data);
+};
+
+export const logoutBrowser = async () => {
+  const response = await api.post("/auth/logout");
+  if (response.status !== 204) throw new Error("Server did not confirm logout");
 };
 
 export const resendLoginOtp = async (loginToken) => {
@@ -104,6 +71,7 @@ export const changePassword = async ({ currentPassword, newPassword, confirmPass
     newPassword,
     confirmPassword,
   });
+  if (response.data?.success) window.dispatchEvent(new Event("payteam:session-invalidated"));
   return response.data;
 };
 

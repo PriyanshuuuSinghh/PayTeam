@@ -1,86 +1,49 @@
 import axios from "axios";
-import { isCurrentRequestCredential } from "./sessionState";
+import { getSessionTag, getSessionRevision } from "./sessionState";
 
-/**
- * Centralized PayTeam Axios Client
- * - Manages baseURL and default headers
- * - Automatically attaches Bearer JWT token to authorized endpoints
- * - Handles 401 Unauthorized (session expired) and 403 Forbidden responses
- */
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:3000/api",
-  headers: {
-    "Content-Type": "application/json",
-  },
+  baseURL: import.meta.env.VITE_API_BASE_URL || "/api",
+  withCredentials: true,
   timeout: 15000,
 });
 
-function hasChangedAdminCredential(config) {
-  return config?.payteamAdminCredential &&
-    !isCurrentRequestCredential(config.payteamAdminCredential, localStorage.getItem("accessToken"));
+const publicAuth = new Set([
+  "/auth/login", "/auth/login/verify-otp", "/auth/login/resend-otp",
+  "/auth/register", "/auth/forgot-password", "/auth/reset-password",
+]);
+
+api.interceptors.request.use(config => {
+  config.payteamSessionRevision = getSessionRevision();
+  if (!["get", "head", "options"].includes(config.method)) {
+    config.headers.set("X-PayTeam-Browser", "1");
+  }
+  const tag = getSessionTag();
+  if (tag && !config.payteamRestoreSession && !publicAuth.has(config.url)) {
+    config.headers.set("X-PayTeam-Session", tag);
+  }
+  return config;
+}, error => { throw error; }, { synchronous: true });
+
+function rejectStale(config) {
+  if (config?.payteamSessionRevision !== undefined && config.payteamSessionRevision !== getSessionRevision()) {
+    throw new axios.CanceledError("Browser session changed");
+  }
 }
 
-// Request Interceptor: Attach JWT Access Token
-api.interceptors.request.use(
-  (config) => {
-    const token = localStorage.getItem("accessToken");
-    if (token && !config.headers.Authorization) {
-      config.headers.Authorization = `Bearer ${token}`;
+api.interceptors.response.use(response => {
+  rejectStale(response.config);
+  return response;
+}, error => {
+  rejectStale(error.config);
+  const url = error.config?.url;
+  if (url && !publicAuth.has(url) && !["/auth/me", "/auth/logout"].includes(url)) {
+    if (error.response?.status === 401 || error.response?.data?.code === "SESSION_CHANGED") {
+      window.dispatchEvent(new Event("payteam:session-invalidated"));
+    } else if (error.response?.status === 403 && window.location.pathname.startsWith("/admin")) {
+      window.dispatchEvent(new Event("payteam:session-check"));
     }
-    if (window.location.pathname.startsWith("/admin/") && config.headers.Authorization === `Bearer ${token}` && token) {
-      config.payteamAdminCredential = config.headers.Authorization;
-    }
-    return config;
-  },
-  (error) => { throw error; },
-  { synchronous: true }
-);
-
-// Response Interceptor: Global 401 / 403 Error Handling & Session Expiry
-api.interceptors.response.use(
-  (response) => {
-    if (hasChangedAdminCredential(response.config)) throw new axios.CanceledError("Admin session changed");
-    return response;
-  },
-  (error) => {
-    if (hasChangedAdminCredential(error.config)) return Promise.reject(new axios.CanceledError("Admin session changed"));
-    const status = error.response?.status;
-    const url = error.config?.url || "";
-    const authorization = error.config?.headers?.get?.("Authorization") ?? error.config?.headers?.Authorization;
-    const current = isCurrentRequestCredential(authorization, localStorage.getItem("accessToken"));
-
-    const isPublicAuthRoute =
-      url.includes("/auth/login") ||
-      url.includes("/auth/register") ||
-      url.includes("/auth/forgot-password") ||
-      url.includes("/auth/reset-password");
-
-    // Handle token expiry / invalid token on protected endpoints
-    if (status === 401 && !isPublicAuthRoute && current) {
-      localStorage.removeItem("accessToken");
-      localStorage.removeItem("user");
-      localStorage.removeItem("adminUser");
-
-      // Redirect user to the corresponding login entry point
-      if (typeof window !== "undefined") {
-        const path = window.location.pathname;
-        if (path.startsWith("/admin")) {
-          window.location.href = "/login?session=expired";
-        } else if (!path.includes("/login")) {
-          window.location.href = "/login?session=expired";
-        }
-      }
-    }
-
-    if (status === 403) {
-      console.warn("PayTeam API 403 Forbidden:", url);
-      if (current && window.location.pathname.startsWith("/admin")) {
-        window.dispatchEvent(new Event("payteam:admin-permission-check"));
-      }
-    }
-
-    return Promise.reject(error);
   }
-);
+  return Promise.reject(error);
+});
 
 export default api;

@@ -50,6 +50,7 @@ export const ForgotPasswordPage = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [apiError, setApiError] = useState(null);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [requestMessage, setRequestMessage] = useState("");
 
   // Auto slideshow
   useEffect(() => {
@@ -71,6 +72,7 @@ export const ForgotPasswordPage = () => {
   // Handle Step 1: Request OTP
   const handleRequestOtp = async (e) => {
     e.preventDefault();
+    if (resendCooldown > 0) return;
     const cleanId = identifier.trim();
 
     if (!cleanId) {
@@ -85,13 +87,13 @@ export const ForgotPasswordPage = () => {
 
       if (res?.data?.resetToken) {
         setResetToken(res.data.resetToken);
+        setStep(2);
       }
 
-      toast.success(
-        res?.message || "Recovery code sent to your registered contact."
-      );
+      const message = res?.message || "If recovery is available, check your registered contact for instructions.";
+      setRequestMessage(message);
+      toast.info(message);
       setResendCooldown(45);
-      setStep(2);
     } catch (err) {
       const parsed = parseApiError(err);
       setApiError(parsed);
@@ -112,9 +114,13 @@ export const ForgotPasswordPage = () => {
 
       if (res?.data?.resetToken) {
         setResetToken(res.data.resetToken);
+      } else {
+        setResetToken("");
+        setOtp("");
+        setStep(1);
       }
 
-      toast.success("A fresh verification OTP has been sent.");
+      toast.info(res?.message || "If recovery is available, check your registered contact for instructions.");
       setResendCooldown(45);
     } catch (err) {
       const parsed = parseApiError(err);
@@ -138,7 +144,7 @@ export const ForgotPasswordPage = () => {
         type: "VALIDATION_ERROR",
         title: "Missing Security Token",
         message:
-          "Reset security token is missing. Please re-enter your email to get a new code.",
+          "Open the reset link from your recovery message, or request a new link.",
       };
       setApiError(err);
       toast.error(err.message);
@@ -199,15 +205,15 @@ export const ForgotPasswordPage = () => {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-3 sm:p-6 md:p-8 lg:p-12 relative overflow-hidden bg-[#f1f5fa]">
+    <div className="pt-recovery min-h-screen w-full flex items-center justify-center p-3 sm:p-6 md:p-8 lg:p-12 relative overflow-hidden bg-background">
       {/* Light animated backdrop */}
       <LightAnimatedBackground />
 
       {/* Main Container Card */}
-      <div className="relative z-10 w-full max-w-[1100px] xl:max-w-[1160px] rounded-[28px] sm:rounded-[36px] lg:rounded-[40px] shadow-[0_20px_60px_-15px_rgba(56,104,176,0.14),0_10px_30px_-10px_rgba(15,23,42,0.06)] border border-slate-200/90 backdrop-blur-md bg-white flex flex-col lg:flex-row overflow-hidden">
+      <div className="relative z-10 w-full max-w-[1100px] xl:max-w-[1160px] rounded-[28px] sm:rounded-[36px] lg:rounded-[40px] shadow-[0_20px_60px_-15px_rgba(56,104,176,0.14),0_10px_30px_-10px_rgba(15,23,42,0.06)] border border-border backdrop-blur-md bg-card flex flex-col lg:flex-row overflow-hidden">
         
         {/* Left Column: Form Flow */}
-        <div className="w-full lg:w-1/2 bg-white flex flex-col justify-center px-6 py-10 sm:px-12 sm:py-14 md:px-14 lg:py-12">
+        <div className="w-full lg:w-1/2 bg-card flex flex-col justify-center px-6 py-10 sm:px-12 sm:py-14 md:px-14 lg:py-12">
           <div className="w-full max-w-[380px] mx-auto">
             {/* Logo */}
             <div className="mb-6 flex items-center justify-between">
@@ -220,7 +226,7 @@ export const ForgotPasswordPage = () => {
               <button
                 type="button"
                 onClick={() => navigate("/login")}
-                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-500 hover:text-slate-900 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
               >
                 <ArrowLeft size={16} />
                 Back to Login
@@ -235,27 +241,28 @@ export const ForgotPasswordPage = () => {
                     <KeyRound size={13} />
                     Account Recovery
                   </div>
-                  <h1 className="text-2xl sm:text-[26px] font-black italic tracking-wide text-slate-900 uppercase font-['Outfit',sans-serif]">
+                  <h1 className="text-2xl sm:text-[26px] font-black italic tracking-wide text-foreground uppercase font-['Outfit',sans-serif]">
                     FORGOT PASSWORD
                   </h1>
-                  <p className="text-[#64748b] text-[13px] mt-1.5 leading-relaxed font-normal">
-                    Enter your registered email address or mobile number. We'll send you a 6-digit OTP to reset your password.
+                  <p className="text-muted-foreground text-[13px] mt-1.5 leading-relaxed font-normal">
+                    Enter your registered email address or mobile number to request a reset link and verification code.
                   </p>
                 </div>
 
                 <form onSubmit={handleRequestOtp} className="space-y-4">
                   {/* API Error Notification */}
                   <ErrorAlert error={apiError} onDismiss={() => setApiError(null)} />
+                  {requestMessage && <p role="status" className="text-sm text-muted-foreground">{requestMessage}</p>}
 
                   <div>
                     <label
                       htmlFor="forgot-identifier"
-                      className="block text-[13px] font-medium text-[#4b5563] mb-1.5"
+                      className="block text-[13px] font-medium text-muted-foreground mb-1.5"
                     >
                       Registered Email or Mobile Number
                     </label>
                     <div className="relative flex items-center">
-                      <div className="absolute left-3.5 text-slate-400 pointer-events-none">
+                      <div className="absolute left-3.5 text-muted-foreground pointer-events-none">
                         <Mail size={16} />
                       </div>
                       <input
@@ -264,7 +271,7 @@ export const ForgotPasswordPage = () => {
                         value={identifier}
                         onChange={(e) => setIdentifier(e.target.value)}
                         placeholder="e.g. rahul@example.com or +919876543210"
-                        className="w-full bg-[#f0f0f2] hover:bg-[#eaebee] focus:bg-white text-[#18181b] placeholder-[#a1a1aa] text-[13.5px] font-medium rounded-xl pl-10 pr-4 py-3 outline-none transition-all duration-200 border border-transparent focus:border-slate-300 focus:ring-2 focus:ring-black/5"
+                        className="w-full bg-muted hover:bg-accent focus:bg-card text-foreground placeholder:text-muted-foreground text-[13.5px] font-medium rounded-xl pl-10 pr-4 py-3 outline-none transition-all duration-200 border border-border focus:border-ring focus:ring-2 focus:ring-ring/30"
                         disabled={isLoading}
                         required
                         autoFocus
@@ -274,21 +281,21 @@ export const ForgotPasswordPage = () => {
 
                   <button
                     type="submit"
-                    disabled={isLoading}
-                    className="w-full bg-black hover:bg-neutral-800 active:scale-[0.99] text-white font-semibold text-[14px] rounded-xl py-3.5 transition-all duration-150 shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer mt-2"
+                    disabled={isLoading || resendCooldown > 0}
+                    className="w-full bg-primary hover:bg-primary/90 active:scale-[0.99] text-white font-semibold text-[14px] rounded-xl py-3.5 transition-all duration-150 shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer mt-2"
                   >
                     {isLoading ? (
                       <>
                         <Loader2 className="animate-spin" size={17} />
-                        Sending Code...
+                        Requesting recovery...
                       </>
                     ) : (
-                      "Send Recovery OTP"
+                      resendCooldown > 0 ? `Request again in ${resendCooldown}s` : "Request recovery"
                     )}
                   </button>
 
                   <div className="pt-2 text-center">
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       Remember your password?{" "}
                       <Link
                         to="/login"
@@ -310,15 +317,11 @@ export const ForgotPasswordPage = () => {
                     <ShieldCheck size={13} />
                     Identity Verification
                   </div>
-                  <h1 className="text-2xl sm:text-[26px] font-black italic tracking-wide text-slate-900 uppercase font-['Outfit',sans-serif]">
+                  <h1 className="text-2xl sm:text-[26px] font-black italic tracking-wide text-foreground uppercase font-['Outfit',sans-serif]">
                     SET NEW PASSWORD
                   </h1>
-                  <p className="text-[#64748b] text-[13px] mt-1.5 leading-relaxed font-normal">
-                    Enter the 6-digit OTP sent to{" "}
-                    <span className="font-semibold text-slate-800">
-                      {identifier || "your registered contact"}
-                    </span>
-                    .
+                  <p className="text-muted-foreground text-[13px] mt-1.5 leading-relaxed font-normal">
+                    Enter the six-digit code from your recovery message. For local development, use the code shown in the backend terminal.
                   </p>
                 </div>
 
@@ -331,15 +334,20 @@ export const ForgotPasswordPage = () => {
                     <div className="flex items-center justify-between mb-1.5">
                       <label
                         htmlFor="reset-otp"
-                        className="text-[13px] font-medium text-[#4b5563]"
+                        className="text-[13px] font-medium text-muted-foreground"
                       >
                         6-Digit Verification OTP
                       </label>
                       <button
                         type="button"
-                        onClick={handleResend}
+                        onClick={identifier ? handleResend : () => {
+                          setResetToken("");
+                          setOtp("");
+                          setStep(1);
+                          navigate("/forgot-password", { replace: true });
+                        }}
                         disabled={resendCooldown > 0 || isLoading}
-                        className="text-xs font-medium text-blue-600 hover:text-blue-700 disabled:text-slate-400 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+                        className="text-xs font-medium text-blue-600 hover:text-blue-700 disabled:text-muted-foreground disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
                       >
                         <RefreshCw
                           size={12}
@@ -347,7 +355,7 @@ export const ForgotPasswordPage = () => {
                         />
                         {resendCooldown > 0
                           ? `Resend in ${resendCooldown}s`
-                          : "Resend OTP"}
+                          : identifier ? "Request another code" : "Request a new link"}
                       </button>
                     </div>
                     <input
@@ -359,7 +367,7 @@ export const ForgotPasswordPage = () => {
                         setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
                       }
                       placeholder="• • • • • •"
-                      className="w-full bg-[#f0f0f2] hover:bg-[#eaebee] focus:bg-white text-[#18181b] tracking-widest text-center placeholder-[#a1a1aa] text-lg font-bold rounded-xl px-4 py-2.5 outline-none transition-all duration-200 border border-transparent focus:border-slate-300 focus:ring-2 focus:ring-black/5"
+                      className="w-full bg-[#f0f0f2] hover:bg-[#eaebee] focus:bg-white text-[#18181b] tracking-widest text-center placeholder-[#a1a1aa] text-lg font-bold rounded-xl px-4 py-2.5 outline-none transition-all duration-200 border border-border focus:border-ring focus:ring-2 focus:ring-ring/30"
                       disabled={isLoading}
                       required
                       autoFocus
@@ -371,7 +379,7 @@ export const ForgotPasswordPage = () => {
                     <div>
                       <label
                         htmlFor="reset-token"
-                        className="block text-[13px] font-medium text-[#4b5563] mb-1.5"
+                        className="block text-[13px] font-medium text-muted-foreground mb-1.5"
                       >
                         Reset Token (from email/SMS)
                       </label>
@@ -381,7 +389,7 @@ export const ForgotPasswordPage = () => {
                         value={resetToken}
                         onChange={(e) => setResetToken(e.target.value)}
                         placeholder="Paste reset token here"
-                        className="w-full bg-[#f0f0f2] hover:bg-[#eaebee] focus:bg-white text-[#18181b] placeholder-[#a1a1aa] text-[13px] font-mono rounded-xl px-4 py-2.5 outline-none transition-all duration-200 border border-transparent focus:border-slate-300"
+                        className="w-full bg-muted hover:bg-accent focus:bg-card text-foreground placeholder:text-muted-foreground text-[13px] font-mono rounded-xl px-4 py-2.5 outline-none transition-all duration-200 border border-transparent focus:border-slate-300"
                         required
                       />
                     </div>
@@ -391,7 +399,7 @@ export const ForgotPasswordPage = () => {
                   <div>
                     <label
                       htmlFor="new-password"
-                      className="block text-[13px] font-medium text-[#4b5563] mb-1.5"
+                      className="block text-[13px] font-medium text-muted-foreground mb-1.5"
                     >
                       New Password (Min 8 chars)
                     </label>
@@ -402,7 +410,7 @@ export const ForgotPasswordPage = () => {
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
                         placeholder="Enter new strong password"
-                        className="w-full bg-[#f0f0f2] hover:bg-[#eaebee] focus:bg-white text-[#18181b] placeholder-[#a1a1aa] text-[13.5px] font-medium rounded-xl px-4 py-3 pr-11 outline-none transition-all duration-200 border border-transparent focus:border-slate-300 focus:ring-2 focus:ring-black/5"
+                        className="w-full bg-muted hover:bg-accent focus:bg-card text-foreground placeholder:text-muted-foreground text-[13.5px] font-medium rounded-xl px-4 py-3 pr-11 outline-none transition-all duration-200 border border-border focus:border-ring focus:ring-2 focus:ring-ring/30"
                         disabled={isLoading}
                         required
                       />
@@ -421,7 +429,7 @@ export const ForgotPasswordPage = () => {
                   <div>
                     <label
                       htmlFor="confirm-password"
-                      className="block text-[13px] font-medium text-[#4b5563] mb-1.5"
+                      className="block text-[13px] font-medium text-muted-foreground mb-1.5"
                     >
                       Confirm New Password
                     </label>
@@ -432,7 +440,7 @@ export const ForgotPasswordPage = () => {
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-type new password"
-                        className="w-full bg-[#f0f0f2] hover:bg-[#eaebee] focus:bg-white text-[#18181b] placeholder-[#a1a1aa] text-[13.5px] font-medium rounded-xl px-4 py-3 pr-11 outline-none transition-all duration-200 border border-transparent focus:border-slate-300 focus:ring-2 focus:ring-black/5"
+                        className="w-full bg-muted hover:bg-accent focus:bg-card text-foreground placeholder:text-muted-foreground text-[13.5px] font-medium rounded-xl px-4 py-3 pr-11 outline-none transition-all duration-200 border border-border focus:border-ring focus:ring-2 focus:ring-ring/30"
                         disabled={isLoading}
                         required
                       />
@@ -450,7 +458,7 @@ export const ForgotPasswordPage = () => {
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full bg-black hover:bg-neutral-800 active:scale-[0.99] text-white font-semibold text-[14px] rounded-xl py-3.5 transition-all duration-150 shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer mt-2"
+                    className="w-full bg-primary hover:bg-primary/90 active:scale-[0.99] text-white font-semibold text-[14px] rounded-xl py-3.5 transition-all duration-150 shadow-md hover:shadow-lg disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer mt-2"
                   >
                     {isLoading ? (
                       <>
@@ -466,7 +474,7 @@ export const ForgotPasswordPage = () => {
                     <button
                       type="button"
                       onClick={() => setStep(1)}
-                      className="text-xs text-slate-500 hover:text-slate-800 font-medium hover:underline cursor-pointer"
+                      className="text-xs text-muted-foreground hover:text-foreground font-medium hover:underline cursor-pointer"
                     >
                       ← Change email or mobile number
                     </button>
@@ -481,17 +489,17 @@ export const ForgotPasswordPage = () => {
                 <div className="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-5 shadow-inner">
                   <CheckCircle2 size={36} />
                 </div>
-                <h1 className="text-2xl sm:text-[26px] font-black italic tracking-wide text-slate-900 uppercase font-['Outfit',sans-serif]">
+                <h1 className="text-2xl sm:text-[26px] font-black italic tracking-wide text-foreground uppercase font-['Outfit',sans-serif]">
                   PASSWORD CHANGED
                 </h1>
-                <p className="text-[#64748b] text-[13.5px] mt-2 mb-8 leading-relaxed">
+                <p className="text-muted-foreground text-[13.5px] mt-2 mb-8 leading-relaxed">
                   Your password has been successfully reset. You can now use your new credentials to sign in to your PayTeam account.
                 </p>
 
                 <button
                   type="button"
                   onClick={() => navigate("/login")}
-                  className="w-full bg-black hover:bg-neutral-800 active:scale-[0.99] text-white font-semibold text-[14px] rounded-xl py-3.5 transition-all duration-150 shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full bg-primary hover:bg-primary/90 active:scale-[0.99] text-white font-semibold text-[14px] rounded-xl py-3.5 transition-all duration-150 shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Lock size={16} />
                   Proceed to Login

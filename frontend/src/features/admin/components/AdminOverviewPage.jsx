@@ -1,5 +1,6 @@
 import { TransactionPanel } from "../../../components/workspace/DashboardPanels";
 import { AccountSummary, DashboardOverview } from "./DashboardOverview";
+import { OperationsOverview } from "./OperationsOverview";
 
 export default function AdminOverviewPage({ reports = false }) {
   if (reports) return <div className="gw-reports space-y-4">
@@ -8,5 +9,5 @@ export default function AdminOverviewPage({ reports = false }) {
     <AccountSummary />
     <TransactionPanel admin />
   </div>;
-  return <><h1 className="sr-only">PayTeam admin dashboard</h1><DashboardOverview /></>;
+  return <OperationsOverview />;
 }

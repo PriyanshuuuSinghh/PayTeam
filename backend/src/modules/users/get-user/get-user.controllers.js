@@ -23,13 +23,16 @@ function getActorId(req) {
 
 const getUsers = asyncHandler(async (req, res) => {
   const actorId = getActorId(req);
-  const { kyc_status, kycStatus, search, roleId, limit, customers, from, to } = req.query || {};
+  const { kyc_status, kycStatus, search, roleId, limit, page, pageSize, status, customers, from, to } = req.query || {};
 
   const result = await service.getUsers(actorId, {
     kycStatus: kyc_status || kycStatus,
     search,
     roleId,
     limit,
+    page,
+    pageSize,
+    status,
     customers,
     from,
     to,
@@ -37,7 +40,8 @@ const getUsers = asyncHandler(async (req, res) => {
 
   let message = "Users fetched successfully";
 
-  if (result.length === 0) {
+  const resultItems = Array.isArray(result) ? result : result.items;
+  if (resultItems.length === 0) {
     const isAdmin = req.user?.role_id === 1 || req.user?.role_slug === "AD";
 
     message = isAdmin

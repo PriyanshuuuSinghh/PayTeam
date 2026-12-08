@@ -10,6 +10,9 @@ const directory = path.dirname(filename);
 dotenv.config({ path: path.resolve(directory, '../.env') });
 const EXPECTED_DATABASE = 'payteam_kyc';
 const LOCK = 'payteam_kyc:migrations';
+// These migrations were released on separate branches with the same number.
+const ADMIN_BOOTSTRAP_MIGRATION = '014_admin_bootstrap.sql';
+const HISTORICAL_014 = new Set([ADMIN_BOOTSTRAP_MIGRATION, '014_silver_pg5_checkout_operator.sql']);
 const BASE_TABLES = [
   'roles', 'companies', 'schemes', 'users', 'user_wallets',
   'auth_password_reset_tokens', 'auth_rate_limits', 'auth_pending_registrations',
@@ -30,35 +33,17 @@ async function getMigrationFiles() {
       throw new Error(`Invalid SQL migration filename: ${name}. Expected a positive number followed by an underscore and name.`);
     }
     const number = BigInt(match[1]);
-    if (numbers.has(number)) {
-  const previous = numbers.get(number);
-
-  const legacy014 = [
-    '014_admin_bootstrap.sql',
-    '014_silver_pg5_checkout_operator.sql',
-  ];
-
-  const allowedLegacyPair =
-    number === 14n &&
-    previous !== name &&
-    legacy014.includes(previous) &&
-    legacy014.includes(name);
-
-  if (!allowedLegacyPair) {
-    throw new Error(
-      `Duplicate migration number ${number}: ${previous}, ${name}.`
-    );
-  }
-}
+    const previous = numbers.get(number);
+    if (previous && !(HISTORICAL_014.has(previous) && HISTORICAL_014.has(name))) {
+      throw new Error(`Duplicate migration number ${number}: ${previous}, ${name}.`);
+    }
     numbers.set(number, name);
     files.push({ name, number });
   }
   if (!files.length) throw new Error('No numbered SQL migrations found.');
-files.sort((left, right) =>
-  left.number === right.number
+  files.sort((left, right) => left.number === right.number
     ? left.name.localeCompare(right.name)
-    : left.number < right.number ? -1 : 1
-);
+    : left.number < right.number ? -1 : 1);
   return Promise.all(files.map(async ({ name, number }) => {
     const sql = await fs.readFile(path.join(folder, name), 'utf8');
     // Normalize CRLF so Windows checkout does not change the checksum.
@@ -67,7 +52,7 @@ files.sort((left, right) =>
   }));
 }
 
-function getPendingMigrations(files, records) {
+function getPendingMigrations(files, records, existingTables) {
   const filesByName = new Map(files.map(file => [file.name, file]));
   const missing = records.filter(record => !filesByName.has(record.migration));
   if (missing.length) {
@@ -87,7 +72,12 @@ function getPendingMigrations(files, records) {
   }
 
   const pending = files.filter(file => !applied.has(file.name));
-  const outOfOrder = pending.find(file => file.number < latestApplied);
+  // Admin bootstrap creates and initializes its own table from the current
+  // users. Later migrations do not depend on that table or alter it.
+  if (pending.some(file => file.name === ADMIN_BOOTSTRAP_MIGRATION) && existingTables.has('admin_bootstrap')) {
+    throw new Error('Admin bootstrap table exists without its migration record. Inspect the schema and migration history before retrying.');
+  }
+  const outOfOrder = pending.find(file => file.number < latestApplied && file.name !== ADMIN_BOOTSTRAP_MIGRATION);
   if (outOfOrder) {
     throw new Error(`Out-of-order pending migration: ${outOfOrder.name}. New migrations must follow the applied history.`);
   }
@@ -149,7 +139,7 @@ async function runMigrations() {
     if (!records.length && existing.size) {
       throw new Error('Untracked application tables exist. Stop: inspect partial migrations or use a new empty database.');
     }
-    const pending = getPendingMigrations(files, records);
+    const pending = getPendingMigrations(files, records, existing);
     if (records.length && (BASE_TABLES.some(name => !existing.has(name)) || existing.has('role_hierarchy'))) {
       throw new Error('Baseline tables are missing or the old role hierarchy remains. Inspect schema drift.');
     }
@@ -175,5 +165,5 @@ async function runMigrations() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === filename) await runMigrations();
-export { runMigrations };
+export { getPendingMigrations, runMigrations };
 export default { runMigrations };

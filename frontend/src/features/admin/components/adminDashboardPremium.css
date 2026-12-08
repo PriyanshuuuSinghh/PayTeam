@@ -1,104 +1,29 @@
-/* Admin dashboard only. The existing customer optical-glass values are mirrored
-   here deliberately: no shared customer CSS or other admin page is restyled.
-   The root matches only the admin overview, not reports or internal routes. */
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) {
-  --ad-ink: #0b1532;
-  --ad-muted: #273c5e;
-  --ad-accent: #0755d9;
-  --ad-rim: rgb(255 255 255 / 88%);
-  --ad-inner: rgb(232 241 255 / 45%);
-  --ad-card: rgb(227 237 255 / 33%);
+/* Optical surfaces for the Dashboard content. The workspace owns the shell. */
+.gw-admin-shell .gw-overview > .payteam-admin-glass {
+  --ad-ink: var(--payteam-text);
+  --ad-muted: var(--payteam-muted);
+  --ad-accent: var(--payteam-link);
+  --ad-rim: var(--payteam-panel-rim);
   --ad-track: rgb(139 161 200 / 31%);
   --ad-gap: clamp(10px, 1vw, 16px);
-  --ad-panel: radial-gradient(ellipse at 0% 0%, #ffffffa3, transparent 42%), radial-gradient(ellipse at 100% 100%, #ffffff91, transparent 37%), radial-gradient(ellipse at 87% 28%, #c4d5f266, transparent 75%), linear-gradient(148deg, #f6faff55, #dce7fb30 38%, #c4d3ef38 72%, #edf6ff4d), var(--ad-card);
-  --ad-raised: radial-gradient(ellipse at 10% 0%, #fff, transparent 62%), radial-gradient(ellipse at 100% 100%, #f7fcffca, transparent 43%), linear-gradient(155deg, #f0f6ff85, #a6bfe45c 80%, #f2f9ff9c), var(--ad-inner);
-  --ad-depth: inset 0 1px 1px #fff, inset 1px 0 2px #ffffffcc, inset -1px -1px 2px #ffffffdf, inset 0 -6px 16px #eaf5ff70, 0 2px 4px #294b7f20, 0 10px 19px #294b7f37;
-  --ad-tile-depth: inset 0 1px 1px #fff, inset 0 -2px 6px #ffffffc5, 0 3px 5px #294b7f24, 0 8px 13px #294b7f45;
+  --ad-panel: var(--payteam-panel);
+  --ad-raised: var(--payteam-raised);
+  --ad-depth: var(--payteam-panel-shadow);
+  --ad-tile-depth: var(--payteam-raised-shadow);
   --ad-primary: radial-gradient(ellipse at 0% -32%, #7beeff, transparent 54%), radial-gradient(ellipse at 97% 1%, #269aff80, transparent 42%), linear-gradient(119deg, #009efc, #0754e2 30%, #0038b4 62%, #05349f);
   --ad-primary-depth: inset 0 1px 2px #f1fbfff2, inset 0 -2px 8px #72e9ff8c, 0 5px 13px #1649b155;
-  --ink: var(--ad-ink);
-  --muted: var(--ad-muted);
-  --line: var(--ad-rim);
-  --sheet: #eaf1ff;
-  --tint: #ffffff37;
-  --grid: rgb(96 124 174 / 19%);
-  --glass: var(--ad-panel);
-  --button: radial-gradient(ellipse at 16% 0%, #fff9, transparent 62%), linear-gradient(145deg, #f6faff98, #d4e2fb60);
-  --shadow: inset 0 1px 2px #fff, inset 0 -2px 5px #eaf5ffa8, 0 6px 14px #294b7f40;
-  --admin-header-height: clamp(68px, 8vh, 86px);
-  background: radial-gradient(ellipse at 28% -12%, #f4f8ff, transparent 48%), radial-gradient(ellipse at 94% 8%, #8ea8d1, transparent 45%), radial-gradient(ellipse at 6% 75%, #dceaff, transparent 43%), radial-gradient(ellipse at 64% 115%, #819ecb, transparent 43%), linear-gradient(112deg, #9aafd1, #c6d5ef 24%, #a8bde0 46%, #dce7fa 59%, #a0b5d7 83%, #bbcee8);
   font-variant-numeric: tabular-nums;
   color: var(--ad-ink);
 }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"] {
-  --ad-ink: #eff5ff;
-  --ad-muted: #b9c9e6;
-  --ad-accent: #a5caff;
+.gw-admin-shell[data-theme="dark"] .gw-overview > .payteam-admin-glass {
   --ad-rim: #a6c8ff52;
-  --ad-inner: #8da8d822;
-  --ad-card: #25395890;
   --ad-track: #92abd140;
   --ad-panel: radial-gradient(ellipse at 0% 0%, #b6d5ff24, transparent 65%), linear-gradient(145deg, #30476b9c, #1c3052b0);
   --ad-raised: linear-gradient(145deg, #526e96aa, #263d60cc);
   --ad-depth: inset 0 1px 2px #c1d9ff55, 0 6px 15px #07132666;
   --ad-tile-depth: var(--ad-depth);
-  --admin-text: var(--ad-ink);
-  --admin-muted: var(--ad-muted);
-  --admin-link: var(--ad-accent);
-  --admin-rim: var(--ad-rim);
-  --admin-field: #22344f;
-  --admin-surface: #30496b;
-  --admin-hover: #405c83;
-  --sheet: #22344f;
-  --tint: #8da8d822;
-  --grid: #a0b9df32;
-  --button: linear-gradient(145deg, #6c8bb044, #1e365b88);
-  --shadow: var(--ad-depth);
-  background: radial-gradient(ellipse at 21% 0%, #3d5578, transparent 49%), radial-gradient(ellipse at 97% 72%, #1c4074, transparent 45%), linear-gradient(130deg, #16273e, #0c172a 58%, #223d60);
 }
-/* Match the full-width customer header, with the original admin controls. */
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(10px, 1.4vw, 22px);
-  padding: 0 clamp(14px, 1.7vw, 28px);
-  background: linear-gradient(128deg, #ecf4ff60, #c7d9f533 52%, #e2eeff55);
-  border-bottom: 1px solid var(--ad-rim);
-}
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"] > .gw-header { background: linear-gradient(145deg, #879fc32e, #142a4b50); }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-brand { display: flex; grid-column: 1; min-width: 0; gap: 9px; justify-self: start; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-brand > span:last-child { min-width: 0; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-brand small { display: block; overflow: hidden; text-overflow: ellipsis; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-search { grid-column: 2; width: 100%; max-width: 780px; margin: 0; justify-self: center; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-actions { grid-column: 3; margin: 0; justify-self: end; gap: clamp(8px, 1vw, 18px); }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-sidebar {
-  grid-row: 2;
-  min-height: 0;
-  padding: var(--ad-gap) 8px 14px;
-  background: linear-gradient(90deg, #ffffff07, #ffffff24 95%, #ffffff40);
-  border-inline-end: 1px solid var(--ad-rim);
-}
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"] > .gw-sidebar { background: linear-gradient(90deg, #879fc311, #142a4b22); }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .gw-admin-sidebar-top { flex: 0 0 auto; justify-content: flex-end; min-height: 32px; margin-bottom: 7px; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .gw-admin-sidebar-top .gw-brand { display: none; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass).gw-compact .gw-admin-sidebar-top { justify-content: center; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .gw-admin-nav { gap: 6px; scrollbar-color: #7892bd80 transparent; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .gw-admin-nav-group + .gw-admin-nav-group { border-color: var(--grid); }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) nav a[aria-current] .gw-nav-icon { color: var(--ad-accent); }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .gw-orb { animation: none; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-main {
-  grid-row: 2;
-  padding: clamp(14px, 1.7vw, 26px);
-  background: radial-gradient(ellipse at 82% 60%, #658cc345, transparent 72%), radial-gradient(ellipse at 10% 0%, #8ba9d34a, transparent 55%), linear-gradient(140deg, #9cb4dd31, #7897c835 70%, #c1d4f458);
-  box-shadow: inset 3px 5px 16px #6d8cc12b;
-}
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"] > .gw-main { background: linear-gradient(145deg, #12233c55, #2a466755); }
-/* Keep a deliberate, compact separation between the fixed header and dashboard panel. */
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-main { padding-top: 20px; }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-main > .gw-overview { width: 100%; max-width: 1280px; margin-inline: auto; min-width: 0; }
+.gw-admin-shell > .gw-main > .gw-overview:has(> .payteam-admin-glass) { width: 100%; max-width: 1280px; margin-inline: auto; min-width: 0; }
 /* Drop the old silver outer slab. Existing section/cards supply the glass depth. */
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .gw-overview > .payteam-admin-glass {
   display: grid;
@@ -184,7 +109,6 @@
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .admin-glass-chart-fill { background: linear-gradient(90deg, #0754e2, #04c8fa); box-shadow: inset 0 1px 1px #ffffffba; }
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .admin-glass-sparkline { color: var(--ad-accent); }
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass input[type="date"] { background: var(--ad-raised); border-color: var(--ad-rim); color: var(--ad-ink); }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) :focus-visible { outline-color: var(--ad-accent); }
 /* Layout follows the existing DOM and reading order, with no data or actions moved. */
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) section[aria-labelledby="business-performance-heading"] > .grid { grid-template-columns: minmax(0, 1fr); gap: var(--ad-gap); }
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .grid:has(> .admin-glass-tile) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: var(--ad-gap); align-items: stretch; }
@@ -196,22 +120,7 @@
   .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass :is(.gw-chip, .admin-glass-control, .admin-glass-selected):not(:disabled) { transition: transform .16s ease, opacity .16s ease; }
   .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass :is(.gw-chip, .admin-glass-control, .admin-glass-selected):not(:disabled):hover { transform: translateY(-1px); }
 }
-@media (max-width: 900px) {
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header { grid-template-columns: auto minmax(0, 1fr) minmax(0, 2fr) auto; gap: 9px; padding-inline: 12px; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-menu { grid-column: 1; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-brand { grid-column: 2; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-search { grid-column: 3; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-actions { grid-column: 4; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-main { grid-column: 1; padding: 10px; }
-}
 @media (max-width: 650px) {
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) { --admin-header-height: auto; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header { height: auto; min-height: 0; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto; gap: 7px; padding: 9px 12px; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-menu { grid-column: 1; grid-row: 1; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-brand { grid-column: 2; grid-row: 1; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-actions { grid-column: 3; grid-row: 1; gap: 6px; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-search { grid-column: 1 / -1; grid-row: 2; height: 38px; max-width: none; justify-content: initial; }
-  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-header .gw-search :is(.gw-orb,span) { display: block; }
   .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .admin-glass-section { border-radius: 18px; padding: 12px; }
   .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .admin-glass-card { border-radius: 16px; }
 }
@@ -225,4 +134,45 @@
   }
   .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .admin-glass-wallet { background: #0648b5; }
   .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .admin-glass-wallet::before { display: none; }
+}
+
+/* Prominent paired headline metrics in the Business Performance overview. */
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .grid:has(> .admin-glass-tile) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .grid:has(> .admin-glass-tile) > .admin-glass-tile {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;
+  align-content: center;
+  align-items: center;
+  column-gap: 14px;
+  min-height: 150px;
+  padding: 20px;
+}
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .grid:has(> .admin-glass-tile) > .admin-glass-tile > .admin-glass-icon {
+  grid-column: 1;
+  grid-row: 1 / span 3;
+  width: 52px;
+  height: 52px;
+  margin: 0;
+}
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .grid:has(> .admin-glass-tile) > .admin-glass-tile > h4,
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .grid:has(> .admin-glass-tile) > .admin-glass-tile > p {
+  grid-column: 2;
+}
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .grid:has(> .admin-glass-tile) > .admin-glass-tile > p:nth-of-type(1) {
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  line-height: 1.25;
+}
+@media (max-width: 520px) {
+  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .grid:has(> .admin-glass-tile) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) .payteam-admin-glass .grid:has(> .admin-glass-tile) > .admin-glass-tile {
+    min-height: 118px;
+    padding: 16px;
+  }
 }

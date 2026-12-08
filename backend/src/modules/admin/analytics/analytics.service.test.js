@@ -7,6 +7,7 @@ import {
   dayIndexForDate,
   getAddMoneySummary,
   getAnalyticsWindow,
+  getUnresolvedAddMoneyRequests,
   istDayIndex,
   summarizeDaily,
 } from "./analytics.service.js";
@@ -86,6 +87,9 @@ test("SQL groups the same cohort by IST initiation date with every persisted sta
   assert.equal(result.daily.length, 7);
   assert.equal(result.daily[0].date, "2026-11-21");
   assert.equal(result.daily[6].date, "2026-11-27");
+  assert.deepEqual(result.gatewayPerformance, [
+    { code: "SILVER_PG_5", name: "Silver PG 5", totals: result.totals },
+  ]);
 });
 
 test("unknown persisted outcomes cannot silently leave chart totals unreconciled", async () => {
@@ -115,6 +119,7 @@ test("fills missing days with zeros and derives totals from the same buckets", a
   });
 
   assert.equal(result.daily.length, 7);
+  assert.deepEqual(result.gatewayPerformance[0].totals, result.totals);
   // 22 and 23 Nov had no activity.
   assert.deepEqual(result.daily[1], {
     date: "2026-11-22",
@@ -237,4 +242,77 @@ test("invalid ranges and unsupported operator filters fail before any SQL execut
   }
   await assert.rejects(getAddMoneySummary({ operator: "unknown" }, { now }), { statusCode: 400 });
   assert.equal(execute.mock.callCount(), 0);
+});
+
+test("Today uses matched IST cutoffs, includes the partial hour and keeps its baseline outside the totals", async (t) => {
+  const reportTime = Date.parse("2026-11-27T08:45:20.450Z") / 1000;
+  const start = Date.parse("2026-11-26T18:30:00Z") / 1000;
+  const firstHour = dayIndexForDate("2026-11-27") * 24;
+  const row = (hour, values) => ({ ...groupedRow(null, values), hour_index: hour });
+  const oldest = start + 13 * 3600;
+  const execute = t.mock.method(pool, "execute", async () => [[
+    row(firstHour - 11, { requestCount: 1, successfulCount: 1, successfulVolumePaise: "140001" }),
+    row(firstHour + 13, { requestCount: 3, successfulCount: 1, failedCount: 1, unresolvedCount: 1,
+      successfulVolumePaise: "90001" }),
+    row(firstHour + 14, { requestCount: 2, successfulCount: 1, reversedCount: 1, successfulVolumePaise: "70002" }),
+  ].map(item => ({ ...item, oldest_unresolved: item.hour_index === firstHour + 13 ? oldest : null }))]);
+  const result = await getAddMoneySummary({ period: "today" }, { now: reportTime });
+  const [sql, bounds] = execute.mock.calls[0].arguments;
+  assert.match(sql, /FLOOR\(\(UNIX_TIMESTAMP\(initiated_at\) \+ 19800\) \/ 3600\) AS hour_index/);
+  assert.deepEqual(bounds, [start, reportTime, start - 86400, reportTime - 86400]);
+  assert.equal(result.window.startDate, "2026-11-27");
+  assert.equal(result.window.endDate, "2026-11-27");
+  assert.equal(result.asOf, "2026-11-27T08:45:20.450Z");
+  assert.deepEqual(result.comparison, { basis: "latest-status-matched-request-cohorts",
+    yesterdayCutoff: "2026-11-26T08:45:20.450Z", yesterdaySuccessfulVolumePaise: "140001" });
+  assert.equal(result.hourly.length, 15);
+  assert.equal(result.hourly[14].hour, 14);
+  assert.equal(result.hourly[14].successfulVolumePaise, "70002");
+  assert.deepEqual(summarizeDaily(result.hourly), result.totals);
+  assert.deepEqual(summarizeDaily(result.daily), result.totals);
+  assert.deepEqual(result.gatewayPerformance[0].totals, result.totals);
+  assert.equal(result.totals.topUpRequests, 5);
+  assert.equal(result.totals.successRate, 40);
+  assert.equal(result.totals.successfulVolumePaise, "160003");
+  assert.equal(result.oldestUnresolvedAt, "2026-11-27T07:30:00.000Z");
+});
+
+test("Today rolls from its final hour to a new midnight view", async (t) => {
+  const execute = t.mock.method(pool, "execute", async () => [[]]);
+  const midnight = Date.parse("2026-11-27T18:30:00.000Z") / 1000;
+  const before = await getAddMoneySummary({ period: "today" }, { now: midnight - 0.001 });
+  const at = await getAddMoneySummary({ period: "today" }, { now: midnight });
+  assert.equal(before.hourly.at(-1).hour, 23);
+  assert.equal(before.window.startDate, "2026-11-27");
+  assert.deepEqual(at.hourly.map(bucket => bucket.hour), [0]);
+  assert.equal(at.window.startDate, "2026-11-28");
+  assert.deepEqual(execute.mock.calls[1].arguments[1], [midnight, midnight, midnight - 86400, midnight - 86400]);
+  assert.equal(at.comparison.yesterdaySuccessfulVolumePaise, "0");
+});
+
+test("custom summary and unresolved pagination share the same request window and cutoff", async (t) => {
+  const execute = t.mock.method(pool, "execute", async () => [[]]);
+  const range = { startDate: "2026-11-26", endDate: "2026-11-27" };
+  const result = await getAddMoneySummary({ period: "custom", ...range }, { now });
+  assert.equal(result.daily.length, 2);
+  assert.equal(result.hourly, undefined);
+  assert.equal(result.comparison, undefined);
+  execute.mock.mockImplementation(async () => [Array.from({ length: 21 }, (_, index) => ({
+    request_id: `fixture-${index}`, status: "PENDING", initiated_epoch: now - 100,
+  }))]);
+  const list = await getUnresolvedAddMoneyRequests({ ...range, asOf: result.asOf, page: "2" }, { now });
+  const [sql, bounds] = execute.mock.calls[1].arguments;
+  assert.match(sql, /gateway_code = 'SILVER_PG_5'/);
+  assert.match(sql, /event.reason = 'PG5_ORDER_CREATED'/);
+  assert.match(sql, /status IN \('INITIATED', 'PENDING'\)/);
+  assert.match(sql, /ORDER BY initiated_at ASC, id ASC\s+LIMIT 21 OFFSET 20/);
+  assert.deepEqual(bounds, execute.mock.calls[0].arguments[1]);
+  assert.equal(list.page, 2);
+  assert.equal(list.hasMore, true);
+  assert.equal(list.requests.length, 20);
+  assert.equal(list.requests[0].initiatedAt, "2026-11-27T08:28:20.000Z");
+  for (const input of [{ page: "0" }, { asOf: "not-a-date" }, { asOf: "2026-11-27T08:30:01.000Z" }]) {
+    await assert.rejects(getUnresolvedAddMoneyRequests({ ...range, asOf: result.asOf, ...input }, { now }), { statusCode: 400 });
+  }
+  assert.equal(execute.mock.callCount(), 2);
 });

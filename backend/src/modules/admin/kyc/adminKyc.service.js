@@ -201,6 +201,26 @@ async function getKycApplicationDetails(caseId) {
 /**
  * Generate temporary secure access to an admin KYC document.
  */
+async function getUserSelfieDocumentAccess(userId) {
+  const parsedUserId = parsePositiveId(userId, "user ID");
+  const application = await adminKycModel.findLatestKycCaseByUserId(parsedUserId);
+
+  if (!application) return null;
+
+  const media = await adminKycModel.findMediaDetailsByCaseId(application.case_id);
+  const selfies = media.filter((asset) =>
+    asset.asset_type === "selfie" &&
+    ["uploaded", "verified"].includes(asset.status) &&
+    ["image/jpeg", "image/png", "image/webp"].includes(asset.mime_type)
+  );
+
+  // Do not guess which upload is the profile photo if the case has
+  // multiple active selfie assets.
+  if (selfies.length !== 1) return null;
+
+  return getKycDocumentAccess(application.case_id, selfies[0].id);
+}
+
 async function getKycDocumentAccess(caseId, assetId) {
   const parsedCaseId = parsePositiveId(caseId, "KYC case ID");
   const parsedAssetId = parsePositiveId(assetId, "document ID");
@@ -507,6 +527,7 @@ const adminKycService = {
   getKycApplications,
   getKycApplicationDetails,
   getKycDocumentAccess,
+  getUserSelfieDocumentAccess,
   approveKycApplication,
   rejectKycApplication
 };
@@ -515,6 +536,7 @@ export {
   getKycApplications,
   getKycApplicationDetails,
   getKycDocumentAccess,
+  getUserSelfieDocumentAccess,
   approveKycApplication,
   rejectKycApplication
 };

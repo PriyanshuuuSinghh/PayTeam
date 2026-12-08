@@ -16,7 +16,7 @@ import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
 
-const { environment } = getAppConfig();
+getAppConfig();
 const app = express();
 
 app.use(measureApiLatency);
@@ -30,26 +30,11 @@ app.use(
         .map((item) => item.trim())
         .filter(Boolean);
 
-      if (!origin) {
-        return callback(null, true);
-      }
-
-      if (allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-
-      // In development, allow any localhost or 127.0.0.1 port (e.g. 5173, 5174, 5175, etc.)
-      if (
-        environment === "development" &&
-        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-      ) {
-        return callback(null, true);
-      }
-
-      return callback(null, false);
+      return callback(null, Boolean(origin) && allowedOrigins.includes(origin));
     },
+    credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-KYC-Consent-Version"],
+    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-KYC-Consent-Version", "X-PayTeam-Browser", "X-PayTeam-Session"],
   }),
 );
 
@@ -63,6 +48,7 @@ app.use("/api/kyc", kycRoutes);
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
+// Explicit opt-in. Provider initiation has its own separate readiness checks.
 // Callback receipt is an untrusted notification, never proof of payment.
 // The configured endpoint is independent of customer JWT and new checkout.
 app.use("/api/payments/callbacks", createPg1CallbackRouter());

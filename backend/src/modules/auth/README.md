@@ -65,26 +65,44 @@ The exact request-body fields and response formats should be confirmed against t
 1. The client sends login credentials to `/api/auth/login`.
 2. The request is validated.
 3. The authentication service verifies the user and password.
-4. The API issues a JWT after successful authentication.
+4. The API verifies the login OTP against the current credentials. PayTeam's frontend receives a browser session cookie. Non-browser API clients such as Postman and local PowerShell scripts receive the existing Bearer JWT.
 5. The client uses the token to access protected endpoints.
 
 ### Protected Route Flow
 
 1. The client sends a request with a Bearer token.
 2. Authentication middleware verifies the JWT.
-3. The middleware checks the associated user's status.
+3. The middleware checks active account status and matches the JWT's numeric `ver` claim to `users.token_version`. Admin guards also retain their live role checks.
 4. If authentication succeeds, the request continues to the protected route.
-5. Missing, invalid, or expired tokens are rejected.
+5. Missing, invalid, expired, or revoked tokens are rejected.
+
+When deploying this change, all existing access tokens without `ver` receive HTTP 401, including for accounts still on version zero. Clients must sign in again. Roll out all API instances together so older instances cannot continue accepting revoked credentials.
+
+Authenticated password changes, public resets, and administrator resets update the password hash and increment the credential version in one transaction. A failed transaction preserves both values. Both browser sessions and Bearer JWTs enforce this version.
+
+### Browser sessions
+
+- The customer and admin login aliases use the shared OTP screen. Browser OTP completion sends `X-PayTeam-Browser: 1` and receives an opaque cookie with no Bearer token in the response. Header-based API clients continue to complete OTP without browser headers or a cookie.
+- The browser restores the session using `GET /api/auth/me`. That response includes an expiry and a session tag. The tag is a request binding, not an authentication credential. The frontend keeps it and the required profile fields in memory. Requests for a prior session are discarded when the account switches.
+- Redis stores the user ID, credential version, tag, and expiry under a SHA-256 hash of the opaque cookie secret. The record and cookie expire after one hour without rolling renewal. All API replicas must use the same trusted Redis namespace. Redis outages fail closed. If restoring Redis from backup or failing over to stale data, use a fresh session namespace before reopening traffic to avoid reviving deleted sessions.
+- `POST /api/auth/logout` checks the browser origin and session tag, deletes that session, and expires the cookie. Other devices keep their sessions. The UI reports an error if it cannot confirm the response.
+- The host-only cookie uses `HttpOnly` and `SameSite=Lax`. Production uses the `Secure` `__Host-payteam_session` cookie, which requires `Path=/`. Set `BROWSER_SESSION_SECURE=true` in other HTTPS environments. Local HTTP development uses `payteam_session` scoped to `/api`. Cookie-authenticated writes require the browser header, an exact approved Origin, and the tag for the current session. Browser OTP completion also checks the origin and browser header before issuing a cookie.
+- Run Vite at `http://localhost:5173` and the API at `http://localhost:3000`. Vite proxies `/api` in development. For deployment, configure the frontend host to proxy `/api` and list the exact HTTPS browser origin in `CORS_ORIGINS`. Same-site separate frontend and API origins also require explicit credentialed CORS and a matching `VITE_API_BASE_URL`. Cross-site SPA/API hosting is unsupported. Verify the proxy forwards the original Origin, preserves Set-Cookie, and does not cache authenticated API responses. Keep the PG5 return on the frontend's invoice route. Existing provider activation and OTP delivery gates still apply.
+- On rollout, all users with only the old storage-based browser session must sign in again. The app removes legacy credential and profile keys from both storage areas on startup. Any still-valid S01-versioned Bearer tokens issued before S02 remain usable as API credentials until expiry or a credential version change. Coordinate frontend and backend rollout so old clients cannot continue using the browser token storage flow.
 
 ### Password Recovery Flow
 
 1. The client requests password recovery.
-2. The API initiates the reset-token workflow.
-3. A hash of the reset token is stored in the database.
-4. A valid reset token is used to authorize a password reset.
-5. The token's expiry and usage state are checked.
+2. Issuance requires an active account and a verified destination for the requested channel. The public response stays generic when either check fails.
+3. The API stores the token and OTP as hashes. The token row binds the recovery channel, a keyed hash of the verified destination, and the current account version.
+4. The API locks the account row and rechecks activity, the verified destination, the version, OTP, expiry, and usage before changing the password.
+5. Each successful password write increments the account version and invalidates all remaining recovery credentials in the same transaction.
 
-The exact token-delivery mechanism should be documented after confirming the current implementation.
+Admin contact edits only clear verification for contacts whose normalized values changed. A contact change invalidates outstanding recovery credentials and advances the account version, which also invalidates pending login OTP challenges, Bearer tokens, and browser sessions. Successful contact edits and administrator password resets are recorded as append-only events with actor, target, outcome, and time. A configured recovery delivery channel can send a best-effort notice to the previous verified contact after commit.
+
+There is currently no mounted reverification flow for replacement contacts or recent-authentication control for these privileged edits. KYC OTP is separate. The existing administrator-set password flow remains until a user-controlled recovery workflow is approved.
+
+Deploy migration `017_account_security.sql` before the S06 API. This migration revokes pre-S06 reset links, so users must request a fresh link. In-flight pre-S06 login OTP challenges must also restart. The checked-in migration runner currently stops on the two pre-existing `014` filenames. Resolve that history separately before release. The opt-in MySQL test exercises the unchanged migration SQL on disposable schemas when the runner reports that conflict.
 
 ## 6. Implemented Functionality
 

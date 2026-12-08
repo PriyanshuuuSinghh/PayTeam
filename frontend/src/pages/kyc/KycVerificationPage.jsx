@@ -16,6 +16,7 @@ import {
 import { toast } from "sonner";
 import { parseApiError } from "../../utils/errorHandler";
 import { isAdminRole } from "../../constants/roles";
+import { useAuth } from "../../context/AuthContext";
 import { getCurrentUser } from "../../api/auth.api";
 import api from "../../api/axios";
 
@@ -120,13 +121,7 @@ export function KycVerificationPage() {
     try { if (popup && !popup.closed) popup.close(); } catch { /* Cross-origin window may be detached. */ }
   }, []);
 
-  const storedUser = (() => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      return null;
-    }
-  })();
+  const { user: storedUser, updateUser, logout } = useAuth();
 
   const [currentStep, setCurrentStep] = useState(
     1
@@ -158,6 +153,7 @@ export function KycVerificationPage() {
 
   // Step 1 OTP sub-phase states
   const [step1OtpPhase, setStep1OtpPhase] = useState(false);
+  const [step1OtpMode, setStep1OtpMode] = useState(null);
   const [step1OtpValue, setStep1OtpValue] = useState(["", "", "", "", "", ""]);
   const [step1OtpTimer, setStep1OtpTimer] = useState(0);
   const [isRequestingStep1Otp, setIsRequestingStep1Otp] = useState(false);
@@ -275,16 +271,7 @@ export function KycVerificationPage() {
       aadhaarMasked: formattedMasked,
     }));
 
-    if (finalName) {
-      try {
-        const stored = JSON.parse(localStorage.getItem("user") || "{}");
-        stored.name = finalName;
-        localStorage.setItem("user", JSON.stringify(stored));
-        window.dispatchEvent(new CustomEvent("payteam:user_updated", { detail: stored }));
-      } catch (e) {
-        console.error("Failed to update user in localStorage", e);
-      }
-    }
+    if (finalName) updateUser({ name: finalName });
 
     setAadhaarVerifiedData({
       verifiedName: finalName || "Verified User",
@@ -293,7 +280,7 @@ export function KycVerificationPage() {
     });
 
     return finalName;
-  }, [storedUser?.id]);
+  }, [updateUser]);
 
   // Polling cleanup helper
   const stopAadhaarPolling = useCallback(() => {
@@ -591,16 +578,7 @@ export function KycVerificationPage() {
       }));
       setIsRestartFlow(true);
       if (restartFlagKey) localStorage.setItem(restartFlagKey, "true");
-      try {
-        const user = JSON.parse(localStorage.getItem("user") || "null");
-        if (user) {
-          user.kyc = { ...(user.kyc || {}), status: "pending", currentStep: 5 };
-          localStorage.setItem("user", JSON.stringify(user));
-          window.dispatchEvent(new CustomEvent("payteam:user_updated", { detail: user }));
-        }
-      } catch {
-        // The next server check remains the source of truth.
-      }
+      updateUser({ kyc: { ...storedUser?.kyc, status: "pending", currentStep: 5 } });
       toast.success("KYC reopened. Please upload all three fresh media files.");
       window.scrollTo({ top: 0, behavior: "smooth" });
       handleRefreshStatus();
@@ -628,12 +606,11 @@ export function KycVerificationPage() {
     setIsRequestingStep1Otp(true);
     setStep1OtpError("");
     try {
-      await requestBasicDetailsOtp();
+      const response = await requestBasicDetailsOtp();
+      setStep1OtpMode(response.data?.deliveryMode ?? null);
       setStep1OtpTimer(60);
       setStep1OtpValue(["", "", "", "", "", ""]);
-      toast.success(
-        "OTP sent! In development mode the OTP is printed in the backend server console."
-      );
+      toast.info(response.message || "Verification code requested.");
     } catch (err) {
       const parsed = parseApiError(err);
       if (parsed.type === "RATE_LIMIT") {
@@ -941,16 +918,19 @@ export function KycVerificationPage() {
           shopAddress: formData.shopAddress || formData.address,
         });
 
-        toast.success("Basic details saved. Enter the verification code to complete Step 1.");
+        toast.success("Basic details saved.");
         setStep1OtpPhase(true);
+        setStep1OtpMode(null);
+        setStep1OtpTimer(0);
         setStep1OtpValue(["", "", "", "", "", ""]);
         setStep1OtpError("");
         window.scrollTo({ top: 0, behavior: "smooth" });
 
         try {
-          await requestBasicDetailsOtp();
+          const response = await requestBasicDetailsOtp();
+          setStep1OtpMode(response.data?.deliveryMode ?? null);
           setStep1OtpTimer(60);
-          toast.info("A verification code has been requested.");
+          toast.info(response.message || "Verification code requested.");
         } catch (otpErr) {
           const parsedOtp = parseApiError(otpErr);
           if (parsedOtp.type !== "RATE_LIMIT") {
@@ -1140,10 +1120,7 @@ export function KycVerificationPage() {
         setReferenceId(`AQP-${String(caseId).padStart(6, "0")}`);
       }
 
-      if (storedUser) {
-        storedUser.kyc = { ...(storedUser.kyc || {}), status: "submitted" };
-        localStorage.setItem("user", JSON.stringify(storedUser));
-      }
+      updateUser({ kyc: { ...storedUser?.kyc, status: "submitted" } });
 
       setIsSubmitted(true);
       setKycStatus("submitted");
@@ -1156,13 +1133,6 @@ export function KycVerificationPage() {
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("user");
-    localStorage.removeItem("adminUser");
-    navigate("/login");
   };
 
   if (isLoadingKycStatus) {
@@ -1193,7 +1163,7 @@ export function KycVerificationPage() {
         onRestart={handleRestartRejectedKyc}
         isRestarting={isRestarting}
         onRefresh={handleRefreshStatus}
-        onLogout={handleLogout}
+        onLogout={logout}
       />
     );
   }
@@ -1272,6 +1242,7 @@ export function KycVerificationPage() {
             {currentStep === 1 && step1OtpPhase && (
               <Step1OtpVerification
                 otpValue={step1OtpValue}
+                deliveryMode={step1OtpMode}
                 onOtpChange={setStep1OtpValue}
                 otpTimer={step1OtpTimer}
                 onRequestOtp={handleRequestStep1Otp}

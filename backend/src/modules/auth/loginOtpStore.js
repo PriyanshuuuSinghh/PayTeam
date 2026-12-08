@@ -1,45 +1,17 @@
 import crypto from "node:crypto";
+import { normalizeMobile } from "../../utils/validationHelper.js";
 
 const TTL_SECONDS = 300;
 const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_SECONDS = 30;
 const MAX_RESENDS = 3;
 
-// The scripts retain the original TTL and make verification / replacement atomic.
-const VERIFY_SCRIPT = `
-local raw = redis.call('GET', KEYS[1])
-if not raw then return {0} end
-local challenge = cjson.decode(raw)
-if challenge.tokenHash ~= ARGV[1] then return {0} end
-if challenge.otpHash == ARGV[2] then
-  redis.call('DEL', KEYS[1])
-  return {1, challenge.passwordBinding}
-end
-challenge.attempts = challenge.attempts + 1
-if challenge.attempts >= tonumber(ARGV[3]) then
-  redis.call('DEL', KEYS[1])
-else
-  redis.call('SET', KEYS[1], cjson.encode(challenge), 'KEEPTTL')
-end
-return {0}
-`;
-const RESEND_SCRIPT = `
-local raw = redis.call('GET', KEYS[1])
-if not raw then return {0} end
-local challenge = cjson.decode(raw)
-if challenge.tokenHash ~= ARGV[1] or challenge.passwordBinding ~= ARGV[2] then return {0} end
-local ttl = redis.call('TTL', KEYS[1])
-if ttl <= 0 then return {0} end
-local now = tonumber(redis.call('TIME')[1])
-if now - challenge.sentAt < tonumber(ARGV[4]) or challenge.resends >= tonumber(ARGV[5]) then return {2} end
-challenge.otpHash = ARGV[3]
-challenge.sentAt = now
-challenge.resends = challenge.resends + 1
-redis.call('SET', KEYS[1], cjson.encode(challenge), 'KEEPTTL')
-return {1, ttl}
-`;
+function equalHash(left, right) {
+  return typeof left === "string" && /^[a-f0-9]{64}$/.test(left) &&
+    crypto.timingSafeEqual(Buffer.from(left, "hex"), Buffer.from(right, "hex"));
+}
 
-function createLoginOtpStore({ getClient, keyPrefix, secret, now = () => Date.now(), randomInt = crypto.randomInt }) {
+function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
   function hmac(purpose, value) {
     return crypto.createHmac("sha256", secret).update(`payteam:login:${purpose}:${value}`).digest("hex");
   }
@@ -47,49 +19,124 @@ function createLoginOtpStore({ getClient, keyPrefix, secret, now = () => Date.no
     const match = typeof loginToken === "string" && /^([1-9]\d{0,19})\.([A-Za-z0-9_-]{43})$/.exec(loginToken);
     return match ? { userId: match[1], tokenHash: hmac("token", loginToken) } : null;
   }
-  function key(userId) { return `${keyPrefix}:auth:login:${userId}`; }
-  function bindPassword(userId, passwordHash) { return hmac("password-binding", `${userId}:${passwordHash}`); }
-  function generateOtp() { return String(randomInt(0, 1_000_000)).padStart(6, "0"); }
+  function hashOtp(loginToken, otp) {
+    return hmac("otp", `${loginToken}:${otp}`);
+  }
+  function generateOtp() {
+    return String(randomInt(0, 1_000_000)).padStart(6, "0");
+  }
+  function destinationHash(user) {
+    return hmac("destination", normalizeMobile(user.mobile));
+  }
+  function matchesAccount(user, challenge) {
+    return user.token_version === challenge.token_version_snapshot &&
+      equalHash(challenge.destination_hash, destinationHash(user));
+  }
+
+  async function withChallenge(parsed, operation) {
+    const connection = await db.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [[row]] = await connection.execute(
+        `SELECT id, otp_hash, token_version_snapshot, destination_hash, attempts, max_attempts,
+                resend_count, delivered_at,
+                CEILING(TIMESTAMPDIFF(MICROSECOND, UTC_TIMESTAMP(3), expires_at) / 1000000) AS ttl,
+                TIMESTAMPDIFF(SECOND, delivery_attempted_at, UTC_TIMESTAMP(3)) AS seconds_since_send
+           FROM auth_otp_challenges
+          WHERE login_token_hash = ? AND user_id = ? AND purpose = 'login'
+            AND consumed_at IS NULL AND invalidated_at IS NULL AND expires_at > UTC_TIMESTAMP(3)
+          FOR UPDATE`,
+        [parsed.tokenHash, parsed.userId],
+      );
+      const result = row ? await operation(connection, row) : null;
+      await connection.commit();
+      return result;
+    } catch (error) {
+      await connection.rollback().catch(() => {});
+      throw error;
+    } finally {
+      connection.release();
+    }
+  }
+
   async function issue(user) {
-    const userId = String(user.id);
-    const loginToken = `${userId}.${crypto.randomBytes(32).toString("base64url")}`;
+    const loginToken = `${user.id}.${crypto.randomBytes(32).toString("base64url")}`;
     const { tokenHash } = parseToken(loginToken);
     const otp = generateOtp();
-    const client = await getClient();
-    await client.set(key(userId), JSON.stringify({
-      tokenHash, otpHash: hmac("otp", `${loginToken}:${otp}`),
-      passwordBinding: bindPassword(userId, user.password_hash),
-      attempts: 0, resends: 0, sentAt: Math.floor(now() / 1000),
-    }), { EX: TTL_SECONDS });
+    await db.execute(
+      `INSERT INTO auth_otp_challenges
+         (purpose, user_id, login_token_hash, channel, destination_hash, otp_hash, token_version_snapshot,
+          max_attempts, flow_expires_at, expires_at, delivery_attempted_at)
+       VALUES ('login', ?, ?, 'mobile', ?, ?, ?, ?,
+               TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP(3)), TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP(3)), UTC_TIMESTAMP(3))
+       ON DUPLICATE KEY UPDATE
+         login_token_hash = VALUES(login_token_hash), destination_hash = VALUES(destination_hash),
+         otp_hash = VALUES(otp_hash), token_version_snapshot = VALUES(token_version_snapshot),
+         attempts = 0, max_attempts = VALUES(max_attempts), resend_count = 0,
+         flow_expires_at = VALUES(flow_expires_at), expires_at = VALUES(expires_at),
+         delivery_attempted_at = VALUES(delivery_attempted_at), delivered_at = NULL,
+         consumed_at = NULL, invalidated_at = NULL`,
+      [user.id, tokenHash, destinationHash(user), hashOtp(loginToken, otp),
+        user.token_version, MAX_ATTEMPTS, TTL_SECONDS, TTL_SECONDS],
+    );
     return { loginToken, otp, expiresIn: TTL_SECONDS };
   }
+
+  async function confirmDelivery({ loginToken, otp }) {
+    const { tokenHash } = parseToken(loginToken);
+    const [result] = await db.execute(
+      `UPDATE auth_otp_challenges SET delivered_at = UTC_TIMESTAMP(3)
+        WHERE login_token_hash = ? AND purpose = 'login' AND otp_hash = ?
+          AND consumed_at IS NULL AND invalidated_at IS NULL AND expires_at > UTC_TIMESTAMP(3)`,
+      [tokenHash, hashOtp(loginToken, otp)],
+    );
+    return result.affectedRows === 1;
+  }
+
   async function verify(loginToken, otp) {
     const parsed = parseToken(loginToken);
     if (!parsed) return null;
-    const client = await getClient();
-    const result = await client.eval(VERIFY_SCRIPT, {
-      keys: [key(parsed.userId)],
-      arguments: [parsed.tokenHash, hmac("otp", `${loginToken}:${otp}`), String(MAX_ATTEMPTS)],
+    return withChallenge(parsed, async (connection, row) => {
+      if (!row.delivered_at || row.attempts >= row.max_attempts) return null;
+      if (!equalHash(row.otp_hash, hashOtp(loginToken, otp))) {
+        await connection.execute(
+          "UPDATE auth_otp_challenges SET attempts = attempts + 1 WHERE id = ?",
+          [row.id],
+        );
+        return null;
+      }
+      const [result] = await connection.execute(
+        "UPDATE auth_otp_challenges SET consumed_at = UTC_TIMESTAMP(3) WHERE id = ? AND expires_at > UTC_TIMESTAMP(3)",
+        [row.id],
+      );
+      return result.affectedRows === 1 ? {
+        userId: parsed.userId,
+        token_version_snapshot: row.token_version_snapshot,
+        destination_hash: row.destination_hash,
+      } : null;
     });
-    return Number(result[0]) === 1 ? { userId: parsed.userId, passwordBinding: result[1] } : null;
   }
+
   async function resend(loginToken, user) {
     const parsed = parseToken(loginToken);
     if (!parsed || parsed.userId !== String(user.id)) return null;
-    const otp = generateOtp();
-    const client = await getClient();
-    const result = await client.eval(RESEND_SCRIPT, {
-      keys: [key(parsed.userId)],
-      arguments: [parsed.tokenHash, bindPassword(parsed.userId, user.password_hash), hmac("otp", `${loginToken}:${otp}`), String(RESEND_COOLDOWN_SECONDS), String(MAX_RESENDS)],
+    return withChallenge(parsed, async (connection, row) => {
+      if (!matchesAccount(user, row) || row.attempts >= row.max_attempts) return null;
+      if (row.seconds_since_send < RESEND_COOLDOWN_SECONDS || row.resend_count >= MAX_RESENDS) return { rateLimited: true };
+      let otp;
+      do { otp = generateOtp(); } while (equalHash(row.otp_hash, hashOtp(loginToken, otp)));
+      await connection.execute(
+        `UPDATE auth_otp_challenges
+            SET otp_hash = ?, resend_count = resend_count + 1,
+                delivery_attempted_at = UTC_TIMESTAMP(3), delivered_at = NULL
+          WHERE id = ?`,
+        [hashOtp(loginToken, otp), row.id],
+      );
+      return { loginToken, otp, expiresIn: Number(row.ttl) };
     });
-    if (Number(result[0]) === 2) return { rateLimited: true };
-    return Number(result[0]) === 1 ? { loginToken, otp, expiresIn: Number(result[1]) } : null;
   }
-  function matchesPassword(user, passwordBinding) {
-    const expected = bindPassword(String(user.id), user.password_hash);
-    return typeof passwordBinding === "string" && /^[a-f0-9]{64}$/.test(passwordBinding) && crypto.timingSafeEqual(Buffer.from(expected, "hex"), Buffer.from(passwordBinding, "hex"));
-  }
-  return { issue, verify, resend, parseToken, matchesPassword };
+
+  return { issue, confirmDelivery, verify, resend, parseToken, matchesAccount };
 }
 
 export { createLoginOtpStore, TTL_SECONDS, MAX_ATTEMPTS, RESEND_COOLDOWN_SECONDS };

@@ -72,6 +72,19 @@ async function getKycApplicationDetailsController(req, res, next) {
  * GET /api/admin/kyc/:caseId/documents/:assetId
  * Generate temporary secure access to a KYC document.
  */
+async function getUserSelfieDocumentAccessController(req, res, next) {
+  try {
+    const data = await adminKycService.getUserSelfieDocumentAccess(req.params.userId);
+    return res.set("Cache-Control", "no-store").status(200).json({
+      success: true,
+      data,
+      message: data ? "Customer selfie retrieved" : "No unambiguous active selfie is available",
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 async function getKycDocumentAccessController(req, res, next) {
   try {
     const { caseId, assetId } = req.params;
@@ -143,6 +156,7 @@ const adminKycController = {
   getKycApplicationsController,
   getKycApplicationDetailsController,
   getKycDocumentAccessController,
+  getUserSelfieDocumentAccessController,
   approveKycApplicationController,
   rejectKycApplicationController,
 };
@@ -151,6 +165,7 @@ export {
   getKycApplicationsController,
   getKycApplicationDetailsController,
   getKycDocumentAccessController,
+  getUserSelfieDocumentAccessController,
   approveKycApplicationController,
   rejectKycApplicationController,
 };
