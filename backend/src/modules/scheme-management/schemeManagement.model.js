@@ -338,8 +338,10 @@ const IDENTITY_FROM = `FROM scheme_service_identities AS identity_row
   JOIN services AS service ON service.id = identity_row.service_id`;
 
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
-  return list(`${IDENTITY_FIELDS}, ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
+  return list(`${IDENTITY_FIELDS}, live.status AS liveStatus, CAST(live.revision AS CHAR) AS statusRevision,
+    ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
     `${IDENTITY_FROM}
+    LEFT JOIN scheme_service_availability AS live ON live.scheme_id=identity_row.scheme_id AND live.service_id=identity_row.service_id
     LEFT JOIN scheme_services AS draft ON draft.scheme_version_id = ${ID} AND draft.service_id = identity_row.service_id
     LEFT JOIN scheme_services AS published ON published.scheme_version_id = ${ID} AND published.service_id = identity_row.service_id
     WHERE identity_row.scheme_id = ${ID} AND service.code <> 'ACCOUNT_VERIFY'`, [draftId, publishedId, schemeId], "service.display_order, service.id", pagination);
@@ -373,7 +375,21 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
   const uuid = randomUUID();
   await connection.execute(`INSERT INTO scheme_service_identities (uuid, scheme_id, service_id, created_by)
     VALUES (?, ${ID}, ${ID}, ${ID})`, [uuid, schemeId, serviceId, actor]);
+  await connection.execute(`INSERT INTO scheme_service_availability (scheme_id, service_id, status, updated_by)
+    VALUES (${ID}, ${ID}, 0, ${ID})`, [schemeId, serviceId, actor]);
   return findServiceIdentity(schemeId, uuid, connection);
+}
+
+function findLiveAvailability(connection, schemeId, serviceId, lock = false) {
+  return first(connection, `SELECT status, revision FROM scheme_service_availability
+    WHERE scheme_id=${ID} AND service_id=${ID}${lock ? " FOR UPDATE" : ""}`, [schemeId, serviceId]);
+}
+
+async function setLiveAvailability(connection, schemeId, serviceId, status, revision, actor) {
+  const [result] = await connection.execute(`UPDATE scheme_service_availability
+    SET status=?, revision=revision+1, updated_by=${ID}, updated_at=UTC_TIMESTAMP(3)
+    WHERE scheme_id=${ID} AND service_id=${ID} AND revision=?`, [status, actor, schemeId, serviceId, revision]);
+  return result.affectedRows === 1;
 }
 
 function findLatestVersion(schemeId, status, connection = pool) {
@@ -499,7 +515,8 @@ export default {
   initializeServices, findMasterService, findMasterServiceByCode, findPaymentGateway, findSchemeServiceByCode, findLinkedService, saveLinkedService, appendAudit, transaction,
   listAssignmentOptions, findAssignmentTarget, findCustomer, lockCustomers, saveAssignments, listAssignmentHistory,
   listAssignedCustomers, listAuditEvents,
-  listServiceIdentities, listEligibleServices, findServiceIdentity, ensureServiceIdentity, findLatestVersion, hasLinkedServices,
+  listServiceIdentities, listEligibleServices, findServiceIdentity, ensureServiceIdentity, findLiveAvailability,
+  setLiveAvailability, findLatestVersion, hasLinkedServices,
   listPaymentGateways,
   findAddMoneyConfiguration, saveAddMoneyConfiguration, findPublishedAddMoneyOverlap, publishVersion, cloneAddMoneyConfigurations,
   listPublicationDomains, findWorkspaceVersions, listLinkedServiceStatuses,

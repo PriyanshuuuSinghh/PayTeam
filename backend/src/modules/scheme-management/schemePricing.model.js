@@ -122,7 +122,9 @@ async function publicationRows(connection, versionId) {
       op.code AS operatorCode, ${APPROVED} AS approved, pricing.charge, pricing.cashback,
       pricing.commission, pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${JOIN_OPERATORS}
-    WHERE link.scheme_version_id = ${ID} AND link.status = 1 AND service.code <> 'ACCOUNT_VERIFY'
+    JOIN scheme_versions version ON version.id=link.scheme_version_id
+    LEFT JOIN scheme_service_availability live ON live.scheme_id=version.scheme_id AND live.service_id=link.service_id
+    WHERE link.scheme_version_id = ${ID} AND (link.status = 1 OR live.status = 1) AND service.code <> 'ACCOUNT_VERIFY'
     ORDER BY service.display_order, link.service_id, mapping.display_order, mapping.id
     FOR SHARE
   `, [versionId]);

@@ -441,6 +441,42 @@ function listServiceIdentities(rawId, query) {
   });
 }
 
+function setServiceAvailability(rawId, uuid, body, actor) {
+  const schemeId = parseId(rawId, "scheme");
+  if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 2 ||
+      ![0, 1].includes(body.status) || typeof body.revision !== "string" ||
+      !/^(0|[1-9]\d{0,19})$/.test(body.revision) || BigInt(body.revision) > 18446744073709551615n) {
+    throw new ApiError(400, "Provide the current status revision and requested status.");
+  }
+  return write(async connection => {
+    const scheme = await requireScheme(schemeId, connection, true);
+    const identity = await requireIdentity(schemeId, uuid, connection);
+    if (identity.serviceCode === "ADD_MONEY") {
+      throw new ApiError(409, "Add Money availability is managed separately.");
+    }
+    const current = await model.findLiveAvailability(connection, schemeId, identity.serviceId, true);
+    if (!current) throw new ApiError(503, "Service availability is not initialized.", [], "SCHEME_AVAILABILITY_NOT_READY");
+    if (String(current.revision) !== body.revision || current.status === body.status) {
+      throw new ApiError(409, "The service status changed. Reload and try again.", [], "SCHEME_STATUS_STALE");
+    }
+    if (body.status === 1) {
+      if (scheme.status !== 1) throw new ApiError(409, "Activate the scheme first.", [], "SCHEME_INACTIVE");
+      const { published } = await model.findWorkspaceVersions(schemeId, null, connection);
+      if (!published || !await model.findLinkedService(published.id, identity.serviceId, connection)) {
+        throw new ApiError(409, "Publish service pricing before enabling it.", [], "SCHEME_PRICING_REQUIRED");
+      }
+      await validateServiceEnable(connection, published.id, identity.serviceId, identity.serviceCode, identity.catalogueStatus);
+    }
+    if (!await model.setLiveAvailability(connection, schemeId, identity.serviceId, body.status, body.revision, actor)) {
+      throw new ApiError(409, "The service status changed. Reload and try again.", [], "SCHEME_STATUS_STALE");
+    }
+    await model.appendAudit(connection, { schemeId, actor, action: "LIVE_SERVICE_STATUS_CHANGED",
+      before: { serviceId: identity.serviceId, status: current.status },
+      after: { serviceId: identity.serviceId, status: body.status } });
+    return { uuid: identity.uuid, status: body.status, revision: (BigInt(body.revision) + 1n).toString() };
+  });
+}
+
 function listEligibleServices(rawId, query) {
   const schemeId = parseId(rawId, "scheme");
   const options = parseServiceOptions(query);
@@ -856,6 +892,6 @@ export {
   setSchemeStatus, replaceDefault, getCustomerResolution,
   listAssignmentOptions, listAssignmentHistory, assignCustomers,
   listAssignedCustomers, listAuditEvents,
-  listServiceIdentities, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
+  listServiceIdentities, setServiceAvailability, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
   listPricingOperators, configurePricing,
 };

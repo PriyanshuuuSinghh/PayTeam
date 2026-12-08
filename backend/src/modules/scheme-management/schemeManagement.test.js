@@ -46,6 +46,42 @@ test("scheme input validation restricts metadata and validates identifiers, pagi
   assert.throws(() => validateEmptyAction({ status: "published" }), invalid);
 });
 
+test("live service status changes atomically without publishing a draft or changing pricing", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  const audit = [];
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: "DMT", catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status: 1, revision: "7" }));
+  t.mock.method(model, "setLiveAvailability", async (_connection, schemeId, serviceId, status, revision) => {
+    assert.deepEqual([schemeId, serviceId, status, revision], ["5", "9", 0, "7"]);
+    return true;
+  });
+  t.mock.method(model, "findWorkspaceVersions", () => assert.fail("Status change must not touch pricing versions"));
+  t.mock.method(model, "appendAudit", async (_connection, event) => audit.push(event));
+  assert.deepEqual(await service.setServiceAvailability("5", uuid, { status: 0, revision: "7" }, "1"),
+    { uuid, status: 0, revision: "8" });
+  assert.equal(audit[0].action, "LIVE_SERVICE_STATUS_CHANGED");
+  assert.equal(audit[0].versionId, undefined);
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 0, revision: "6" }, "1"),
+    { code: "SCHEME_STATUS_STALE" });
+});
+
+test("live activation requires published service pricing and a fresh revision", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: "DMT", catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status: 0, revision: "0" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: null }));
+  const update = t.mock.method(model, "setLiveAvailability", () => assert.fail("Missing pricing must not activate DMT"));
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "0" }, "1"),
+    { code: "SCHEME_PRICING_REQUIRED" });
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"),
+    { code: "SCHEME_STATUS_STALE" });
+  assert.equal(update.mock.callCount(), 0);
+});
+
 test("scheme creation validates the idempotency key before acquiring a connection", (t) => {
   const transaction = t.mock.method(model, "transaction", () => assert.fail("Invalid fields must not reach the database"));
   assert.throws(() => service.createScheme({ name: "Scheme" }, "1", "short"), { statusCode: 400, code: "SCHEME_CREATION_KEY_INVALID" });

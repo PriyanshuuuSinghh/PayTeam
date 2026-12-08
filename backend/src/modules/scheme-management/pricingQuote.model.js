@@ -5,13 +5,16 @@ const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
 async function findPublishedPricing(connection, schemeId, serviceId, operatorId, { lock = false } = {}) {
   const [rows] = await connection.execute(`
     SELECT CAST(version.id AS CHAR) AS versionId, version.version_number AS versionNumber,
-      service.code AS serviceCode, op.code AS operatorCode, link.status AS configured,
+      service.code AS serviceCode, op.code AS operatorCode,
+      CASE WHEN service.code='ADD_MONEY' THEN link.status ELSE COALESCE(availability.status,link.status) END AS configured,
       (service.status = 1 AND mapping.status = 1 AND op.status = 1) AS approved,
       pricing.charge, pricing.cashback, pricing.commission,
       pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     FROM scheme_versions AS version
     LEFT JOIN scheme_services AS link ON link.scheme_version_id = version.id AND link.service_id = ${ID}
     LEFT JOIN services AS service ON service.id = link.service_id
+    LEFT JOIN scheme_service_availability AS availability ON availability.scheme_id=version.scheme_id
+      AND availability.service_id=link.service_id
     LEFT JOIN service_operators AS mapping ON mapping.service_id = link.service_id AND mapping.operator_id = ${ID}
     LEFT JOIN operators AS op ON op.id = mapping.operator_id
     LEFT JOIN scheme_operator_pricing AS pricing ON pricing.scheme_version_id = version.id
@@ -46,7 +49,10 @@ async function findQuote(id, customerId, connection = pool, lock = false) {
 async function acceptQuote(connection, quoteId) {
   const [result] = await connection.execute(`
     INSERT INTO pricing_quote_acceptances (quote_id, accepted_at)
-    SELECT id, UTC_TIMESTAMP(3) FROM pricing_quotes WHERE id = ? AND expires_at > UTC_TIMESTAMP(3)
+    SELECT quote.id, UTC_TIMESTAMP(3) FROM pricing_quotes quote
+    JOIN scheme_services link ON link.scheme_version_id=quote.scheme_version_id AND link.service_id=quote.service_id
+    LEFT JOIN scheme_service_availability live ON live.scheme_id=quote.scheme_id AND live.service_id=quote.service_id
+    WHERE quote.id = ? AND quote.expires_at > UTC_TIMESTAMP(3) AND COALESCE(live.status,link.status)=1
   `, [quoteId]);
   return result.affectedRows === 1;
 }
