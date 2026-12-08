@@ -10,6 +10,7 @@ import { payoutId, quoteCredentials, safeBeneficiary } from "./payoutTerms.js";
 import { currentRecipientEvidence, recipientNumberFingerprint,
   verificationDestinationFingerprint } from "./recipientAccess.js";
 import { createAccountVerificationWorkflow } from "./accountVerificationWorkflow.js";
+import { canAffordVerificationFee, developmentVerificationFeeWaiver } from "./dmtVerificationBilling.js";
 
 export const LOCAL_BANK_DESTINATION = "PAYTEAM_LOCAL_BANK";
 const missing = resource => new ApiError(404, `${resource} not found`, [], "NOT_FOUND");
@@ -100,20 +101,34 @@ async function revalidate(connection, { userId, beneficiaryId, quoteId, fingerpr
 }
 
 export function createAccountVerification({ db, transaction, quoteTtlSeconds, execution }) {
+  const feeWaived = developmentVerificationFeeWaiver();
   const { queue, getWorkflowStatus, ...operations } = createAccountVerificationWorkflow({
-    db, transaction, execution, revalidate, requireVerificationScheme,
+    db, transaction, execution, revalidate, requireVerificationScheme, feeWaived,
   });
   return {
+    async quoteDmtVerificationFee({ userId, beneficiaryId }) {
+      payoutId(userId);
+      payoutId(beneficiaryId);
+      return transaction(async connection => {
+        const [[wallet]] = await connection.execute("SELECT CAST(mainbalance AS CHAR) AS balance FROM user_wallets WHERE user_id=? FOR SHARE", [userId]);
+        await requireVerificationScheme(connection, userId);
+        const terms = await currentTerms(connection, userId, beneficiaryId);
+        return { chargePaise: terms.pricing.chargePaise, schemeVersionId: terms.pricing.versionId,
+          feeWaived, sufficientFunds: feeWaived || canAffordVerificationFee(wallet?.balance, terms.pricing.chargePaise) };
+      });
+    },
     ...operations,
     async canRequestDmtVerification(userId) {
       payoutId(userId);
       return transaction(connection => verificationSchemeEnabled(connection, userId));
     },
 
-    async requestDmtVerification({ userId, beneficiaryId }, { recordOnly = true } = {}) {
+    async requestDmtVerification({ userId, beneficiaryId, expectedChargePaise, expectedSchemeVersionId, expectedFeeWaived }, { recordOnly = true } = {}) {
       payoutId(userId);
       payoutId(beneficiaryId);
       return transaction(async connection => {
+        const [[wallet]] = !recordOnly ? await connection.execute(
+          "SELECT CAST(mainbalance AS CHAR) AS balance FROM user_wallets WHERE user_id=? FOR UPDATE", [userId]) : [[]];
         await requireVerificationScheme(connection, userId);
         const [[bank]] = await connection.execute(`SELECT b.gateway,b.provider_beneficiary_reference,b.status,b.verification_status,
           CAST(b.recipient_id AS CHAR) AS recipientId,b.bank_catalogue_id AS catalogueBankId,b.bank_ifsc_code AS ifscCode
@@ -133,6 +148,16 @@ export function createAccountVerification({ db, transaction, quoteTtlSeconds, ex
           return attempt;
         };
         const previous = await findAttempt();
+        if (!recordOnly) {
+          const terms = await currentTerms(connection, userId, beneficiaryId);
+          if (expectedChargePaise !== undefined && (expectedChargePaise !== terms.pricing.chargePaise ||
+              expectedSchemeVersionId !== terms.pricing.versionId || expectedFeeWaived !== undefined && expectedFeeWaived !== feeWaived)) {
+            throw changed();
+          }
+          if (!feeWaived && !canAffordVerificationFee(wallet?.balance, terms.pricing.chargePaise)) {
+            throw conflict("Insufficient wallet balance for bank verification", "DMT_VERIFICATION_INSUFFICIENT_FUNDS");
+          }
+        }
         if (previous) {
           const status = await getWorkflowStatus(previous.attemptId, connection) ??
             (recordOnly || previous.quoteId ? previous.status : await queue(connection, previous, eligibility));

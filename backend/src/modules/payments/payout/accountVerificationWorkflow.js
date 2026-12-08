@@ -3,12 +3,20 @@ import { decryptAccountNumber, fingerprintPayoutBankDestination } from "../../ky
 import { conflict, notConfigured, unavailable } from "../payment.errors.js";
 import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 import { payoutId } from "./payoutTerms.js";
-import { verificationDestinationFingerprint } from "./recipientAccess.js";
+import { currentRecipientEvidence, verificationDestinationFingerprint } from "./recipientAccess.js";
 import { createAccountVerificationProvider } from "./accountVerificationProvider.js";
-import { approvedDmtIdtoExecution } from "./dmtIdtoAdapter.js";
+import { approvedDmtNixasoftExecution } from "./dmtNixasoftAdapter.js";
+import { resolveCustomerScheme } from "../../scheme-management/schemeResolution.js";
+import { resolvePublishedTransferPricing } from "../../scheme-management/transferPricing.service.js";
 
 const terminal = new Set(["VERIFIED", "FAILED"]);
-const feeDeductionEnabled = false;
+const decimalPaise = value => {
+  const raw = String(value ?? "");
+  if (!/^\d+\.\d{2}$/.test(raw)) throw unavailable("Wallet balance is invalid");
+  const [whole, fraction] = raw.split(".");
+  return BigInt(whole) * 100n + BigInt(fraction);
+};
+const walletDecimal = paise => `${paise / 100n}.${String(paise % 100n).padStart(2, "0")}`;
 const selectJob = `SELECT CAST(attempt_id AS CHAR) AS id, request_id AS requestId, state,
   submission_deadline <= UTC_TIMESTAMP(3) AS expired, provider_reference AS providerReference,
   evidence_reference AS evidenceReference, outcome_hash AS outcomeHash
@@ -58,7 +66,8 @@ async function readSource(connection, attemptId) {
 }
 
 async function lockedDestination(connection, source, verificationStatus = "NOT_VERIFIED") {
-  const [[row]] = await connection.execute(`SELECT gateway, provider_beneficiary_reference, bank_ifsc_code,
+  const [[row]] = await connection.execute(`SELECT CAST(id AS CHAR) AS id, CAST(recipient_id AS CHAR) AS recipientId,
+    gateway, provider_beneficiary_reference, bank_ifsc_code,
     bank_account_ciphertext, bank_catalogue_id, bank_catalogue_name, display_name, status, verification_status FROM payout_beneficiaries
     WHERE id=? AND user_id=? AND recipient_id=? FOR UPDATE`, [source.beneficiaryId, source.userId, source.recipientId]);
   if (row?.gateway !== "PAYTEAM_LOCAL_BANK" || row.status !== "ACTIVE" || row.verification_status !== verificationStatus ||
@@ -86,9 +95,9 @@ function timed(operation, timeoutMs) {
   })]).finally(() => clearTimeout(timer));
 }
 
-export function createAccountVerificationWorkflow({ db, transaction, execution, revalidate, requireVerificationScheme }) {
+export function createAccountVerificationWorkflow({ db, transaction, execution, revalidate, requireVerificationScheme, feeWaived = false }) {
   // Default production composition has no execution policy, provider or worker.
-  const provider = execution && (execution === approvedDmtIdtoExecution || process.env.APP_ENV === "test")
+  const provider = execution && (execution === approvedDmtNixasoftExecution || process.env.APP_ENV === "test")
     ? createAccountVerificationProvider(execution.adapter) : null;
   const timeoutMs = execution?.timeoutMs ?? 1000;
   function requireExecution() {
@@ -106,11 +115,15 @@ export function createAccountVerificationWorkflow({ db, transaction, execution, 
     if (existing) return existing.state;
     requireEligibility(terms);
     const requestId = randomUUID();
+    const pricing = attempt.quoteId ? terms.pricing : await (async () => {
+      const { effectiveScheme } = await resolveCustomerScheme(terms.payerId, connection, { activeOnly: true, lock: true });
+      return resolvePublishedTransferPricing(connection, effectiveScheme.id, { service: "ACCOUNT_VERIFY" }, { lock: true });
+    })();
     await connection.execute("INSERT INTO dmt_verification_jobs (attempt_id, request_id, state) VALUES (?,?,'QUEUED')", [attempt.attemptId, requestId]);
-    if (attempt.quoteId) {
-      await connection.execute(`INSERT INTO dmt_verification_fee_events (attempt_id,kind,payer_id,quoted_charge_paise)
-        VALUES (?,'RESERVATION_PLANNED',?,?)`, [attempt.attemptId, terms.feePayerId, terms.pricing.chargePaise]);
-    }
+    await connection.execute(`INSERT INTO dmt_verification_fee_events
+      (attempt_id,kind,payer_id,quoted_charge_paise,scheme_version_id,waived_dev)
+      VALUES (?,'RESERVATION_PLANNED',?,?,?,?)`,
+    [attempt.attemptId, terms.feePayerId ?? terms.payerId, pricing.chargePaise, pricing.versionId, Number(feeWaived)]);
     await event(connection, attempt.attemptId, "QUEUED", "CONFIRMED");
     return "QUEUED";
   }
@@ -187,6 +200,10 @@ export function createAccountVerificationWorkflow({ db, transaction, execution, 
         JOIN users u ON u.id=a.user_id AND u.role_id=2 AND u.status='active'
         WHERE a.id=? AND a.user_id=? AND a.beneficiary_id=? FOR SHARE`, [attemptId, userId, beneficiaryId]);
       if (!owner) return null;
+      // Wallet first, then destination, matching payout confirmation's lock order.
+      const [[wallet]] = await connection.execute(`SELECT CAST(mainbalance AS CHAR) AS balance
+        FROM user_wallets WHERE user_id=? FOR UPDATE`, [userId]);
+      if (!wallet) throw unavailable("Customer wallet is not initialized");
       const [[job]] = await connection.execute(selectJob + " FOR UPDATE", [attemptId]);
       const [[proof]] = await connection.execute(`SELECT evidence_id AS evidenceId, declined_at AS declinedAt,
         valid_until <= UTC_TIMESTAMP(3) AS expired FROM dmt_verification_acceptances WHERE attempt_id=? FOR UPDATE`, [attemptId]);
@@ -196,20 +213,20 @@ export function createAccountVerificationWorkflow({ db, transaction, execution, 
         if (decision === "decline") return { status: "DECLINED" };
         throw blocked();
       }
-      if (Number(proof.expired)) throw blocked();
       const source = await readSource(connection, attemptId);
       const bank = await lockedDestination(connection, source, proof.evidenceId ? "VERIFIED" : "NOT_VERIFIED");
       if (!bank) throw blocked();
       destinationAccount(source, bank);
       if (proof.evidenceId) {
         if (decision !== "accept") throw blocked();
-        const [[active]] = await connection.execute(`SELECT 1 FROM dmt_destination_verification_evidence
-          WHERE id=? AND beneficiary_id=? AND payer_id=? AND recipient_id=? AND destination_fingerprint=?
-            AND revoked_at IS NULL AND valid_until > UTC_TIMESTAMP(3) FOR SHARE`,
-        [proof.evidenceId, beneficiaryId, userId, source.recipientId, source.destinationFingerprint]);
-        if (!active) throw blocked();
+        const currentEvidenceId = await currentRecipientEvidence(connection, userId, bank, { lock: true });
+        if (currentEvidenceId !== String(proof.evidenceId)) throw blocked();
         return { status: "VERIFIED" };
       }
+      // The temporary offer must still be live when the payer first accepts it.
+      // Once acceptance links durable evidence, that offer expiry no longer
+      // invalidates the accepted destination proof.
+      if (Number(proof.expired)) throw blocked();
       if (decision === "decline") {
         const [declined] = await connection.execute(`UPDATE dmt_verification_acceptances SET declined_at=UTC_TIMESTAMP(3)
           WHERE attempt_id=? AND evidence_id IS NULL AND declined_at IS NULL`, [attemptId]);
@@ -218,6 +235,35 @@ export function createAccountVerificationWorkflow({ db, transaction, execution, 
         return { status: "DECLINED" };
       }
       await requireVerificationScheme(connection, userId);
+      const [[fee]] = await connection.execute(`SELECT CAST(quoted_charge_paise AS CHAR) AS amount,
+        CAST(scheme_version_id AS CHAR) AS schemeVersionId, waived_dev AS waivedDev FROM dmt_verification_fee_events
+        WHERE attempt_id=? AND kind='RESERVATION_PLANNED' AND payer_id=? FOR UPDATE`, [attemptId, userId]);
+      // Historical provider attempts had no priced fee plan. Never back-charge
+      // them or infer an amount from today's scheme rate.
+      if (fee?.schemeVersionId) {
+        const amount = BigInt(fee.amount);
+        const before = decimalPaise(wallet.balance);
+        if (!fee.waivedDev && amount > before) throw conflict("Insufficient wallet balance for bank verification", "DMT_VERIFICATION_INSUFFICIENT_FUNDS");
+        if (!fee.waivedDev && amount > 0n) {
+          const after = before - amount;
+          const [walletChange] = await connection.execute(`UPDATE user_wallets SET mainbalance=?
+            WHERE user_id=? AND mainbalance=CAST(? AS DECIMAL(18,2))`,
+          [walletDecimal(after), userId, walletDecimal(before)]);
+          if (walletChange.affectedRows !== 1) throw unavailable("Bank verification wallet debit was not recorded");
+          const [ledger] = await connection.execute(`INSERT INTO wallet_ledger_entries
+            (user_id,wallet_balance_type,entry_type,amount,balance_before,balance_after,
+              verification_attempt_id,idempotency_key,reason)
+            VALUES (?,'MAIN','DEBIT',?,?,?,?,?,'DMT_ACCOUNT_VERIFICATION')`,
+          [userId, walletDecimal(amount), walletDecimal(before), walletDecimal(after), attemptId,
+            `dmt-verification:${attemptId}`]);
+          if (ledger.affectedRows !== 1) throw unavailable("Bank verification wallet ledger was not recorded");
+        }
+        const [charged] = await connection.execute(`INSERT INTO dmt_verification_fee_events
+          (attempt_id,kind,payer_id,quoted_charge_paise,scheme_version_id,waived_dev)
+          VALUES (?,?,?,?,?,?)`, [attemptId, fee.waivedDev ? "WAIVED_DEV" : "CHARGED", userId, fee.amount,
+            fee.schemeVersionId, fee.waivedDev]);
+        if (charged.affectedRows !== 1) throw unavailable("Bank verification fee was not recorded");
+      }
       const [inserted] = await connection.execute(`INSERT INTO dmt_destination_verification_evidence
         (beneficiary_id,payer_id,recipient_id,destination_fingerprint,evidence_reference,valid_until)
         SELECT ?,?,?,?,?,valid_until FROM dmt_verification_acceptances WHERE attempt_id=?
@@ -264,8 +310,9 @@ export function createAccountVerificationWorkflow({ db, transaction, execution, 
       const [[job]] = await connection.execute(selectJob + " FOR UPDATE", [attemptId]);
       if (job?.state !== "QUEUED") return false;
       if (!(await readSource(connection, attemptId)).quoteId) return false;
-      const [voided] = await connection.execute(`INSERT INTO dmt_verification_fee_events (attempt_id,kind,payer_id,quoted_charge_paise)
-        SELECT attempt_id,'RESERVATION_VOIDED',payer_id,quoted_charge_paise FROM dmt_verification_fee_events
+      const [voided] = await connection.execute(`INSERT INTO dmt_verification_fee_events
+        (attempt_id,kind,payer_id,quoted_charge_paise,scheme_version_id,waived_dev)
+        SELECT attempt_id,'RESERVATION_VOIDED',payer_id,quoted_charge_paise,scheme_version_id,waived_dev FROM dmt_verification_fee_events
         WHERE attempt_id=? AND kind='RESERVATION_PLANNED'`, [attemptId]);
       if (voided.affectedRows !== 1) throw unavailable("Verification fee plan could not be voided");
       await transition(connection, job, "FAILED", "CANCELLED_BEFORE_SUBMISSION");
@@ -277,8 +324,5 @@ export function createAccountVerificationWorkflow({ db, transaction, execution, 
     const [[job]] = await connection.execute(selectJob, [attemptId]);
     return job?.state;
   }, processAccountVerification, recoverAccountVerification, reconcileAccountVerification, voidUnsubmittedVerificationFeePlan, decideDmtVerification,
-  collectAccountVerificationFee() {
-    if (!feeDeductionEnabled) throw notConfigured("Account verification fee policy");
-    throw unavailable("Account verification wallet posting is unavailable");
-  } };
+  };
 }
