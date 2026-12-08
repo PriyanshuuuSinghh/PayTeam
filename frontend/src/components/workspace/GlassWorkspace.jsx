@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, ChevronLeft, LogOut, Menu, Moon, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { isCustomerKycPath } from "../../features/kyc/utils/kycAccess";
 import { adminNavigationGroups } from "../../features/admin/adminNavigation";
 import { preloadAdminPage } from "../../features/admin/adminPageLoaders";
 import { services, workspaceLinks } from "./catalog";
@@ -79,7 +80,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   const activeRole = adminPath === "/admin/users" && permittedRoles.find(role => String(role.id) === roleId);
   const searchHint = admin ? "Find a customer directory, service or page…" : "Find a service, payment or page…";
   const overview = location.pathname === base + "/dashboard";
-  const customerKycPage = !admin && (location.pathname === "/kyc" || location.pathname === "/user/kyc" || location.pathname.startsWith("/user/kyc/"));
+  const customerKycPage = !admin && isCustomerKycPath(location.pathname);
   const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
   const backDestination = admin
     ? (normalizedPath.startsWith("/admin/users/") ? "/admin/users"
@@ -87,7 +88,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
       : ["/admin/dashboard", "/admin/schemes", "/admin"].includes(normalizedPath) || normalizedPath.startsWith("/admin/schemes/") ? null
       : normalizedPath.startsWith("/admin/") ? "/admin/dashboard" : null)
     : (["/user/dashboard", "/dashboard"].includes(normalizedPath) ? null : "/user/dashboard");
-  const searchItems = dialog !== "search" ? [] : admin ? [
+  const searchItems = customerKycPage || dialog !== "search" ? [] : admin ? [
     ...adminNavigationGroups.flatMap(({ items }) => items.map(({ label, path, icon, unavailable }) =>
       ({ label, to: path, icon, locked: unavailable }))),
     { label: "Reports", to: "/admin/reports", icon: ChartNoAxesCombined },
@@ -98,21 +99,29 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
       ({ label: name, to: base + "/dashboard#service-" + encodeURIComponent(name), icon, locked: true })),
   ];
   const results = searchItems.filter(item => item.label.toLowerCase().includes(search.trim().toLowerCase()));
-  function openSearch() { setSearch(""); setDialog("search"); }
+  function openSearch() {
+    if (customerKycPage) return;
+    setSearch(""); setDialog("search");
+  }
   function toggleTheme() {
     const next = theme === "light" ? "dark" : "light";
     setTheme(next);
     try { localStorage.setItem("payteam.workspace.theme", next); } catch { /* Theme still applies in this tab. */ }
   }
   useEffect(() => {
+    if (customerKycPage) {
+      setDialog("");
+      setSearch("");
+      return;
+    }
     const onKey = event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault(); openSearch();
+        event.preventDefault(); setSearch(""); setDialog("search");
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [customerKycPage]);
   useEffect(() => {
     if (!location.hash) return;
     const timer = window.setTimeout(() => {
@@ -218,10 +227,12 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
       return renderLink({ label, to, icon, active });
     })}</nav>;
   }
-  const brand = <Link className="gw-brand" to={base + "/dashboard"} aria-label="PayTeam dashboard">
+  const brandContent = <>
     <span className="gw-logo"><img src="/payteam-mark.svg" alt=""/></span>
     <span><strong>PayTeam</strong><small>{admin ? "Admin workspace" : "Payments for everyday life"}</small></span>
-  </Link>;
+  </>;
+  const brand = <Link className="gw-brand" to={base + "/dashboard"} aria-label="PayTeam dashboard">{brandContent}</Link>;
+  const themeToggle = <button type="button" className="gw-round" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>{theme === "dark" ? <Sun/> : <Moon/>}</button>;
   const collapseLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   const adminSignOut = <button type="button" className="gw-chip gw-admin-sign-out" aria-label="Sign out" title="Sign out" onClick={adminLogout}>
     <LogOut size={18} aria-hidden="true"/><span className="gw-nav-label">Sign Out</span>
@@ -266,14 +277,26 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
             {collapsed ? <PanelLeftOpen size={17}/> : <ChevronLeft size={17}/>}<span className="gw-nav-label">Collapse</span>
           </button>}
       </aside>}
-      <header className="gw-header">
-        {!customerKycPage && <button className="gw-round gw-menu" aria-label="Open navigation" onClick={() => setDialog("nav")}><Menu/></button>}
+      {customerKycPage ? <header className="gw-header gw-kyc-branding" aria-label="Verification workspace">
+        <div className="gw-brand">{brandContent}</div>
+        <div className="gw-actions">
+          {themeToggle}
+          <button type="button" className="gw-kyc-sign-out" onClick={logout}>
+            <LogOut size={18} aria-hidden="true"/><span>Sign Out</span>
+          </button>
+        </div>
+      </header> : <header className="gw-header">
+        <button className="gw-round gw-menu" aria-label="Open navigation" onClick={() => setDialog("nav")}><Menu/></button>
         {brand}
-        <button className="gw-search" aria-label={"Search workspace. " + searchHint} onClick={openSearch}><i className="gw-orb"/><span>{searchHint}</span><Search size={21}/></button>
-        <div className="gw-actions"><button className="gw-round" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}>{theme === "dark" ? <Sun/> : <Moon/>}</button>
+        <button type="button" className="gw-search" aria-label={"Search workspace. " + searchHint} onClick={openSearch}>
+          <i className="gw-orb"/>
+          <span>{searchHint}</span>
+          <Search size={21}/>
+        </button>
+        <div className="gw-actions">{themeToggle}
         {admin ? <Link className="gw-round" to="/admin/profile" aria-label="My profile" title="My profile"><UserRound/></Link>
           : <CustomerAccountMenu name={user?.name} theme={theme} onSignOut={logout}/>}</div>
-      </header>
+      </header>}
       <main className="gw-main" id="workspace-main" ref={mainRef}>
         {admin ? <div className={overview ? "gw-overview" : "gw-internal"}>
           {!customerKycPage && backDestination && <Link className="gw-page-back group" to={backDestination}>
@@ -294,7 +317,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   </>;
   return <MotionConfig reducedMotion="user"><div className={(admin ? "gw gw-admin-shell" + compactClass : customerKycPage ? "gw gw-kyc-shell" : "gw")} data-theme={theme}>
     {admin ? workspace : <div className={(customerKycPage ? "gw-frame gw-kyc-frame" : "gw-frame" + compactClass)}>{workspace}</div>}
-    <AnimatePresence>{dialog === "nav" && !customerKycPage && <WorkspaceDialog key="nav" title="Navigation" drawer close={() => setDialog("")}>
+    {!customerKycPage && <AnimatePresence>{dialog === "nav" && <WorkspaceDialog key="nav" title="Navigation" drawer close={() => setDialog("")}>
       {nav(true)}
       {admin && <div className="gw-admin-sidebar-footer">{adminSignOut}</div>}
     </WorkspaceDialog>}
@@ -303,6 +326,6 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
       <div className="gw-results">{results.map(({ label, to, icon: Icon, locked }) => <Link to={to} key={label} onClick={() => setDialog("")}><Icon size={17}/>{label}<small>{locked ? "Unavailable" : <ArrowUpRight size={14}/>}</small></Link>)}
       {!results.length && <p>No matching pages or services.</p>}</div>
     </WorkspaceDialog>}
-    </AnimatePresence>
+    </AnimatePresence>}
   </div></MotionConfig>;
 }

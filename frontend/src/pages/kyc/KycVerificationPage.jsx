@@ -11,6 +11,7 @@ import {
   Smartphone,
   FileSignature,
   Loader2,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { parseApiError } from "../../utils/errorHandler";
@@ -1181,6 +1182,24 @@ export function KycVerificationPage() {
 
   return (
     <div className="pk-kyc-page min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
+      <header className="pk-page-head">
+        <div className="pk-page-head-copy">
+          <span className="pk-page-head-icon" aria-hidden="true"><ShieldCheck size={28}/></span>
+          <div>
+            <h1>Complete your KYC</h1>
+            <p>Verify your identity to activate payment services on PayTeam.</p>
+            
+          </div>
+        </div>
+        <span className="pk-status-chip">
+          <svg className="pk-status-ring" viewBox="0 0 24 24" fill="none" strokeWidth="3" aria-hidden="true">
+            <circle className="pk-status-ring-track" cx="12" cy="12" r="9"/>
+            <circle className="pk-status-ring-value" cx="12" cy="12" r="9" pathLength="7"
+              strokeDasharray={`${completedSteps.length} 7`} transform="rotate(-90 12 12)"/>
+          </svg>
+          {completedSteps.length} / 7 completed
+        </span>
+      </header>
       <KycStepper
         steps={steps}
         currentStep={currentStep}
@@ -1191,7 +1210,6 @@ export function KycVerificationPage() {
       />
 
       <section className="pk-main-column">
-        <header className="pk-page-head"><div><h1>Complete your KYC</h1><p>Complete all seven steps for review. Payment access remains locked until approval and eligibility checks.{capabilities.aadhaar && " Live-provider testing is enabled."}</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
 
         <div className="pk-layout">
           {/* Form Card Container */}
