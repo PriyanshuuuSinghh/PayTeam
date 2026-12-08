@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { X509Certificate } from "node:crypto";
-import { isDevelopmentEnvironment } from "../../config/env.js";
+import { getDigilockerCallbackUrl, isDevelopmentEnvironment } from "../../config/env.js";
 
 const steps = ["aadhaar", "pan", "bank", "media"];
 const validVersion = v => typeof v === "string" && /^[A-Za-z0-9._-]{1,50}$/.test(v);
@@ -38,11 +38,12 @@ export function readLiveKycConfig(env = process.env, read = readFileSync, checkC
   if (!isDevelopmentEnvironment(env) || env.IDTO_PROVIDER_MODE !== "idto" || String(env.IDTO_SKIP_XML_SIGNATURE_VERIFICATION || "false").toLowerCase() !== "false") {
     throw new Error("Live KYC testing requires development, IDTO mode and no global XML signature bypass");
   }
-  for (const key of ["IDTO_CLIENT_ID", "IDTO_API_KEY", "IDTO_BASE_URL", "IDTO_REDIRECT_URL"]) {
+  for (const key of ["IDTO_CLIENT_ID", "IDTO_API_KEY", "IDTO_BASE_URL", "PUBLIC_BACKEND_URL"]) {
     if (!env[key]?.trim()) throw new Error(`Live KYC requires ${key}`);
   }
   let base, callback;
-  try { base = new URL(env.IDTO_BASE_URL); callback = new URL(env.IDTO_REDIRECT_URL); } catch { throw new Error("Invalid live IDTO URL configuration"); }
+  try { base = new URL(env.IDTO_BASE_URL); } catch { throw new Error("Invalid live IDTO URL configuration"); }
+  try { callback = new URL(getDigilockerCallbackUrl(env)); } catch (error) { throw new Error(`Invalid live callback configuration: ${error.message}`); }
   if (base.origin !== "https://prod.idto.ai" || base.pathname !== "/" || base.username || base.password || base.search || base.hash || callback.protocol !== "https:" || callback.username || callback.password || callback.search || callback.hash || callback.pathname !== "/api/kyc/digilocker/callback") throw new Error("Live KYC requires approved HTTPS IDTO and callback URLs");
   const aadhaarTrustMode = env.PAYTEAM_AADHAAR_TRUST_MODE?.trim() || "issuer_signature";
   if (!["issuer_signature", "idto_provider"].includes(aadhaarTrustMode)) throw new Error("Invalid PAYTEAM_AADHAAR_TRUST_MODE");

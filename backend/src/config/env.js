@@ -13,6 +13,7 @@ if (process.env.APP_ENV !== "test" && process.env.NODE_ENV !== "test") {
 }
 
 const VALID_APP_ENVS = new Set(["development", "test", "production"]);
+const DIGILOCKER_CALLBACK_PATH = "/api/kyc/digilocker/callback";
 
 function requiredString(env, name) {
   const value = env[name];
@@ -91,6 +92,25 @@ function getRedisConfig(env = process.env) {
   return Object.freeze({ host, port, password, keyPrefix, respVersion });
 }
 
+function getPublicBackendUrl(env = process.env) {
+  const value = env.PUBLIC_BACKEND_URL?.trim();
+  if (!value) throw new Error("PUBLIC_BACKEND_URL is required for the IDTO callback");
+
+  let url;
+  try { url = new URL(value); } catch { throw new Error("PUBLIC_BACKEND_URL must be a valid HTTPS origin"); }
+  if (
+    url.protocol !== "https:" || url.username || url.password ||
+    url.pathname !== "/" || url.search || url.hash
+  ) {
+    throw new Error("PUBLIC_BACKEND_URL must be an HTTPS origin without a path, credentials, query, or fragment");
+  }
+  return url.origin;
+}
+
+function getDigilockerCallbackUrl(env = process.env) {
+  return new URL(DIGILOCKER_CALLBACK_PATH, getPublicBackendUrl(env)).toString();
+}
+
 function getOtpConfig(env = process.env) {
   const secret = requiredString(env, "KYC_OTP_SECRET");
   if (secret.length < 32 || /replace|example|placeholder/i.test(secret)) {
@@ -116,12 +136,12 @@ function validateProductionIntegrations(env = process.env) {
   }
 
   if ((env.IDTO_PROVIDER_MODE?.trim() || "idto") === "idto") {
-    for (const name of ["IDTO_BASE_URL", "IDTO_CLIENT_ID", "IDTO_API_KEY", "IDTO_REDIRECT_URL"]) {
+    for (const name of ["IDTO_BASE_URL", "IDTO_CLIENT_ID", "IDTO_API_KEY"]) {
       requiredString(env, name);
     }
     const baseUrl = new URL(env.IDTO_BASE_URL);
-    const redirectUrl = new URL(env.IDTO_REDIRECT_URL);
-    if (baseUrl.protocol !== "https:" || baseUrl.hostname !== "prod.idto.ai" || redirectUrl.protocol !== "https:") {
+    getDigilockerCallbackUrl(env);
+    if (baseUrl.protocol !== "https:" || baseUrl.hostname !== "prod.idto.ai") {
       throw new Error("Production IDTO and callback URLs must use the approved HTTPS endpoints");
     }
   }
@@ -133,7 +153,9 @@ export {
   assertPayTeamDatabaseName,
   backendRoot,
   getAppConfig,
+  getDigilockerCallbackUrl,
   getOtpConfig,
+  getPublicBackendUrl,
   getRedisConfig,
   isDevelopmentEnvironment,
   positiveInteger,

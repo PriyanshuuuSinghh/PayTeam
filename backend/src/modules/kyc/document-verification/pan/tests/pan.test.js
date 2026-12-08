@@ -91,10 +91,15 @@ test("PAN Lite mock is local-only and never invokes the network", async () => {
   });
   assert.equal(result.data.pan, "ABCDE1234F");
   assert.equal(result.data.name_match, "Y");
-  assert.throws(
-    () => createPanDocumentProvider({ env: { APP_ENV: "production", IDTO_PROVIDER_MODE: "mock" } }),
-    { code: "IDTO_MOCK_MODE_FORBIDDEN" },
-  );
+  for (const unsafeEnv of [
+    { APP_ENV: "production", IDTO_PROVIDER_MODE: "mock" },
+    { APP_ENV: "development", NODE_ENV: "production", IDTO_PROVIDER_MODE: "mock" },
+  ]) {
+    assert.throws(
+      () => createPanDocumentProvider({ env: unsafeEnv }),
+      { code: "IDTO_MOCK_MODE_FORBIDDEN" },
+    );
+  }
 });
 
 test("PAN verification endpoint is unavailable when live KYC is disabled", async () => {

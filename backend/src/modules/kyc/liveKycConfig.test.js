@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { readLiveKycConfig } from "./liveKycConfig.js";
 
 // Configuration tests only; these are never used as live credentials or consent text.
-const env = { PAYTEAM_LIVE_KYC_ENABLED:"true", APP_ENV:"development", IDTO_PROVIDER_MODE:"idto", IDTO_SKIP_XML_SIGNATURE_VERIFICATION:"false", IDTO_CLIENT_ID:"test", IDTO_API_KEY:"test", IDTO_BASE_URL:"https://prod.idto.ai", IDTO_REDIRECT_URL:"https://test.example/api/kyc/digilocker/callback", IDTO_AADHAAR_XML_TRUSTED_CERT_PATH:"test.crt", PAYTEAM_KYC_DISCLOSURES_PATH:"test.json", CLOUDINARY_CLOUD_NAME:"test", CLOUDINARY_API_KEY:"test", CLOUDINARY_API_SECRET:"test" };
+const env = { PAYTEAM_LIVE_KYC_ENABLED:"true", APP_ENV:"development", IDTO_PROVIDER_MODE:"idto", IDTO_SKIP_XML_SIGNATURE_VERIFICATION:"false", IDTO_CLIENT_ID:"test", IDTO_API_KEY:"test", IDTO_BASE_URL:"https://prod.idto.ai", PUBLIC_BACKEND_URL:"https://test.example", IDTO_AADHAAR_XML_TRUSTED_CERT_PATH:"test.crt", PAYTEAM_KYC_DISCLOSURES_PATH:"test.json", CLOUDINARY_CLOUD_NAME:"test", CLOUDINARY_API_KEY:"test", CLOUDINARY_API_SECRET:"test" };
 const text = "Configuration validation test content only.";
 const doc = {version:"v1", disclosures:{aadhaar:text,pan:text,bank:text,media:text},mediaRetention:text,videoConsentScript:text,agreement:{code:"PAYTEAM_CUSTOMER_AGREEMENT",version:"v1",title:text,content:text}};
 const read = d => () => JSON.stringify(d);
 const cert = () => {};
 test("live KYC disabled by default",()=>assert.equal(readLiveKycConfig({}),null));
 test("real mode and development opt-in required",()=>{for(const overrides of [{APP_ENV:"production"},{NODE_ENV:"production"},{IDTO_PROVIDER_MODE:"mock"},{IDTO_SKIP_XML_SIGNATURE_VERIFICATION:"true"}]) assert.throws(()=>readLiveKycConfig({...env,...overrides},read(doc),cert),/requires development/);});
-test("rejects unapproved hosts, insecure callbacks, and absent credentials",()=>{for(const overrides of [{IDTO_BASE_URL:"https://example.com"},{IDTO_REDIRECT_URL:"http://localhost/api/kyc/digilocker/callback"},{IDTO_REDIRECT_URL:"https://test.example/other"},{IDTO_API_KEY:""}]) assert.throws(()=>readLiveKycConfig({...env,...overrides},read(doc),cert));});
+test("rejects unapproved hosts, insecure callbacks, and absent credentials",()=>{for(const overrides of [{IDTO_BASE_URL:"https://example.com"},{PUBLIC_BACKEND_URL:"http://localhost"},{PUBLIC_BACKEND_URL:"https://test.example/other"},{PUBLIC_BACKEND_URL:""},{IDTO_API_KEY:""}]) assert.throws(()=>readLiveKycConfig({...env,...overrides},read(doc),cert));});
 test("default issuer signature mode requires a trusted certificate",()=>assert.throws(()=>readLiveKycConfig(env,read(doc),()=>{throw Error("bad");}),/trusted Aadhaar signing certificate/));
 test("Aadhaar requires its own approved disclosure and version",()=>{for(const d of [{...doc,version:""},{...doc,disclosures:{}}])assert.throws(()=>readLiveKycConfig(env,read(d),cert),/disclosure/);});
 test("Aadhaar can activate before later steps are configured",()=>{

@@ -127,13 +127,15 @@ function createPanService({
 
     const providerName = provider.providerName || "idto_pan_lite";
     let attempt;
-    try {
-      attempt = await model.createPendingVerification(userId, {
-        aadhaarVerifiedName,
-        providerName,
-      });
-    } catch (error) {
-      throw mapModelError(error);
+    if (provider.mode !== "mock") {
+      try {
+        attempt = await model.createPendingVerification(userId, {
+          aadhaarVerifiedName,
+          providerName,
+        });
+      } catch (error) {
+        throw mapModelError(error);
+      }
     }
 
     try {
@@ -176,6 +178,17 @@ function createPanService({
         throw apiError(httpStatus.UNPROCESSABLE_ENTITY, "PAN_NAME_MISMATCH", "The name on PAN does not match the verified Aadhaar name");
       }
 
+      // A mock response is useful for UI and contract testing only. Never
+      // create or complete a persisted KYC verification from simulated data.
+      if (provider.mode === "mock") {
+        return {
+          status: "development_unverified",
+          developmentOnly: true,
+          maskedIdentifier: verified.maskedIdentifier,
+          verifiedName: verified.verifiedName,
+        };
+      }
+
       let completion;
       try {
         completion = await model.completeVerification({
@@ -192,8 +205,7 @@ function createPanService({
       }
 
       return {
-        status: provider.mode === "mock" ? "development_unverified" : "verified",
-        ...(provider.mode === "mock" ? { developmentOnly: true } : {}),
+        status: "verified",
         maskedIdentifier: verified.maskedIdentifier,
         verifiedName: verified.verifiedName,
         stepNumber: 3,
@@ -202,11 +214,13 @@ function createPanService({
     } catch (error) {
       const failure = error instanceof ApiError ? error : mapProviderFailure(error);
       try {
-        await model.failVerification({
-          ...attempt,
-          userId,
-          failureCode: failure.code,
-        });
+        if (attempt) {
+          await model.failVerification({
+            ...attempt,
+            userId,
+            failureCode: failure.code,
+          });
+        }
       } catch (failurePersistenceError) {
         const diagnosticCode = /^[A-Z0-9_]{1,80}$/.test(failurePersistenceError?.code || "")
           ? failurePersistenceError.code

@@ -166,12 +166,16 @@ test("supports token-order and punctuation-insensitive Aadhaar/PAN name matching
   assert.equal(calls.complete.length, 1);
 });
 
-test("mock completion is explicitly development-unverified", async () => {
+test("mock verification never creates or completes a persisted KYC attempt", async () => {
   const { service, calls } = createService({ providerMode: "mock" });
   const result = await service.verifyPan(42, request);
   assert.equal(result.status, "development_unverified");
   assert.equal(result.developmentOnly, true);
-  assert.equal(calls.complete[0].providerName, "idto_pan_lite_mock");
+  assert.equal(result.stepNumber, undefined);
+  assert.equal(result.steps_completed, undefined);
+  assert.equal(calls.create.length, 0);
+  assert.equal(calls.complete.length, 0);
+  assert.equal(calls.fail.length, 0);
 });
 
 test("never logs or returns raw PAN when provider and failure persistence fail", async () => {

@@ -186,3 +186,18 @@ test("PAN model never overwrites an already verified record", async () => {
   assert.equal(harness.identityCalls.length, 0);
   assert.equal(harness.tx.rollback, 1);
 });
+
+
+test("PAN model refuses mock provider identities for persisted KYC attempts", async () => {
+  const harness = createHarness();
+  await assert.rejects(harness.model.createPendingVerification(42, {
+    aadhaarVerifiedName: "Rahul Kumar Sharma",
+    providerName: "idto_pan_lite_mock",
+  }), { message: "PAN_PROVIDER_INVALID" });
+  await assert.rejects(harness.model.completeVerification({
+    ...completionData,
+    providerName: "idto_pan_lite_mock",
+  }), { message: "PAN_PROVIDER_INVALID" });
+  assert.equal(harness.tx.begin, 0);
+  assert.equal(harness.identityCalls.length, 0);
+});

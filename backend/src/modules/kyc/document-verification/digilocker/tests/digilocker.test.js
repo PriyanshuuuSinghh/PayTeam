@@ -643,7 +643,7 @@ test("provider failures at initiation and each callback operation persist a safe
     };
     const service = createDigilockerService({
       provider: { mode: "idto", async initiateSession() { throw failure; } },
-      model, stateStore, env: { IDTO_REDIRECT_URL: "https://api.example.test/api/kyc/digilocker/callback" },
+      model, stateStore, env: { PUBLIC_BACKEND_URL: "https://api.example.test" },
     });
     service.registerVerificationHandler("aadhaar", {
       documentCode: "ADHAR", issuerId: "in.gov.uidai", consentPurpose: "test", stepNumber: 2,
@@ -739,7 +739,7 @@ test("initiation creates bound state and sends only documented consent fields", 
   };
   const service = createDigilockerService({
     provider, model, stateStore,
-    env: { IDTO_REDIRECT_URL: "https://api.example.test/api/kyc/digilocker/callback" },
+    env: { PUBLIC_BACKEND_URL: "https://api.example.test" },
   });
   service.registerVerificationHandler("aadhaar", {
     documentCode: "ADHAR", issuerId: "in.gov.uidai", consentPurpose: "AquaPay KYC", stepNumber: 2,
