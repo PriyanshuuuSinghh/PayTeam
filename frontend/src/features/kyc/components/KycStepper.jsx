@@ -1,4 +1,4 @@
-import { Check, Lock } from "lucide-react";
+import { Check, Lock, ShieldCheck } from "lucide-react";
 
 export function KycStepper({ steps, currentStep, completedSteps = [], onSelectStep, lockedBeforeStep = 1, isSubmitted }) {
   return (
@@ -21,6 +21,11 @@ export function KycStepper({ steps, currentStep, completedSteps = [], onSelectSt
           );
         })}
       </ol>
+      <div className="pk-stepper-security" aria-label="Information security">
+        <span className="pk-stepper-security-icon"><ShieldCheck size={34} strokeWidth={1.7} aria-hidden="true" /></span>
+        <strong>Your information is protected</strong>
+        <p>Secured with bank-grade encryption and designed to meet applicable RBI guidelines.</p>
+      </div>
     </aside>
   );
 }

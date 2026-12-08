@@ -1191,7 +1191,7 @@ export function KycVerificationPage() {
       />
 
       <section className="pk-main-column">
-        <header className="pk-page-head"><div><span className="pk-eyebrow">PAYTEAM / IDENTITY</span><h1>Complete your KYC</h1><p>Complete all seven steps for review. Payment access remains locked until approval and eligibility checks.{capabilities.aadhaar && " Live-provider testing is enabled."}</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
+        <header className="pk-page-head"><div><h1>Complete your KYC</h1><p>Complete all seven steps for review. Payment access remains locked until approval and eligibility checks.{capabilities.aadhaar && " Live-provider testing is enabled."}</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
 
         <div className="pk-layout">
           {/* Form Card Container */}

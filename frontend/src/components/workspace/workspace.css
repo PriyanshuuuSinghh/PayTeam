@@ -362,3 +362,58 @@
 .gw-page-back:hover .gw-page-back__label{opacity:0}
 .gw-page-back:hover .gw-page-back__icon{width:100%}
 @media(prefers-reduced-motion:reduce){.gw-page-back,.gw-page-back__label,.gw-page-back__icon{transition:none}}
+
+
+/* Shared transparent frosted-glass header — consistent across customer, admin and KYC workspaces. */
+.gw .gw-header {
+  position: relative;
+  z-index: 5;
+  isolation: isolate;
+  overflow: visible;
+  box-sizing: border-box;
+  border: 1px solid rgba(239, 247, 255, .48) !important;
+  border-bottom-color: rgba(224, 239, 255, .34) !important;
+  border-radius: 24px !important; /* Match the workspace/sidebar panel radius. */
+  background: linear-gradient(112deg,
+    rgba(174, 207, 245, .19) 0%,
+    rgba(205, 226, 250, .13) 48%,
+    rgba(150, 190, 237, .17) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .52),
+    inset 0 -1px 0 rgba(255, 255, 255, .12),
+    0 7px 20px rgba(34, 70, 125, .10) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  backdrop-filter: blur(22px) saturate(1.35);
+  transition: background .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+.gw .gw-header::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255,255,255,.16), transparent 42%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
+}
+.gw .gw-header > * { position: relative; z-index: 1; }
+.gw[data-theme="dark"] .gw-header {
+  border-color: rgba(218, 234, 255, .22) !important;
+  border-bottom-color: rgba(218, 234, 255, .14) !important;
+  background: linear-gradient(112deg,
+    rgba(28, 48, 75, .34),
+    rgba(42, 67, 99, .26) 48%,
+    rgba(24, 43, 69, .32)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.13), 0 7px 20px rgba(0,0,0,.16) !important;
+}
+.gw .gw-header :is(.gw-brand, .gw-search, .gw-actions, .gw-menu) {
+  color: var(--ink);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .gw .gw-header {
+    background: rgba(226, 238, 252, .88) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .gw[data-theme="dark"] .gw-header { background: rgba(28, 43, 63, .92) !important; }
+}
