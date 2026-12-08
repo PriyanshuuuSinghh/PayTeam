@@ -1,12 +1,13 @@
 import ApiError from "../../utils/ApiError.js";
 import { isDeepStrictEqual } from "node:util";
-import { gatewayCodes, getPayinGateway, gatewayReady } from "./payinGateways.js";
+import { gatewayCodes, getPayinGateway, gatewayReady, withPayinMinimum } from "./payinGateways.js";
 import { createSilverPg5Repository } from "./shared/payin.repository.js";
 import { createSilverPg5Service } from "./shared/payinLifecycle.service.js";
 import { createPg5SettlementWorker } from "./shared/settlementWorker.js";
 
 // The existing PG5 factory is a gateway-scoped shared lifecycle, not a second engine.
 function createPayinContexts(db, { env = process.env } = {}) {
+  env = withPayinMinimum(env);
   return new Map(gatewayCodes.map(code => {
     const gateway = getPayinGateway(code);
     const repository = createSilverPg5Repository(db, { env, gatewayCode: code, overviewAcrossGateways: code === "SILVER_PG_5" });

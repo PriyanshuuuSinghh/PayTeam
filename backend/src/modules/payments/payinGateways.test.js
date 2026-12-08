@@ -1,3 +1,4 @@
+import { withPayinMinimum } from "./payinGateways.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getPayinGateway, gatewayReady, payinPolicyEnv } from "./payinGateways.js";
@@ -88,4 +89,17 @@ test("PG1 uses isolated credentials and five-method policy; production additiona
   const prod={...pg1,APP_ENV:"production",NODE_ENV:"production"};
   assert.equal(gatewayReady("SILVER_PG_1",prod),false);
   assert.equal(gatewayReady("SILVER_PG_1",{...prod,NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED:"true"}),true);
+});
+
+test("application Add Money minimum is 100 INR while higher gateway minima remain intact", () => {
+  const settings = { PAYTEAM_PG1_MIN_AMOUNT: "10", PAYTEAM_PG2_MIN_AMOUNT: "100.00",
+    PAYTEAM_PG3_MIN_AMOUNT: "1000", PAYTEAM_PG5_MIN_AMOUNT: "99.99", PAYTEAM_PREMIUM_PG3_MIN_AMOUNT: "invalid" };
+  const result = withPayinMinimum(settings);
+  assert.equal(result.PAYTEAM_PG1_MIN_AMOUNT, "100.00");
+  assert.equal(result.PAYTEAM_PG2_MIN_AMOUNT, "100.00");
+  assert.equal(result.PAYTEAM_PG3_MIN_AMOUNT, "1000");
+  assert.equal(result.PAYTEAM_PG5_MIN_AMOUNT, "100.00");
+  assert.equal(result.PAYTEAM_PREMIUM_PG3_MIN_AMOUNT, "invalid");
+  assert.equal(settings.PAYTEAM_PG1_MIN_AMOUNT, "10");
+  assert.equal(withPayinMinimum({}).PAYTEAM_PG1_MIN_AMOUNT, undefined);
 });

@@ -289,7 +289,7 @@ function PaymentWorkspace({ owner, customer }) {
             setSuggestions([]);
           } else {
             const mode = items.find(item => item.gatewayCode === previous.gatewayCode)?.modes.find(item => item.settlementType === previous.settlementType);
-            setSuggestions(nearbyAmounts(previous.amount, Math.random, mode ?? {}));
+            setSuggestions(mode ? nearbyAmounts(previous.amount, Math.random, mode) : []);
           }
           setRatesNotice("Published pricing or availability changed. Review the latest charges before paying.");
         } else {
@@ -390,7 +390,7 @@ function PaymentWorkspace({ owner, customer }) {
     void load();
     return () => { stopped = true; clearTimeout(timer); controller.abort(); };
   }, [owner, requestId, history, invoiceRoute]);
-  function updateAmount(value) { setAmount(value); setSuggestions(nearbyAmounts(value, Math.random, selectedMode ?? {})); setQuote(null); setError(""); }
+  function updateAmount(value) { setAmount(value); setSuggestions(selectedMode ? nearbyAmounts(value, Math.random, selectedMode) : []); setQuote(null); setError(""); }
   function chooseGateway(value) {
     if (lock.current || ratesBusy.current) return;
     if (!gateways?.some(item => item.gatewayCode === value && item.available !== false && item.modes.length)) return;
@@ -497,6 +497,8 @@ function PaymentWorkspace({ owner, customer }) {
     navigate(route);
   }
   const amountAllowed = withinAmountLimits(amount, selectedMode);
+  const minimumAmount = selectedMode ? Math.max(100, Number(selectedMode.minimum)).toFixed(2) : null;
+  const validSuggestions = suggestions.filter(value => withinAmountLimits(value, selectedMode));
   const title = requestId ? "Payment invoice" : history ? "Transaction history" : "Add Money";
   const matchingInvoice = data?.request_id === requestId ? data : null;
   const showTopup = !invoiceRoute && !requestId && !history && !attempt;
@@ -615,11 +617,11 @@ function PaymentWorkspace({ owner, customer }) {
           <div className="pt-pay-compact-field">
             <label htmlFor="pg5-amount" className="pt-pay-field-label">Amount (INR)</label>
             <div className="pt-pay-input"><span aria-hidden="true">₹</span><input id="pg5-amount" disabled={!selectedMode} inputMode="decimal" value={amount} onChange={event => updateAmount(event.target.value)} placeholder="0.00" aria-describedby="pt-pay-limits" aria-invalid={Boolean(amount && !amountAllowed)}/></div>
-            <p id="pt-pay-limits" className="pt-pay-muted">{selectedMode ? "₹" + selectedMode.minimum + " – ₹" + selectedMode.maximum : "Select a loading type to enter an amount."}</p>
-            {amount && !amountAllowed && <p className="pt-pay-muted" role="status">Enter an amount within the permitted range.</p>}
-            {selectedMode && isRoundAmount(amount) && <div className="pt-pay-compact-field">
+            <p id="pt-pay-limits" className="pt-pay-muted">{selectedMode ? "Minimum ₹" + minimumAmount + " · Maximum ₹" + selectedMode.maximum : "Select a loading type to enter an amount."}</p>
+            {amount && !amountAllowed && <p className="pt-pay-muted" role="status">{selectedMode && Number(amount) < Number(minimumAmount) ? `Minimum amount required is ₹${minimumAmount}.` : "Enter an amount within the permitted range."}</p>}
+            {selectedMode && amountAllowed && isRoundAmount(amount) && <div className="pt-pay-compact-field">
               <span className="pt-pay-field-label">Select one amount</span>
-              {suggestions.length ? <div className="pt-pay-compact-options">{suggestions.map(value => <button key={value} type="button" onClick={() => updateAmount(value)}>₹{value}</button>)}</div> :
+              {validSuggestions.length ? <div className="pt-pay-compact-options">{validSuggestions.map(value => <button key={value} type="button" onClick={() => updateAmount(value)}>₹{value}</button>)}</div> :
                 <p className="pt-pay-muted">Enter a different non-round amount.</p>}
             </div>}
           </div>

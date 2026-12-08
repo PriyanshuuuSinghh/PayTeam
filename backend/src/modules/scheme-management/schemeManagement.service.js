@@ -467,8 +467,8 @@ function setServiceAvailability(rawId, uuid, body, actor) {
       throw new ApiError(409, "This service has no supported availability control.");
     }
     const current = await model.findLiveAvailability(connection, schemeId, identity.serviceId, true);
-    if (!current) throw new ApiError(503, "Service availability is not initialized.", [], "SCHEME_AVAILABILITY_NOT_READY");
-    if (String(current.revision) !== body.revision) {
+    if (!current && !payin) throw new ApiError(503, "Service availability is not initialized.", [], "SCHEME_AVAILABILITY_NOT_READY");
+    if (String(current?.revision ?? "0") !== body.revision) {
       throw new ApiError(409, "The service status changed. Reload and try again.", [], "SCHEME_STATUS_STALE");
     }
     // DMT deactivation stays independent of published pricing. Pay-in reads
@@ -487,6 +487,7 @@ function setServiceAvailability(rawId, uuid, body, actor) {
       }
       await validateServiceEnable(connection, published.id, identity.serviceId, identity.serviceCode, identity.catalogueStatus);
     }
+    if (!current) await model.initializePayinAvailability(connection, schemeId, identity.serviceId, previousStatus, actor);
     if (!await model.setLiveAvailability(connection, schemeId, identity.serviceId, body.status, body.revision, actor)) {
       throw new ApiError(409, "The service status changed. Reload and try again.", [], "SCHEME_STATUS_STALE");
     }

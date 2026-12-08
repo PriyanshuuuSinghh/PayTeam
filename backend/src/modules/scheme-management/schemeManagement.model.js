@@ -350,7 +350,7 @@ function registeredPayinFilter() {
 
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
   const registered = registeredPayinFilter();
-  return list(`${IDENTITY_FIELDS}, CASE WHEN service.code = 'DMT' THEN live.status ELSE COALESCE(${effectiveServiceStatusSql("service", "published", "live")}, 0) END AS liveStatus, CAST(live.revision AS CHAR) AS statusRevision,
+  return list(`${IDENTITY_FIELDS}, CASE WHEN service.code = 'DMT' THEN live.status ELSE COALESCE(${effectiveServiceStatusSql("service", "published", "live")}, 0) END AS liveStatus, CASE WHEN service.code = 'DMT' THEN CAST(live.revision AS CHAR) ELSE COALESCE(CAST(live.revision AS CHAR), '0') END AS statusRevision,
     ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
     `${IDENTITY_FROM}
     LEFT JOIN scheme_service_availability AS live ON live.scheme_id=identity_row.scheme_id AND live.service_id=identity_row.service_id
@@ -396,6 +396,13 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
 function findLiveAvailability(connection, schemeId, serviceId, lock = false) {
   return first(connection, `SELECT status, revision FROM scheme_service_availability
     WHERE scheme_id=${ID} AND service_id=${ID}${lock ? " FOR UPDATE" : ""}`, [schemeId, serviceId]);
+}
+
+async function initializePayinAvailability(connection, schemeId, serviceId, status, actor) {
+  // Caller holds the scheme lock. Missing records can occur for identities
+  // created by an older branch after migration 035 was applied.
+  await connection.execute(`INSERT INTO scheme_service_availability (scheme_id, service_id, status, updated_by)
+    VALUES (${ID}, ${ID}, ?, ${ID})`, [schemeId, serviceId, status, actor]);
 }
 
 async function setLiveAvailability(connection, schemeId, serviceId, status, revision, actor) {
@@ -536,7 +543,7 @@ export default {
   listAssignmentOptions, findAssignmentTarget, findCustomer, lockCustomers, saveAssignments, listAssignmentHistory,
   listAssignedCustomers, listAuditEvents,
   listServiceIdentities, listEligibleServices, findServiceIdentity, ensureServiceIdentity, findLiveAvailability,
-  setLiveAvailability, findLatestVersion, hasLinkedServices,
+  initializePayinAvailability, setLiveAvailability, findLatestVersion, hasLinkedServices,
   listPaymentGateways,
   findAddMoneyConfiguration, saveAddMoneyConfiguration, findPublishedAddMoneyOverlap, publishVersion, cloneAddMoneyConfigurations,
   listPublicationDomains, findWorkspaceVersions, listLinkedServiceStatuses,

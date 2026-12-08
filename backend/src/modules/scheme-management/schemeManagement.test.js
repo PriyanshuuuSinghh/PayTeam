@@ -525,3 +525,26 @@ test("published and configured pay-in pricing can be activated without creating 
     { uuid, status: 1, revision: "2" });
   assert.equal(update.mock.callCount(), 1);
 });
+
+test("a pay-in identity missing its migration-035 availability row can be toggled safely", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: "Silver 1", catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => null);
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: { id: "4" } }));
+  t.mock.method(model, "findLinkedService", async () => ({ status: 1 }));
+  const init = t.mock.method(model, "initializePayinAvailability", async (_c, scheme, svc, status, actor) => {
+    assert.deepEqual([scheme, svc, status, actor], ["5", "9", 1, "1"]);
+  });
+  const update = t.mock.method(model, "setLiveAvailability", async (_c, scheme, svc, status, revision) => {
+    assert.equal(init.mock.callCount(), 1);
+    assert.deepEqual([scheme, svc, status, revision], ["5", "9", 0, "0"]);
+    return true;
+  });
+  t.mock.method(model, "appendAudit", async () => {});
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 0, revision: "3" }, "1"), { code: "SCHEME_STATUS_STALE" });
+  assert.equal(init.mock.callCount(), 0);
+  assert.deepEqual(await service.setServiceAvailability("5", uuid, { status: 0, revision: "0" }, "1"), { uuid, status: 0, revision: "1" });
+  assert.equal(update.mock.callCount(), 1);
+});
