@@ -1,3 +1,4 @@
+import { effectiveServiceStatusSql } from "./serviceAvailability.js";
 import { randomUUID } from "node:crypto";
 import pool from "../../config/db.js";
 import { gatewayCodes, getPayinGateway } from "../payments/payinGateways.js";
@@ -349,7 +350,7 @@ function registeredPayinFilter() {
 
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
   const registered = registeredPayinFilter();
-  return list(`${IDENTITY_FIELDS}, live.status AS liveStatus, CAST(live.revision AS CHAR) AS statusRevision,
+  return list(`${IDENTITY_FIELDS}, CASE WHEN service.code = 'DMT' THEN live.status ELSE COALESCE(${effectiveServiceStatusSql("service", "published", "live")}, 0) END AS liveStatus, CAST(live.revision AS CHAR) AS statusRevision,
     ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
     `${IDENTITY_FROM}
     LEFT JOIN scheme_service_availability AS live ON live.scheme_id=identity_row.scheme_id AND live.service_id=identity_row.service_id

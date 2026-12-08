@@ -1,3 +1,4 @@
+import { effectiveServiceStatusSql } from "../../scheme-management/serviceAvailability.js";
 import { activePayoutReservationPaise } from "../payout/payoutWallet.js";
 import { pg5Failure } from "./pg5Diagnostics.js";
 import { createHash } from "node:crypto";
@@ -270,12 +271,14 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
         JOIN scheme_versions v ON v.scheme_id=s.id AND v.status='published'
           AND v.published_at IS NOT NULL AND v.published_by IS NOT NULL
         JOIN services service ON service.code=? AND service.status=1
-        JOIN scheme_services ss ON ss.scheme_version_id=v.id AND ss.service_id=service.id AND ss.status=1
+        JOIN scheme_services ss ON ss.scheme_version_id=v.id AND ss.service_id=service.id
+        LEFT JOIN scheme_service_availability live ON live.scheme_id=s.id AND live.service_id=service.id
         JOIN service_operators m ON m.service_id=service.id
         JOIN operators o ON o.id=m.operator_id AND o.status=1
         JOIN scheme_operator_pricing p ON p.scheme_version_id=v.id AND p.service_id=service.id AND p.operator_id=o.id
         JOIN payment_gateway_configs g ON g.gateway_code=? AND g.endpoint_suffix=? AND g.enabled=?
         WHERE s.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND s.status=1
+          AND (${effectiveServiceStatusSql("service", "ss", "live")})=1
           AND o.code IN (?, ?, ?, ?, ?)
         LIMIT 11 FOR SHARE`, [SERVICE, GATEWAY, endpoint, preparationOnly ? 0 : 1, customer.schemeId, ...PAYIN_OPERATOR_CODES]);
       if (rows.length !== PAYIN_OPERATOR_CODES.length || new Set(rows.map(row => row.versionId)).size !== 1) return [];

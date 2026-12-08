@@ -278,7 +278,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   return <section className="space-y-3">
     <header className="scheme-manager__header">
       <h1 className="text-2xl font-semibold">{service.scheme.name} ({schemeId}) / {service.name}</h1>
-      {editable && !dmt && <button type="button" className="scheme-button scheme-button--secondary" disabled={dirty || disabled} onClick={() => setDialog({ type: "status" })}>Service availability</button>}
+      {editable && !dmt && <button type="button" className="scheme-button scheme-button--secondary" disabled={dirty || disabled} onClick={() => setDialog({ type: "status" })}>Pricing publication settings</button>}
       {editable && !standardPayin && !dmt && <button ref={addButton} type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
         disabled={dirty || disabled || service.catalogueStatus !== 1} onClick={() => setDialog({ type: "operator" })}>
         <Plus size={16} aria-hidden="true" /> Add Operator
@@ -339,8 +339,8 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       close={() => setDialog(null)} onAdded={operatorAdded} returnFocusRef={addButton} /></AdminPageBoundary>}
     {dialog?.type === "status" && <FormDialog title="Service availability" close={() => { if (!pending.current) setDialog(null); }}>
       <div className="scheme-manager__surface scheme-service-modal">
-        <h2 className="text-lg font-semibold">{enabled ? "Disable service?" : "Enable service?"}</h2>
-        <p className="text-sm">{preparing ? "Publishing saves the scheme configuration. Customer payments remain unavailable until the gateway is verified and enabled." : "Publishing applies this change to customers."}</p>
+        <h2 className="text-lg font-semibold">{enabled ? "Exclude service from pricing publication?" : "Include service in pricing publication?"}</h2>
+        <p className="text-sm">Use Active/Inactive on Manage Scheme to control live availability. This setting prepares the pricing version for publication; an explicit live toggle takes precedence. Provider and pricing checks still apply.</p>
         {activationBlockers.length > 0 && <ul className="list-disc pl-5 text-sm">{activationBlockers.map(reason => <li key={reason}>{reason}</li>)}</ul>}
         {errorNotice}
         <div className="scheme-form__actions">

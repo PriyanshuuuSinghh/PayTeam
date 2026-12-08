@@ -1,3 +1,4 @@
+import { effectivePayinStatus } from "./serviceAvailability.js";
 import { isDeepStrictEqual } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 import ApiError from "../../utils/ApiError.js";
@@ -461,18 +462,27 @@ function setServiceAvailability(rawId, uuid, body, actor) {
   return write(async connection => {
     const scheme = await requireScheme(schemeId, connection, true);
     const identity = await requireIdentity(schemeId, uuid, connection);
-    if (identity.serviceCode !== DMT) {
-      throw new ApiError(409, "Payment gateway availability is managed through scheme publication.");
+    const payin = Boolean(verifiedGatewayCode(identity.serviceCode));
+    if (!payin && identity.serviceCode !== DMT) {
+      throw new ApiError(409, "This service has no supported availability control.");
     }
     const current = await model.findLiveAvailability(connection, schemeId, identity.serviceId, true);
     if (!current) throw new ApiError(503, "Service availability is not initialized.", [], "SCHEME_AVAILABILITY_NOT_READY");
-    if (String(current.revision) !== body.revision || current.status === body.status) {
+    if (String(current.revision) !== body.revision) {
+      throw new ApiError(409, "The service status changed. Reload and try again.", [], "SCHEME_STATUS_STALE");
+    }
+    // DMT deactivation stays independent of published pricing. Pay-in reads
+    // the current publication to resolve the initial legacy status.
+    const published = (payin || body.status === 1)
+      ? (await model.findWorkspaceVersions(schemeId, null, connection)).published : null;
+    const linked = published ? await model.findLinkedService(published.id, identity.serviceId, connection) : null;
+    const previousStatus = payin ? effectivePayinStatus(linked, current) : Number(current.status);
+    if (previousStatus === body.status) {
       throw new ApiError(409, "The service status changed. Reload and try again.", [], "SCHEME_STATUS_STALE");
     }
     if (body.status === 1) {
       if (scheme.status !== 1) throw new ApiError(409, "Activate the scheme first.", [], "SCHEME_INACTIVE");
-      const { published } = await model.findWorkspaceVersions(schemeId, null, connection);
-      if (!published || !await model.findLinkedService(published.id, identity.serviceId, connection)) {
+      if (!published || !linked) {
         throw new ApiError(409, "Publish service pricing before enabling it.", [], "SCHEME_PRICING_REQUIRED");
       }
       await validateServiceEnable(connection, published.id, identity.serviceId, identity.serviceCode, identity.catalogueStatus);
@@ -481,7 +491,7 @@ function setServiceAvailability(rawId, uuid, body, actor) {
       throw new ApiError(409, "The service status changed. Reload and try again.", [], "SCHEME_STATUS_STALE");
     }
     await model.appendAudit(connection, { schemeId, actor, action: "LIVE_SERVICE_STATUS_CHANGED",
-      before: { serviceId: identity.serviceId, status: current.status },
+      before: { serviceId: identity.serviceId, status: previousStatus },
       after: { serviceId: identity.serviceId, status: body.status } });
     return { uuid: identity.uuid, status: body.status, revision: (BigInt(body.revision) + 1n).toString() };
   });

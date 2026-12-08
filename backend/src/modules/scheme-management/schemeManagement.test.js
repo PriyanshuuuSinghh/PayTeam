@@ -444,3 +444,84 @@ test("inactive Silver 1 is assignable for pricing with database checkout disable
   lookup.mock.mockImplementation(async () => [{ ...gateway, enabled: 1 }]);
   assert.equal((await service.listEligibleServices("5", { view: "catalogue" })).items[0].canAssign, false);
 });
+
+test("every registered pay-in service can be disabled immediately without publishing a pricing version", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  let code = "Silver 1";
+  let status = 0;
+  let revision = "0";
+  const audit = [];
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: code, catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status, revision }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: { id: "4" } }));
+  t.mock.method(model, "findLinkedService", async () => ({ status: 1 }));
+  t.mock.method(model, "setLiveAvailability", async (_connection, schemeId, serviceId, next, expected) => {
+    assert.deepEqual([schemeId, serviceId, next, expected], ["5", "9", 0, "0"]);
+    status = next; revision = "1"; return true;
+  });
+  t.mock.method(model, "appendAudit", async (_connection, event) => audit.push(event));
+  t.mock.method(model, "saveLinkedService", () => assert.fail("A live switch must not edit versioned pricing"));
+  for (code of ["Silver 1", "Diamond 3", "Silver 2", "Silver 5", "Diamond 4"]) {
+    status = 0; revision = "0";
+    assert.deepEqual(await service.setServiceAvailability("5", uuid, { status: 0, revision: "0" }, "1"),
+      { uuid, status: 0, revision: "1" });
+    assert.equal(audit.at(-1).before.status, 1);
+    await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "0" }, "1"),
+      { code: "SCHEME_STATUS_STALE" });
+  }
+});
+test("pay-in activation rejects missing published pricing and unsupported services", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  let serviceCode = "Silver 5";
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode, catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status: 0, revision: "1" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: null }));
+  const update = t.mock.method(model, "setLiveAvailability", () => assert.fail("Invalid activation must not write"));
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"),
+    { code: "SCHEME_PRICING_REQUIRED" });
+  serviceCode = "ADD_MONEY";
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"), { statusCode: 409 });
+  assert.equal(update.mock.callCount(), 0);
+});
+
+test("published and configured pay-in pricing can be activated without creating a draft", async t => {
+  const settings = { APP_ENV: "test", NODE_ENV: "test", NIXASOFT_SILVER_PG_5_ENABLED: "true",
+    NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token", NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
+    NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice", NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5",
+    PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true", PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED: "true",
+    PAYTEAM_PG5_MIN_AMOUNT: "10", PAYTEAM_PG5_MAX_AMOUNT: "1000", PAYTEAM_PG5_T1_MIN_DELAY_HOURS: "24",
+    PAYTEAM_PG5_PROVIDER_MODE_MAP: '{"synthetic-upi":"UPI"}', PAYTEAM_PG5_UNIFORM_OPERATOR_CODES: "" };
+  const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+  Object.assign(process.env, settings);
+  t.after(() => { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: "Silver 5", catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status: 0, revision: "1" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: { id: "4" } }));
+  t.mock.method(model, "findLinkedService", async () => ({ status: 1 }));
+  const gateway = { code: "SILVER_PG_5", endpoint: "nixa-silver-5", enabled: 1, callbackAuthConfirmed: 1 };
+  const lookup = t.mock.method(model, "findPaymentGateway", async () => gateway);
+  const operators = t.mock.method(pricingModel, "listOperators", async () => [{ code: "UPI", approved: true, pricing: null }]);
+  const update = t.mock.method(model, "setLiveAvailability", async () => true);
+  t.mock.method(model, "appendAudit", async () => {});
+  t.mock.method(model, "saveLinkedService", () => assert.fail("Live activation must not rewrite pricing"));
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"), { statusCode: 409 });
+  assert.equal(update.mock.callCount(), 0);
+  operators.mock.mockImplementation(async () => [{ code: "UPI", approved: true, pricing: {
+    charge: { type: "flat", value: "2.00" }, cashback: { type: "disabled" },
+    commission: { type: "disabled" }, instantCharge: { type: "disabled" }, coinsMultiplier: "0.0000" } }]);
+  lookup.mock.mockImplementation(async () => ({ ...gateway, enabled: 0 }));
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"),
+    { code: "SERVICE_INTEGRATION_UNAVAILABLE" });
+  assert.equal(update.mock.callCount(), 0);
+  lookup.mock.mockImplementation(async () => gateway);
+  assert.deepEqual(await service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"),
+    { uuid, status: 1, revision: "2" });
+  assert.equal(update.mock.callCount(), 1);
+});

@@ -1,3 +1,4 @@
+import { effectiveServiceStatusSql } from "./serviceAvailability.js";
 import { randomUUID } from "node:crypto";
 import ApiError from "../../utils/ApiError.js";
 import { parsePaise } from "../payments/money.js";
@@ -100,8 +101,9 @@ function acceptPricingQuote(rawId, customerId) {
     if (quote.status === "accepted") return quote;
     const [[available]] = await connection.execute(`SELECT 1 FROM pricing_quotes q
       JOIN scheme_services link ON link.scheme_version_id=q.scheme_version_id AND link.service_id=q.service_id
+      JOIN services service ON service.id=link.service_id
       LEFT JOIN scheme_service_availability live ON live.scheme_id=q.scheme_id AND live.service_id=q.service_id
-      WHERE q.id=? AND COALESCE(live.status,link.status)=1 FOR SHARE`, [id]);
+      WHERE q.id=? AND (${effectiveServiceStatusSql("service", "link", "live")})=1 FOR SHARE`, [id]);
     if (!available) throw unavailable("This service is inactive for the effective scheme");
     if (quote.status === "expired" || !(await acceptQuote(connection, id))) {
       throw new ApiError(410, "Pricing quote expired", "PRICING_QUOTE_EXPIRED");

@@ -25,7 +25,7 @@ export async function transitionPayinOperators(connection, code, { apply = false
     throw new ApiError(409, "All five master operators and service mappings must exist; run preparation first");
   }
   const [versions] = await connection.execute(
-    "SELECT CAST(s.id AS CHAR) AS schemeId, s.name AS schemeName, CAST(v.id AS CHAR) AS versionId FROM schemes s JOIN scheme_versions v ON v.scheme_id = s.id AND v.status = 'published' AND v.published_at IS NOT NULL AND v.published_by IS NOT NULL JOIN scheme_services ss ON ss.scheme_version_id = v.id AND ss.service_id = ? AND ss.status = 1 WHERE s.status = 1 ORDER BY s.id FOR UPDATE",
+    "SELECT CAST(s.id AS CHAR) AS schemeId, s.name AS schemeName, CAST(v.id AS CHAR) AS versionId FROM schemes s JOIN scheme_versions v ON v.scheme_id = s.id AND v.status = 'published' AND v.published_at IS NOT NULL AND v.published_by IS NOT NULL JOIN scheme_services ss ON ss.scheme_version_id = v.id AND ss.service_id = ? LEFT JOIN scheme_service_availability live ON live.scheme_id=s.id AND live.service_id=ss.service_id WHERE s.status = 1 AND (ss.status = 1 OR (live.revision > 0 AND live.status = 1)) ORDER BY s.id FOR UPDATE",
     [service.id]);
   const blockers = [];
   if (!versions.length) blockers.push("No active scheme has this service enabled in a published version");

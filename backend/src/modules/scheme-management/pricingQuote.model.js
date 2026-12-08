@@ -1,3 +1,4 @@
+import { effectiveServiceStatusSql } from "./serviceAvailability.js";
 import pool from "../../config/db.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
@@ -6,7 +7,7 @@ async function findPublishedPricing(connection, schemeId, serviceId, operatorId,
   const [rows] = await connection.execute(`
     SELECT CAST(version.id AS CHAR) AS versionId, version.version_number AS versionNumber,
       service.code AS serviceCode, op.code AS operatorCode,
-      CASE WHEN service.code='DMT' THEN COALESCE(availability.status,link.status) ELSE link.status END AS configured,
+      ${effectiveServiceStatusSql("service", "link", "availability")} AS configured,
       (service.status = 1 AND mapping.status = 1 AND op.status = 1) AS approved,
       pricing.charge, pricing.cashback, pricing.commission,
       pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
@@ -53,7 +54,7 @@ async function acceptQuote(connection, quoteId) {
     JOIN scheme_services link ON link.scheme_version_id=quote.scheme_version_id AND link.service_id=quote.service_id
     JOIN services service ON service.id=link.service_id
     LEFT JOIN scheme_service_availability live ON live.scheme_id=quote.scheme_id AND live.service_id=quote.service_id
-    WHERE quote.id = ? AND quote.expires_at > UTC_TIMESTAMP(3) AND (CASE WHEN service.code='DMT' THEN COALESCE(live.status,link.status) ELSE link.status END)=1
+    WHERE quote.id = ? AND quote.expires_at > UTC_TIMESTAMP(3) AND (${effectiveServiceStatusSql("service", "link", "live")})=1
   `, [quoteId]);
   return result.affectedRows === 1;
 }

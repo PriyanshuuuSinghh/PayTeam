@@ -254,14 +254,13 @@ function WorkspaceHeader({ scheme, schemeId, title, subtitle, backTo, schemeServ
   </>;
 }
 
-function ServiceAvailability({ published, catalogueStatus, name, onChange, pending, path, state }) {
-  const active = published === 1;
+function ServiceAvailability({ published, catalogueStatus, name, onChange, pending, locked }) {
+  const active = Number(published) === 1;
   const status = active ? "Active" : "Inactive";
   const className = `scheme-status scheme-status--${active ? "active" : "inactive"}`;
   return <div className="scheme-availability">
-    {onChange ? <button type="button" className={className} onClick={onChange} disabled={pending}
-      aria-label={`${name}: ${status}. Click to ${active ? "deactivate" : "activate"}`}>{pending ? "Updating…" : status}</button> :
-      path ? <Link to={path} state={state} className={className} aria-label={`${name} published status: ${status}. Open service settings`}>{status}</Link> : <span className={className}>{status}</span>}
+    <button type="button" className={className} onClick={onChange} disabled={pending || locked || !onChange}
+      aria-label={`${name}: ${status}. Click to ${active ? "deactivate" : "activate"}`}>{pending ? "Updating…" : status}</button>
     {active && catalogueStatus !== 1 && <small>Catalogue inactive</small>}
   </div>;
 }
@@ -309,7 +308,7 @@ function ServicesPage({ schemeId }) {
   const draft = services.data?.draft;
   async function changeStatus(item) {
     if (pendingStatus || item.statusRevision == null) return;
-    const next = item.liveStatus === 1 ? 0 : 1;
+    const next = Number(item.liveStatus) === 1 ? 0 : 1;
     setPendingStatus(item.uuid);
     setStatusError("");
     try {
@@ -373,10 +372,10 @@ function ServicesPage({ schemeId }) {
             return <tr key={item.uuid}>
             <td><CopyUuid uuid={item.uuid} /></td>
             <td className="scheme-table__name">{item.name}</td>
-            <td><ServiceAvailability published={item.serviceCode === "DMT" ? item.liveStatus : item.publishedStatus}
+            <td><ServiceAvailability published={item.liveStatus}
               catalogueStatus={item.catalogueStatus} name={item.name} pending={pendingStatus === item.uuid}
-              path={item.serviceCode === "DMT" ? undefined : path} state={navigation}
-              onChange={item.serviceCode !== "DMT" || item.liveStatus == null ? undefined :
+              locked={pendingStatus !== null}
+              onChange={item.statusRevision == null || item.liveStatus == null ? undefined :
                 () => void changeStatus(item)} /></td>
             <td><Link className="scheme-button scheme-button--primary" to={path} state={navigation}
               {...prefetch(serviceApiPath(schemeId, item.uuid))}>Configure</Link></td>

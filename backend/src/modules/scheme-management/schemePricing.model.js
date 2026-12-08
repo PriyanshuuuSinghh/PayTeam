@@ -1,3 +1,4 @@
+import { effectiveServiceStatusSql } from "./serviceAvailability.js";
 import pool from "../../config/db.js";
 import ApiError from "../../utils/ApiError.js";
 import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
@@ -152,7 +153,7 @@ async function publicationRows(connection, versionId) {
     ${JOIN_OPERATORS}
     JOIN scheme_versions version ON version.id=link.scheme_version_id
     LEFT JOIN scheme_service_availability live ON live.scheme_id=version.scheme_id AND live.service_id=link.service_id
-    WHERE link.scheme_version_id = ${ID} AND (link.status = 1 OR (service.code = 'DMT' AND live.status = 1)) AND service.code <> 'ACCOUNT_VERIFY'
+    WHERE link.scheme_version_id = ${ID} AND (link.status = 1 OR (${effectiveServiceStatusSql("service", "link", "live")}) = 1) AND service.code <> 'ACCOUNT_VERIFY'
     ORDER BY service.display_order, link.service_id, mapping.display_order, mapping.id
     FOR SHARE
   `, [versionId]);
