@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pool from "../../config/db.js";
+import { gatewayCodes, getPayinGateway } from "../payments/payinGateways.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
   const SCHEME_FIELDS = `
@@ -324,17 +325,30 @@ const IDENTITY_FIELDS = `identity_row.uuid, CAST(identity_row.service_id AS CHAR
 const IDENTITY_FROM = `FROM scheme_service_identities AS identity_row
   JOIN services AS service ON service.id = identity_row.service_id`;
 
+// Use the executable gateway registry for current Scheme Manager lists. Historical
+// version and audit reads deliberately retain all stored records.
+function registeredPayinFilter() {
+  const profiles = gatewayCodes.map(getPayinGateway);
+  const clauses = profiles.map(() =>
+    "(service.code = ? AND EXISTS (SELECT 1 FROM payment_gateway_configs AS gateway WHERE gateway.gateway_code = ? AND gateway.endpoint_suffix = ?))");
+  return { sql: "(" + clauses.join(" OR ") + ")", params: profiles.flatMap(profile => [profile.service, profile.code, profile.endpoint]) };
+}
+
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
+  const registered = registeredPayinFilter();
   return list(`${IDENTITY_FIELDS}, draft.status AS draftStatus, published.status AS publishedStatus`,
     `${IDENTITY_FROM}
     LEFT JOIN scheme_services AS draft ON draft.scheme_version_id = ${ID} AND draft.service_id = identity_row.service_id
     LEFT JOIN scheme_services AS published ON published.scheme_version_id = ${ID} AND published.service_id = identity_row.service_id
-    WHERE identity_row.scheme_id = ${ID}`, [draftId, publishedId, schemeId], "service.display_order, service.id", pagination);
+    WHERE identity_row.scheme_id = ${ID} AND ${registered.sql}`, [draftId, publishedId, schemeId, ...registered.params], "service.display_order, service.id", pagination);
 }
 
 function listEligibleServices(schemeId, { catalogue, search, ...pagination }) {
-  const filters = catalogue ? [] : ["service.status = 1", "identity_row.uuid IS NULL"];
-  const params = [schemeId];
+  // Filter before pagination, not after fetching an arbitrary page.
+  // Disabled registered gateways remain visible for admin pricing preparation.
+  const registered = registeredPayinFilter();
+  const filters = [registered.sql, ...(catalogue ? [] : ["service.status = 1", "identity_row.uuid IS NULL"])];
+  const params = [schemeId, ...registered.params];
   if (search) {
     filters.push("(LOCATE(?, service.name) > 0 OR LOCATE(?, CONVERT(service.code USING utf8mb4) COLLATE utf8mb4_0900_ai_ci) > 0)");
     params.push(search, search);
@@ -405,6 +419,13 @@ function latestSchemeAudit(connection, schemeId) {
 
 function findMasterService(connection, serviceId, exclusive = false) {
   return first(connection, `SELECT code, status FROM services WHERE id = ${ID} FOR ${exclusive ? "UPDATE" : "SHARE"}`, [serviceId]);
+}
+
+async function prepareSilver1Catalogue(connection, serviceId) {
+  // Caller has locked the service and verified the disabled provider registration.
+  const [result] = await connection.execute(
+    `UPDATE services SET status = 1 WHERE id = ${ID} AND code = 'Silver 1' AND status = 0`, [serviceId]);
+  if (result.affectedRows !== 1) throw new Error("Silver 1 catalogue changed during preparation");
 }
 
 function findMasterServiceByCode(connection, serviceCode) {
@@ -482,7 +503,7 @@ export default {
   findPublicationReceipt, latestSchemeAudit,
   listSchemes, listVersions, listServices, findScheme, findVersion, insertScheme, updateScheme, updateSchemeStatus, updateDefault, insertDraft,
   findSchemeCreation, findInitialVersion,
-  initializeServices, findMasterService, findMasterServiceByCode, findPaymentGateway, findSchemeServiceByCode, findLinkedService, saveLinkedService, appendAudit, transaction,
+  initializeServices, findMasterService, prepareSilver1Catalogue, findMasterServiceByCode, findPaymentGateway, findSchemeServiceByCode, findLinkedService, saveLinkedService, appendAudit, transaction,
   listAssignmentOptions, findAssignmentTarget, findCustomer, lockCustomers, saveAssignments, listAssignmentHistory,
   listAssignedCustomers, listAuditEvents,
   listServiceIdentities, listEligibleServices, findServiceIdentity, ensureServiceIdentity, findLatestVersion, hasLinkedServices,

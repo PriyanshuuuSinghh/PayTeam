@@ -66,12 +66,13 @@ test("scheme service catalogue and assignment on isolated MySQL", {
   assert.deepEqual(diamond.integration, { gatewayCode: "PREMIUM_PG_3", status: "unavailable" });
   assert.equal(diamond.canAssign, true);
   assert.equal(diamond.assignedUuid, null);
-  const [bbps] = (await request(options(scheme.id, "BBPS"))).data.items;
-  assert.equal(bbps.name, "BBPS");
-  assert.equal(bbps.integration.status, "unverified");
-  assert.equal(bbps.canAssign, false);
-  const [addMoney] = (await request(options(scheme.id, "Add Money"))).data.items;
-  assert.equal(addMoney.integration.status, "managed_separately");
+  for (const search of ["BBPS", "Silver 4", "Premium 5", "Add Money"]) {
+    const result = await request(options(scheme.id, search));
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.data.items, []);
+    assert.equal(result.data.pagination.total, 0);
+  }
+  const [[bbps]] = await connection.query("SELECT CAST(id AS CHAR) AS id FROM services WHERE code = 'BBPS'");
 
   assert.equal((await request(options(scheme.id, ""), { actor: "30002" })).status, 403);
   assert.equal((await assign(scheme.id, diamond.id, null)).status, 401);

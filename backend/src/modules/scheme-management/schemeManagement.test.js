@@ -305,3 +305,80 @@ test("scheme admin routes enforce existing authentication and the feature flag",
   assert.equal((await outage.json()).code, "SERVICE_UNAVAILABLE");
   assert.equal(db.mock.callCount(), 0);
 });
+
+test("disabled Premium 3 can enable and publish independent operator rates without confirming payment modes", async (t) => {
+  const previousFlag = process.env.NIXASOFT_PREMIUM_PG3_ENABLED;
+  process.env.NIXASOFT_PREMIUM_PG3_ENABLED = "false";
+  t.after(() => {
+    if (previousFlag === undefined) delete process.env.NIXASOFT_PREMIUM_PG3_ENABLED;
+    else process.env.NIXASOFT_PREMIUM_PG3_ENABLED = previousFlag;
+  });
+  const draft = { id: "4", schemeId: "5", status: "draft" };
+  const published = { ...draft, status: "published" };
+  const disabledRule = { type: "disabled" };
+  const makePricing = (service, instant, coins) => ({
+    charge: { type: "percentage", value: service },
+    instantCharge: { type: "percentage", value: instant },
+    commission: disabledRule, cashback: disabledRule, coinsMultiplier: coins,
+  });
+  const visa = makePricing("1.5000", "0.5000", "1.0000");
+  const upi = makePricing("2.0000", "1.0000", "0.5000");
+  const gateway = { code: "PREMIUM_PG_3", endpoint: "premium-pg-3", enabled: 0 };
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  const version = t.mock.method(model, "findVersion", async () => draft);
+  t.mock.method(model, "findMasterService", async () => ({ id: "6", code: "Diamond 4", status: 1 }));
+  const gatewayLookup = t.mock.method(model, "findPaymentGateway", async () => gateway);
+  t.mock.method(model, "findLinkedService", async () => ({ status: 0 }));
+  t.mock.method(model, "ensureServiceIdentity", async () => {});
+  t.mock.method(model, "appendAudit", async () => {});
+  const save = t.mock.method(model, "saveLinkedService", async () => ({ status: 1 }));
+  const list = t.mock.method(pricingModel, "listOperators", async () => [
+    { code: "VISA", approved: true, pricing: visa },
+    { code: "UPI", approved: true, pricing: null },
+  ]);
+  await assert.rejects(service.configureService("5", "4", "6", { status: 1 }, "1"),
+    { statusCode: 409 });
+  assert.equal(save.mock.callCount(), 0);
+  list.mock.mockImplementation(async () => [
+    { code: "VISA", approved: true, pricing: visa },
+    { code: "UPI", approved: true, pricing: upi },
+  ]);
+  gatewayLookup.mock.mockImplementation(async () => ({ ...gateway, enabled: 1 }));
+  await assert.rejects(service.configureService("5", "4", "6", { status: 1 }, "1"),
+    { statusCode: 409, code: "SERVICE_INTEGRATION_UNAVAILABLE" });
+  assert.equal(save.mock.callCount(), 0);
+  gatewayLookup.mock.mockImplementation(async () => gateway);
+  assert.deepEqual(await service.configureService("5", "4", "6", { status: 1 }, "1"), { status: 1 });
+  assert.equal(save.mock.callCount(), 1);
+
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", operatorPricing: 1, addMoney: 0 }]);
+  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(pricingModel, "versionConfiguration", async () => []);
+  t.mock.method(pricingModel, "publicationRows", async () => [
+    { serviceId: "6", serviceCode: "Diamond 4", serviceName: "Nixa Premium 3", operatorCode: "VISA", approved: 1, ...visa },
+    { serviceId: "6", serviceCode: "Diamond 4", serviceName: "Nixa Premium 3", operatorCode: "UPI", approved: 1, ...upi },
+  ]);
+  const publish = t.mock.method(pricingModel, "publishVersion", async () => {
+    version.mock.mockImplementation(async () => published);
+    return [];
+  });
+  assert.deepEqual(await service.publishVersion("5", "4", "1"), published);
+  assert.equal(publish.mock.callCount(), 1);
+});
+
+
+test("inactive Silver 1 is assignable for pricing with database checkout disabled even if transport is enabled", async t => {
+  const previous = process.env.NIXASOFT_SILVER_PG_1_ENABLED;
+  process.env.NIXASOFT_SILVER_PG_1_ENABLED = "true";
+  t.after(() => { if (previous === undefined) delete process.env.NIXASOFT_SILVER_PG_1_ENABLED; else process.env.NIXASOFT_SILVER_PG_1_ENABLED = previous; });
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  t.mock.method(model, "listEligibleServices", async () => ({ items: [{ id: "7", serviceCode: "Silver 1", catalogueStatus: 0, assignedUuid: null }], pagination: { total: 1 } }));
+  const gateway = { code: "SILVER_PG_1", endpoint: "nixa-silver-1", enabled: 0 };
+  const lookup = t.mock.method(model, "listPaymentGateways", async () => [gateway]);
+  const result = await service.listEligibleServices("5", { view: "catalogue" });
+  assert.equal(result.items[0].canAssign, true);
+  assert.equal(result.items[0].canPrepareCatalogue, true);
+  lookup.mock.mockImplementation(async () => [{ ...gateway, enabled: 1 }]);
+  assert.equal((await service.listEligibleServices("5", { view: "catalogue" })).items[0].canAssign, false);
+});

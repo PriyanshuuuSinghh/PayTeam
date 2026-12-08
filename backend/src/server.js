@@ -56,14 +56,10 @@ async function start() {
       console.warn("PAN XML verification results will be marked development-only and cryptographically unverified");
     }
 
-    if (process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true" && process.env.NIXASOFT_SILVER_PG_5_ENABLED === "true") {
-      const { createSilverPg5Repository } = await import("./modules/payments/silver-pg/silverPg5.repository.js");
-      const { createSilverPg5Provider } = await import("./modules/payments/silver-pg/silverPg5.provider.js");
-      const { createSilverPg5Service } = await import("./modules/payments/silver-pg/silverPg5.service.js");
-      const { createPg5SettlementWorker } = await import("./modules/payments/silver-pg/pg5SettlementWorker.js");
-      const repository = createSilverPg5Repository(pool);
-      const service = createSilverPg5Service({ repository, provider: createSilverPg5Provider() });
-      settlementWorker = createPg5SettlementWorker({ repository, service });
+    const { payinRoutesEnabled } = await import("./modules/payments/payinGateways.js");
+    if (payinRoutesEnabled()) {
+      const { createPayinWorker } = await import("./modules/payments/payin.service.js");
+      settlementWorker = createPayinWorker(pool);
     }
     const server = app.listen(port, () => {
       settlementWorker?.start();

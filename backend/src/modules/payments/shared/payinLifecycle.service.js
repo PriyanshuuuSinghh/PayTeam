@@ -1,0 +1,227 @@
+import { randomUUID } from "node:crypto";
+import ApiError from "../../../utils/ApiError.js";
+import { parsePaise } from "../money.js";
+import { validateIdempotencyKey, hashIdempotencyPayload, assertIdempotencyPayloadMatches } from "../paymentIdempotency.js";
+import { formatPaise } from "./payin.repository.js";
+import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, enforceAmountLimits, validateHostedSelection, storedHostedCalculation, readGatewayCheckoutPolicy, isProductionPaymentRuntime, assertStandardMethods } from "./checkoutPolicy.js";
+
+import { getPayinGateway, payinPolicyEnv } from "../payinGateways.js";
+import { safeProviderDiagnostic } from "./nixaPayin.client.js";
+const unavailable = () => new ApiError(503, "Payment service is temporarily unavailable", [], "PG5_UNAVAILABLE");
+const uncertain = () => new ApiError(503, "Payment outcome is not confirmed. Do not create a replacement order; check the existing transaction", [], "PG5_RECONCILIATION_REQUIRED");
+const noPayment = () => new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
+
+function createSilverPg5Service({ repository, calculator = repository, provider, requestId = randomUUID, env = process.env, gatewayCode = "SILVER_PG_5" }) {
+  const gateway = getPayinGateway(gatewayCode);
+  if (!gateway) throw unavailable();
+  const GATEWAY = gateway.code;
+  const policyEnv = payinPolicyEnv(GATEWAY, env);
+  async function get(userId, reference) {
+    validateOwner(userId);
+    if (typeof reference !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)) throw new ApiError(400, "Invalid payment reference");
+    const row = await repository.findOwned(userId, reference);
+    if (!row) throw noPayment();
+    return row;
+  }
+  function fingerprint(userId, calculation) {
+    return hashIdempotencyPayload({ operation: "PG5_PREVIEW_V1", userId, calculation });
+  }
+  async function eligibleCalculation(userId, requestedAmount, settlementType) {
+    if (gateway.checkoutPaused) throw unavailable();
+    await repository.customerFor(userId);
+    const calculation = await calculator.calculate({ customerId: userId, serviceCode: "ADD_MONEY", requestedAmount, context: { gatewayCode: GATEWAY, ...(settlementType === undefined ? {} : { settlementType }) } });
+    if (calculation?.selectedGateway?.code !== GATEWAY || calculation.selectedGateway.operationallyAvailable !== true ||
+        calculation.currency !== "INR" || calculation.requestedAmount !== requestedAmount) throw unavailable();
+    if (calculation.totalCustomerPayable !== requestedAmount) {
+      throw new ApiError(409, "Add Money charges must be deducted from the wallet credit", [], "PG5_PRICING_CHANGED");
+    }
+    try { await provider.assertReady(); } catch { throw unavailable(); }
+    return calculation;
+  }
+  async function preview({ userId, amount, settlementType }) {
+    validateOwner(userId);
+    const requestedAmount = formatPaise(parsePaise(amount));
+    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readGatewayCheckoutPolicy(GATEWAY, env, policyEnv));
+    const calculation = await eligibleCalculation(userId, requestedAmount, settlementType);
+    if (settlementType !== undefined) {
+      if (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType) throw unavailable();
+      return { amount: requestedAmount, settlementType, currency: "INR", ...(calculation.uniformOperatorCodes ? { uniformPricing: true } : {}), ...(calculation.deferredMethodVerification || calculation.verificationPending ? { verificationPending: true } : {}), methods: calculation.methods.map(({ pricingRules, ...method }) => method),
+        pricingFingerprint: fingerprint(userId, calculation) };
+    }
+    return { amount: requestedAmount, serviceCharge: calculation.totalCharges,
+      instantCharge: calculation.instantCharge, walletCredit: calculation.netMainWalletCredit,
+      coinsEarned: calculation.coinsEarned, currency: "INR", pricingFingerprint: fingerprint(userId, calculation) };
+  }
+  async function overview({ userId }) {
+    validateOwner(userId);
+    const { balance, settlementBalance, payments } = await repository.overview(userId);
+    return { balance, settlementBalance, transactions: payments.map(row => { const result = project(row); return getPayinGateway(row.gateway_code)?.checkoutPaused ? { ...result, canResumeCheckout: false } : result; }) };
+  }
+  function checkoutAllowed(row) {
+    if (gateway.checkoutPaused) return false;
+    if (isProductionPaymentRuntime(env)) {
+      const snapshot = storedHostedCalculation(row);
+      if (!snapshot || snapshot.deferredMethodVerification || snapshot.verificationPending || !Array.isArray(snapshot.methods)) return false;
+      try { assertStandardMethods(snapshot.methods); readGatewayCheckoutPolicy(GATEWAY, env, policyEnv); } catch { return false; }
+    }
+    return true;
+  }
+  function view(row, replayed = false, includeCheckout = false) {
+    const allowed = checkoutAllowed(row);
+    const result = project(row, replayed, includeCheckout && allowed);
+    return allowed ? result : { ...result, payment_url: null, canResumeCheckout: false };
+  }
+  async function replayCheckout(row, includeCheckout) {
+    if (row.status === "PENDING" && row.payment_link && checkoutAllowed(row)) {
+      await repository.customerFor(row.user_id);
+      try {
+        await provider.assertReady();
+        provider.validateCheckoutUrl?.(row.payment_link);
+      } catch { return { ...view(row, true), canResumeCheckout: false }; }
+    }
+    return view(row, true, includeCheckout);
+  }
+  async function initiate({ userId, amount, idempotencyKey, pricingFingerprint, settlementType }) {
+    validateOwner(userId);
+    validateIdempotencyKey(idempotencyKey);
+    const requestedAmount = formatPaise(parsePaise(amount));
+    if (settlementType !== undefined) validateHostedSelection(requestedAmount, settlementType);
+    const hash = hashIdempotencyPayload({ operation: settlementType === undefined ? "SILVER_PG5_ADD_MONEY_V1" : HOSTED_POLICY,
+      requestedAmount, currency: "INR", ...(GATEWAY === "SILVER_PG_5" ? {} : { gatewayCode: GATEWAY }), ...(settlementType === undefined ? {} : { settlementType, pricingFingerprint }) });
+    const replay = await repository.findByKey(userId, idempotencyKey);
+    if (replay) {
+      const previous = storedHostedCalculation(replay);
+      const replayHash = previous?.policy === LEGACY_HOSTED_POLICY && settlementType !== undefined
+        ? hashIdempotencyPayload({ operation: LEGACY_HOSTED_POLICY, requestedAmount, currency: "INR", settlementType, pricingFingerprint }) : hash;
+      assertIdempotencyPayloadMatches(replay, replayHash);
+      if (replay.gateway_code !== GATEWAY) throw new ApiError(409, "Payment gateway mismatch");
+      // Active, approved customer is required to resume a checkout, but not to
+      // record a payment already completed by the provider.
+      if (settlementType !== undefined && !storedHostedCalculation(replay)) throw unavailable();
+      return replayCheckout(replay, previous?.policy !== LEGACY_HOSTED_POLICY);
+    }
+    if (gateway.checkoutPaused) throw unavailable();
+    if (settlementType !== undefined) enforceAmountLimits(validateHostedSelection(requestedAmount, settlementType), readGatewayCheckoutPolicy(GATEWAY, env, policyEnv));
+    const calculation = await eligibleCalculation(userId, requestedAmount, settlementType);
+    if (settlementType !== undefined && (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType)) throw unavailable();
+    // Public HTTP initiation requires a fingerprint. Internal fixture callers may
+    // omit it; repository.create still revalidates the entire pricing snapshot.
+    if ((settlementType !== undefined || pricingFingerprint !== undefined) && pricingFingerprint !== fingerprint(userId, calculation)) {
+      throw new ApiError(409, "Pricing changed. Request a fresh preview before paying.", [], "PG5_PREVIEW_STALE");
+    }
+    const reference = requestId();
+    if (typeof reference !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)) throw unavailable();
+    const creation = await repository.create({ userId, requestId: reference, key: idempotencyKey, payloadHash: hash, calculation });
+    assertIdempotencyPayloadMatches(creation.payment, hash);
+    if (creation.payment.gateway_code !== GATEWAY) throw new ApiError(409, "Payment gateway mismatch");
+    if (!creation.created) {
+      return replayCheckout(creation.payment, true);
+    }
+    let stage = "provider_initiation";
+    try {
+      const payment = await provider.initiate({ customer: creation.customer, amount: formatPaise(creation.payment.payable_amount_paise), requestId: creation.payment.request_id });
+      // TXN means link created, never paid. Only a status check can settle money.
+      stage = "persist_initiation";
+      return view(await repository.saveInitiation(userId, creation.payment.request_id, payment), false, true);
+    } catch (error) {
+      const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
+      console.error("[PayTeam pay-in initiation]", { gatewayCode: GATEWAY,
+        requestId: creation.payment.request_id, stage, code,
+        ...(["SilverPg5Error", "NixaPayinError", "SilverPg2Error", "SilverPg1Error"].includes(error?.name) ? error.details : {}),
+      });
+      // Order was committed before the network call. Never automatically re-send
+      // an ambiguous initiation; an order may already exist at NixaSoft.
+      await repository.markUncertain(userId, creation.payment.request_id).catch(() => {});
+      const failure = uncertain();
+      // Only the authenticated initiator receives this committed order reference.
+      failure.paymentRequestId = creation.payment.request_id;
+      throw failure;
+    }
+  }
+  async function getStatus({ userId, requestId }) {
+    return view(await get(userId, requestId));
+  }
+  async function refresh({ userId, requestId }) {
+    const row = await get(userId, requestId);
+    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status)) return view(row);
+    if (provider.canVerify?.() === false) return view(row);
+    const recovering = row.status === "INITIATED" && !row.provider_order_id;
+    if (!recovering && (!row.provider_order_id || row.status !== "PENDING")) throw uncertain();
+    // Give the original request (maximum provider timeout 60s) time to finish.
+    if (recovering) {
+      const createdAt = row.created_at ? new Date(row.created_at).getTime() : NaN;
+      if (!Number.isFinite(createdAt)) throw uncertain();
+      const remaining = 120000 - (Date.now() - createdAt);
+      // A recently created order is in a normal waiting state. Return its
+      // persisted pending view, not a provider error or a new payment request.
+      if (remaining > 0) return { ...view(row), verificationRetryAfterSeconds: Math.ceil(remaining / 1000) };
+    }
+    const stored = storedHostedCalculation(row);
+    const response = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
+    if (stored && response?.status === "SUCCESS") return view(row);
+    let verificationStage = "provider_status";
+    try {
+      const verified = await provider.checkStatus({ requestId: row.request_id, orderId: row.provider_order_id, amount: formatPaise(row.payable_amount_paise) });
+      verificationStage = "apply_verified_status";
+      return view(await repository.applyVerifiedStatus(userId, row.request_id, verified));
+    } catch (error) {
+      if (recovering && error?.code === gateway.prefix + "_ORDER_NOT_FOUND") {
+        const current = await get(userId, row.request_id);
+        // Never mark failed or release reserved funding on a not-found response.
+        if (current.status === "INITIATED" && !current.provider_order_id && !current.payment_link) {
+          return { ...view(current), providerLookup: "NOT_FOUND" };
+        }
+        return view(current);
+      }
+      await repository.markUncertain(userId, row.request_id).catch(() => {});
+      const failure = uncertain();
+      // Internal only: preserve the machine-readable cause, not raw provider
+      // messages, customer fields, checkout URLs or credentials.
+      failure.verificationStage = verificationStage;
+      if (verificationStage === "provider_status") Object.defineProperty(failure, "verificationDiagnostic", { value: safeProviderDiagnostic(error?.details) });
+      failure.verificationCause = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code)
+        ? error.code : "PG5_UNCLASSIFIED_ERROR";
+      throw failure;
+    }
+  }
+  return Object.freeze({ preview, overview, initiate, getStatus, refresh });
+}
+function validateOwner(userId) {
+  if (typeof userId !== "string" || !/^[1-9]\d{0,19}$/.test(userId) || BigInt(userId) > 18446744073709551615n) throw new ApiError(401, "Authentication required");
+}
+function project(row, replayed = false, includeCheckout = false) {
+  const hosted = storedHostedCalculation(row);
+  const response = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
+  if (hosted) {
+    const paymentStatus = row.status === "REVERSED" ? "REVERSED" : response?.status === "SUCCESS" ? "SUCCESS" : row.status;
+    const settled = response?.settlementStatus === "SETTLED";
+    const settlementStatus = response?.settlementStatus ?? (paymentStatus === "SUCCESS" ? "HELD" : paymentStatus === "FAILED" ? "CANCELLED" : "AWAITING_PAYMENT");
+    const actual = response?.appliedPricing ?? null;
+    return { transactionId: row.id, providerOrderId: row.provider_order_id ?? null, bankReference: row.utr ?? null,
+      request_id: row.request_id, gateway: row.gateway_code, status: paymentStatus,
+      providerStatus: paymentStatus, settlementStatus, settlementType: hosted.settlementType, currency: row.currency,
+      payment_url: includeCheckout && paymentStatus === "PENDING" && hosted.policy === HOSTED_POLICY && !Number(row.reconciliation_required) ? row.payment_link : null,
+      amount: formatPaise(row.payable_amount_paise), requestedAmount: formatPaise(row.requested_amount_paise),
+      walletCredit: actual?.walletCredit ?? null, coinsEarned: actual?.coinsEarned ?? null, totalDeductions: actual?.totalCharges ?? null,
+      serviceCharge: actual?.serviceCharge ?? null, instantCharge: actual?.instantCharge ?? null,
+      paymentMethod: hosted.uniformOperatorCodes ? (response?.providerMode ?? row.payment_method ?? null) : (actual?.operator?.name ?? response?.providerMode ?? row.payment_method ?? null),
+      ...(hosted.uniformOperatorCodes ? { uniformPricing: true } : {}),
+      ...((hosted.deferredMethodVerification || hosted.verificationPending) && !actual ? { verificationPending: true } : {}),
+      cashback: "0.00", rewardPoints: "0", walletCredited: settled,
+      canResumeCheckout: hosted.policy === HOSTED_POLICY && paymentStatus === "PENDING" && Boolean(row.payment_link) && !Number(row.reconciliation_required),
+      ...(actual ? {} : { methods: hosted.methods.map(({ pricingRules, ...method }) => method) }),
+      createdAt: row.created_at ?? null, reconciliation_required: Boolean(Number(row.reconciliation_required)) || settlementStatus === "HELD", replayed };
+  }
+  return { transactionId: row.id, providerOrderId: row.provider_order_id ?? null, bankReference: row.utr ?? null,
+      request_id: row.request_id, gateway: row.gateway_code, status: row.status,
+    payment_url: includeCheckout && row.status === "PENDING" ? row.payment_link : null,
+    amount: formatPaise(row.payable_amount_paise), requestedAmount: formatPaise(row.requested_amount_paise),
+    walletCredit: formatPaise(row.wallet_credit_paise), cashback: formatPaise(row.cashback_paise),
+    rewardPoints: String(row.reward_points), coinsEarned: String(row.coins_earned ?? "0.000000"), currency: row.currency,
+    settlementStatus: row.status === "SUCCESS" ? "SETTLED" : row.status === "FAILED" ? "CANCELLED" : "AWAITING_PAYMENT",
+    walletCredited: row.status === "SUCCESS", paymentMethod: row.payment_method ?? null,
+    totalDeductions: formatPaise(BigInt(row.requested_amount_paise) - BigInt(row.wallet_credit_paise)),
+    createdAt: row.created_at ?? null,
+    reconciliation_required: Boolean(Number(row.reconciliation_required)), replayed };
+}
+export { createSilverPg5Service };

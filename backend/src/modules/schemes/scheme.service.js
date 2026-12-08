@@ -92,18 +92,11 @@ function createSchemeService(repository) {
       const createdBy = positiveId(actorId, "actor ID");
       if (!getServiceDefinition(serviceCode)) throw invalid("Unsupported service", "SERVICE_INVALID");
       if (!validateServiceOperator(serviceCode, operator)) throw invalid("Operator is not configured for this service", "OPERATOR_INVALID");
-      if (!input || typeof input !== "object" || !Array.isArray(input.commissions)) throw invalid("Configuration must include commission rates");
-      const levels = new Set();
-      const commissions = input.commissions.map((commission) => {
-        const hierarchyLevel = Number(commission?.hierarchyLevel);
-        if (!Number.isSafeInteger(hierarchyLevel) || hierarchyLevel < 1 || hierarchyLevel > 128 || levels.has(hierarchyLevel)) throw invalid("Invalid or duplicate commission hierarchy level", "RATE_CONFIGURATION_INVALID");
-        levels.add(hierarchyLevel);
-        return { hierarchyLevel, ...validateRate(commission, "commission") };
-      });
+      if (!input || typeof input !== "object" || Array.isArray(input)) throw invalid("Invalid configuration");
+      if (Object.hasOwn(input, "commissions")) throw invalid("Commission configuration is not supported", "COMMISSION_UNSUPPORTED");
       const configuration = {
         serviceCharge: validateRate(input.serviceCharge, "service charge"),
         instantCharge: input.instantCharge == null ? null : validateRate(input.instantCharge, "instant charge"),
-        commissions,
       };
       if (!configuration.serviceCharge) throw invalid("Service charge configuration is required", "RATE_CONFIGURATION_INVALID");
       const saved = await repository.setApplicableConfiguration({ schemeId: id, serviceCode, operator, configuration, createdBy });

@@ -114,7 +114,8 @@ export default function AddSchemeServiceModal({ schemeId, onClose, onAdded, retu
                 <small className="scheme-manager__muted">
                   {item.integration?.gatewayCode ? `${item.integration.gatewayCode} · ` : ""}{integrationLabel(item.integration)}
                 </small>
-                {item.catalogueStatus !== 1 && <small className="scheme-manager__muted">Catalogue inactive</small>}
+                {item.canPrepareCatalogue ? <small className="scheme-manager__muted">Catalogue prepared automatically when added</small> :
+                  item.catalogueStatus !== 1 && <small className="scheme-manager__muted">Catalogue inactive</small>}
               </span>
               {item.assignedUuid && <span className="scheme-state scheme-state--configured">Assigned</span>}
             </label>)}

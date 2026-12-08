@@ -103,21 +103,6 @@ test("effective scheme lookup returns the assigned scheme or the active default"
   assert.deepEqual(calls[0].values, [52]);
 });
 
-test("ancestor resolution fails closed instead of truncating a hierarchy beyond its query bound", async () => {
-  let query;
-  const repository = createMysqlPaymentRepository({
-    async execute(sql) {
-      query = sql;
-      return [[{ id: 1, parent_id: 2, role_id: 1, hierarchy_level: 128, edge_valid: 1, cycle_found: 0 }], []];
-    },
-    async getConnection() { throw new Error("not used"); },
-  });
-  await assert.rejects(repository.listEligibleAncestors({ userId: 52, hierarchyLevels: [128] }), {
-    code: "HIERARCHY_CONFIGURATION_INVALID",
-  });
-  assert.match(query, /role_hierarchy/);
-});
-
 test("MySQL payment repository fails closed when the database is unreachable", async () => {
   const repository = createMysqlPaymentRepository({
     async execute() { throw Object.assign(new Error("private transport detail"), { code: "EACCES" }); },
@@ -129,22 +114,9 @@ test("MySQL payment repository fails closed when the database is unreachable", a
   });
 });
 
-test("wallet posting rolls back unless the stored payment and settlement are both confirmed", async () => {
-  const calls = [];
-  const connection = {
-    async beginTransaction() { calls.push("begin"); },
-    async execute(sql) {
-      calls.push(sql);
-      if (sql.includes("FROM payment_transactions")) return [[{ id: 10, operation: "ADD_MONEY_DIAMOND_4", status: "SUCCESS", settlement_status: "SETTLEMENT_PENDING" }], []];
-      return [[], []];
-    },
-    async commit() { calls.push("commit"); },
-    async rollback() { calls.push("rollback"); },
-    release() { calls.push("release"); },
-  };
-  const repository = createMysqlPaymentRepository({ async execute() { return [[], []]; }, async getConnection() { return connection; } });
-  await assert.rejects(repository.postWalletLedgerCommissionsAtomically({ requestId: "request-0001", walletCreditPaise: "1000" }), { code: "PAYMENT_NOT_SETTLED" });
-  assert.equal(calls.includes("rollback"), true);
-  assert.equal(calls.some((sql) => typeof sql === "string" && sql.includes("INSERT INTO wallet_ledger_entries")), false);
-  assert.equal(calls.includes("commit"), false);
+test("retired commission and hierarchy posting methods are not exposed", () => {
+  const repository = createMysqlPaymentRepository(createFakePool());
+  for (const name of ["listEligibleAncestors", "postWalletLedgerCommissionsAtomically", "findApplicableConfiguration"]) {
+    assert.equal(Object.hasOwn(repository, name), false);
+  }
 });

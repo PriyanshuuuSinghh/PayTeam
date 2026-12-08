@@ -1,4 +1,6 @@
 import pool from "../../config/db.js";
+import ApiError from "../../utils/ApiError.js";
+import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
 const JOIN_OPERATORS = `
@@ -68,6 +70,32 @@ async function addInactiveMapping(connection, serviceId, operatorId) {
   await connection.execute(`INSERT INTO service_operators (service_id, operator_id, status)
     VALUES (${ID}, ${ID}, 0)`, [serviceId, operatorId]);
   return true;
+}
+
+// Caller holds the master service row lock. Stage only known standard methods;
+ // neither existing prices nor active mappings are changed.
+async function prepareStandardPayinMappings(connection, serviceId) {
+  const types = { UPI: "TRANSFER_CHANNEL", VISA: "CARD_NETWORK", RUPAY: "CARD_NETWORK",
+    MASTERCARD: "CARD_NETWORK", CORPORATE: "PAYMENT_METHOD" };
+  const [rows] = await connection.execute(
+    "SELECT CAST(id AS CHAR) AS id, code, status, operator_type AS operatorType FROM operators WHERE code IN (?, ?, ?, ?, ?) ORDER BY id FOR UPDATE",
+    PAYIN_OPERATOR_CODES);
+  const byCode = new Map(rows.map(row => [row.code, row]));
+  if (!byCode.has("CORPORATE")) {
+    const [conflicts] = await connection.execute("SELECT code FROM operators WHERE name = ? FOR UPDATE", ["Corporate"]);
+    if (conflicts.length) throw new ApiError(409, "Corporate master operator requires developer review");
+    const [inserted] = await connection.execute("INSERT INTO operators (code, name, operator_type, status) VALUES (?, ?, ?, 1)",
+      ["CORPORATE", "Corporate", types.CORPORATE]);
+    byCode.set("CORPORATE", { id: String(inserted.insertId), status: 1, operatorType: types.CORPORATE });
+  }
+  if (PAYIN_OPERATOR_CODES.some(code => Number(byCode.get(code)?.status) !== 1 || byCode.get(code)?.operatorType !== types[code])) {
+    throw new ApiError(409, "Standard payment operator configuration requires developer review");
+  }
+  const added = [];
+  for (const code of PAYIN_OPERATOR_CODES) {
+    if (await addInactiveMapping(connection, serviceId, byCode.get(code).id)) added.push(code);
+  }
+  return added;
 }
 
 // Called only for Silver 5 operators explicitly mapped to a confirmed provider method.
@@ -155,5 +183,5 @@ async function publishVersion(connection, schemeId, versionId, actor) {
 }
 
 export { CONFIGURATION_OPERATOR_PREFIX };
-export default { listOperators, findOperatorsByName, ensureConfigurationOperator, addInactiveMapping, approvePg5Mapping, findOperator, savePricing, clonePricing,
+export default { listOperators, findOperatorsByName, ensureConfigurationOperator, addInactiveMapping, prepareStandardPayinMappings, approvePg5Mapping, findOperator, savePricing, clonePricing,
   publicationRows, versionConfiguration, publishVersion };

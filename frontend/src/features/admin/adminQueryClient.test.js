@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryObserver } from "@tanstack/react-query";
-import { createAdminQueryClient, refreshAdminQueries } from "./adminQueryClient.js";
+import { createAdminQueryClient as createProductionAdminQueryClient, refreshAdminQueries } from "./adminQueryClient.js";
 import { affectsSchemeRead, schemeReadKey } from "./services/schemeQueryKeys.js";
 import { getSessionTag, getSessionRevision, setSessionTag, clearLegacyBrowserData } from "../../api/sessionState.js";
+
+// Disable garbage collection timers for test clients only.
+function createAdminQueryClient(options) {
+  const client = createProductionAdminQueryClient(options);
+  const defaults = client.getDefaultOptions();
+  client.setDefaultOptions({ ...defaults, queries: { ...defaults.queries, gcTime: Infinity } });
+  return client;
+}
 
 test("an admin cache shares in-flight reads, bounds inactive data and isolates another session", async () => {
   const client = createAdminQueryClient({ maxInactive: 2 });
