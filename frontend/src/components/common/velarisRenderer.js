@@ -64,7 +64,7 @@ export const VELARIS_PRESETS = Object.freeze({
   quiet: Object.freeze({ intensity: 0.23, speed: 0.10, fps: 12, maxPixels: 200000 }),
 });
 const PALETTES = {
-  light: { bg: '#f8fbff', colors: ['#4b8cdc', '#75affb', '#e3f0ff', '#bdd1eb'] },
+  light: { bg: '#d8e6f9', colors: ['#4b8cdc', '#75affb', '#e3f0ff', '#bdd1eb'] },
   dark: { bg: '#13233b', colors: ['#25466c', '#304d77', '#1b3555', '#29466a'] },
 };
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);

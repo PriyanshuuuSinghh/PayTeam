@@ -1205,14 +1205,6 @@ export function KycVerificationPage() {
             
           </div>
         </div>
-        <span className="pk-status-chip">
-          <svg className="pk-status-ring" viewBox="0 0 24 24" fill="none" strokeWidth="3" aria-hidden="true">
-            <circle className="pk-status-ring-track" cx="12" cy="12" r="9"/>
-            <circle className="pk-status-ring-value" cx="12" cy="12" r="9" pathLength="7"
-              strokeDasharray={`${completedSteps.length} 7`} transform="rotate(-90 12 12)"/>
-          </svg>
-          {completedSteps.length} / 7 completed
-        </span>
       </header>
       <KycStepper
         steps={steps}
@@ -1421,13 +1413,6 @@ export function KycVerificationPage() {
               </div>
             </div>
           )}
-        </div>
-
-        {/* Compliance Footer Note */}
-        <div className="mt-8 text-center text-slate-400 text-xs">
-          <span>
-            Verification progress is confirmed by the server. Payment services remain subject to approval and eligibility.
-          </span>
         </div>
        </div>
       </section>
