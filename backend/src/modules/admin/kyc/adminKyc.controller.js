@@ -25,7 +25,7 @@ async function getKycQueueSummaryController(_req, res, next) {
  */
 async function getKycApplicationsController(req, res, next) {
   try {
-    const { status, view, page, limit, from, to, step } = req.query;
+    const { status, view, page, limit, from, to, step, userId } = req.query;
 
     const result = await adminKycService.getKycApplications({
       status,
@@ -35,6 +35,7 @@ async function getKycApplicationsController(req, res, next) {
       from,
       to,
       step,
+      userId,
     });
 
     return res.status(200).json({

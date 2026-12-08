@@ -45,8 +45,9 @@
 .payteam-admin-glass .admin-glass-rail nav [aria-current="page"],
 .admin-glass-drawer nav [aria-current="page"] {
   color: #1e4799;
-  background: linear-gradient(155deg, #f8fbff, #dce7fc);
-  box-shadow: inset 0 0 0 1px #fff, 0 1px 5px rgb(47 79 135 / 12%);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
   font-weight: 650;
 }
 
@@ -365,4 +366,42 @@ body:has(.gw-admin-shell[data-theme="dark"]) .admin-glass-tooltip {
   background: var(--admin-section);
   color: var(--admin-text);
   box-shadow: var(--admin-reflection), var(--admin-shadow);
+}
+
+/* Customer profile action buttons remain legible in both workspace themes. */
+.gw-admin-shell .customer-profile-action { color: #17345f; }
+.gw-admin-shell[data-theme="dark"] .customer-profile-action {
+  color: #eef5ff;
+  border-color: #a6c8ff66;
+  background: linear-gradient(145deg, #526e96cc, #263d60e6);
+  box-shadow: inset 0 1px 1px #c1d9ff55, 0 6px 15px #07132666;
+}
+.gw-admin-shell[data-theme="dark"] .customer-profile-action:hover {
+  border-color: #b9d4ff99;
+  background: linear-gradient(145deg, #617fa9, #30496f);
+}
+
+
+/* The Framer Motion .gw-active-pill is the sole active navigation surface. */
+.admin-glass-rail nav a[aria-current="page"],
+.admin-glass-drawer nav a[aria-current="page"] {
+  color: #1e4799;
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+.admin-glass-rail nav a[aria-current="page"] .gw-nav-icon,
+.admin-glass-drawer nav a[aria-current="page"] .gw-nav-icon {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Keep the static link surface clear; the shared layoutId pill supplies the glass. */
+.admin-glass-rail nav a:not([aria-current="page"]):hover,
+.admin-glass-drawer nav a:not([aria-current="page"]):hover {
+  color: #184c9b;
+  background: linear-gradient(145deg, rgba(255,255,255,.82), rgba(225,237,255,.66));
+  border-color: rgba(255,255,255,.72);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.9), 0 3px 8px rgba(55,86,139,.09);
+  transform: translateX(2px);
 }

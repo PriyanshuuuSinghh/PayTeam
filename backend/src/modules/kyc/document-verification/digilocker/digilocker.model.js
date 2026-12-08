@@ -9,7 +9,7 @@ const AADHAAR_PROVIDER_TRUST_NAME = "idto_digilocker_v1_provider_trust";
 const DEVELOPMENT_ONLY_PROVIDER_NAMES = Object.freeze([
   AADHAAR_PROVIDER_TRUST_NAME,
   DEVELOPMENT_UNVERIFIED_PROVIDER_NAME,
-  "idto_pan_detailed_v2_mock",
+  "idto_pan_lite_mock",
 ]);
 
 const ATTEMPT_TTL_MINUTES = 10;

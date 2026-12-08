@@ -26,9 +26,9 @@ test("IDTO transport records successful, HTTP-failed and network-failed requests
     fetchImpl: async () => outcomes.shift()(),
   });
   const before = getIdtoErrors();
-  await client.postJson("/v2/verify/pan_detailed", {});
-  await assert.rejects(client.postJson("/v2/verify/pan_detailed", {}), { code: "IDTO_HTTP_ERROR" });
-  await assert.rejects(client.postJson("/v2/verify/pan_detailed", {}), { code: "IDTO_NETWORK_ERROR" });
+  await client.postJson("/verify/pan_lite", {});
+  await assert.rejects(client.postJson("/verify/pan_lite", {}), { code: "IDTO_HTTP_ERROR" });
+  await assert.rejects(client.postJson("/verify/pan_lite", {}), { code: "IDTO_NETWORK_ERROR" });
   const after = getIdtoErrors();
   assert.equal(after.sampleCount - before.sampleCount, 3);
   assert.equal(after.errorCount - before.errorCount, 2);

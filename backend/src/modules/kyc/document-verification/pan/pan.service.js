@@ -4,13 +4,15 @@ import digilockerModel from "../digilocker/digilocker.model.js";
 import panModel from "./pan.model.js";
 import panProvider from "./pan.provider.js";
 import {
-  validatePanDetailedResponse,
+  validatePanLiteResponse,
   validatePanVerificationInput,
 } from "./pan.validator.js";
 import { compareFullNames } from "./pan.nameMatching.js";
 
 const PROVIDER_ERROR_MAP = Object.freeze({
-  IDTO_001: [httpStatus.BAD_REQUEST, "PAN_INVALID", "The PAN number is invalid"],
+  IDTO_001: [httpStatus.BAD_REQUEST, "PAN_INVALID", "The PAN details are invalid"],
+  IDTO_101: [httpStatus.BAD_REQUEST, "PAN_NUMBER_REQUIRED", "PAN number is required"],
+  IDTO_102: [httpStatus.BAD_REQUEST, "PAN_DETAILS_REQUIRED", "PAN name and date of birth are required"],
   IDTO_004: [httpStatus.CONFLICT, "PAN_DUPLICATE_REFERENCE", "This PAN verification request was already processed"],
   IDTO_005: [httpStatus.BAD_REQUEST, "PAN_CONSENT_REQUIRED", "PAN verification consent is required"],
   IDTO_006: [httpStatus.TOO_MANY_REQUESTS, "PAN_RATE_LIMITED", "PAN verification is temporarily rate limited"],
@@ -63,6 +65,12 @@ function mapModelError(error) {
 
 function mapProviderFailure(error) {
   const providerCode = error?.responseMetadata?.providerErrorCode;
+  if (error?.responseMetadata?.providerMessageCode === "INSUFFICIENT_CREDITS") {
+    return apiError(httpStatus.BAD_REQUEST, "PAN_PROVIDER_INSUFFICIENT_CREDITS", "PAN verification is temporarily unavailable");
+  }
+  if (error?.statusCode === 401) {
+    return apiError(httpStatus.SERVICE_UNAVAILABLE, "PAN_PROVIDER_CONFIGURATION_ERROR", "PAN verification is temporarily unavailable");
+  }
   const mapped = PROVIDER_ERROR_MAP[providerCode];
   if (mapped) return apiError(mapped[0], mapped[1], mapped[2]);
 
@@ -93,11 +101,11 @@ function createPanService({
   aadhaarModel = digilockerModel,
   model = panModel,
   provider = panProvider,
-  validateResponse = validatePanDetailedResponse,
+  validateResponse = validatePanLiteResponse,
   compareNames = compareFullNames,
 } = {}) {
   async function verifyPan(userId, input) {
-    const { panNumber } = validatePanVerificationInput(input);
+    const { panNumber, name, dob } = validatePanVerificationInput(input);
 
     if (userId === undefined || userId === null || userId === "") {
       throw apiError(httpStatus.UNAUTHORIZED, "UNAUTHORIZED", "Authentication required");
@@ -117,42 +125,68 @@ function createPanService({
       );
     }
 
-    const providerName = provider.providerName || "idto_pan_detailed_v2";
+    const providerName = provider.providerName || "idto_pan_lite";
     let attempt;
-    try {
-      attempt = await model.createPendingVerification(userId, {
-        aadhaarVerifiedName,
-        providerName,
-      });
-    } catch (error) {
-      throw mapModelError(error);
+    if (provider.mode !== "mock") {
+      try {
+        attempt = await model.createPendingVerification(userId, {
+          aadhaarVerifiedName,
+          providerName,
+        });
+      } catch (error) {
+        throw mapModelError(error);
+      }
     }
 
     try {
-      const response = await provider.verifyPanDetailed({
-        pan_number: panNumber,
-        user_consent: true,
-        name: aadhaarVerifiedName,
+      const response = await provider.verifyPanLite({
+        pan: panNumber,
+        name,
+        dob,
       });
 
-      if (!response || typeof response !== "object" || Array.isArray(response) || !Object.hasOwn(response, "error_code")) {
+      if (!response || typeof response !== "object" || Array.isArray(response)) {
         throw apiError(httpStatus.SERVICE_UNAVAILABLE, "PAN_PROVIDER_INVALID_RESPONSE", "PAN verification is temporarily unavailable");
       }
-      if (response.error_code !== null) throw mapBusinessError(response.error_code);
+      if (response.error_code) throw mapBusinessError(response.error_code);
+      if (response.status !== "success") {
+        if (typeof response.message === "string" &&
+            response.message.trim().toLowerCase() === "insufficient credits for this operation.") {
+          throw apiError(httpStatus.BAD_REQUEST, "PAN_PROVIDER_INSUFFICIENT_CREDITS", "PAN verification is temporarily unavailable");
+        }
+        throw apiError(httpStatus.SERVICE_UNAVAILABLE, "PAN_PROVIDER_INVALID_RESPONSE", "PAN verification is temporarily unavailable");
+      }
 
       let verified;
       try {
         verified = validateResponse(response);
-      } catch {
+      } catch (validationError) {
+        if (validationError?.message === "PAN_PROVIDER_NAME_MISMATCH") {
+          throw apiError(httpStatus.UNPROCESSABLE_ENTITY, "PAN_NAME_MISMATCH", "The name on PAN does not match the submitted name");
+        }
+        if (validationError?.message === "PAN_PROVIDER_DOB_MISMATCH") {
+          throw apiError(httpStatus.UNPROCESSABLE_ENTITY, "PAN_DOB_MISMATCH", "The date of birth does not match PAN records");
+        }
         throw apiError(httpStatus.SERVICE_UNAVAILABLE, "PAN_PROVIDER_INVALID_RESPONSE", "PAN verification is temporarily unavailable");
       }
 
-      if (verified.panNumber !== panNumber) {
+      if (verified.panNumber !== panNumber || verified.dob !== dob) {
         throw apiError(httpStatus.SERVICE_UNAVAILABLE, "PAN_PROVIDER_INVALID_RESPONSE", "PAN verification is temporarily unavailable");
       }
 
       if (!compareNames(aadhaarVerifiedName, verified.verifiedName)) {
         throw apiError(httpStatus.UNPROCESSABLE_ENTITY, "PAN_NAME_MISMATCH", "The name on PAN does not match the verified Aadhaar name");
+      }
+
+      // A mock response is useful for UI and contract testing only. Never
+      // create or complete a persisted KYC verification from simulated data.
+      if (provider.mode === "mock") {
+        return {
+          status: "development_unverified",
+          developmentOnly: true,
+          maskedIdentifier: verified.maskedIdentifier,
+          verifiedName: verified.verifiedName,
+        };
       }
 
       let completion;
@@ -171,8 +205,7 @@ function createPanService({
       }
 
       return {
-        status: provider.mode === "mock" ? "development_unverified" : "verified",
-        ...(provider.mode === "mock" ? { developmentOnly: true } : {}),
+        status: "verified",
         maskedIdentifier: verified.maskedIdentifier,
         verifiedName: verified.verifiedName,
         stepNumber: 3,
@@ -181,11 +214,13 @@ function createPanService({
     } catch (error) {
       const failure = error instanceof ApiError ? error : mapProviderFailure(error);
       try {
-        await model.failVerification({
-          ...attempt,
-          userId,
-          failureCode: failure.code,
-        });
+        if (attempt) {
+          await model.failVerification({
+            ...attempt,
+            userId,
+            failureCode: failure.code,
+          });
+        }
       } catch (failurePersistenceError) {
         const diagnosticCode = /^[A-Z0-9_]{1,80}$/.test(failurePersistenceError?.code || "")
           ? failurePersistenceError.code

@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Bell, ChartNoAxesColumnIncreasing, ClipboardList, LayoutGrid,
+  ArrowLeftRight, Bell, ChartNoAxesColumnIncreasing, ClipboardList, LayoutGrid, FileText,
   MessageCircle, RotateCcw, Settings, ShieldAlert, ShieldCheck,
   SquarePlus, Users, Wallet,
 } from "lucide-react";
@@ -13,7 +13,13 @@ export const adminNavigationGroups = [
     { label: "KYC Management", icon: ShieldCheck, path: "/admin/kyc" },
   ] },
   { label: "Financial Operations", items: [
-    { label: "Transactions", icon: ArrowLeftRight, path: "/admin/transactions", unavailable: true },
+    { label: "Reports", icon: FileText, path: "/admin/reports", children: [
+      { label: "All Reports", path: "/admin/reports" },
+      { label: "PG Reports", path: "/admin/reports/pg" },
+      { label: "Payout Reports", path: "/admin/reports/payout" },
+      { label: "BBPS Reports", path: "/admin/reports/bbps" },
+      { label: "Offline Credit Card Report", path: "/admin/reports/offline-credit-card" },
+    ] },
     { label: "Wallet Management", icon: Wallet, path: "/admin/wallet" },
     { label: "Withdrawals", icon: SquarePlus, path: "/admin/withdrawals", unavailable: true },
     { label: "Refunds", icon: RotateCcw, path: "/admin/refunds", unavailable: true },
@@ -33,7 +39,7 @@ export const adminNavigationGroups = [
 
 const unavailableModules = [
   ...adminNavigationGroups.flatMap(({ items }) => items.filter((item) => item.unavailable)),
-  { label: "Reports", path: "/admin/reports" },
+
 ];
 
 export function getUnavailableAdminModule(pathname) {

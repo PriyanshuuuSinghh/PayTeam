@@ -14,7 +14,7 @@ Object.assign(process.env, {
   IDTO_CLIENT_ID: "synthetic-client",
   IDTO_API_KEY: "synthetic-key",
   IDTO_BASE_URL: "https://prod.idto.ai",
-  IDTO_REDIRECT_URL: "https://test.example/api/kyc/digilocker/callback",
+  PUBLIC_BACKEND_URL: "https://test.example",
   PAYTEAM_AADHAAR_TRUST_MODE: "idto_provider",
   PAYTEAM_KYC_DISCLOSURES_PATH: "",
 });

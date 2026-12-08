@@ -180,3 +180,244 @@
   .gw-metric:nth-child(2) {animation-delay:25ms}.gw-metric:nth-child(3) {animation-delay:50ms}.gw-metric:nth-child(4) {animation-delay:75ms}.gw-metric:nth-child(5) {animation-delay:100ms}
   .gw-analytics {animation-delay:80ms}.gw-shortcuts {animation-delay:115ms}.gw-table-panel {animation-delay:145ms}
 }
+
+/* Reports submenu follows the same navigation rhythm and glass states as primary links. */
+.gw .gw-admin-subnav {
+  display:grid;
+  gap:5px;
+  margin:2px 0 7px 14px;
+  padding:2px 0 2px 10px;
+  border-left:1px solid var(--line);
+}
+.gw .gw-admin-subnav a {
+  min-height:clamp(36px,4.2vh,46px);
+  padding:4px 9px 4px 12px;
+  border-radius:35px;
+  font-size:inherit;
+  font-weight:520;
+  white-space:normal;
+  line-height:1.2;
+}
+.gw .gw-admin-subnav a:hover {background:var(--tint)}
+.gw .gw-admin-subnav a[aria-current="page"] {font-weight:650}
+.gw .gw-admin-subnav .gw-nav-icon {display:none}
+.gw .gw-admin-subnav .gw-nav-label {font-size:inherit}
+.gw-compact .gw-admin-subnav {display:none}
+
+/* macOS-style dock magnification — admin sidebar, collapsed state only */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a {
+    transform: translateZ(0) scale(1);
+    transform-origin: center;
+    transition:
+      transform 220ms cubic-bezier(.2,.8,.2,1),
+      background 180ms ease,
+      box-shadow 180ms ease;
+    will-change: transform;
+  }
+
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a:hover,
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a:focus-visible {
+    position: relative;
+    z-index: 3;
+    transform: translateZ(0) scale(1);
+    background: linear-gradient(145deg, rgba(255,255,255,.88), rgba(196,220,255,.78));
+    border: 1px solid rgba(255,255,255,.95);
+    box-shadow:
+      0 8px 20px rgba(36,104,218,.20),
+      0 0 0 1px rgba(91,151,255,.20),
+      inset 0 1px 0 rgba(255,255,255,.95);
+    color: #124bb8;
+  }
+
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a:hover .gw-nav-icon,
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a:focus-visible .gw-nav-icon {
+    transform: scale(1.08);
+    transition: transform 220ms cubic-bezier(.2,.8,.2,1);
+  }
+
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item:has(> a:hover) + .gw-admin-nav-item > a,
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item:has(+ .gw-admin-nav-item > a:hover) > a {
+    transform: translateZ(0) scale(1);
+  }
+
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a[aria-current="page"] {
+    background: linear-gradient(145deg, rgba(226,239,255,.88), rgba(183,211,255,.68));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.9), 0 3px 10px rgba(35,100,215,.13);
+  }
+}
+
+
+/* Refined macOS dock: centered magnification with breathing room, collapsed admin sidebar only */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav {
+    box-sizing: border-box;
+    width: calc(100% + 14px);
+    margin-inline: -7px;
+    padding: 7px;
+    overflow-x: hidden;
+  }
+
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    transform: translate3d(0,0,0) scale(1);
+    transform-origin: center center;
+    transition:
+      transform 300ms cubic-bezier(.2,.75,.25,1),
+      background 220ms ease,
+      box-shadow 220ms ease,
+      color 180ms ease;
+    will-change: transform;
+    backface-visibility: hidden;
+  }
+
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:hover,
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:focus-visible {
+    z-index: 5;
+    transform: translate3d(0,0,0) scale(1);
+    background: linear-gradient(145deg, rgba(255,255,255,.97), rgba(195,220,255,.92));
+    border: 1px solid rgba(255,255,255,.98);
+    box-shadow:
+      0 9px 19px rgba(36,91,181,.22),
+      0 0 0 1px rgba(88,145,240,.20),
+      inset 0 1px 0 rgba(255,255,255,.98);
+    color: #124bb8;
+  }
+
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item:has(> a:hover) + .gw-admin-nav-item > a,
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item:has(+ .gw-admin-nav-item > a:hover) > a {
+    transform: translate3d(0,0,0) scale(1);
+  }
+
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-nav-icon {
+    transition: transform 300ms cubic-bezier(.2,.75,.25,1);
+  }
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:hover .gw-nav-icon,
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:focus-visible .gw-nav-icon {
+    transform: scale(1.08);
+  }
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a[aria-current="page"]:not(:hover) {
+    background: linear-gradient(145deg, rgba(226,239,255,.92), rgba(183,211,255,.78));
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.96), 0 3px 10px rgba(35,100,215,.16);
+  }
+}
+@media (hover: none), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a {
+    transform: none !important;
+    transition: none !important;
+    will-change: auto;
+  }
+}
+
+
+/*
+ * Admin sidebar: the Framer Motion .gw-active-pill is the only glass selection
+ * surface. Keep hover/focus feedback, but never paint a second pill on links.
+ */
+.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a:not([aria-current="page"]):hover,
+.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a:not([aria-current="page"]):focus-visible {
+  background: rgba(56,83,164,.16) !important;
+  border-color: rgba(56,83,164,.28) !important;
+  box-shadow: none !important;
+}
+
+.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a[aria-current="page"],
+.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a[aria-current="page"]:hover,
+.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a[aria-current="page"]:focus-visible {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.gw.gw-admin-shell[data-theme="dark"] .gw-sidebar .gw-admin-nav a:not([aria-current="page"]):hover,
+.gw.gw-admin-shell[data-theme="dark"] .gw-sidebar .gw-admin-nav a:not([aria-current="page"]):focus-visible {
+  background: rgba(210,225,255,.13) !important;
+  border-color: rgba(210,225,255,.20) !important;
+}
+
+.gw.gw-admin-shell .gw-sidebar .gw-admin-nav a[aria-current="page"] .gw-nav-icon {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Preserve the dock magnification feedback without adding a hover glass tile. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:hover,
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:focus-visible {
+    background: rgba(56,83,164,.16) !important;
+    border-color: rgba(56,83,164,.28) !important;
+    box-shadow: none !important;
+  }
+
+  .gw.gw-admin-shell[data-theme="dark"].gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:hover,
+  .gw.gw-admin-shell[data-theme="dark"].gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-admin-nav-item > a:focus-visible {
+    background: rgba(210,225,255,.13) !important;
+    border-color: rgba(210,225,255,.20) !important;
+  }
+}
+
+/* Contextual page-level back control; dashboards and scheme pages keep their own navigation. */
+.gw-page-back{position:relative;display:inline-flex;align-items:center;justify-content:center;isolation:isolate;overflow:hidden;width:132px;min-height:38px;margin:0 0 14px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--glass);color:var(--ink);font-size:13px;font-weight:650;text-decoration:none;transition:background-color .3s ease,border-color .3s ease,transform .3s ease}
+.gw-page-back:hover{background:var(--tint);border-color:var(--accent);transform:translateY(-1px)}
+.gw-page-back__label{width:100%;text-align:center;transition:opacity .5s ease}
+.gw-page-back__icon{position:absolute;inset:0 auto 0 0;z-index:1;display:grid;width:36px;place-items:center;background:color-mix(in srgb,var(--ink) 8%,transparent);transition:width .5s ease}
+.gw-page-back:hover .gw-page-back__label{opacity:0}
+.gw-page-back:hover .gw-page-back__icon{width:100%}
+@media(prefers-reduced-motion:reduce){.gw-page-back,.gw-page-back__label,.gw-page-back__icon{transition:none}}
+
+
+/* Shared transparent frosted-glass header — consistent across customer, admin and KYC workspaces. */
+.gw .gw-header {
+  position: relative;
+  z-index: 5;
+  isolation: isolate;
+  overflow: visible;
+  box-sizing: border-box;
+  border: 1px solid rgba(239, 247, 255, .48) !important;
+  border-bottom-color: rgba(224, 239, 255, .34) !important;
+  border-radius: 24px !important; /* Match the workspace/sidebar panel radius. */
+  background: linear-gradient(112deg,
+    rgba(174, 207, 245, .19) 0%,
+    rgba(205, 226, 250, .13) 48%,
+    rgba(150, 190, 237, .17) 100%) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .52),
+    inset 0 -1px 0 rgba(255, 255, 255, .12),
+    0 7px 20px rgba(34, 70, 125, .10) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  backdrop-filter: blur(22px) saturate(1.35);
+  transition: background .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+.gw .gw-header::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255,255,255,.16), transparent 42%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
+}
+.gw .gw-header > * { position: relative; z-index: 1; }
+.gw[data-theme="dark"] .gw-header {
+  border-color: rgba(218, 234, 255, .22) !important;
+  border-bottom-color: rgba(218, 234, 255, .14) !important;
+  background: linear-gradient(112deg,
+    rgba(28, 48, 75, .34),
+    rgba(42, 67, 99, .26) 48%,
+    rgba(24, 43, 69, .32)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.13), 0 7px 20px rgba(0,0,0,.16) !important;
+}
+.gw .gw-header :is(.gw-brand, .gw-search, .gw-actions, .gw-menu) {
+  color: var(--ink);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .gw .gw-header {
+    background: rgba(226, 238, 252, .88) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .gw[data-theme="dark"] .gw-header { background: rgba(28, 43, 63, .92) !important; }
+}

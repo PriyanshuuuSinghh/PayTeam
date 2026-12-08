@@ -18,6 +18,7 @@ const AdminKycReview = lazy(loadAdminKycReview);
 const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const Analytics = lazy(loadAdminAnalytics);
 const AdminWallet = lazy(loadAdminWallet);
+const AdminReportsPage = lazy(() => import("../features/admin/components/AdminReportsPage"));
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminCustomerProfile = lazy(() => import("../features/admin/components/AdminCustomerProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
@@ -33,7 +34,7 @@ const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage")
 
 function AdminKycPage() {
   const [params] = useSearchParams();
-  return <AdminKycReview key={JSON.stringify([params.get("from"), params.get("to"), params.get("step")])} />;
+  return <AdminKycReview key={JSON.stringify([params.get("from"), params.get("to"), params.get("step"), params.get("userId")])} />;
 }
 
 function AdminUserProfile() {
@@ -85,7 +86,11 @@ export function AppRoutes() {
         <Route path="/admin" element={<Suspense fallback={<RouteSkeleton fullPage variant="admin" />}><AdminLayout /></Suspense>}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminOverview />} />
-          <Route path="reports" element={<AdminOverview reports />} />
+          <Route path="reports" element={<AdminReportsPage report="all" />} />
+          <Route path="reports/pg" element={<AdminReportsPage report="pg" />} />
+          <Route path="reports/payout" element={<AdminReportsPage report="payout" />} />
+          <Route path="reports/bbps" element={<AdminReportsPage report="bbps" />} />
+          <Route path="reports/offline-credit-card" element={<AdminReportsPage report="offline" />} />
           <Route path="users" element={<AdminDirectory />} />
           <Route path="users/create" element={<Navigate to="/admin/users" replace />} />
           <Route path="users/:id" element={<AdminUserProfile />} />
