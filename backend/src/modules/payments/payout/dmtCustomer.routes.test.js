@@ -14,11 +14,21 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   const calls = [];
   const preparations = [];
   const registrations = [];
+  const destinationReads = [];
+  const feeReads = [];
   const repository = {
     async getDmtRecipient(input) { calls.push(input); return { recipientId: null, verifiedBanks: [], otherBanks: [] }; },
     async registerDmtRecipient(input) { registrations.push(input); return "4"; },
     async addBankDestination(input) { calls.push(input); return { id: "7" }; },
     async canRequestDmtVerification(userId) { assert.equal(userId, "2"); return true; },
+    async getVerifiedBankDestination(input) {
+      destinationReads.push(input);
+      return { beneficiaryId: "7", accountNumber: "000123456789", accountHolderName: "Verified Holder", ifsc: "TEST0000123" };
+    },
+    async quoteDmtVerificationFee(input) {
+      feeReads.push(input);
+      return { chargePaise: "450", schemeVersionId: "12", feeWaived: false, sufficientFunds: true };
+    },
     async requestDmtVerification(input, options) {
       calls.push({ input, options });
       return { attemptId: "6", status: "BLOCKED" };
@@ -60,7 +70,7 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
   assert.deepEqual((await response.json()).data.capabilities, {
-    previewModes: ["IMPS", "NEFT", "RTGS"], verificationRequests: "RECORD_ONLY", verificationAvailable: true,
+    previewModes: ["IMPS", "NEFT", "RTGS"], payoutModes: [], verificationRequests: "RECORD_ONLY", verificationAvailable: true,
   });
   const quoteId = "00000000-0000-4000-a000-000000000000";
   assert.equal((await request("/verification-quotes", { beneficiaryId: "7" }, "2")).status, 404);
@@ -71,6 +81,19 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   assert.equal((await request("/verification-decisions", { ...decision, accountHolderName: "client supplied" }, "2")).status, 400);
   const accepted = await request("/verification-decisions", decision, "2");
   assert.deepEqual((await accepted.json()).data, { status: "VERIFIED" });
+  const destinationPath = "/recipients/4/banks/7/destination";
+  assert.equal((await request(destinationPath)).status, 401);
+  assert.equal((await request(destinationPath, undefined, "1")).status, 403);
+  const destination = await request(destinationPath, undefined, "2");
+  assert.equal(destination.status, 200);
+  assert.equal(destination.headers.get("Cache-Control"), "no-store");
+  assert.equal((await destination.json()).data.accountHolderName, "Verified Holder");
+  assert.deepEqual(destinationReads, [{ userId: "2", recipientId: "4", beneficiaryId: "7" }]);
+  assert.equal((await request("/verification-fees/7")).status, 401);
+  const feeResponse = await request("/verification-fees/7", undefined, "2");
+  assert.equal(feeResponse.headers.get("Cache-Control"), "no-store");
+  assert.deepEqual((await feeResponse.json()).data, { chargePaise: "450", schemeVersionId: "12", feeWaived: false, sufficientFunds: true });
+  assert.deepEqual(feeReads, [{ userId: "2", beneficiaryId: "7" }]);
   assert.equal((await request("/payouts", {}, "2")).status, 404);
   assert.equal((await request("/verification/execute", {}, "2")).status, 404);
   const terms = { recipientId: "4", beneficiaryId: "7", mode: "IMPS", amount: "100.01" };
@@ -79,6 +102,7 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   assert.equal((await request("/payout-preview", terms, "2")).status, 200);
   const review = { id: quoteId, fingerprint: "a".repeat(64) };
   assert.equal((await request("/payout-preview/review", { ...terms, ...review }, "2")).status, 200);
+  assert.equal((await request("/payout-quotes", { ...terms, ...review }, "2")).status, 503);
   assert.deepEqual(preparations, [{ terms: { ...terms, userId: "2" }, review: undefined },
     { terms: { ...terms, userId: "2" }, review }]);
   assert.equal((await request("/banks", undefined)).status, 401);

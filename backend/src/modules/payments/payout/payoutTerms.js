@@ -53,7 +53,7 @@ function approvedPolicy(policy) {
       typeof policy.assessEligibility !== "function" || typeof policy.calculateFees !== "function" ||
       !Array.isArray(policy.windows) || !policy.windows.length) throw blocked();
   try {
-    payoutId(policy.serviceId);
+    if (policy.serviceCode !== DMT || policy.serviceId !== DMT) payoutId(policy.serviceId);
     if (policy.serviceCode === DMT) {
       if (typeof policy.instant !== "boolean") throw blocked();
     } else payoutId(policy.operatorId);
@@ -74,7 +74,7 @@ async function publishedPayoutPricing(connection, schemeId, policy, principal) {
     try {
       const price = await resolvePublishedTransferPricing(connection, schemeId,
         { service: DMT, principal: amount, instant: policy.instant }, { lock: true });
-      if (price.serviceId !== policy.serviceId) throw blocked();
+      if (policy.serviceId !== DMT && price.serviceId !== policy.serviceId) throw blocked();
       return price;
     } catch (error) {
       if (error.code === "DMT_SLAB_UNAVAILABLE") throw error;
@@ -90,19 +90,6 @@ async function publishedPayoutPricing(connection, schemeId, policy, principal) {
 
 // Both quote issuance and confirmation read current underwriting and pricing
 // under shared DB locks. Policy functions are synchronous, local and server-owned.
-export async function hasSuccessfulBankPayout(connection, userId, beneficiaryId) {
-  const [[success]] = await connection.execute(`SELECT 1 FROM payouts
-    WHERE user_id=? AND beneficiary_id=? AND status='SUCCESS' LIMIT 1`, [userId, beneficiaryId]);
-  return Boolean(success);
-}
-
-export async function firstBankPayoutPricing(connection, { userId, beneficiaryId, catalogueId, schemeId }) {
-  const firstPayout = Boolean(catalogueId) && !await hasSuccessfulBankPayout(connection, userId, beneficiaryId);
-  if (!firstPayout) return { firstPayout, accountVerificationChargePaise: "0" };
-  const price = await resolvePublishedTransferPricing(connection, schemeId, { service: "ACCOUNT_VERIFY" }, { lock: true });
-  return { firstPayout, accountVerificationChargePaise: price.chargePaise };
-}
-
 async function currentPayoutTerms(connection, { userId, beneficiaryId, principalPaise }, policy) {
   const [[customer]] = await connection.execute(`SELECT u.status, r.slug AS role, k.status AS kycStatus,
     CAST(k.id AS CHAR) AS kycId, k.reviewed_at AS kycReviewedAt
@@ -110,12 +97,12 @@ async function currentPayoutTerms(connection, { userId, beneficiaryId, principal
     WHERE u.id = CAST(? AS UNSIGNED) FOR SHARE`, [userId]);
   if (customer?.status !== "active" || customer.role !== "US" || customer.kycStatus !== "approved") throw denied();
   const [[beneficiary]] = await connection.execute(`SELECT CAST(b.id AS CHAR) AS id, b.status, b.gateway, b.provider_beneficiary_reference,
-    b.display_name, b.masked_account_reference, b.verification_status, b.created_at, b.bank_catalogue_id AS catalogueId,
+    b.display_name, b.masked_account_reference, b.verification_status, b.created_at,
     CAST(b.recipient_id AS CHAR) AS recipientId FROM payout_beneficiaries b
     WHERE b.id = CAST(? AS UNSIGNED) AND b.user_id = CAST(? AS UNSIGNED) FOR SHARE`, [beneficiaryId, userId]);
   if (!beneficiary) throw new ApiError(404, "Beneficiary not found", [], "NOT_FOUND");
   if (beneficiary.status !== "ACTIVE" || beneficiary.verification_status !== "VERIFIED") throw denied();
-  const { recipientId, catalogueId, ...beneficiaryRecord } = beneficiary;
+  const { recipientId, ...beneficiaryRecord } = beneficiary;
   let evidenceId;
   if (recipientId) {
     evidenceId = await currentRecipientEvidence(connection, userId, beneficiary, { lock: true });
@@ -132,11 +119,6 @@ async function currentPayoutTerms(connection, { userId, beneficiaryId, principal
   }
   const { effectiveScheme } = await resolveCustomerScheme(userId, connection, { activeOnly: true, lock: true });
   const pricing = await publishedPayoutPricing(connection, effectiveScheme.id, policy, principal);
-  // The contingent charge is quoted separately. Reservation and collection
-  // still require an approved execution and settlement policy.
-  const verificationFee = policy.serviceCode === DMT && recipientId && catalogueId
-    ? await firstBankPayoutPricing(connection, { userId, beneficiaryId, catalogueId, schemeId: effectiveScheme.id })
-    : {};
   let fees;
   let total;
   try {
@@ -155,8 +137,8 @@ async function currentPayoutTerms(connection, { userId, beneficiaryId, principal
     beneficiaryFingerprint: hashIdempotencyPayload({ ...beneficiaryRecord, created_at: String(beneficiary.created_at) }),
     kycFingerprint: hashIdempotencyPayload({ id: customer.kycId, reviewedAt: String(customer.kycReviewedAt) }),
     schemeId: effectiveScheme.id, schemeVersionId: pricing.versionId, serviceId: policy.serviceId,
-    operatorId: pricing.operatorId ?? policy.operatorId, ...(policy.serviceCode === DMT ? { pricing } : {}), ...verificationFee,
-    policyRevision: policy.revision, currency: "INR", principalPaise, feePaise: fees.feePaise, taxPaise: fees.taxPaise,
+    operatorId: pricing.operatorId ?? policy.operatorId, ...(policy.serviceCode === DMT ? { pricing } : {}),
+    policyRevision: policy.revision, ...(policy.mode ? { transferMode: policy.mode } : {}), currency: "INR", principalPaise, feePaise: fees.feePaise, taxPaise: fees.taxPaise,
     discountPaise: fees.discountPaise, totalDebitPaise: total.toString(),
   };
 }

@@ -5,9 +5,10 @@ import { resolvePublishedTransferPricing } from "../../scheme-management/transfe
 import { parsePaise } from "../money.js";
 import { conflict, invalid, unavailable } from "../payment.errors.js";
 import { hashIdempotencyPayload } from "../paymentIdempotency.js";
-import { firstBankPayoutPricing, payoutId, quoteCredentials, safeBeneficiary } from "./payoutTerms.js";
+import { payoutId, quoteCredentials, safeBeneficiary } from "./payoutTerms.js";
 import { currentRecipientEvidence, recipientNumberFingerprint, verificationDestinationFingerprint } from "./recipientAccess.js";
 import { recoverExpiredRecipientSubmissions } from "./accountVerificationWorkflow.js";
+import { decryptAccountNumber, fingerprintPayoutBankDestination } from "../../kyc/bank-details/bankAccountEncryption.js";
 
 const missing = () => new ApiError(404, "Saved recipient or bank not found", [], "NOT_FOUND");
 const changed = () => conflict("Payout preparation changed", "DMT_PREVIEW_CHANGED");
@@ -38,6 +39,37 @@ const registrationFields = "d.full_name AS fullName, d.city, DATE_FORMAT(d.date_
 
 export function createDmtCustomerRepository({ transaction }) {
   return {
+    async getVerifiedBankDestination({ userId, recipientId, beneficiaryId }) {
+      payoutId(userId);
+      payoutId(recipientId);
+      payoutId(beneficiaryId);
+      return transaction(async connection => {
+        const [[bank]] = await connection.execute(`SELECT ${destinationFields}, b.bank_account_ciphertext,
+          b.bank_catalogue_name, b.bank_catalogue_id, b.bank_ifsc_code
+          FROM payout_beneficiaries b JOIN dmt_saved_recipient_numbers r
+            ON r.id=b.recipient_id AND r.payer_id=b.user_id
+          JOIN users u ON u.id=b.user_id AND u.role_id=2 AND u.status='active'
+          WHERE b.id=? AND b.user_id=? AND b.recipient_id=? AND b.status='ACTIVE' AND b.gateway='PAYTEAM_LOCAL_BANK'
+          FOR SHARE`, [beneficiaryId, userId, recipientId]);
+        if (!bank || bank.verification_status !== "VERIFIED") throw missing();
+        const evidenceId = await currentRecipientEvidence(connection, userId, bank, { lock: true });
+        if (!evidenceId) throw missing();
+        const [[accepted]] = await connection.execute(`SELECT account_holder_name AS holder
+          FROM dmt_verification_acceptances WHERE evidence_id=?`, [evidenceId]);
+        if (!accepted?.holder) throw unavailable("Verified bank details are unavailable");
+        let accountNumber;
+        try {
+          accountNumber = decryptAccountNumber(bank.bank_account_ciphertext);
+          const catalogue = bank.bank_catalogue_id == null ? undefined : {
+            id: bank.bank_catalogue_id, name: bank.bank_catalogue_name, holder: bank.display_name,
+          };
+          if (fingerprintPayoutBankDestination(userId, recipientId, bank.bank_ifsc_code, accountNumber, catalogue) !==
+              bank.provider_beneficiary_reference || bank.masked_account_reference !== `ending in ${accountNumber.slice(-4)}`) throw Error();
+        } catch { throw unavailable("Verified bank details are unavailable"); }
+        return { beneficiaryId, bankName: bank.bank_catalogue_name, ifsc: bank.bank_ifsc_code,
+          accountNumber, accountHolderName: accepted.holder, evidenceId };
+      });
+    },
     async registerDmtRecipient({ userId, recipientNumber, ...details }) {
       payoutId(userId);
       const fingerprint = recipientNumberFingerprint(userId, recipientNumber);
@@ -105,15 +137,24 @@ export function createDmtCustomerRepository({ transaction }) {
               WHEN c.evidence_id IS NULL AND c.valid_until > UTC_TIMESTAMP(3) THEN 'AWAITING_ACCEPTANCE'
               ELSE 'EVIDENCE_UNAVAILABLE' END
             ELSE COALESCE(j.state,a.status) END AS status,
-            c.account_holder_name AS holder
+            c.account_holder_name AS holder,
+            CAST(f.quoted_charge_paise AS CHAR) AS verificationChargePaise,
+            f.waived_dev AS feeWaived,
+            CAST(charged.quoted_charge_paise AS CHAR) AS chargedPaise
             FROM dmt_account_verification_attempts a LEFT JOIN dmt_verification_jobs j ON j.attempt_id=a.id
             LEFT JOIN dmt_verification_acceptances c ON c.attempt_id=a.id
+            LEFT JOIN dmt_verification_fee_events f ON f.attempt_id=a.id AND f.kind='RESERVATION_PLANNED'
+            LEFT JOIN dmt_verification_fee_events charged ON charged.attempt_id=a.id AND charged.kind='CHARGED'
             WHERE a.user_id=? AND a.beneficiary_id=? AND a.destination_fingerprint=?`,
           [userId, id, verificationDestinationFingerprint(bank)]);
           otherBanks.push({ ...choice, status: bank.verification_status === "VERIFIED" ? "EVIDENCE_UNAVAILABLE" : bank.verification_status,
             ...(bank.catalogueId ? { accountHolderName: bank.display_name } : {}),
             attempt: attempt ? { id: attempt.id, status: attempt.status,
-              ...(attempt.status === "AWAITING_ACCEPTANCE" ? { verifiedAccountHolderName: attempt.holder } : {}) } : null });
+              ...(attempt.status === "AWAITING_ACCEPTANCE" ? {
+                verifiedAccountHolderName: attempt.holder,
+                ...(attempt.verificationChargePaise !== null ? { verificationChargePaise: attempt.verificationChargePaise } : {}),
+                ...(attempt.feeWaived !== null ? { feeWaived: Boolean(attempt.feeWaived) } : {}),
+              } : {}), ...(attempt.chargedPaise !== null ? { chargedPaise: attempt.chargedPaise } : {}) } : null });
         }
         const { id, ...details } = recipient;
         return { recipientId: id, ...(details.fullName ? { recipientDetails: details } : {}), verifiedBanks, otherBanks };
@@ -138,13 +179,12 @@ export function createDmtCustomerRepository({ transaction }) {
           throw new ApiError(409, "Current bank verification is required", [], "DMT_BANK_UNVERIFIED");
         }
         const price = await resolvePublishedTransferPricing(connection, effectiveScheme.id, {
-          service: "DMT", principal: canonicalAmount, instant: false,
+          service: "DMT", principal: canonicalAmount, instant: true,
         }, { lock: true, reportInactive: true });
-        const verificationFee = await firstBankPayoutPricing(connection, {
-          userId, beneficiaryId, catalogueId: bank.catalogueId, schemeId: effectiveScheme.id,
-        });
+        const previewTotalPaise = BigInt(price.principalPaise) + BigInt(price.chargePaise) + BigInt(price.instantChargePaise);
         const charges = { beneficiaryId, mode, schemeVersion: price.versionNumber, currency: price.currency,
-          principalPaise: price.principalPaise, slabChargePaise: price.chargePaise, ...verificationFee };
+          principalPaise: price.principalPaise, slabChargePaise: price.chargePaise,
+          instantChargePaise: price.instantChargePaise, previewTotalPaise: previewTotalPaise.toString() };
         const snapshot = { kind: DMT_PREPARATION, userId, recipientId, evidenceId,
           destinationFingerprint: verificationDestinationFingerprint(bank), schemeId: effectiveScheme.id,
           schemeVersionId: price.versionId, operatorId: price.operatorId, ...charges };
@@ -158,7 +198,7 @@ export function createDmtCustomerRepository({ transaction }) {
           if (!stored) throw missing();
           if (Number(stored.expired)) throw conflict("Payout preparation expired", "DMT_PREVIEW_EXPIRED");
           if (stored.fingerprint !== fingerprint || review.fingerprint !== fingerprint) throw changed();
-          return { id, fingerprint, expiresAt: stored.expiresAt, ...charges, previewOnly: true };
+          return { id, fingerprint, expiresAt: stored.expiresAt, verificationEvidenceId: evidenceId, ...charges, previewOnly: true };
         }
         const [result] = await connection.execute(`INSERT INTO payout_quotes
           (id,user_id,beneficiary_id,scheme_id,scheme_version_id,snapshot,fingerprint,created_at,expires_at)
@@ -167,7 +207,7 @@ export function createDmtCustomerRepository({ transaction }) {
         if (result.affectedRows !== 1) throw unavailable("Payout preparation could not be stored");
         const [[{ expiresAt }]] = await connection.execute(`SELECT DATE_FORMAT(expires_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS expiresAt
           FROM payout_quotes WHERE id=?`, [id]);
-        return { id, fingerprint, expiresAt, ...charges, previewOnly: true };
+        return { id, fingerprint, expiresAt, verificationEvidenceId: evidenceId, ...charges, previewOnly: true };
       });
     },
   };
