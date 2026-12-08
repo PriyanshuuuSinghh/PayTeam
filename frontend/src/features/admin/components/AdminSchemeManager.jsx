@@ -254,15 +254,14 @@ function WorkspaceHeader({ scheme, schemeId, title, subtitle, backTo, schemeServ
   </>;
 }
 
-function ServiceAvailability({ published, draft, catalogueStatus, name, onChange }) {
+function ServiceAvailability({ published, catalogueStatus, name, onChange, pending }) {
   const active = published === 1;
   const status = active ? "Active" : "Inactive";
   const className = `scheme-status scheme-status--${active ? "active" : "inactive"}`;
   return <div className="scheme-availability">
-    {onChange ? <button type="button" className={className} onClick={onChange}
-      aria-haspopup="dialog" aria-label={`${name} published status: ${status}. Change service availability`}>Published: {status}</button> :
-      <span className={className}>Published: {status}</span>}
-    {draft != null && (draft === 1) !== active && <small>Draft: {draft === 1 ? "Active" : "Inactive"}</small>}
+    {onChange ? <button type="button" className={className} onClick={onChange} disabled={pending}
+      aria-label={`${name}: ${status}. Click to ${active ? "deactivate" : "activate"}`}>{pending ? "Updating…" : status}</button> :
+      <span className={className}>{status}</span>}
     {active && catalogueStatus !== 1 && <small>Catalogue inactive</small>}
   </div>;
 }
@@ -291,6 +290,7 @@ function ServicesPage({ schemeId }) {
   const [params, setParams] = useSearchParams();
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const prefetch = useSchemePrefetch();
+  const write = useWriteScheme();
   function setOffset(value) {
     const next = new URLSearchParams(params);
     if (value) next.set("offset", String(value)); else next.delete("offset");
@@ -300,11 +300,27 @@ function ServicesPage({ schemeId }) {
   const [AddSchemeServiceModal, setModal] = useState(null);
   const [modalError, setModalError] = useState(false);
   const [statusDialog, setStatusDialog] = useState(null);
+  const [pendingStatus, setPendingStatus] = useState(null);
+  const [statusError, setStatusError] = useState("");
   const addButton = useRef(null);
   const statusTrigger = useRef(null);
   const services = useResource(`/${schemeId}/services?limit=${PAGE_SIZE}&offset=${offset}`);
   const scheme = services?.data?.scheme;
   const draft = services.data?.draft;
+  async function changeStatus(item) {
+    if (pendingStatus || item.statusRevision == null) return;
+    const next = item.liveStatus === 1 ? 0 : 1;
+    setPendingStatus(item.uuid);
+    setStatusError("");
+    try {
+      const result = await write("PUT", `/${schemeId}/services/${item.uuid}/availability`,
+        { status: next, revision: item.statusRevision });
+      if (result?.uuid !== item.uuid || result.status !== next) throw new Error("Status update could not be confirmed.");
+      toast.success(`${item.name} ${next ? "activated" : "deactivated"}.`);
+    } catch (failure) {
+      setStatusError(schemeManagerError(failure));
+    } finally { setPendingStatus(null); }
+  }
   function openStatus(event, dialog) {
     statusTrigger.current = event.currentTarget;
     setStatusDialog(dialog);
@@ -341,12 +357,13 @@ function ServicesPage({ schemeId }) {
       </FormDialog>)}
     {statusDialog && <SchemeServiceStatusDialog schemeId={schemeId} dialog={statusDialog}
       close={() => setStatusDialog(null)} returnFocusRef={statusTrigger} />}
+    {statusError && <p role="alert" className="scheme-feedback scheme-feedback--error">{statusError}</p>}
     <PageState resource={services} empty="No services added. Add an available company service to this scheme.">{({ items, pagination }) =>
       <section className="scheme-manager__surface">
         {draft && <div className="flex flex-wrap items-center justify-end gap-2 p-3">
-          <span className="scheme-manager__muted text-sm">Draft version {draft.versionNumber}</span>
+          <span className="scheme-manager__muted text-sm">Pricing draft {draft.versionNumber}</span>
           <button type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
-            onClick={event => openStatus(event, { versionId: draft.id })}>Review and Publish</button>
+            onClick={event => openStatus(event, { versionId: draft.id })}>Review and Publish Pricing</button>
         </div>}
         <div className="scheme-table-wrap"><table className="scheme-table scheme-table--services">
           <thead><tr><th>Service UUID</th><th>Service Name</th><th>Status</th><th>Configure</th></tr></thead>
@@ -356,9 +373,10 @@ function ServicesPage({ schemeId }) {
             return <tr key={item.uuid}>
             <td><CopyUuid uuid={item.uuid} /></td>
             <td className="scheme-table__name">{item.name}</td>
-            <td><ServiceAvailability published={item.publishedStatus} catalogueStatus={item.catalogueStatus}
-              draft={item.draftStatus} name={item.name} onChange={item.serviceCode === "ADD_MONEY" ? undefined :
-                event => openStatus(event, { service: item })} /></td>
+            <td><ServiceAvailability published={item.serviceCode === "ADD_MONEY" ? item.publishedStatus : item.liveStatus}
+              catalogueStatus={item.catalogueStatus} name={item.name} pending={pendingStatus === item.uuid}
+              onChange={item.serviceCode === "ADD_MONEY" || item.liveStatus == null ? undefined :
+                () => void changeStatus(item)} /></td>
             <td><Link className="scheme-button scheme-button--primary" to={path} state={navigation}
               {...prefetch(serviceApiPath(schemeId, item.uuid))}>Configure</Link></td>
           </tr>; })}</tbody>
