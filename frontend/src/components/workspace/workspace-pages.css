@@ -71,28 +71,28 @@
 /* The grid picks its final column width once. Only small sidebar details animate. */
 .gw.gw-admin-shell.gw-compact {grid-template-columns:70px minmax(0,1fr)}
 .gw-admin-shell > .gw-sidebar {
-  padding-block:0 var(--gap);
-  background:var(--payteam-sidebar);
-  border-inline-end:1px solid var(--payteam-panel-rim);
+  grid-column:1;grid-row:2;
+  padding:var(--gap) 7px 14px clamp(8px,.9vw,15px);
+  min-height:0;
+  background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(220,233,253,.68));
+  border-inline-end:1px solid rgba(255,255,255,.9);
 }
-.gw-admin-sidebar-top {
-  display:flex;align-items:center;justify-content:space-between;gap:4px;
-  flex:0 0 var(--admin-header-height);min-width:0;
+.gw-admin-header-brand {
+  grid-column:1;display:flex;align-items:center;justify-content:space-between;
+  gap:clamp(8px,1vw,16px);min-width:0;padding-inline:clamp(8px,.9vw,15px);
 }
-.gw-admin-sidebar-top .gw-brand {flex:0 1 auto;min-width:0;gap:6px}
-.gw-admin-sidebar-top .gw-logo {width:33px;height:33px}
-.gw-admin-sidebar-top .gw-brand strong {font-size:20px}
-.gw-admin-sidebar-top .gw-brand small {font-size:10px}
+.gw-admin-header-brand .gw-brand {flex:1 1 auto;min-width:0;gap:9px}
+.gw-admin-header-brand .gw-logo {width:38px;height:38px}
+.gw-admin-header-brand .gw-brand strong {font-size:22px}
+.gw-admin-header-brand .gw-brand small {font-size:11px}
 .gw-admin-collapse {
   display:grid;place-items:center;flex:none;
-  width:30px;height:30px;padding:0;
+  width:34px;height:34px;padding:0;
 }
-.gw-compact .gw-admin-sidebar-top {justify-content:center}
-.gw-compact .gw-admin-sidebar-top .gw-admin-collapse {margin-inline:auto}
-.gw-compact .gw-admin-sidebar-top .gw-brand > span:last-child {display:none}
-.gw-compact .gw-admin-sidebar-top .gw-logo {display:none}
-.gw-compact .gw-admin-sidebar-top .gw-logo,
-.gw-compact .gw-admin-collapse {width:24px;height:28px}
+.gw-compact .gw-admin-header-brand {justify-content:center;padding-inline:0}
+.gw-compact .gw-admin-header-brand .gw-brand > span:last-child {display:none}
+.gw-compact .gw-admin-header-brand .gw-logo {display:none}
+.gw-compact .gw-admin-collapse {width:30px;height:30px}
 .gw-admin-sidebar-footer {flex:none;margin-top:auto;padding-top:var(--gap)}
 .gw-admin-sign-out {
   display:flex;align-items:center;justify-content:center;gap:8px;
@@ -103,15 +103,31 @@
 .gw-admin-shell .gw-drawer[open]:has(.gw-admin-nav) {display:flex;flex-direction:column;overflow:hidden}
 .gw-admin-shell .gw-drawer:has(.gw-admin-nav) .gw-dialog-title {flex:none}
 .gw-admin-shell > .gw-header {
-  padding-inline:clamp(12px,2vw,30px);
-  background:var(--payteam-header);
-  border-bottom:1px solid var(--payteam-panel-rim);
+  grid-column:1/-1;grid-row:1;
+  display:grid;
+  grid-template-columns:var(--admin-sidebar-width) minmax(0,1fr) auto;
+  align-items:center;gap:clamp(12px,1.6vw,24px);
+  padding:0 clamp(12px,1.5vw,24px) 0 0;
+  background:
+    linear-gradient(to right,transparent 0 var(--admin-sidebar-width),rgba(255,255,255,.9) var(--admin-sidebar-width) 100%) bottom/100% 1px no-repeat,
+    linear-gradient(145deg,rgba(255,255,255,.82),rgba(220,233,253,.68));
+  border:0;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92);
 }
-.gw-admin-shell > .gw-header .gw-brand {display:none}
+.gw-admin-shell > .gw-header .gw-brand {display:flex}
+.gw-admin-shell > .gw-header .gw-search {grid-column:2;width:min(100%,780px);justify-self:center;margin:0}
+.gw-admin-shell > .gw-header .gw-actions {grid-column:3;justify-self:end;margin:0}
 .gw-admin-shell .gw-orb {animation:none}
 .gw-admin-shell > .gw-main {
-  padding:25px clamp(16px,2.4vw,35px) 20px;
-  border:0;border-radius:0;background:var(--payteam-workspace-layer);box-shadow:var(--payteam-workspace-shadow);
+  grid-column:2;grid-row:2;
+  margin:var(--gap) var(--gap) var(--gap) 0;
+  padding:clamp(18px,2vw,30px);
+  border:1px solid rgba(255,255,255,.9);border-radius:26px;
+  background:
+    radial-gradient(ellipse at 82% 60%,rgba(101,140,195,.20),transparent 72%),
+    radial-gradient(ellipse at 10% 0%,rgba(139,169,211,.22),transparent 55%),
+    linear-gradient(140deg,rgba(156,180,221,.18),rgba(120,151,200,.20) 70%,rgba(193,212,244,.30));
+  box-shadow:inset 3px 5px 16px rgba(109,140,193,.14),0 8px 20px rgba(41,75,127,.08);
   overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
 }
 .gw-admin-shell > .gw-main [id][tabindex="-1"] {
@@ -138,7 +154,15 @@
     --admin-header-height:68px;
     grid-template-columns:minmax(0,1fr);
   }
-  .gw-admin-shell > .gw-header .gw-brand {display:flex}
+  .gw-admin-shell > .gw-header {
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:8px;padding-inline:12px;
+  }
+  .gw-admin-shell > .gw-header .gw-admin-header-brand {grid-column:1;grid-row:1}
+  .gw-admin-shell > .gw-header .gw-search {display:none}
+  .gw-admin-shell > .gw-header .gw-actions {grid-column:2;grid-row:1}
+  .gw-admin-shell > .gw-sidebar {display:none}
+  .gw-admin-shell > .gw-main {grid-column:1;margin:10px;border-radius:22px}
 }
 @media(max-width:650px) {
   .gw.gw-admin-shell {--admin-header-height:64px}
@@ -279,4 +303,48 @@
   border-color: #64748b !important;
   opacity: 1 !important;
   cursor: not-allowed;
+}
+
+/* Keep the admin header and sidebar visually connected as one glass surface. */
+/* Unified glass surface for admin header and sidebar */
+.gw.gw-admin-shell > .gw-header,
+.gw.gw-admin-shell > .gw-sidebar {
+  background:
+    radial-gradient(ellipse at 18% 0%, rgba(255,255,255,.38), transparent 102%),
+    linear-gradient(145deg, rgba(224,238,255,.76), rgba(166,198,239,.62));
+  border-color: rgba(255,255,255,.72);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.82);
+  -webkit-backdrop-filter: blur(18px) saturate(1.22);
+  backdrop-filter: blur(18px) saturate(1.22);
+}
+
+.gw.gw-admin-shell > .gw-header {
+  border-bottom: 1px solid rgba(255,255,255,.48);
+}
+
+.gw.gw-admin-shell > .gw-sidebar {
+  border-top: 0;
+  border-right: 1px solid rgba(255,255,255,.72);
+}
+
+/* Final shared surface: admin header and sidebar */
+.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass))
+  > .gw-header,
+.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass))
+  > .gw-sidebar {
+  background:
+    radial-gradient(
+      ellipse at 18% 0%,
+      rgba(255,255,255,.42),
+      transparent 65%
+    ),
+    linear-gradient(
+      145deg,
+      rgba(205,225,253,.78),
+      rgba(151,184,230,.72)
+    ) !important;
+  border-color: rgba(255,255,255,.78);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
 }

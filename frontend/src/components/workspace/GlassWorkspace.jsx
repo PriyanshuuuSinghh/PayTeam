@@ -237,13 +237,6 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   const compactClass = collapsed ? " gw-compact" : "";
   const workspace = <>
       {!customerKycPage && <aside className="gw-sidebar">
-        {admin && <div className="gw-admin-sidebar-top">
-          {brand}
-          <button type="button" className="gw-chip gw-admin-collapse" aria-label={collapseLabel} title={collapseLabel}
-            aria-expanded={!collapsed} aria-controls="admin-sidebar-navigation" onClick={() => setCollapsed(value => !value)}>
-            <MenuToggleIcon open={!collapsed} />
-          </button>
-        </div>}
         {nav(false)}
         {admin ? <div className="gw-admin-sidebar-footer">{adminSignOut}</div> :
           <button className="gw-collapse" aria-label={collapseLabel} aria-expanded={!collapsed} onClick={event => {
@@ -283,8 +276,16 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
           </button>
         </div>
       </header> : <header className="gw-header">
-        <button className="gw-round gw-menu" aria-label="Open navigation" onClick={() => setDialog("nav")}><Menu/></button>
-        {brand}
+        {admin ? <div className="gw-admin-header-brand">
+          {brand}
+          <button type="button" className="gw-chip gw-admin-collapse" aria-label={collapseLabel} title={collapseLabel}
+            aria-expanded={!collapsed} aria-controls="admin-sidebar-navigation" onClick={() => setCollapsed(value => !value)}>
+            <MenuToggleIcon open={!collapsed} />
+          </button>
+        </div> : <>
+          <button className="gw-round gw-menu" aria-label="Open navigation" onClick={() => setDialog("nav")}><Menu/></button>
+          {brand}
+        </>}
         <button type="button" className="gw-search" aria-label={"Search workspace. " + searchHint} onClick={openSearch}>
           <i className="gw-orb"/>
           <span>{searchHint}</span>
