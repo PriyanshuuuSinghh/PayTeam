@@ -194,7 +194,10 @@ function createNixaPayinProvider(profile, { env = process.env, fetchImpl = globa
     if (body.requestId !== undefined && body.requestId !== reference) fail("REFERENCE_MISMATCH");
     if (body.statuscode === "TXF") {
       if (body[profile.checkoutField] !== "") fail("INVALID_RESPONSE");
-      return { requestId: reference, orderId, amount: payable, status: "FAILED", paymentUrl: null };
+      // PayTeam classified TXF reason
+      const reason = safeProviderDiagnostic(providerDetails(undefined, body)).reason;
+      return { requestId: reference, orderId, amount: payable, status: "FAILED", paymentUrl: null,
+        ...(reason && reason !== "UNCLASSIFIED_PROVIDER_RESPONSE" ? { diagnosticReason: reason } : {}) };
     }
     return { requestId: reference, orderId, amount: payable, status: "PENDING", paymentUrl: validateCheckoutUrl(body[profile.checkoutField]) };
   }

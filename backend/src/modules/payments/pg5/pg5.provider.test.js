@@ -171,3 +171,13 @@ test("stored checkout links are revalidated against the current exact allowlist"
   assert.throws(()=>provider.validateCheckoutUrl("https://checkout.example.evil.test/pay"),{code:"PG5_CHECKOUT_HOST_REJECTED"});
   assert.throws(()=>provider.validateCheckoutUrl("http://checkout.example/pay"),{code:"PG5_INVALID_CHECKOUT_URL"});
 });
+
+// PayTeam TXF safe reason regression
+ test("terminal TXF exposes only a classified IP restriction", async () => {
+   const { provider } = fake({ ...success, statuscode: "TXF", payment_link: "", message: "IP address not whitelisted" });
+   const result = await provider.initiate(input);
+   assert.equal(result.status, "FAILED");
+   assert.equal(result.paymentUrl, null);
+   assert.equal(result.diagnosticReason, "IP_RESTRICTION");
+   assert.equal(Object.hasOwn(result, "message"), false);
+ });

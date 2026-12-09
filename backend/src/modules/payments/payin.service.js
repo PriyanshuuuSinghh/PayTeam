@@ -59,23 +59,31 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
       validateOwner(userId);
       // Explicitly enforce customer eligibility even if all gateways are disabled.
       await context().repository.customerFor(userId);
-      const offers = [];
-      for (const code of gatewayCodes) {
-        if (!gatewayReady(code, env)) continue;
+      // PayTeam bounded offer reads: only two gateways at once on the shared pool.
+      const ready = gatewayCodes.filter(code => gatewayReady(code, env));
+      const readOffer = async code => {
         const selected = context(code);
         const modes = await selected.repository.listOffers(userId);
         if (modes.length) {
           const live = modes;
           const standard = live.every(mode => mode.methods.length === 5) ? live : await selected.repository.listPublishedStandardRates(userId);
           const applicable = applicableStandardRates(standard, live);
-          offers.push({
+          return {
             gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service,
             modes: live, available: true,
             // Keep the quote and actual payment policy untouched. A five-row
             // display is permitted only if every listed rule is truly applicable.
             displayModes: applicable.length === live.length ? applicable : [],
-          });
+          };
         }
+        return null;
+      };
+      const offers = [];
+      for (let i = 0; i < ready.length; i += 2) {
+        const batch = await Promise.allSettled(ready.slice(i, i + 2).map(readOffer));
+        const failure = batch.find(result => result.status === "rejected");
+        if (failure) throw failure.reason;
+        offers.push(...batch.map(result => result.value).filter(Boolean));
       }
       return offers;
     },

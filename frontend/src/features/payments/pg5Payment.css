@@ -451,3 +451,13 @@
   .pt-pay-wizard .pt-pay-refined-entry .pt-pay-compact-modes button {transition:box-shadow .18s ease,border-color .18s ease,color .18s ease;}
 }
 @media(max-width:480px) {.pt-pay-quote-status-row {flex-wrap:wrap;} .pt-pay-quote-status-row .pt-pay-refined-status {flex-basis:100%;}}
+
+/* PayTeam gateway-only recovery link */
+.pt-pay-gateway-tools { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px 16px; flex:none; }
+.pt-pay-recovery-link { display:inline-flex; align-items:center; gap:6px; padding:6px 8px; border:0; border-radius:8px; background:transparent; color:var(--ptg-ink,#142b50); font:inherit; font-size:12px; font-weight:600; line-height:1.4; text-decoration:none; cursor:pointer; transition:background-color .16s ease; }
+.pt-pay-recovery-link svg { width:15px; height:15px; flex:none; color:var(--ptg-muted,#41597d); }
+.pt-pay-recovery-link:hover:not(:disabled) { background:var(--ptg-track,rgba(100,140,190,.12)); text-decoration:underline; text-underline-offset:3px; }
+.pt-pay-recovery-link:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+.pt-pay-recovery-link:disabled { opacity:.55; cursor:default; }
+@media(max-width:620px) { .pt-pay-gateway-tools { justify-content:flex-start; flex:0 1 auto; } }
+@media(prefers-reduced-motion:reduce) { .pt-pay-recovery-link { transition:none; } }

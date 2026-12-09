@@ -53,15 +53,63 @@ const errorText = error => {
   if (code === "PG5_METHOD_PRICING_INCOMPLETE" || code === "PG5_UNIFORM_PRICING_MISMATCH") return "Payment method pricing is temporarily unavailable.";
   if (code === "PG5_NON_ROUND_AMOUNT_REQUIRED") return "Choose one of the nearby payment amounts first.";
   if (code === "PG5_PREVIEW_STALE" || code === "PG5_PRICING_CHANGED") return "Pricing or eligibility changed. Review a fresh preview before paying.";
-  if (code === "PG5_RECONCILIATION_REQUIRED") return "The payment outcome is not confirmed. Check the existing order; do not pay again.";
+  if (code === "PG5_RECONCILIATION_REQUIRED") {
+    const messages = {
+      IP_RESTRICTION: "The payment gateway rejected the server IP. Contact support to check its IP allowlist.",
+      AUTH_REJECTED: "The gateway rejected its API authentication. Contact support.",
+      RETURN_URL_REJECTED: "The gateway rejected the configured return URL. Contact support.",
+      AMOUNT_REJECTED: "The gateway rejected this amount. Check the allowed limits.",
+      SERVICE_REJECTED: "The payment gateway rejected the service request.",
+      MOBILE_REJECTED: "The gateway rejected the registered mobile number.",
+      EMAIL_REJECTED: "The gateway rejected the registered email address.",
+      CERT_HAS_EXPIRED: "The gateway has an expired TLS certificate. Contact support.",
+      UNABLE_TO_VERIFY_LEAF_SIGNATURE: "The gateway TLS certificate could not be verified.",
+      SELF_SIGNED_CERT_IN_CHAIN: "The gateway TLS certificate could not be verified.",
+      REFERENCE_REJECTED: "The gateway rejected the payment reference.",
+      TIMEOUT: "The gateway did not respond in time.", ETIMEDOUT: "The gateway connection timed out.",
+      UND_ERR_CONNECT_TIMEOUT: "The gateway connection timed out.", ECONNREFUSED: "The gateway refused the network connection.", ECONNRESET: "The gateway connection was interrupted.", ENOTFOUND: "The gateway hostname could not be resolved.", EAI_AGAIN: "The gateway hostname could not be resolved.", UND_ERR_SOCKET: "The gateway connection was interrupted.", NON_JSON_RESPONSE: "The gateway returned an unreadable response.", NETWORK_OR_REDIRECT: "The gateway network connection failed."
+    };
+    const reason = error.response?.data?.reason;
+    const message = Object.hasOwn(messages, reason) ? messages[reason] : "The gateway could not confirm checkout creation.";
+    return message + " Your reference is saved. Check its status before retrying.";
+  }
   if (code === "PG5_INITIATION_IN_PROGRESS") return "The provider may still be processing this request. Verify again shortly.";
   if (error?.response?.status === 429) return "Please wait before checking again.";
   if (error?.response?.status === 404 || error?.response?.status === 503) return "Payment service is currently unavailable or the order could not be confirmed.";
   if (error?.response?.status === 403) return "An eligible account with approved KYC is required.";
+  if (error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT") return "The API request timed out. If a payment reference is not confirmed, recover the same attempt before paying again.";
+  if (error?.code === "ERR_NETWORK") return "The payment API could not be reached. Check your connection and recover any saved attempt before retrying.";
   return "The request could not be confirmed. Retry the same payment attempt if one exists.";
 };
-function readAttempt(key) {
-  try { return JSON.parse(localStorage.getItem(key) || "null"); } catch { return null; }
+// PayTeam independent checkout recovery: do not overwrite a prior order's idempotency key.
+function readAttempts(key) {
+  if (!key) return [];
+  const attempts = new Map();
+  const add = raw => {
+    try { const value = JSON.parse(raw || "null"); if (value && typeof value.key === "string" && value.key) attempts.set(value.key, value); } catch { /* ignore malformed legacy record */ }
+  };
+  add(localStorage.getItem(key));
+  for (let i = 0; i < localStorage.length; i++) {
+    const name = localStorage.key(i);
+    if (name?.startsWith(key + ":saved:")) add(localStorage.getItem(name));
+  }
+  return [...attempts.values()].sort((a,b) => (b.savedAt || 0) - (a.savedAt || 0));
+}
+function readAttempt(key, reference = null) {
+  const attempts = readAttempts(key);
+  return reference ? attempts.find(item => item.requestId === reference) ?? null : attempts.find(item => !item.requestId) ?? attempts[0] ?? null;
+}
+function rememberAttempt(key, next, target) {
+  if (!key) throw new Error("Customer unavailable");
+  if (next) localStorage.setItem(key + ":saved:" + next.key, JSON.stringify({ ...next, savedAt: Date.now() }));
+  else if (target) localStorage.removeItem(key + ":saved:" + target.key);
+  // Migrate/remove the legacy pointer only for the same attempt; unrelated attempts remain recoverable.
+  let legacy;
+  try { legacy = JSON.parse(localStorage.getItem(key) || "null"); } catch { /* malformed legacy record */ }
+  if (legacy?.key && legacy.key === (next || target)?.key) localStorage.removeItem(key);
+}
+function defaultLoading(gateway) {
+  return gateway?.modes.some(mode => mode.settlementType === "INSTANT") ? "INSTANT" : gateway?.modes.some(mode => mode.settlementType === "T_PLUS_1") ? "T_PLUS_1" : "";
 }
 function Amounts({ data, quote = false }) {
   if (data.methods) return <div className="space-y-3">
@@ -227,6 +275,7 @@ function PaymentWorkspace({ owner, customer }) {
   const [gateways, setGateways] = useState(null);
   const [gatewayCode, setGatewayCode] = useState("");
   const [choosingGateway, setChoosingGateway] = useState(true);
+  const [recoveryDismissed, setRecoveryDismissed] = useState(false);
   const stepHeading = useRef(null);
   const paymentWorkspace = useRef(null);
   const previousStep = useRef(null);
@@ -235,6 +284,8 @@ function PaymentWorkspace({ owner, customer }) {
   const [suggestions, setSuggestions] = useState([]);
   const [quote, setQuote] = useState(null);
   const [previewRetry, setPreviewRetry] = useState(0);
+  const [payIntent, setPayIntent] = useState(null);
+  const payIntentRef = useRef(null);
   const [chargesOpen, setChargesOpen] = useState(false);
   const [previewState, setPreviewState] = useState({ key: null, status: "idle", message: "" });
 
@@ -251,20 +302,20 @@ function PaymentWorkspace({ owner, customer }) {
   const [ratesNotice, setRatesNotice] = useState("");
   latestRates.current = { gateways, gatewayCode, settlementType, amount };
   const current = useRef(null);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   current.current = { owner, token: getSessionTag(), requestId };
-  const sameSession = session => current.current.owner === session.owner && current.current.token === session.token &&
+  const sameSession = session => mounted.current && current.current.owner === session.owner && current.current.token === session.token &&
     getSessionTag() === session.token && current.current.requestId === session.requestId;
-  function remember(next) {
-    if (!key) throw new Error("Customer unavailable");
-    if (next) localStorage.setItem(key, JSON.stringify(next));
-    else localStorage.removeItem(key);
-    setAttempt(next);
+  function remember(next, target = readAttempt(key, requestId)) {
+    rememberAttempt(key, next, target);
+    setAttempt(readAttempt(key, requestId));
   }
-  useEffect(() => { setAttempt(key ? readAttempt(key) : null); }, [key, requestId]);
+  useEffect(() => { setAttempt(key ? readAttempt(key, requestId) : null); }, [key, requestId]);
   useEffect(() => {
     setRatesRefreshing(false);
     setRatesNotice("");
-    if (!owner || requestId || history || invoiceRoute || readAttempt(key)) return;
+    if (!owner || requestId || history || invoiceRoute) return;
     const controller = new AbortController();
     const session = current.current;
     const active = () => !controller.signal.aborted && sameSession(session);
@@ -272,7 +323,7 @@ function PaymentWorkspace({ owner, customer }) {
     let completedAt = 0;
     setGateways(null);
     async function load(force = false) {
-      if (!active() || inFlight || lock.current || readAttempt(key) ||
+      if (!active() || inFlight || lock.current ||
           (!force && Date.now() - completedAt < 500)) return;
       inFlight = true;
       ratesBusy.current = true;
@@ -280,7 +331,7 @@ function PaymentWorkspace({ owner, customer }) {
       try {
         const items = await getPaymentGateways(controller.signal);
         if (!Array.isArray(items)) throw new Error("Invalid gateway list");
-        if (!active() || readAttempt(key)) return;
+        if (!active()) return;
         const previous = latestRates.current;
         const change = publishedSelectionChange(previous.gateways, items, previous.gatewayCode, previous.settlementType);
         setGateways(items);
@@ -288,7 +339,7 @@ function PaymentWorkspace({ owner, customer }) {
           setQuote(null);
           if (change === "gateway" || change === "mode") {
             if (change === "gateway") setGatewayCode("");
-            setSettlementType("");
+            setSettlementType(change === "gateway" ? "" : defaultLoading(items.find(item => item.gatewayCode === previous.gatewayCode)));
             setAmount("");
             setSuggestions([]);
           } else {
@@ -301,6 +352,7 @@ function PaymentWorkspace({ owner, customer }) {
         }
       } catch (failure) {
         if (active()) {
+          // PayTeam distinguish gateway load failure from a successful empty list.
           setGateways([]);
           setQuote(null);
           setRatesNotice("Could not refresh published charges. Refresh charges to try again.");
@@ -335,9 +387,6 @@ function PaymentWorkspace({ owner, customer }) {
         try { returned = sessionStorage.getItem(key + ":return"); } catch { /* history fallback */ }
         if (returned && /^[A-Za-z0-9._:-]{8,64}$/.test(returned)) navigate(invoicePath(returned), { replace: true });
         else navigate(route + "?history=1", { replace: true });
-      } else {
-        const saved = readAttempt(key)?.requestId;
-        if (saved) navigate(invoicePath(saved), { replace: true });
       }
     }
     if (requestId && invoiceRoute) {
@@ -386,7 +435,7 @@ function PaymentWorkspace({ owner, customer }) {
         setData(previous => value.status === "INITIATED" && previous?.request_id === requestId && previous.providerLookup === "NOT_FOUND" && !value.providerLookup
           ? { ...value, providerLookup: "NOT_FOUND" } : value);
         setError("");
-        if (invoiceIsFinal(value) && readAttempt(key)?.requestId === requestId) remember(null);
+        if (invoiceIsFinal(value) && readAttempt(key, requestId)?.requestId === requestId) remember(null);
         again = invoiceCanVerify(value) || invoiceStatus(value) === "PENDING" || value.settlementStatus === "AWAITING_RELEASE" || value.settlementStatus === "AWAITING_FUNDS";
       } catch (failure) { if (active()) setError(errorText(failure)); }
       finally { if (active() && again) timer = setTimeout(load, 15000); }
@@ -394,20 +443,22 @@ function PaymentWorkspace({ owner, customer }) {
     void load();
     return () => { stopped = true; clearTimeout(timer); controller.abort(); };
   }, [owner, requestId, history, invoiceRoute]);
-  function updateAmount(value) { setAmount(value); setSuggestions(selectedMode ? nearbyAmounts(value, Math.random, selectedMode) : []); setQuote(null); setError(""); }
+  function updateAmount(value) { clearPayIntent(); setAmount(value); setSuggestions(selectedMode ? nearbyAmounts(value, Math.random, selectedMode) : []); setQuote(null); setError(""); }
   function chooseGateway(value) {
     if (lock.current || ratesBusy.current) return;
-    if (!gateways?.some(item => item.gatewayCode === value && item.available !== false && item.modes.length)) return;
-    if (value !== gatewayCode) {
-      setGatewayCode(value); setSettlementType(""); setAmount(""); setSuggestions([]);
+    const gateway = gateways?.find(item => item.gatewayCode === value && item.available !== false && item.modes.length);
+    if (!gateway) return;
+    setRecoveryDismissed(true);
+    if (value !== gatewayCode || defaultLoading(gateway) !== settlementType) {
+      setGatewayCode(value); setSettlementType(defaultLoading(gateway)); setAmount(""); setSuggestions([]);
     }
     setQuote(null); setError(""); setChoosingGateway(false);
   }
   function editGateway() {
-    if (lock.current || ratesBusy.current || readAttempt(key)) return;
-    setQuote(null); setError(""); setChoosingGateway(true);
+    if (lock.current || ratesBusy.current) return;
+    clearPayIntent(); setQuote(null); setError(""); setChoosingGateway(true);
   }
-  function chooseSettlement(value) { setSettlementType(value); setAmount(""); setSuggestions([]); setQuote(null); setError(""); }
+  function chooseSettlement(value) { clearPayIntent(); setSettlementType(value); setAmount(""); setSuggestions([]); setQuote(null); setError(""); }
   async function action(work) {
     if (lock.current || ratesBusy.current || !owner) return;
     lock.current = true; setBusy(true); setError("");
@@ -418,7 +469,7 @@ function PaymentWorkspace({ owner, customer }) {
       if (sameSession(session)) {
         setError(errorText(failure));
         reloadRates = ["PG5_PREVIEW_STALE", "PG5_PRICING_CHANGED", "PG5_POLICY_UNAVAILABLE", "PG5_AMOUNT_LIMIT", "PG5_METHOD_PRICING_INCOMPLETE", "PG5_UNIFORM_PRICING_MISMATCH", "PG5_INSTANT_FUNDING_UNAVAILABLE", "PG5_UNAVAILABLE"].includes(failure?.response?.data?.code);
-        if (reloadRates && !readAttempt(key)) setQuote(null);
+        if (reloadRates) setQuote(null);
       }
     }
     finally {
@@ -427,14 +478,17 @@ function PaymentWorkspace({ owner, customer }) {
       if (reloadRates) void refreshRates.current?.();
     }
   }
-  const pay = () => {
-    if (lock.current || !owner || (!readAttempt(key) && !quote)) return;
+  const submitPayment = (savedAttempt = null) => {
+    if (lock.current || ratesBusy.current || !owner || (!savedAttempt && !quoteReady)) return;
     // Create/recover the order first, then open its validated checkout in this tab.
     // The invoice is shown on provider return, not before opening checkout.
     return action(async session => {
-      let next = readAttempt(key);
-      if (next?.requestId && next.requestId !== requestId) { navigate(invoicePath(next.requestId)); return; }
+      let next = savedAttempt;
       if (!next) {
+        const unresolved = readAttempts(key).find(item => !item.requestId);
+        if (unresolved) { setAttempt(unresolved); setError("A previous request has no confirmed reference. Choose Change gateway, then Recover previous payment to avoid a duplicate payment."); return; }
+        const similar = readAttempts(key).find(item => item.gatewayCode === gatewayCode && Number(item.amount) === Number(amount));
+        if (similar && !window.confirm("A previous payment for this amount is still saved. If money was debited, check that payment first. Start a separate payment?")) return;
         if (!quoteReady) return;
         next = { amount: quote.amount, settlementType: quote.settlementType, gatewayCode: quote.gatewayCode ?? gatewayCode, pricingFingerprint: quote.pricingFingerprint, key: crypto.randomUUID() };
         // Persist before sending; a timeout must retain the exact same idempotency key.
@@ -448,16 +502,16 @@ function PaymentWorkspace({ owner, customer }) {
         if (sameSession(session) && payload?.code === "PG5_RECONCILIATION_REQUIRED" &&
             typeof payload.requestId === "string" && /^[A-Za-z0-9._:-]{8,64}$/.test(payload.requestId)) {
           remember({ ...next, requestId: payload.requestId });
-          // A committed uncertain order belongs on its invoice, never a new checkout.
-          navigate(invoicePath(payload.requestId), { replace: true });
+          // Keep the committed reference, but do not display an invoice when no checkout link was issued.
+          setError(errorText(failure));
           return;
         }
-        if (sameSession(session) && ["PG5_PREVIEW_STALE", "PG5_PRICING_CHANGED", "PG5_POLICY_UNAVAILABLE", "PG5_AMOUNT_LIMIT", "PG5_METHOD_PRICING_INCOMPLETE", "PG5_UNIFORM_PRICING_MISMATCH", "PG5_INSTANT_FUNDING_UNAVAILABLE"].includes(failure?.response?.data?.code)) { remember(null); setQuote(null); }
+        if (sameSession(session) && ["PG5_PREVIEW_STALE", "PG5_PRICING_CHANGED", "PG5_POLICY_UNAVAILABLE", "PG5_AMOUNT_LIMIT", "PG5_METHOD_PRICING_INCOMPLETE", "PG5_UNIFORM_PRICING_MISMATCH", "PG5_INSTANT_FUNDING_UNAVAILABLE", "PG5_RATE_LIMITED"].includes(failure?.response?.data?.code)) { if (!savedAttempt && !next.requestId) remember(null, next); setQuote(null); }
         throw failure;
       }
       if (!sameSession(session)) return;
       if (typeof value?.request_id !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(value.request_id)) throw new Error("Missing payment reference");
-      remember({ ...next, requestId: value.request_id });
+      remember({ ...next, requestId: value.request_id, checkoutIssued: value.checkoutIssued === true });
       if (value.status === "PENDING" && value.payment_url && !value.reconciliation_required) {
         const url = new URL(value.payment_url);
         if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash) throw new Error("Invalid checkout URL");
@@ -466,30 +520,19 @@ function PaymentWorkspace({ owner, customer }) {
         window.location.assign(url.toString());
         return;
       }
-      if (value.status === "INITIATED" || value.reconciliation_required) {
-        navigate(invoicePath(value.request_id), { replace: true });
-        return;
-      }
-      // Terminal results or previously created orders without a usable link are
-      // visible in the owner-scoped invoice; never create a replacement here.
-      navigate(invoicePath(value.request_id), { replace: true });
+      if (invoiceIsFinal(value)) remember(null, next);
+      if (requestId === value.request_id) setData(value);
+      setError(value.status === "FAILED" ? (value.initiationReason ? errorText({ response: { data: { code: "PG5_RECONCILIATION_REQUIRED", reason: value.initiationReason } } }) : "The gateway rejected checkout creation. No checkout link was issued. Check transaction history for the saved reference.") : invoiceIsFinal(value) ? "This payment has already ended. Check its status in transaction history." : "No usable checkout link was returned. Check the saved payment before retrying. No new invoice was generated.");
     });
   };
   const refresh = () => action(async session => {
     const value = await verifyPayment(requestId);
     if (!sameSession(session)) return;
     setData(value);
-    if (invoiceIsFinal(value) && readAttempt(key)?.requestId === requestId) remember(null);
+    if (invoiceIsFinal(value) && readAttempt(key, requestId)?.requestId === requestId) remember(null);
   });
   function startSeparatePayment() {
-    if (lock.current || !data || data.request_id !== requestId) return;
-    const saved = readAttempt(key);
-    if (saved && saved.requestId !== requestId) { setError("Another payment attempt is active. Recover that attempt first."); return; }
-    if (invoiceStatus(data) === "PENDING" && !window.confirm("Return to Add Money? Your current order will remain in transaction history. If money was debited, verify this invoice before making another payment.")) return;
-    // Only dismiss the local navigation pointer. The original server order and
-    // idempotency key remain intact and available in transaction history.
-    if (saved) remember(null);
-    setAmount(""); setGatewayCode(""); setSettlementType(""); setSuggestions([]); setQuote(null); setData(null); setChoosingGateway(true);
+    if (lock.current) return;
     navigate(route);
   }
   const amountAllowed = withinAmountLimits(amount, selectedMode);
@@ -497,7 +540,7 @@ function PaymentWorkspace({ owner, customer }) {
   const validSuggestions = suggestions.filter(value => withinAmountLimits(value, selectedMode));
   const title = requestId ? "Payment invoice" : history ? "Transaction history" : "Add Money";
   const matchingInvoice = data?.request_id === requestId ? data : null;
-  const showTopup = !invoiceRoute && !requestId && !history && !attempt;
+  const showTopup = !invoiceRoute && !requestId && !history;
   // Keep the existing validated pricing phase; expose only two visual steps.
   const flowStep = paymentFlowStep({ choosingGateway, selectedGateway, selectedMode, quote });
   const step = flowStep === 1 ? 1 : 2;
@@ -512,23 +555,52 @@ function PaymentWorkspace({ owner, customer }) {
   const previewEligible = Boolean(showTopup && step === 2 && selectedMode && amountAllowed && !isRoundAmount(amount));
   const previewFailed = previewState.key === previewSelectionKey && previewState.status === "error";
   const chargesVisible = Boolean(quoteReady && chargesOpen);
+  const waitingToPay = payIntent?.key === previewSelectionKey && payIntent?.sessionTag === sessionTag;
+  function clearPayIntent() { payIntentRef.current = null; setPayIntent(null); }
+  function pay() {
+    if (lock.current || ratesBusy.current || !previewEligible || payIntentRef.current) return;
+    if (quoteReady) { void submitPayment(); return; }
+    const intent = { key: previewSelectionKey, sessionTag };
+    payIntentRef.current = intent; setPayIntent(intent);
+    if (previewFailed) { setPreviewState({ key: previewSelectionKey, status: "pending", message: "" }); setPreviewRetry(n => n + 1); }
+  }
+  function recover() {
+    const saved = readAttempt(key, requestId);
+    if (saved) void submitPayment(saved);
+  }
+  useEffect(() => {
+    if (!payIntentRef.current) return;
+    if (!waitingToPay || !previewEligible || ratesRefreshing || previewFailed) { clearPayIntent(); return; }
+    if (quoteReady && !locked) {
+      clearPayIntent();
+      // A click made before the quote is ready accepts only the rates already displayed.
+      // If those changed, leave the new quote visible and require a fresh explicit click.
+      const canonical = value => JSON.stringify([...value].map(({ operator, charge, instantCharge, coinsMultiplier }) => ({ code: operator.code, charge, instantCharge, coinsMultiplier })).sort((a,b) => a.code.localeCompare(b.code)));
+      if (!Array.isArray(quote.publishedRateRules) || canonical(quote.publishedRateRules) !== canonical(selectedMode.methods)) {
+        setError("Published charges changed or could not be matched. Review the latest charges, then click Pay again.");
+        return;
+      }
+      void submitPayment();
+    }
+  }, [waitingToPay, previewEligible, ratesRefreshing, previewFailed, quoteReady, locked, previewSelectionKey, sessionTag]);
   useEffect(() => { setChargesOpen(false); }, [previewSelectionKey, sessionTag, quoteReady]);
   const previewMessage = !selectedMode ? "Choose a loading type to continue." : !amountAllowed ? "Enter an amount within the permitted limits." : isRoundAmount(amount) ? "Choose a non-round amount from the suggestions." : previewFailed ? previewState.message : "Calculating the latest charges…";
   // Only the current selection may publish a server quote. Never create a
   // payment automatically. Debounce typing and respect the preview cooldown.
   useEffect(() => {
-    if (!previewEligible || quoteReady || locked || !sessionTag || readAttempt(key)) return;
+    if (!previewEligible || quoteReady || locked || !sessionTag) return;
     const controller = new AbortController();
     const session = current.current;
     const selection = previewSelectionKey;
     const active = () => {
       const latest = latestRates.current;
       const mode = latest.gateways?.find(item => item.gatewayCode === latest.gatewayCode && item.available !== false)?.modes.find(item => item.settlementType === latest.settlementType);
-      return !controller.signal.aborted && sameSession(session) && !lock.current && !ratesBusy.current && !readAttempt(key) &&
+      return !controller.signal.aborted && sameSession(session) && !lock.current && !ratesBusy.current &&
         selection === JSON.stringify([latest.gatewayCode, latest.settlementType, latest.amount, mode ?? null]);
     };
     setPreviewState({ key: selection, status: "pending", message: "" });
-    const timer = setTimeout(async () => {
+    let retryTimer;
+    async function fetchQuote(retried = false) {
       if (!active()) return;
       try {
         const value = await previewPayment(amount, settlementType, controller.signal, gatewayCode);
@@ -543,11 +615,17 @@ function PaymentWorkspace({ owner, customer }) {
         setPreviewState({ key: selection, status: "ready", message: "", sessionTag });
       } catch (failure) {
         if (!active()) return;
+        // A superseded preview may already have consumed the one-second Redis cooldown.
+        if (!retried && failure?.response?.status === 429) {
+          retryTimer = setTimeout(() => { void fetchQuote(true); }, 1050);
+          return;
+        }
         setQuote(null);
         setPreviewState({ key: selection, status: "error", message: errorText(failure) });
       }
-    }, 1200);
-    return () => { clearTimeout(timer); controller.abort(); };
+    }
+    const timer = setTimeout(() => { void fetchQuote(); }, 250);
+    return () => { clearTimeout(timer); clearTimeout(retryTimer); controller.abort(); };
   }, [previewEligible, quoteReady, locked, sessionTag, previewSelectionKey, previewRetry, key]);
   useEffect(() => {
     if (!showTopup) { previousStep.current = null; return; }
@@ -562,8 +640,8 @@ function PaymentWorkspace({ owner, customer }) {
     stepHeading.current?.focus({ preventScroll: true });
   }, [showTopup, step]);
   return <div ref={paymentWorkspace} className={`pt-pay-workspace${showTopup ? " pt-pay-wizard" : ""}`} data-step={showTopup ? step : undefined}>
-    {!(invoiceRoute || requestId || history) && <h1 className="ptg-sr">Add Money</h1>}
-    {(invoiceRoute || requestId || history) && <header className="ptg-panel pt-pay-header">
+    {!history && <h1 className="ptg-sr">{requestId ? "Payment details" : "Add Money"}</h1>}
+    {history && <header className="ptg-panel pt-pay-header">
       <div><Link className="pt-pay-back" to="/user/dashboard">← Dashboard</Link>
         <div className="pt-pay-eyebrow">PAYTEAM / WALLET</div><h1>{title}</h1>
         <p>{requestId ? "Track your payment and wallet settlement." : history ? "Review your previous wallet payments across gateways." : "Add funds to your wallet with published charges."}</p></div>
@@ -572,15 +650,21 @@ function PaymentWorkspace({ owner, customer }) {
         {history && <Link className="ptg-pill" to={route}>Add Money</Link>}
       </nav>
     </header>}
-    {error && <div className="pt-pay-alert" role="alert">{error}</div>}
+    {error && !(showTopup && step === 2) && <div className="pt-pay-alert" role="alert">{error}</div>}
     {requestId ? <section className="pt-pay-invoice pt-payment-invoice pt-pay-receipt-shell" aria-busy={busy}>
       {matchingInvoice ? <>
-        <PaymentInvoice data={data} customer={customer}/>
+        {data.checkoutIssued === true ? <PaymentInvoice data={data} customer={customer}/> : <section className="ptg-panel pt-pay-recovery" aria-label="Payment attempt status">
+          <h2>Payment attempt status</h2>
+          <p>No checkout link was confirmed. This is a status record, not a payment invoice.</p>
+          <div className="pt-pay-reference"><span>Transaction reference</span><strong>{requestId}</strong></div>
+          <div className="pt-pay-reference"><span>Status</span><strong>{invoiceStatus(data)}</strong></div>
+          <p className="pt-pay-muted">{invoiceSettlement(data)}. If money was debited, verify this attempt before paying again.</p>
+        </section>}
         <div className="pt-pay-actions">
           {invoiceCanVerify(data) && <button type="button" className="pt-pay-primary" disabled={busy} onClick={refresh}>{busy ? "Checking…" : "Verify payment"}</button>}
-          {invoiceCanVerify(data) && attempt?.requestId === requestId && data.canResumeCheckout === true && !data.reconciliation_required && <button type="button" className="ptg-pill" disabled={busy} onClick={pay}>Resume checkout</button>}
-          <button type="button" className="ptg-pill" disabled={busy} onClick={() => action(() => downloadReceipt(data, customer))}>Download invoice</button>
-          <button type="button" className="ptg-pill" onClick={() => window.print()}>Print invoice</button>
+          {invoiceCanVerify(data) && attempt?.requestId === requestId && data.canResumeCheckout === true && !data.reconciliation_required && <button type="button" className="ptg-pill" disabled={busy} onClick={recover}>Resume checkout</button>}
+          {data.checkoutIssued === true && <><button type="button" className="ptg-pill" disabled={busy} onClick={() => action(() => downloadReceipt(data, customer))}>Download invoice</button>
+          <button type="button" className="ptg-pill" onClick={() => window.print()}>Print invoice</button></>}
           <button type="button" className="ptg-pill" disabled={busy} onClick={startSeparatePayment}>Back to Add Money</button>
         </div>
       </> : <div className="pt-pay-breakdown">
@@ -598,13 +682,9 @@ function PaymentWorkspace({ owner, customer }) {
         {overview.transactions.length ? <div className="pt-pay-table"><table><thead><tr><th>Transaction</th><th>Amount</th><th>Payment</th><th>Settlement</th><th>Invoice</th></tr></thead><tbody>{overview.transactions.map(row => <tr key={row.transactionId}>
           <td><strong>{gatewayName(row.gateway)}</strong><small>{row.createdAt ? new Date(row.createdAt).toLocaleString() : row.request_id}</small></td>
           <td>₹{row.amount}</td><td><span className="pt-pay-status" data-status={invoiceStatus(row)}>{invoiceStatus(row)}</span></td>
-          <td>{invoiceSettlement(row)}</td><td><Link className="pt-pay-back" to={invoicePath(row.request_id)}>View invoice</Link></td>
+          <td>{invoiceSettlement(row)}</td><td><Link className="pt-pay-back" to={invoicePath(row.request_id)}>{row.checkoutIssued === true ? "View invoice" : "Check status"}</Link></td>
         </tr>)}</tbody></table></div> : <p className="pt-pay-muted">No Add Money transactions yet.</p>}
       </> : <p role="status">{error ? "History unavailable." : "Loading history…"}</p>}
-    </section> : attempt ? <section className="ptg-panel pt-pay-recovery">
-      <div className="pt-pay-eyebrow">EXISTING PAYMENT</div><h2>Recover your payment</h2>
-      <p>{attempt.requestId ? "This order is saved. View its invoice to check payment status before making another payment." : "There is an existing payment attempt for ₹" + attempt.amount + ". Recover its reference before creating another order. Retrying uses the same payment key."}</p>
-      {attempt.requestId ? <Link className="pt-pay-primary" to={invoicePath(attempt.requestId)}>View existing payment</Link> : <button type="button" className="pt-pay-primary" disabled={busy} onClick={pay}>{busy ? "Checking…" : "Recover existing payment"}</button>}
     </section> : <>
       <nav className="pt-pay-wizard-progress" aria-label="Payment progress">
         <ol>{["Choose gateway", "Amount & pay"].map((label,index) =>
@@ -618,9 +698,22 @@ function PaymentWorkspace({ owner, customer }) {
       <section key="gateway-step" className="ptg-panel pt-pay-gateway-panel pt-pay-step-enter" aria-label="Payment gateways" aria-busy={ratesRefreshing}>
         <div className="pt-pay-gateway-heading">
           <div><h2 ref={stepHeading} tabIndex={-1}>Choose a payment gateway</h2><p className="pt-pay-muted">Compare published charges and choose a service to continue.</p></div>
-          <button type="button" className="pt-pay-refresh-link" disabled={busy || ratesRefreshing} onClick={() => refreshRates.current?.()}>{ratesRefreshing ? "Refreshing…" : "Refresh charges"}</button>
+          <div className="pt-pay-gateway-tools">
+            {attempt && (!recoveryDismissed || !attempt.requestId) && (attempt.requestId ? (
+              <Link className="pt-pay-recovery-link" to={invoicePath(attempt.requestId)} title="Check or resume your previous payment">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                Previous payment <span aria-hidden="true">↗</span>
+              </Link>
+            ) : (
+              <button type="button" className="pt-pay-recovery-link" disabled={locked} onClick={recover} title="Recover the request before starting another payment">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                {busy ? "Checking…" : "Recover previous payment"}
+              </button>
+            ))}
+            <button type="button" className="pt-pay-refresh-link" disabled={busy || ratesRefreshing} onClick={() => refreshRates.current?.()}>{ratesRefreshing ? "Refreshing…" : "Refresh charges"}</button>
+          </div>
         </div>
-        {gateways === null ? <p className="pt-pay-muted" role="status">Loading payment gateways…</p> : !gateways.length ? <p className="pt-pay-muted" role="status">No payment gateway is currently available for your scheme.</p> :
+        {gateways === null ? <p className="pt-pay-muted" role="status">Loading payment gateways…</p> : !gateways.length ? <p className="pt-pay-muted" role="status">{ratesNotice.startsWith("Could not") ? "Could not load gateways. Use Refresh charges to retry." : "No payment gateway is currently available for your scheme."}</p> :
           <div className="pt-pay-card-grid" role="group" aria-label="Select payment gateway">
             {gateways.map(gateway => {
               const available = gateway.available !== false && gateway.modes.length > 0;
@@ -656,7 +749,7 @@ function PaymentWorkspace({ owner, customer }) {
           <div className="pt-pay-compact-field">
             <div className="pt-pay-field-label" id="pg5-loading-label">Loading type</div>
             <div className="pt-pay-compact-modes" role="group" aria-labelledby="pg5-loading-label">
-              {[{ id: "T_PLUS_1", name: "T+1", description: "Service charge only" }, { id: "INSTANT", name: "Instant", description: "Service + instant charge" }].map(option =>
+              {[{ id: "INSTANT", name: "Instant", description: "Service + instant charge" }, { id: "T_PLUS_1", name: "T+1", description: "Service charge only" }].map(option =>
                 <button key={option.id} type="button" disabled={!selectedGateway?.modes.some(mode => mode.settlementType === option.id)} aria-pressed={settlementType === option.id}
                   onClick={() => { if (settlementType !== option.id) chooseSettlement(option.id); }}><strong>{option.name}</strong><small>{option.description}</small></button>)}
             </div>
@@ -676,9 +769,10 @@ function PaymentWorkspace({ owner, customer }) {
             </div>
             <section className="pt-pay-refined-summary" aria-label="Payment summary">
               <h3>Payment summary</h3>
+              {error && <div className="pt-pay-alert" role="alert">{error}</div>}
               <div className="pt-pay-refined-total"><span>{quoteReady ? "Final payable" : "Requested amount"}</span><strong>{quoteReady ? "₹" + quote.amount : previewEligible ? "₹" + Number(amount).toFixed(2) : "—"}</strong></div>
               <div className="pt-pay-quote-status-row">
-                <p id="pt-pay-quote-status" className="pt-pay-refined-status" role="status">{quoteReady ? "Latest charges calculated. Review fees before paying." : previewMessage}</p>
+                <p id="pt-pay-quote-status" className="pt-pay-refined-status" role="status">{quoteReady ? "Latest charges calculated. View fees before paying." : previewEligible && !previewFailed ? "Checking current charges. Pay will wait for the verified quote." : previewMessage}</p>
                 <button type="button" className="ptg-pill pt-pay-charges-toggle" disabled={!quoteReady} aria-expanded={chargesVisible} aria-controls="pt-pay-review-disclosure" onClick={() => setChargesOpen(open => !open)}>
                   {chargesVisible ? "Hide charges" : "View charges"}
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
@@ -686,7 +780,7 @@ function PaymentWorkspace({ owner, customer }) {
               </div>
               {(selectedMode?.verificationPending || (quoteReady && quote.verificationPending)) && <p id="pt-pay-review-warning" className="pt-pay-test-disclosure" role="status">Development test only — do not complete a real payment. Payment-method verification is not configured.</p>}
               {previewEligible && !quoteReady && previewFailed && <button type="button" className="ptg-pill pt-pay-refined-retry" disabled={locked} onClick={() => setPreviewRetry(n => n + 1)}>Retry charges</button>}
-              <button type="button" className="pt-pay-primary pt-pay-review-pay" aria-describedby={(selectedMode?.verificationPending || (quoteReady && quote.verificationPending)) ? "pt-pay-review-warning pt-pay-quote-status" : "pt-pay-quote-status"} disabled={locked || !quoteReady} onClick={pay}>{busy ? "Opening checkout…" : quoteReady ? "Pay ₹" + quote.amount : "Pay now"}<span aria-hidden="true">→</span></button>
+              <button type="button" className="pt-pay-primary pt-pay-review-pay" aria-describedby={(selectedMode?.verificationPending || (quoteReady && quote.verificationPending)) ? "pt-pay-review-warning pt-pay-quote-status" : "pt-pay-quote-status"} disabled={locked || !previewEligible || waitingToPay} onClick={pay}>{busy ? "Opening checkout…" : waitingToPay ? "Checking charges…" : previewEligible ? "Pay ₹" + Number(amount).toFixed(2) : "Pay now"}<span aria-hidden="true">→</span></button>
               <span className="pt-pay-secure-inline">Secure checkout</span>
             </section>
           </div>

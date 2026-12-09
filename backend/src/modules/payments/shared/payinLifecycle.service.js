@@ -47,16 +47,21 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
     if (settlementType !== undefined) {
       if (calculation.policy !== HOSTED_POLICY || calculation.settlementType !== settlementType) throw unavailable();
       return { amount: requestedAmount, settlementType, currency: "INR", ...(calculation.uniformOperatorCodes ? { uniformPricing: true } : {}), ...(calculation.deferredMethodVerification || calculation.verificationPending ? { verificationPending: true } : {}), methods: calculation.methods.map(({ pricingRules, ...method }) => method),
+        publishedRateRules: calculation.methods.map(method => ({ operator: method.operator, charge: method.pricingRules?.charge,
+          instantCharge: settlementType === "INSTANT" ? method.pricingRules?.instantCharge : null, coinsMultiplier: method.pricingRules?.coinsMultiplier })),
         pricingFingerprint: fingerprint(userId, calculation) };
     }
     return { amount: requestedAmount, serviceCharge: calculation.totalCharges,
       instantCharge: calculation.instantCharge, walletCredit: calculation.netMainWalletCredit,
       coinsEarned: calculation.coinsEarned, currency: "INR", pricingFingerprint: fingerprint(userId, calculation) };
   }
-  async function overview({ userId }) {
+  // PayTeam dashboard parallel reads: optional internal callback, never HTTP input.
+  async function overview({ userId, loadAdditional }) {
     validateOwner(userId);
-    const { balance, settlementBalance, payments } = await repository.overview(userId);
-    return { balance, settlementBalance, transactions: payments.map(row => { const result = project(row); return getPayinGateway(row.gateway_code)?.checkoutPaused ? { ...result, canResumeCheckout: false } : result; }) };
+    const { balance, settlementBalance, payments, additional } = typeof loadAdditional === "function"
+      ? await repository.overview(userId, { loadAdditional }) : await repository.overview(userId);
+    return { balance, settlementBalance, transactions: payments.map(row => { const result = project(row); return getPayinGateway(row.gateway_code)?.checkoutPaused ? { ...result, canResumeCheckout: false } : result; }),
+      ...(typeof loadAdditional === "function" ? { additional } : {}) };
   }
   function checkoutAllowed(row) {
     if (gateway.checkoutPaused) return false;
@@ -123,7 +128,9 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       const payment = await provider.initiate({ customer: creation.customer, amount: formatPaise(creation.payment.payable_amount_paise), requestId: creation.payment.request_id });
       // TXN means link created, never paid. Only a status check can settle money.
       stage = "persist_initiation";
-      return view(await repository.saveInitiation(userId, creation.payment.request_id, payment), false, true);
+      const result = view(await repository.saveInitiation(userId, creation.payment.request_id, payment), false, true);
+      const reason = payment.status === "FAILED" ? safeProviderDiagnostic({ reason: payment.diagnosticReason }).reason : undefined;
+      return reason ? { ...result, initiationReason: reason } : result;
     } catch (error) {
       const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
       console.error("[PayTeam pay-in initiation]", { gatewayCode: GATEWAY,
@@ -136,6 +143,8 @@ function createSilverPg5Service({ repository, calculator = repository, provider,
       const failure = uncertain();
       // Only the authenticated initiator receives this committed order reference.
       failure.paymentRequestId = creation.payment.request_id;
+      // Only the allowlisted diagnostic category may leave the server.
+      if (stage === "provider_initiation") failure.paymentInitiationReason = safeProviderDiagnostic(error?.details).reason;
       throw failure;
     }
   }
@@ -191,6 +200,9 @@ function validateOwner(userId) {
   if (typeof userId !== "string" || !/^[1-9]\d{0,19}$/.test(userId) || BigInt(userId) > 18446744073709551615n) throw new ApiError(401, "Authentication required");
 }
 function project(row, replayed = false, includeCheckout = false) {
+  // PayTeam checkout issuance evidence: a persisted provider link and order ID,
+  // not a local browser claim or an INITIATED database reservation.
+  const checkoutIssued = Boolean(row.provider_order_id && (row.payment_link || Number(row.checkout_issued) === 1));
   const hosted = storedHostedCalculation(row);
   const response = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
   if (hosted) {
@@ -198,7 +210,7 @@ function project(row, replayed = false, includeCheckout = false) {
     const settled = response?.settlementStatus === "SETTLED";
     const settlementStatus = response?.settlementStatus ?? (paymentStatus === "SUCCESS" ? "HELD" : paymentStatus === "FAILED" ? "CANCELLED" : "AWAITING_PAYMENT");
     const actual = response?.appliedPricing ?? null;
-    return { transactionId: row.id, providerOrderId: row.provider_order_id ?? null, bankReference: row.utr ?? null,
+    return { checkoutIssued, transactionId: row.id, providerOrderId: row.provider_order_id ?? null, bankReference: row.utr ?? null,
       request_id: row.request_id, gateway: row.gateway_code, status: paymentStatus,
       providerStatus: paymentStatus, settlementStatus, settlementType: hosted.settlementType, currency: row.currency,
       payment_url: includeCheckout && paymentStatus === "PENDING" && hosted.policy === HOSTED_POLICY && !Number(row.reconciliation_required) ? row.payment_link : null,
@@ -213,7 +225,7 @@ function project(row, replayed = false, includeCheckout = false) {
       ...(actual ? {} : { methods: hosted.methods.map(({ pricingRules, ...method }) => method) }),
       createdAt: row.created_at ?? null, reconciliation_required: Boolean(Number(row.reconciliation_required)) || settlementStatus === "HELD", replayed };
   }
-  return { transactionId: row.id, providerOrderId: row.provider_order_id ?? null, bankReference: row.utr ?? null,
+  return { checkoutIssued, transactionId: row.id, providerOrderId: row.provider_order_id ?? null, bankReference: row.utr ?? null,
       request_id: row.request_id, gateway: row.gateway_code, status: row.status,
     payment_url: includeCheckout && row.status === "PENDING" ? row.payment_link : null,
     amount: formatPaise(row.payable_amount_paise), requestedAmount: formatPaise(row.requested_amount_paise),
