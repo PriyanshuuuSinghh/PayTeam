@@ -29,7 +29,7 @@
 .ptg-wallet-caption { color:#e3efff;margin-top:5px; }
 .ptg-add-money { flex:none;min-height:40px;padding:8px 13px;font-size:12px;font-weight:700;white-space:nowrap;color:white;background:linear-gradient(150deg,#b3ddff57,#c8e7ff19);box-shadow:inset 0 1px 2px #e0f4ff70,0 5px 12px #001f7755; }
 .ptg-add-money svg,.ptg-pill svg { width:16px;height:16px;stroke-width:2; }
-.ptg-dashboard-grid { display:grid;grid-template-columns:minmax(0,1.57fr) minmax(0,1fr);grid-template-areas:"trends month" "services month";grid-template-rows:auto auto;gap:var(--ptg-gap);align-items:stretch; }
+.ptg-dashboard-grid { display:grid;grid-template-columns:minmax(0,1.57fr) minmax(0,1fr);grid-template-areas:"services month" "trends month";grid-template-rows:auto auto;gap:var(--ptg-gap);align-items:stretch; }
 .ptg-trends-panel { grid-area:trends;display:flex;flex-direction:column;min-height:244px; }
 .ptg-month-panel { grid-area:month;display:flex;flex-direction:column;align-items:stretch;gap:12px; }
 .ptg-services-panel { grid-area:services; }
@@ -72,7 +72,7 @@
 .ptg-category-list button:hover,.ptg-category-list button[aria-pressed="true"] { background:var(--ptg-inner);border-radius:8px; }
 .ptg-category-list i { width:20px;height:20px;border-radius:50%;background:linear-gradient(145deg,color-mix(in srgb,var(--ptg-category) 68%,white),var(--ptg-category));box-shadow:inset 0 1px 1px #ffffffb8,0 2px 5px #597ea438; }
 .ptg-category-list strong { font-weight:760; }
-.ptg-service-grid { display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px; }
+.ptg-service-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px; }
 .ptg-service { display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:78px;border:1px solid var(--ptg-rim);border-radius:17px;padding:9px 4px;background:linear-gradient(150deg,#ffffff72,#dbe8ff2c),var(--ptg-inner);box-shadow:inset 0 1px 1px #fff,0 5px 11px rgb(var(--ptg-shadow) / 13%);color:var(--ptg-ink);transition:transform .2s,background .2s,box-shadow .2s;text-align:center; }
 .ptg-service:hover { transform:translateY(-3px);background:var(--ptg-raised);box-shadow:inset 0 1px 1px white,0 8px 18px rgb(var(--ptg-shadow) / 20%); }
 .ptg-service svg { width:27px;height:27px;stroke-width:1.8; }
@@ -185,7 +185,7 @@
 @media (min-width:1550px) { .ptg-trends-panel { min-height:280px; } .ptg-service { min-height:91px; } .ptg-donut { width:min(100%,244px); } }
 @media (max-width:1180px) { .ptg-wallet { flex-wrap:wrap; } .ptg-wallet-value { font-size:29px; } .ptg-add-money { min-height:34px;padding:6px 10px; } .ptg-panel { border-radius:20px; } .ptg-service-grid { gap:6px; } .ptg-service { min-height:72px; } .ptg-panel-head { gap:7px; } .ptg-panel-head > svg { width:24px;height:24px; } }
 @media (max-width:1000px) { .ptg-wallet { grid-column:1/-1;flex-wrap:nowrap; } .ptg-dashboard-grid { grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); } .ptg-service-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .ptg-services-panel .ptg-panel-head { flex-wrap:wrap; } .ptg-panel-head .ptg-pill { font-size:11px;padding-inline:9px; } .ptg-donut { width:min(100%,220px); } }
-@media (max-width:700px) { .ptg-dashboard-grid { grid-template-columns:minmax(0,1fr);grid-template-areas:"trends" "services" "month"; } .ptg-wallet { grid-column:1/-1; } .ptg-savings { grid-column:1/-1; } .ptg-metric { min-height:94px; } .ptg-month-panel { min-height:370px; } .ptg-trends-panel { min-height:218px; } .ptg-panel-head { flex-wrap:wrap; } .ptg-transactions-panel .ptg-panel-head .ptg-pill { margin-left:auto; } .ptg-kyc-notice { flex-wrap:wrap; } .ptg-kyc-notice > div { flex:1 1 70%; } .ptg-table-scroll table { min-width:480px; } .ptg-service { min-height:76px; } }
+@media (max-width:700px) { .ptg-dashboard-grid { grid-template-columns:minmax(0,1fr);grid-template-areas:"services" "trends" "month"; } .ptg-wallet { grid-column:1/-1; } .ptg-savings { grid-column:1/-1; } .ptg-metric { min-height:94px; } .ptg-month-panel { min-height:370px; } .ptg-trends-panel { min-height:218px; } .ptg-panel-head { flex-wrap:wrap; } .ptg-transactions-panel .ptg-panel-head .ptg-pill { margin-left:auto; } .ptg-kyc-notice { flex-wrap:wrap; } .ptg-kyc-notice > div { flex:1 1 70%; } .ptg-table-scroll table { min-width:480px; } .ptg-service { min-height:76px; } }
 @media (max-width:370px) { .ptg-wallet { flex-wrap:wrap; } }
 @media (prefers-reduced-transparency:reduce),(prefers-contrast:more) { .ptg-panel,.ptg-service { background:#f5f8ff;backdrop-filter:none; } .ptg-wallet { background:#0648b5;color:white; } }
 @media (forced-colors:active) { .ptg-panel,.ptg-service,.ptg-pill,.ptg-add-money { border:1px solid CanvasText; } }
@@ -268,7 +268,7 @@
   .gw:not(.gw-admin-shell) .gw-main {border-radius:18px}
   .ptg-dashboard .ptg-metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
   .ptg-dashboard .ptg-wallet,.ptg-dashboard .ptg-savings {grid-column:1/-1}
-  .ptg-dashboard .ptg-dashboard-grid {grid-template-columns:minmax(0,1fr);grid-template-areas:"trends" "services" "month"}
+  .ptg-dashboard .ptg-dashboard-grid {grid-template-columns:minmax(0,1fr);grid-template-areas:"services" "trends" "month"}
   .ptg-dashboard .ptg-month-panel {min-height:380px}
   .ptg-dashboard .ptg-donut {width:min(100%,215px)}
   .ptg-dashboard .ptg-table-scroll table {min-width:520px}
@@ -462,4 +462,82 @@
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
   .gw:not(.gw-admin-shell) {--ptg-optical-panel:var(--sheet);--ptg-optical-raised:var(--sheet);--ptg-input:var(--sheet);}
   .gw:not(.gw-admin-shell) .pk-kyc .pk-panel {backdrop-filter:none;-webkit-backdrop-filter:none;}
+}
+
+/* Quick Services: funding and payout first. */
+.ptg-dashboard .ptg-service-grid > a.ptg-service { text-decoration:none; }
+@media (max-width:700px) {
+  .ptg-dashboard .ptg-service-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+
+/* Dashboard change 2: compact side-by-side wallet balances. */
+.ptg-dashboard > .ptg-metrics {
+  grid-template-columns: minmax(0, 2.05fr) repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+}
+.ptg-dashboard > .ptg-metrics > :is(.ptg-wallet, .ptg-metric) {
+  min-width: 0;
+  min-height: 140px;
+  padding: clamp(14px, 1.25vw, 20px);
+}
+.ptg-dashboard > .ptg-metrics > .ptg-wallet {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+.ptg-dashboard .ptg-wallet-balances {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  align-items: stretch;
+  gap: 0;
+}
+.ptg-dashboard .ptg-wallet-balance,
+.ptg-dashboard > .ptg-metrics > .ptg-metric {
+  display: grid;
+  grid-template-rows: minmax(28px, auto) auto auto;
+  align-content: center;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.ptg-dashboard .ptg-wallet-main { padding-inline-end: clamp(10px, 1.15vw, 18px); }
+.ptg-dashboard .ptg-wallet-settlement {
+  border-inline-start: 1px solid rgb(255 255 255 / 35%);
+  padding-inline-start: clamp(10px, 1.15vw, 18px);
+}
+.ptg-dashboard > .ptg-metrics .ptg-metric-label { gap: 7px; }
+.ptg-dashboard > .ptg-metrics .ptg-metric-label svg { width: 21px; height: 21px; flex: none; }
+.ptg-dashboard > .ptg-metrics .ptg-metric-label h2 {
+  font-size: clamp(12px, .95vw, 15px);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.ptg-dashboard .ptg-wallet-balance .ptg-wallet-value,
+.ptg-dashboard > .ptg-metrics > .ptg-metric .ptg-metric-value {
+  margin: 0;
+  font-size: clamp(23px, 1.9vw, 31px);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.ptg-dashboard .ptg-wallet-balance .ptg-wallet-caption,
+.ptg-dashboard > .ptg-metrics > .ptg-metric .ptg-metric-caption {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+}
+@media (max-width: 1000px) {
+  .ptg-dashboard > .ptg-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ptg-dashboard > .ptg-metrics > .ptg-wallet { grid-column: 1 / -1; }
+}
+@media (max-width: 700px) {
+  .ptg-dashboard > .ptg-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ptg-dashboard > .ptg-metrics > :is(.ptg-wallet, .ptg-metric) { min-height: 120px; }
+  .ptg-dashboard > .ptg-metrics > .ptg-savings { grid-column: 1 / -1; }
+}
+@media (max-width: 380px) {
+  .ptg-dashboard .ptg-wallet-balances { grid-template-columns: minmax(0, 1fr); }
+  .ptg-dashboard .ptg-wallet-main { padding-inline-end: 0; padding-bottom: 12px; }
+  .ptg-dashboard .ptg-wallet-settlement { border-inline-start: 0; border-top: 1px solid rgb(255 255 255 / 35%); padding-inline-start: 0; padding-top: 12px; }
 }

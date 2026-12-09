@@ -16,7 +16,7 @@
     "test": "node --import ./src/modules/auth/setupEnv.js --test --test-timeout=30000",
     "check:db": "node src/config/check-db-connection.js",
     "check:cloudinary": "node scripts/check-cloudinary-connection.js",
-    "test:pg5-mysql": "node --test src/modules/payments/silver-pg/silverPg5.mysql.integration.test.js"
+    "test:pg5-mysql": "node --test src/modules/payments/pg5/pg5.mysql.integration.test.js"
   },
   "dependencies": {
     "@xmldom/xmldom": "^0.9.12",
@@ -27,7 +27,6 @@
     "express": "^4.21.2",
     "file-type": "^22.3.0",
     "helmet": "^8.3.0",
-    "ipaddr.js": "^1.9.1",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.5.0",
     "mysql2": "^3.12.0",
@@ -39,7 +38,7 @@
   },
   "overrides": {
     "nodemon": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.10"
     }
   }
 }

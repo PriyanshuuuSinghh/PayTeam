@@ -17,7 +17,8 @@ test("unit-test bootstrap overrides inherited live KYC and database configuratio
     APP_ENV: "development", NODE_ENV: "development", PAYTEAM_LIVE_KYC_ENABLED: "true",
     DB_HOST: "live-db.invalid", DB_SSL_CA: "live-ca.pem", REDIS_HOST: "live-redis.invalid",
     IDTO_API_KEY: "synthetic-inherited-provider-secret", CLOUDINARY_API_SECRET: "synthetic-inherited-cloud-secret",
-    AUTH_RECOVERY_EMAIL_URL: "https://live-recovery.invalid", JWT_SECRET: "synthetic-inherited-jwt-secret",
+    PUBLIC_BACKEND_URL: "https://live-backend.invalid", AUTH_RECOVERY_EMAIL_URL: "https://live-recovery.invalid",
+    JWT_SECRET: "synthetic-inherited-jwt-secret",
   }, `
     import assert from "node:assert/strict";
     assert.equal(process.env.APP_ENV, "test");
@@ -27,7 +28,7 @@ test("unit-test bootstrap overrides inherited live KYC and database configuratio
     assert.equal(process.env.DB_PORT, "1");
     assert.equal(process.env.REDIS_HOST, "127.0.0.1");
     assert.equal(process.env.REDIS_PORT, "1");
-    for (const key of ["DB_SSL_CA", "IDTO_API_KEY", "CLOUDINARY_API_SECRET", "AUTH_RECOVERY_EMAIL_URL"]) {
+    for (const key of ["DB_SSL_CA", "IDTO_API_KEY", "CLOUDINARY_API_SECRET", "PUBLIC_BACKEND_URL", "AUTH_RECOVERY_EMAIL_URL"]) {
       assert.equal(process.env[key], undefined);
     }
     assert.notEqual(process.env.JWT_SECRET, "synthetic-inherited-jwt-secret");

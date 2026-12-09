@@ -2,12 +2,20 @@
 import pool from "../../../config/db.js";
 
 function recordFilters(filters = {}) {
-  const { window, step } = filters;
-  if (!window) return { sql: "", params: [] };
-  const params = [window.start, window.end];
-  let sql = ` AND UNIX_TIMESTAMP(kc.created_at) >= ? AND UNIX_TIMESTAMP(kc.created_at) < ?
-    AND EXISTS (SELECT 1 FROM users cu JOIN roles cr ON cr.id = cu.role_id
-                WHERE cu.id = kc.user_id AND cr.slug = 'US')`;
+  const { window, step, userId } = filters;
+  const params = [];
+  let sql = "";
+  if (window) {
+    sql += ` AND UNIX_TIMESTAMP(kc.created_at) >= ? AND UNIX_TIMESTAMP(kc.created_at) < ?
+      AND EXISTS (SELECT 1 FROM users cu JOIN roles cr ON cr.id = cu.role_id
+                  WHERE cu.id = kc.user_id AND cr.slug = 'US')`;
+    params.push(window.start, window.end);
+  }
+  if (userId) {
+    sql += " AND kc.user_id = ?";
+    params.push(userId);
+  }
+  if (!window && !userId) return { sql: "", params: [] };
   if (step) {
     sql += ` AND (SELECT COUNT(*) FROM kyc_steps ks WHERE ks.case_id = kc.id
                       AND ks.status = 'completed' AND ks.step_number <= ?) = ?`;

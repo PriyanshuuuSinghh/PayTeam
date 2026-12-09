@@ -1,5 +1,5 @@
 import React, { useRef } from "react";
-import { ShieldCheck, RefreshCw, AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
+import { ShieldCheck, RefreshCw, AlertCircle, Loader2 } from "lucide-react";
 
 /**
  * Step 1 OTP Verification Card
@@ -20,7 +20,6 @@ export function Step1OtpVerification({
   onVerify,         
   isVerifying,      
   error,            
-  onBack,           
 }) {
   const inputRefs = useRef([]);
 
@@ -142,15 +141,7 @@ export function Step1OtpVerification({
       </button>
 
       
-      <button
-        type="button"
-        onClick={onBack}
-        disabled={isVerifying}
-        className="text-xs text-slate-500 hover:text-slate-700 flex items-center justify-center gap-1 mx-auto transition cursor-pointer"
-      >
-        <ArrowLeft className="w-3.5 h-3.5" />
-        Back to Basic Details
-      </button>
+
     </div>
   );
 }

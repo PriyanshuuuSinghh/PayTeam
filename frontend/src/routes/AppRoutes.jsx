@@ -18,12 +18,15 @@ const AdminKycReview = lazy(loadAdminKycReview);
 const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const Analytics = lazy(loadAdminAnalytics);
 const AdminWallet = lazy(loadAdminWallet);
+const AdminReportsPage = lazy(() => import("../features/admin/components/AdminReportsPage"));
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminCustomerProfile = lazy(() => import("../features/admin/components/AdminCustomerProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
 const Pg5PaymentPage = lazy(() => import("../features/payments/Pg5PaymentPage"));
+const DmtPayoutPage = lazy(() => import("../features/payments/DmtPayoutPage"));
+const DmtPayoutInvoicePage = lazy(() => import("../features/payments/DmtPayoutInvoicePage"));
 const UserKyc = lazy(() => import("../pages/user/UserKyc"));
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
@@ -31,7 +34,7 @@ const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage")
 
 function AdminKycPage() {
   const [params] = useSearchParams();
-  return <AdminKycReview key={JSON.stringify([params.get("from"), params.get("to"), params.get("step")])} />;
+  return <AdminKycReview key={JSON.stringify([params.get("from"), params.get("to"), params.get("step"), params.get("userId")])} />;
 }
 
 function AdminUserProfile() {
@@ -70,6 +73,8 @@ export function AppRoutes() {
           <Route path="/user/settings" element={<Suspense fallback={<p role="status">Loading settings…</p>}><UserSettings /></Suspense>} />
           <Route path="/user/dashboard" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><UserDashboard /></Suspense>} />
           <Route path="/user/payments/add-money" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
+          <Route path="/user/payments/dmt" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutPage /></Suspense>} />
+          <Route path="/user/payments/dmt/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutInvoicePage /></Suspense>} />
           <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
           <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
         </Route>
@@ -81,7 +86,11 @@ export function AppRoutes() {
         <Route path="/admin" element={<Suspense fallback={<RouteSkeleton fullPage variant="admin" />}><AdminLayout /></Suspense>}>
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminOverview />} />
-          <Route path="reports" element={<AdminOverview reports />} />
+          <Route path="reports" element={<AdminReportsPage report="all" />} />
+          <Route path="reports/pg" element={<AdminReportsPage report="pg" />} />
+          <Route path="reports/payout" element={<AdminReportsPage report="payout" />} />
+          <Route path="reports/bbps" element={<AdminReportsPage report="bbps" />} />
+          <Route path="reports/offline-credit-card" element={<AdminReportsPage report="offline" />} />
           <Route path="users" element={<AdminDirectory />} />
           <Route path="users/create" element={<Navigate to="/admin/users" replace />} />
           <Route path="users/:id" element={<AdminUserProfile />} />

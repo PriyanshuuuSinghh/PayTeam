@@ -1,8 +1,7 @@
 import pool from "../../../../config/db.js";
 import identityDataModel from "../shared/identityData.model.js";
 
-const PROVIDER_NAME = "idto_pan_detailed_v2";
-const MOCK_PROVIDER_NAME = "idto_pan_detailed_v2_mock";
+const PROVIDER_NAME = "idto_pan_lite";
 const ATTEMPT_TTL_MINUTES = 10;
 
 function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {}) {
@@ -36,7 +35,7 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
     aadhaarVerifiedName,
     providerName = PROVIDER_NAME,
   } = {}) {
-    if (![PROVIDER_NAME, MOCK_PROVIDER_NAME].includes(providerName)) {
+    if (providerName !== PROVIDER_NAME) {
       throw new Error("PAN_PROVIDER_INVALID");
     }
     const connection = await dbPool.getConnection();
@@ -146,7 +145,7 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
     aadhaarVerifiedName,
     providerName = PROVIDER_NAME,
   }) {
-    if (![PROVIDER_NAME, MOCK_PROVIDER_NAME].includes(providerName)) throw new Error("PAN_PROVIDER_INVALID");
+    if (providerName !== PROVIDER_NAME) throw new Error("PAN_PROVIDER_INVALID");
     const connection = await dbPool.getConnection();
     try {
       await connection.beginTransaction();
@@ -194,7 +193,7 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
       );
       const verification = verifications[0];
       if (!verification) throw new Error("VERIFICATION_SESSION_NOT_FOUND");
-      if (verification.status === "verified" || verification.provider === MOCK_PROVIDER_NAME && providerName !== MOCK_PROVIDER_NAME) {
+      if (verification.status === "verified") {
         throw new Error("VERIFICATION_ALREADY_COMPLETED");
       }
       if (verification.status !== "pending" || verification.provider !== providerName) {
@@ -308,7 +307,7 @@ export const persistVerifiedIdentity = defaultModel.persistVerifiedIdentity;
 export const createPendingVerification = defaultModel.createPendingVerification;
 export const completeVerification = defaultModel.completeVerification;
 export const failVerification = defaultModel.failVerification;
-export { createPanModel, MOCK_PROVIDER_NAME, PROVIDER_NAME };
+export { createPanModel, PROVIDER_NAME };
 export default {
   persistVerifiedIdentity,
   createPendingVerification,

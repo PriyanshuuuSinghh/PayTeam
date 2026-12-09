@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createCustomerDashboardReader, dashboardWindows } from './customerDashboard.js';
+test('dashboard uses IST month/day boundaries, including year rollover', () => {
+  const w = dashboardWindows(new Date('2026-12-31T19:00:00Z'));
+  assert.equal(w.monthStart, '2026-12-31 18:30:00');
+  assert.equal(w.end, '2027-01-01 18:30:00');
+  assert.equal(w.trendStart, '2026-12-25 18:30:00');
+  assert.equal(w.days.at(-1), '2027-01-01');
+});
+test('owner-scoped full-history metrics use exact paise, wallet snapshot, and real recent records', async () => {
+  const userId = '52'; const calls = [];
+  const db = { async execute(sql,args) {
+    calls.push({sql,args});
+    if (sql.includes('AS transactionCount')) return [[{transactionCount:'125',cashback:'1.25',coinsCredited:'2.123456'}]];
+    if (sql.includes('AS payoutSpend')) return [[{payoutSpend:'96.53',verificationSpend:'0.47'}]];
+    if (sql.includes('AS activity')) return [[{day_key:'2026-12-08',amountPaise:'12500'}]];
+    return [[{id:'8',requestId:'payout-ref',amountPaise:'10000',status:'SUCCESS',createdAt:'2026-12-08T08:00:00Z'}]];
+  }};
+  const read = createCustomerDashboardReader({db,gatewayCodes:['SILVER_PG_5'],now:()=>new Date('2026-12-08T10:00:00Z'),payinService:{async overview(input){assert.deepEqual(input,{userId});return {balance:'0.00',settlementBalance:'96.53',transactions:[{transactionId:'7',request_id:'payment-ref',gateway:'SILVER_PG_5',amount:'98.00',status:'SUCCESS',createdAt:'2026-12-07T07:00:00Z'}]};}}});
+  const data = await read({userId});
+  assert.equal(data.settlementBalance,'96.53'); assert.equal(data.transactionCount,'125'); assert.equal(data.monthSpent,'97.00');
+  assert.equal(data.savings,'1.25'); assert.equal(data.coinsCredited,'2.123456');
+  assert.deepEqual(data.categories,['96.53','0.47']);
+  assert.equal(data.trend.length,7); assert.equal(data.trend[0].amount,'0.00'); assert.equal(data.trend.at(-1).amount,'125.00');
+  assert.deepEqual(data.transactions.map(x=>x.kind),['payout','payin']);
+  assert.equal(calls.length,4); assert.ok(calls.every(x=>x.args[0]===userId));
+  assert.match(calls[1].sql,/r.state='CONSUMED'/); assert.match(calls[2].sql,/reconciliation_required=0/);
+  assert.ok(calls.every(x=>/^SELECT\b/.test(x.sql)));
+});
+test('denied overview prevents dashboard queries', async () => {
+  const read=createCustomerDashboardReader({db:{execute(){throw Error('must not query');}},gatewayCodes:['SILVER_PG_5'],payinService:{async overview(){throw Error('denied');}}});
+  await assert.rejects(read({userId:'52'}),/denied/);
+});

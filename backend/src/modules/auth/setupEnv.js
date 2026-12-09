@@ -11,7 +11,7 @@ if (integrationRequested) {
 // exercise a provider explicitly configure synthetic values and mock its I/O.
 const isolatedPrefixes = /^(?:DB_|REDIS_|IDTO_|CLOUDINARY_|AUTH_RECOVERY_|MOBIROUTE_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_|NIXASOFT_|PAYTEAM_SILVER_PG5_)/i;
 for (const key of Object.keys(process.env)) {
-  if (isolatedPrefixes.test(key)) delete process.env[key];
+  if (isolatedPrefixes.test(key) || key === "PUBLIC_BACKEND_URL") delete process.env[key];
 }
 
 Object.assign(process.env, {

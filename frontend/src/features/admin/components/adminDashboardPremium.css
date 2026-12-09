@@ -176,3 +176,28 @@
     padding: 16px;
   }
 }
+
+/* Dashboard rail: use the same glass surface treatment as the Analytics workspace. */
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-sidebar {
+  background: linear-gradient(145deg,rgba(255,255,255,.82),rgba(220,233,253,.68));
+  border-inline-end: 1px solid rgba(255,255,255,.9);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.92),0 3px 12px rgba(41,75,127,.08);
+}
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"] > .gw-sidebar {
+  background: linear-gradient(145deg,rgba(74,80,90,.79),rgba(49,53,62,.8));
+  border-inline-end-color: rgba(231,237,248,.23);
+  box-shadow: inset 0 1px 0 rgba(231,237,248,.12),0 3px 12px rgba(5,17,36,.18);
+}
+
+/* Center the collapse/expand control on the true center of the compact rail. */
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass).gw-compact > .gw-sidebar > .gw-admin-sidebar-top {
+  position: relative;
+  justify-content: center;
+}
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass).gw-compact > .gw-sidebar > .gw-admin-sidebar-top > .gw-admin-collapse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%,-50%);
+}

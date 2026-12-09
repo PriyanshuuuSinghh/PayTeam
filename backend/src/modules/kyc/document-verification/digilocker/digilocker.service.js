@@ -6,6 +6,7 @@ import { safeFailureCode, toPublicError } from "./digilocker.errors.js";
 import ApiError from "../../../../utils/ApiError.js";
 import httpStatus from "../../../../utils/httpStatus.js";
 import logKycReadFailure from "../../../../utils/logKycReadFailure.js";
+import { getDigilockerCallbackUrl } from "../../../../config/env.js";
 
 const MODEL_ERRORS = Object.freeze({
   USER_NOT_ACTIVE: [httpStatus.UNAUTHORIZED, "Invalid or inactive user"],
@@ -39,13 +40,10 @@ function getRedirectUrl(env, provider) {
     return new URL("/api/kyc/digilocker/callback", base.origin).toString();
   }
 
-  const value = env.IDTO_REDIRECT_URL?.trim();
-  let redirect;
-  try { redirect = new URL(value); } catch { throw new Error("INVALID_REDIRECT_URL"); }
-  if (redirect.protocol !== "https:" || redirect.username || redirect.password || redirect.search || redirect.hash) {
-    throw new Error("INVALID_REDIRECT_URL");
-  }
-  return redirect.toString();
+  // IDTO must reach a stable public deployment, never a local address or tunnel
+  // value embedded in application code. The callback path is fixed here so only
+  // the configured public origin varies by environment.
+  return getDigilockerCallbackUrl(env);
 }
 
 function validateAuthorizationResponse(response, state, documentCode, provider) {

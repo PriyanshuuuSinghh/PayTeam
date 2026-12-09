@@ -47,7 +47,7 @@ function PhotoUploadCard({ title, Icon, state, file, busy, onSelect }) {
   );
 }
 
-export function Step5MediaUploads({ enabled, disclosure, retention, videoConsentScript, formData, onChange, onFileUpload, onNext, onPrev, isSavingStep, uploadStates = {} }) {
+export function Step5MediaUploads({ enabled, disclosure, retention, videoConsentScript, formData, onChange, onFileUpload, onNext, isSavingStep, uploadStates = {} }) {
   const [cameraOwner, setCameraOwner] = useState(null);
   const cameraLease = useRef(null);
   if (!cameraLease.current) cameraLease.current = createCameraLease(setCameraOwner);
@@ -74,7 +74,6 @@ export function Step5MediaUploads({ enabled, disclosure, retention, videoConsent
       )}
       {!formData.mediaConsent && allUploaded && <p><CheckCircle2 size={16} className="inline"/> All required media uploaded.</p>}
       <div className="pk-step-actions">
-        {onPrev && <button type="button" className="pk-secondary" disabled={mediaBusy} onClick={onPrev}>Previous step</button>}
         <button type="button" className="pk-primary" onClick={onNext} disabled={!allUploaded || mediaBusy}>Continue to agreement</button>
       </div>
     </section>

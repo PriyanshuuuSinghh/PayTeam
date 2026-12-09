@@ -32,9 +32,6 @@ function fundingResponse(response) {
 export async function fetchInstantFunding(signal) {
   return fundingResponse(await api.get(instantFundingPath, { signal }));
 }
-export async function recordInstantFunding({ amount, reference, confirmed }) {
-  return fundingResponse(await api.post(instantFundingPath, { amount, reference, confirmed }));
-}
 
 export async function fetchAccountSummary(signal) {
   const { data } = await api.get("/admin/account-summary", { signal });
@@ -137,6 +134,11 @@ export const createBackendUser = async (userData) => {
 
 export const updateBackendUser = async (id, userData) => {
   const response = await api.patch(`/users/${id}`, userData);
+  return response.data;
+};
+
+export const setBackendUserStatus = async (id, status) => {
+  const response = await api.patch(`/users/${id}/status`, { status });
   return response.data;
 };
 

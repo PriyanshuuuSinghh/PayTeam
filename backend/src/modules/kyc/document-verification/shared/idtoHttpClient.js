@@ -5,6 +5,8 @@ const REQUEST_TIMEOUT_MS = 15000;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const SAFE_PROVIDER_ERROR_CODES = new Set([
   "IDTO_001",
+  "IDTO_101",
+  "IDTO_102",
   "IDTO_004",
   "IDTO_005",
   "IDTO_006",
@@ -18,7 +20,7 @@ const ALLOWED_PATHS = new Set([
   "/verify/digilocker/get_reference",
   "/verify/digilocker/user_details",
   "/verify/digilocker/fetch_aadhaar",
-  "/v2/verify/pan_detailed",
+  "/verify/pan_lite",
 ]);
 
 function getConfig(env) {
@@ -93,12 +95,20 @@ function responseMetadata(response, rawBody, expectedFields) {
     const present = record && Object.hasOwn(parsed, key);
     expected[key] = { present, type: present ? valueType(parsed[key]) : "missing" };
   }
+  const detail = record && parsed.detail && typeof parsed.detail === "object" && !Array.isArray(parsed.detail)
+    ? parsed.detail
+    : null;
   const providerErrorCandidate = record
-    ? (parsed.error_code ?? parsed.code)
+    ? (parsed.error_code ?? parsed.code ?? detail?.error_code)
     : undefined;
   const providerErrorCode = typeof providerErrorCandidate === "string" &&
     SAFE_PROVIDER_ERROR_CODES.has(providerErrorCandidate)
     ? providerErrorCandidate
+    : null;
+  const providerMessageCode = record &&
+    typeof parsed.message === "string" &&
+    parsed.message.trim().toLowerCase() === "insufficient credits for this operation."
+    ? "INSUFFICIENT_CREDITS"
     : null;
   return {
     httpStatus: response.status,
@@ -109,6 +119,7 @@ function responseMetadata(response, rawBody, expectedFields) {
     topLevelValueTypes: valueTypes,
     expectedFields: expected,
     providerErrorCode,
+    providerMessageCode,
   };
 }
 

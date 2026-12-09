@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parsePaise, calculateCoins, calculateOperatorCharges } from "../money.js";
+import { parsePaise, calculateCoins } from "../money.js";
 import { transitionPaymentStatus } from "../paymentState.js";
 import { createSchemeService } from "../../schemes/scheme.service.js";
 import { createProductContracts } from "../operations/productContracts.service.js";
@@ -10,32 +10,16 @@ import { createReconciliationService } from "../operations/reconciliation.servic
 import { createPayoutProvider } from "../payout/payout.provider.js";
 import { createCreditCardBillProvider } from "../credit-card-bill-2/bill.provider.js";
 import { createPayoutService } from "../payout/payout.service.js";
+import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 import { createCreditCardBill2Service } from "../credit-card-bill-2/creditCardBill2.service.js";
 
-test("money uses integer paise and requires an explicit rounding decision", () => {
+test("money uses integer paise and rejects invalid precision", () => {
   assert.equal(parsePaise("10.25"), 1025n);
   assert.throws(() => parsePaise(10.25), { code: "VALIDATION_ERROR" });
-  assert.throws(() => calculateOperatorCharges({ amount: "100.00", serviceCharge: { type: "flat", value: 1.25 } }), { code: "VALIDATION_ERROR" });
   assert.throws(() => parsePaise("1.001"), { code: "VALIDATION_ERROR" });
-  assert.throws(() => calculateOperatorCharges({ amount: "0.01", serviceCharge: { type: "percentage", value: "1" } }), { code: "ROUNDING_POLICY_UNRESOLVED" });
 });
 
-test("charges and each ancestor commission use original amount; instant mode is optional", () => {
-  const base = { amount: "100.00", serviceCharge: { type: "percentage", value: "1" }, commissions: [
-    { userId: 8, hierarchyLevel: 1, type: "flat", value: "2.00" },
-    { userId: 7, hierarchyLevel: 2, type: "percentage", value: "0.5" },
-  ] };
-  const t1 = calculateOperatorCharges(base);
-  assert.equal(t1.serviceChargePaise, "100");
-  assert.equal(t1.commissions[0].amountPaise, "200");
-  assert.equal(t1.commissions[1].amountPaise, "50");
-  assert.equal(t1.settlementMode, "T_PLUS_1");
-  const instant = calculateOperatorCharges({ ...base, instantCharge: { type: "flat", value: "3.00" } });
-  assert.equal(instant.instantChargePaise, "300");
-  assert.equal(instant.settlementMode, "INSTANT");
-});
-
-test("Coins calculations preserve exact six-decimal precision and stay separate from commissions", () => {
+test("Coins calculations preserve exact six-decimal precision", () => {
   assert.equal(calculateCoins(100_000n, "1"), "1000.000000");
   assert.equal(calculateCoins(100_000n, "0.5"), "500.000000");
   assert.equal(calculateCoins(200_000n, "0.5"), "1000.000000");
@@ -44,10 +28,6 @@ test("Coins calculations preserve exact six-decimal precision and stay separate 
   assert.equal(calculateCoins(1n, "0.0001"), "0.000001");
   assert.throws(() => calculateCoins(100n, "-1"), { code: "PAYMENT_COINS_INVALID" });
   assert.throws(() => calculateCoins(100n, "1.00001"), { code: "PAYMENT_COINS_INVALID" });
-  const configured = calculateOperatorCharges({ amount: "1000.00", serviceCharge: { type: "flat", value: "1.00" },
-    coinsMultiplier: "0.5", commissions: [{ userId: 8, hierarchyLevel: 1, type: "flat", value: "2.00" }] });
-  assert.equal(configured.coinsEarned, "500.000000");
-  assert.equal(configured.commissions[0].amountPaise, "200");
 });
 
 test("payment status cannot downgrade success to pending or overwrite terminal outcomes", () => {
@@ -64,7 +44,6 @@ test("scheme service validates scoped service/operator configuration and delegat
     async listAvailableSchemesForUser(userId) { queries.push(["user-list", userId]); return schemeRows; },
     async listAllSchemes() { queries.push(["admin-list"]); return schemeRows; },
     async findSafeConfigurationForUser(value) { queries.push(["safe-config", value]); return { schemeId: 3, serviceCharge: { type: "flat", value: "1.00" }, instantCharge: null, commissions: [{ hierarchyLevel: 1, type: "flat", value: "999.00" }], secret: "private" }; },
-    async findApplicableConfiguration(value) { queries.push(["internal-config", value]); return { schemeId: 3, serviceCode: value.serviceCode, operator: value.operator }; },
     async setApplicableConfiguration(value) { queries.push(["set-config", value]); return value; },
     async createScheme(value) { return value; },
     async renameScheme(id, name) { return { id, name, isDefault: false }; }, async setDefaultScheme(id) { return { id, name: "Gold", isDefault: true }; }, async assignScheme(value) { return value; }, async findAssignedScheme() { return schemeRows[0]; },
@@ -86,27 +65,33 @@ test("scheme service validates scoped service/operator configuration and delegat
   const savedConfig = await service.setConfiguration(3, "Diamond 4", "UPI", {
     serviceCharge: { type: "percentage", value: "1.25" },
     instantCharge: null,
-    commissions: [{ hierarchyLevel: 1, type: "flat", value: "2.00" }],
   }, "1");
-  assert.equal(savedConfig.configuration.commissions[0].hierarchyLevel, 1);
+  assert.deepEqual(savedConfig.configuration, { serviceCharge: { type: "percentage", value: "1.25" }, instantCharge: null });
+  const writesBefore = queries.filter(([key]) => key === "set-config").length;
   await assert.rejects(service.setConfiguration(3, "Diamond 4", "UPI", {
-    serviceCharge: { type: "flat", value: 1 }, instantCharge: null, commissions: [],
+    serviceCharge: { type: "flat", value: "1.00" }, commissions: [{ hierarchyLevel: 1, type: "flat", value: "2.00" }],
+  }, "1"), { code: "COMMISSION_UNSUPPORTED" });
+  assert.equal(queries.filter(([key]) => key === "set-config").length, writesBefore);
+  await assert.rejects(service.setConfiguration(3, "Diamond 4", "UPI", {
+    serviceCharge: { type: "flat", value: 1 }, instantCharge: null,
   }, "1"), { code: "RATE_CONFIGURATION_INVALID" });
-  await assert.rejects(service.setConfiguration(3, "Silver 1", "UPI", { serviceCharge: { type: "flat", value: "1" }, commissions: [] }, "1"), { code: "OPERATOR_INVALID" });
+  await assert.rejects(service.setConfiguration(3, "Silver 1", "UNKNOWN", { serviceCharge: { type: "flat", value: "1" } }, "1"), { code: "OPERATOR_INVALID" });
 });
 
-test("service catalogue preserves names and only declares confirmed provider mappings/operators", () => {
+test("service catalogue preserves names and declares the five standard pay-in operators", () => {
   assert.equal(SERVICE_CATALOGUE.length, 28);
   assert.deepEqual(SERVICE_CATALOGUE.filter((service) => service.provider).map(({ id, provider }) => [id, provider]), [
     ["Silver 1", "Nixa Silver 1"], ["Diamond 3", "Nixa Silver 2"],
     ["Diamond 4", "Nixa Premium 3 / NixaSoft Premium PG 3"],
-    ["Silver 3", "Nixa Silver 3"], ["Premium 5", "Nixa Premium 4"],
+    ["Silver 2", "Nixa Silver 3"], ["Premium 5", "Nixa Premium 4"],
     ["Silver 4", "Nixa Silver 4"], ["Silver 5", "Nixa Silver 5"],
     ["Platinum 2", "Pinlab Yana Grocery"],
   ]);
-  assert.deepEqual(SERVICE_CATALOGUE.find((service) => service.id === "Diamond 4").operators, ["MASTERCARD", "RUPAY", "VISA", "UPI"]);
+  for (const id of ["Silver 1", "Diamond 3", "Diamond 4", "Silver 2", "Silver 5"]) {
+    assert.deepEqual(SERVICE_CATALOGUE.find(service => service.id === id).operators, ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"]);
+  }
   assert.equal(validateServiceOperator("Diamond 4", "UPI"), true);
-  assert.equal(validateServiceOperator("Silver 1", "UPI"), false);
+  assert.equal(validateServiceOperator("Silver 1", "UPI"), true);
   assert.equal(validateServiceOperator("Diamond 4", "NOT_MAPPED"), false);
 });
 
@@ -117,7 +102,7 @@ test("Payout and Bill 2 contracts require idempotency and return NOT_CONFIGURED 
   };
   const products = createProductContracts(repository);
   await assert.rejects(products.createPayout({ actorId: "52", beneficiaryId: "b", amount: "1" }), { code: "IDEMPOTENCY_KEY_REQUIRED" });
-  await assert.rejects(products.createPayout({ actorId: "52", beneficiaryId: "b", amount: "1", idempotencyKey: "key-12345678" }), { code: "NOT_CONFIGURED", statusCode: 503 });
+  await assert.rejects(products.createPayout({ actorId: "52", beneficiaryId: "17", amount: "1", idempotencyKey: "key-12345678" }), { code: "NOT_CONFIGURED", statusCode: 503 });
   await assert.rejects(products.createBillEnquiry({ actorId: "52", customerReference: "customer-reference", idempotencyKey: "key-12345678" }), { code: "NOT_CONFIGURED", statusCode: 503 });
 });
 
@@ -136,58 +121,27 @@ test("Payout and Bill 2 use separate injected client/mapper boundaries, never PG
   assert.deepEqual(calls, [["payout-client", { mapped: 15 }], ["bill-client", { reference: "ref" }]]);
 });
 
-test("payout persists before provider initiation and replays idempotently within the owner scope", async () => {
-  const records = new Map();
-  let providerCalls = 0;
-  let beneficiaryChecks = 0;
-  const keyOf = ({ userId, operation, idempotencyKey }) => `${userId}:${operation}:${idempotencyKey}`;
+test("disabled payouts can replay an owner-scoped stored record but cannot create one", async t => {
+  const command = { userId: "52", beneficiaryId: "17", amount: "10.00", idempotencyKey: "payout-key-1234" };
+  const stored = {
+    id: "7", request_id: "payout-request-1", amount_paise: "1000", currency: "INR", status: "UNKNOWN", reconciliation_required: 1,
+    idempotency_payload_hash: hashIdempotencyPayload({ operation: "PAYOUT", beneficiaryId: command.beneficiaryId, amountPaise: "1000" }),
+  };
+  const confirmPayoutQuote = t.mock.fn();
   const repository = {
-    async findIdempotentPayout(scope) { return records.get(keyOf(scope)) || null; },
-    async findBeneficiaryForUser({ userId, beneficiaryId }) { return String(userId) === "52" && beneficiaryId === "beneficiary-1" ? { id: beneficiaryId, user_id: userId } : null; },
-    async assertPayoutBeneficiaryEligible() { beneficiaryChecks++; },
-    async persistPayout(transaction) {
-      const key = keyOf({ userId: transaction.user_id, operation: transaction.operation, idempotencyKey: transaction.idempotency_key });
-      if (records.has(key)) return { created: false, transaction: records.get(key) };
-      const stored = { ...transaction, id: 7 };
-      records.set(key, stored);
-      return { created: true, transaction: stored };
-    },
-    async updatePayout(requestId, patch) {
-      const stored = [...records.values()].find((record) => record.request_id === requestId);
-      Object.assign(stored, patch);
-      return stored;
+    confirmPayoutQuote,
+    async findIdempotentPayout(scope) {
+      return scope.userId === command.userId && scope.idempotencyKey === command.idempotencyKey ? stored : null;
     },
   };
-  const provider = { assertConfigured() {}, async initiatePayout({ payout }) { assert.equal(records.size, 1); assert.equal(payout.status, "PENDING"); providerCalls++; return { status: "PENDING", providerReference: "opaque-reference" }; } };
-  const service = createPayoutService({ repository, provider, requestId: () => "payout-request-1" });
-  const command = { userId: "52", beneficiaryId: "beneficiary-1", amount: "10.00", idempotencyKey: "payout-key-1234" };
-  const first = await service.createPayout(command);
-  const replay = await service.createPayout(command);
-  assert.equal(first.status, "PENDING");
-  assert.equal(replay.replayed, true);
-  assert.equal(first.payoutId, replay.payoutId);
-  assert.equal(providerCalls, 1);
-  assert.equal(beneficiaryChecks, 1);
-  await assert.rejects(service.createPayout({ ...command, amount: "11.00" }), { code: "IDEMPOTENCY_KEY_REUSED", statusCode: 409 });
-});
-
-test("payout timeout becomes UNKNOWN and replay does not initiate another provider request", async () => {
-  const records = new Map();
-  let providerCalls = 0;
-  const repository = {
-    async findIdempotentPayout({ idempotencyKey }) { return records.get(idempotencyKey) || null; },
-    async findBeneficiaryForUser() { return { id: "beneficiary-1" }; },
-    async assertPayoutBeneficiaryEligible() {},
-    async persistPayout(transaction) { const stored = { ...transaction, id: 8 }; records.set(transaction.idempotency_key, stored); return { created: true, transaction: stored }; },
-    async updatePayout(requestId, patch) { const stored = [...records.values()].find((record) => record.request_id === requestId); Object.assign(stored, patch); return stored; },
-  };
-  const service = createPayoutService({ repository, provider: { assertConfigured() {}, async initiatePayout() { providerCalls++; throw new Error("timeout details are private"); } } });
-  const command = { userId: "52", beneficiaryId: "beneficiary-1", amount: "10.00", idempotencyKey: "payout-key-1234" };
-  await assert.rejects(service.createPayout(command), { code: "PAYMENT_CAPABILITY_UNAVAILABLE" });
+  const service = createPayoutService({ repository });
   const replay = await service.createPayout(command);
   assert.equal(replay.status, "UNKNOWN");
   assert.equal(replay.reconciliation_required, true);
-  assert.equal(providerCalls, 1);
+  assert.equal(replay.replayed, true);
+  await assert.rejects(service.createPayout({ ...command, amount: "11.00" }), { code: "IDEMPOTENCY_KEY_REUSED", statusCode: 409 });
+  await assert.rejects(service.createPayout({ ...command, userId: "53" }), { code: "NOT_CONFIGURED" });
+  assert.equal(confirmPayoutQuote.mock.callCount(), 0);
 });
 
 test("credit card bill enquiry and payment use owner-scoped persisted snapshots and separate provider methods", async () => {

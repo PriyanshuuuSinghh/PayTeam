@@ -1,0 +1,54 @@
+import { createHash } from "node:crypto";
+import { createDmtNixasoftPayout } from "./dmtNixasoftPayout.js";
+
+function evidenceReference(outcome) {
+  return "nixasoft:" + createHash("sha256").update(JSON.stringify({
+    requestId: outcome.requestId, providerReference: outcome.providerReference, status: outcome.status, utr: outcome.utr || "",
+  })).digest("hex");
+}
+
+export function configuredDmtPayoutProvider(env = process.env, fetchImpl = globalThis.fetch) {
+  if (env.NIXASOFT_DMT_PAYOUT_ENABLED !== "true") return null;
+  return createDmtNixasoftPayout({ token: env.NIXASOFT_DMT_PAYOUT_API_TOKEN,
+    fetchImpl, timeoutMs: Number(env.NIXASOFT_DMT_PAYOUT_TIMEOUT_MS || 15000) });
+}
+
+export async function dispatchDmtPayout(repository, provider, requestId) {
+  if (!provider) throw new Error("DMT payout provider is disabled");
+  const claimed = await repository.claimPayoutDispatch(requestId);
+  if (!claimed) return null;
+  let command;
+  try {
+    command = await repository.getDmtPayoutCommand(requestId);
+    if (!command) throw new Error("DMT payout command is unavailable");
+  }
+  catch {
+    await repository.cancelUndispatchedPayout(requestId);
+    return { requestId, status: "CANCELLED" };
+  }
+  let begun;
+  try { begun = await repository.beginPayoutSubmission(requestId, claimed.leaseToken); }
+  catch {
+    await repository.cancelUndispatchedPayout(requestId);
+    return { requestId, status: "CANCELLED" };
+  }
+  if (!begun) return null;
+  // No retries after the SUBMITTING marker. A crash or transport failure leaves
+  // the reservation held until an authenticated status resolution is available.
+  try {
+    const outcome = await provider.initiate(command);
+    if (outcome.requestId !== requestId) throw new Error("Mismatched provider payout request");
+    if (outcome.status === "SUCCESS" || outcome.status === "FAILED") {
+      await repository.applyVerifiedPayoutOutcome(requestId, { status: outcome.status,
+        evidenceReference: evidenceReference(outcome) });
+    } else if (outcome.status === "PENDING") {
+      await repository.markDmtPayoutPending(requestId, claimed.leaseToken);
+    } else {
+      await repository.markPayoutSubmissionUnknown(requestId, claimed.leaseToken);
+    }
+  } catch {
+    // Do not retry a request whose submission may have reached the provider.
+    await repository.markPayoutSubmissionUnknown(requestId, claimed.leaseToken);
+  }
+  return { requestId };
+}

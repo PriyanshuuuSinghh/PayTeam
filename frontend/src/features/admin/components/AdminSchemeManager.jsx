@@ -11,6 +11,7 @@ import CreateSchemeModal from "../modals/CreateSchemeModal";
 import { readSchemeManager, schemeManagerError, schemeQueryId, writeSchemeManager } from "../services/schemeManagerApi";
 import { affectsSchemeRead, schemeReadKey as resourceKey } from "../services/schemeQueryKeys";
 import SchemeCustomerPanel from "./SchemeCustomerPanel";
+import SchemeServiceStatusDialog from "./SchemeServiceStatusDialog";
 import SkeuomorphicToggle from "./SkeuomorphicToggle";
 import "./schemeManager.css";
 
@@ -77,12 +78,12 @@ function BackButton({ to, state }) {
   const navigate = useNavigate();
   const location = useLocation();
   const content = <>
-    <span className="w-20 translate-x-2 transition-opacity duration-500 group-hover:opacity-0">Back</span>
-    <span aria-hidden="true" className="absolute inset-0 z-10 grid w-1/4 place-items-center bg-primary-foreground/15 transition-all duration-500 group-hover:w-full">
+    <span className="w-full text-center transition-opacity duration-500 group-hover:opacity-0">Back</span>
+    <span aria-hidden="true" className="absolute inset-y-0 left-0 z-10 grid w-9 place-items-center bg-primary-foreground/15 transition-all duration-500 group-hover:w-full">
       <ArrowLeft className="opacity-60" size={16} strokeWidth={2} />
     </span>
   </>;
-  const className = "scheme-button scheme-button--secondary group relative overflow-hidden";
+  const className = "scheme-button scheme-button--secondary group relative w-[132px] overflow-hidden";
 
   return to
     ? <Link to={to} state={state} className={className}>{content}</Link>
@@ -253,14 +254,13 @@ function WorkspaceHeader({ scheme, schemeId, title, subtitle, backTo, schemeServ
   </>;
 }
 
-function ServiceAvailability({ published, catalogueStatus, path, state, name }) {
-  const active = published === 1;
+function ServiceAvailability({ published, catalogueStatus, name, onChange, pending, locked }) {
+  const active = Number(published) === 1;
+  const status = active ? "Active" : "Inactive";
+  const className = `scheme-status scheme-status--${active ? "active" : "inactive"}`;
   return <div className="scheme-availability">
-    <Link to={path} state={{ ...state, openAvailability: true }}
-      className={`scheme-status scheme-status--${active ? "active" : "inactive"}`}
-      aria-haspopup="dialog" aria-label={`${name} published status: ${active ? "Active" : "Inactive"}. Change service availability`}>
-      {active ? "Active" : "Inactive"}
-    </Link>
+    <button type="button" className={className} onClick={onChange} disabled={pending || locked || !onChange}
+      aria-label={`${name}: ${status}. Click to ${active ? "deactivate" : "activate"}`}>{pending ? "Updating…" : status}</button>
     {active && catalogueStatus !== 1 && <small>Catalogue inactive</small>}
   </div>;
 }
@@ -289,6 +289,7 @@ function ServicesPage({ schemeId }) {
   const [params, setParams] = useSearchParams();
   const offset = Math.max(0, Number(params.get("offset")) || 0);
   const prefetch = useSchemePrefetch();
+  const write = useWriteScheme();
   function setOffset(value) {
     const next = new URLSearchParams(params);
     if (value) next.set("offset", String(value)); else next.delete("offset");
@@ -297,9 +298,32 @@ function ServicesPage({ schemeId }) {
   const [adding, setAdding] = useState(false);
   const [AddSchemeServiceModal, setModal] = useState(null);
   const [modalError, setModalError] = useState(false);
+  const [statusDialog, setStatusDialog] = useState(null);
+  const [pendingStatus, setPendingStatus] = useState(null);
+  const [statusError, setStatusError] = useState("");
   const addButton = useRef(null);
+  const statusTrigger = useRef(null);
   const services = useResource(`/${schemeId}/services?limit=${PAGE_SIZE}&offset=${offset}`);
   const scheme = services?.data?.scheme;
+  const draft = services.data?.draft;
+  async function changeStatus(item) {
+    if (pendingStatus || item.statusRevision == null) return;
+    const next = Number(item.liveStatus) === 1 ? 0 : 1;
+    setPendingStatus(item.uuid);
+    setStatusError("");
+    try {
+      const result = await write("PUT", `/${schemeId}/services/${item.uuid}/availability`,
+        { status: next, revision: item.statusRevision });
+      if (result?.uuid !== item.uuid || result.status !== next) throw new Error("Status update could not be confirmed.");
+      toast.success(`${item.name} ${next ? "activated" : "deactivated"}.`);
+    } catch (failure) {
+      setStatusError(schemeManagerError(failure));
+    } finally { setPendingStatus(null); }
+  }
+  function openStatus(event, dialog) {
+    statusTrigger.current = event.currentTarget;
+    setStatusDialog(dialog);
+  }
   function openAddService() {
     setAdding(true);
     if (AddSchemeServiceModal) return;
@@ -330,8 +354,16 @@ function ServicesPage({ schemeId }) {
             onClick={closeAddService}>Close</button></div>
         </div>
       </FormDialog>)}
+    {statusDialog && <SchemeServiceStatusDialog schemeId={schemeId} dialog={statusDialog}
+      close={() => setStatusDialog(null)} returnFocusRef={statusTrigger} />}
+    {statusError && <p role="alert" className="scheme-feedback scheme-feedback--error">{statusError}</p>}
     <PageState resource={services} empty="No services added. Add an available company service to this scheme.">{({ items, pagination }) =>
       <section className="scheme-manager__surface">
+        {draft && <div className="flex flex-wrap items-center justify-end gap-2 p-3">
+          <span className="scheme-manager__muted text-sm">Pricing draft {draft.versionNumber}</span>
+          <button type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
+            onClick={event => openStatus(event, { versionId: draft.id })}>Review and Publish Pricing</button>
+        </div>}
         <div className="scheme-table-wrap"><table className="scheme-table scheme-table--services">
           <thead><tr><th>Service UUID</th><th>Service Name</th><th>Status</th><th>Configure</th></tr></thead>
           <tbody>{items.map(item => {
@@ -340,8 +372,11 @@ function ServicesPage({ schemeId }) {
             return <tr key={item.uuid}>
             <td><CopyUuid uuid={item.uuid} /></td>
             <td className="scheme-table__name">{item.name}</td>
-            <td><ServiceAvailability published={item.publishedStatus} catalogueStatus={item.catalogueStatus}
-              path={path} state={navigation} name={item.name} /></td>
+            <td><ServiceAvailability published={item.liveStatus}
+              catalogueStatus={item.catalogueStatus} name={item.name} pending={pendingStatus === item.uuid}
+              locked={pendingStatus !== null}
+              onChange={item.statusRevision == null || item.liveStatus == null ? undefined :
+                () => void changeStatus(item)} /></td>
             <td><Link className="scheme-button scheme-button--primary" to={path} state={navigation}
               {...prefetch(serviceApiPath(schemeId, item.uuid))}>Configure</Link></td>
           </tr>; })}</tbody>

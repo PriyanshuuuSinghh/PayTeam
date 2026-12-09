@@ -139,7 +139,7 @@ test("production startup guard rejects persisted development-only PAN mock recor
   assert.deepEqual(capturedParams, [
     "idto_digilocker_v1_provider_trust",
     "idto_digilocker_v1_dev_unverified",
-    "idto_pan_detailed_v2_mock",
+    "idto_pan_lite_mock",
   ]);
 });
 

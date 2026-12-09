@@ -7,11 +7,11 @@ import {
   Camera,
   Send,
   ChevronRight,
-  ChevronLeft,
   RefreshCw,
   Smartphone,
   FileSignature,
   Loader2,
+  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { parseApiError } from "../../utils/errorHandler";
@@ -191,6 +191,9 @@ export function KycVerificationPage() {
     fullName: storedUser?.name || "",
     phone: storedUser?.mobile?.replace(/^\+91/, "") || "",
     email: storedUser?.email || "",
+    panNumber: "",
+    panHolderName: "",
+    panDob: "",
     businessType: "Sole Proprietorship",
     shopAddress: storedUser?.address || "",
     address: storedUser?.address || "",
@@ -264,7 +267,6 @@ export function KycVerificationPage() {
       ...(finalName
         ? {
             fullName: finalName,
-            panName: finalName.toUpperCase(),
           }
         : {}),
       aadhaarNumber: last4 || "",
@@ -802,13 +804,25 @@ export function KycVerificationPage() {
     setPanLoading(true);
     setPanError("");
     try {
-      const { data } = await verifyPanDetails({ panNumber, consent: true, consentVersion: capabilities.consentVersion });
+      const panHolderName = String(formData.panHolderName || "").trim().replace(/\s+/g, " ");
+      const panDob = String(formData.panDob || "").trim();
+      if (!panHolderName || !panDob) {
+        setPanError("Enter the name and date of birth exactly as registered on PAN.");
+        return;
+      }
+      const { data } = await verifyPanDetails({
+        panNumber,
+        name: panHolderName,
+        dob: panDob,
+        consent: true,
+        consentVersion: capabilities.consentVersion,
+      });
       if (data?.status !== "verified" || data.developmentOnly === true) throw new Error("Real PAN verification was not confirmed");
       const status = await getKycStatus();
       if (!status?.data?.completedSteps?.includes(3)) throw new Error("PAN completion was not confirmed by the backend");
       setPanVerified(true);
       setCompletedSteps(prev => Array.from(new Set([...prev, 3])));
-      setFormData(prev => ({ ...prev, panNumber: "", panMasked: data.maskedIdentifier || "", panName: data.verifiedName || "" }));
+      setFormData(prev => ({ ...prev, panNumber: "", panHolderName: "", panDob: "", panMasked: data.maskedIdentifier || "", panName: data.verifiedName || "" }));
       toast.success("PAN verification confirmed.");
     } catch (error) {
       setPanError(parseApiError(error).message || "PAN verification failed.");
@@ -1067,17 +1081,6 @@ export function KycVerificationPage() {
     // No client-only completion fallback. The backend must confirm every step.
   };
 
-  const handlePrevStep = () => {
-    if (bankRequestRef.current || panLoading) return;
-    if (isRestartFlow && currentStep <= 5) {
-      toast.info("Steps 1–4 remain verified. Restart continues at Step 5.");
-      return;
-    }
-    if (currentStep > 1) {
-      setCurrentStep((prev) => prev - 1);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
 
   const handleSelectStep = (stepId) => {
     if (bankRequestRef.current || panLoading) return;
@@ -1192,21 +1195,38 @@ export function KycVerificationPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
-      <header className="pk-page-head"><div><span className="pk-eyebrow">PAYTEAM / IDENTITY</span><h1>Complete your KYC</h1><p>Complete all seven steps for review. Payment access remains locked until approval and eligibility checks.{capabilities.aadhaar && " Live-provider testing is enabled."}</p></div><span className="pk-status-chip">{completedSteps.length} / 7 completed</span></header>
+    <div className="pk-kyc-page min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
+      <header className="pk-page-head">
+        <div className="pk-page-head-copy">
+          <span className="pk-page-head-icon" aria-hidden="true"><ShieldCheck size={28}/></span>
+          <div>
+            <h1>Complete your KYC</h1>
+            <p>Verify your identity to activate payment services on PayTeam.</p>
+            
+          </div>
+        </div>
+        <span className="pk-status-chip">
+          <svg className="pk-status-ring" viewBox="0 0 24 24" fill="none" strokeWidth="3" aria-hidden="true">
+            <circle className="pk-status-ring-track" cx="12" cy="12" r="9"/>
+            <circle className="pk-status-ring-value" cx="12" cy="12" r="9" pathLength="7"
+              strokeDasharray={`${completedSteps.length} 7`} transform="rotate(-90 12 12)"/>
+          </svg>
+          {completedSteps.length} / 7 completed
+        </span>
+      </header>
+      <KycStepper
+        steps={steps}
+        currentStep={currentStep}
+        completedSteps={completedSteps}
+        onSelectStep={handleSelectStep}
+        lockedBeforeStep={isRestartFlow ? 5 : 1}
+        isSubmitted={isSubmitted}
+      />
 
-      <div className="pk-layout">
-        {/* Stepper Progress */}
-        <KycStepper
-          steps={steps}
-          currentStep={currentStep}
-          completedSteps={completedSteps}
-          onSelectStep={handleSelectStep}
-          lockedBeforeStep={isRestartFlow ? 5 : 1}
-          isSubmitted={isSubmitted}
-        />
+      <section className="pk-main-column">
 
-        {/* Form Card Container */}
+        <div className="pk-layout">
+          {/* Form Card Container */}
         <div className="pk-panel pk-form-card">
           {/* Card Sub-header */}
           {currentStep !== 5 && currentStep !== 6 && (
@@ -1250,11 +1270,6 @@ export function KycVerificationPage() {
                 onVerify={handleVerifyStep1Otp}
                 isVerifying={isVerifyingStep1Otp}
                 error={step1OtpError}
-                onBack={() => {
-                  setStep1OtpPhase(false);
-                  setStep1OtpError("");
-                  setStep1OtpValue(["", "", "", "", "", ""]);
-                }}
               />
             )}
 
@@ -1330,8 +1345,7 @@ export function KycVerificationPage() {
                   formData={formData}
                   onFileUpload={handleFileUpload}
                   onNext={handleNextStep}
-                  onPrev={isRestartFlow ? undefined : handlePrevStep}
-                  isSavingStep={isSavingStep}
+                    isSavingStep={isSavingStep}
                   uploadStates={uploadStates}
                 />
               </Suspense>
@@ -1364,17 +1378,7 @@ export function KycVerificationPage() {
           {/* Stepper Footer Controls */}
           {!isSubmitted && currentStep !== 5 && currentStep !== 6 && !step1OtpPhase && (
             <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200 flex items-center justify-between">
-              <button
-                type="button"
-                onClick={handlePrevStep}
-                disabled={currentStep === 1 || isSavingStep || panLoading}
-                className="flex items-center space-x-2 text-xs font-medium text-slate-700 hover:text-slate-900 px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-white disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer shadow-xs"
-              >
-                <ChevronLeft className="w-4 h-4" />
-                <span>Previous Step</span>
-              </button>
-
-              <div className="flex items-center space-x-3">
+              <div className="flex items-center justify-end space-x-3">
                 {currentStep < 7 ? (
                   <button
                     type="button"
@@ -1425,7 +1429,8 @@ export function KycVerificationPage() {
             Verification progress is confirmed by the server. Payment services remain subject to approval and eligibility.
           </span>
         </div>
-      </div>
+       </div>
+      </section>
     </div>
   );
 }

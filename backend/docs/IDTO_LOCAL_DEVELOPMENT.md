@@ -37,8 +37,10 @@ IDTO_PROVIDER_MODE=idto
 IDTO_BASE_URL=https://prod.idto.ai
 IDTO_CLIENT_ID=<configured locally>
 IDTO_API_KEY=<configured locally>
-IDTO_REDIRECT_URL=<registered HTTPS callback ending in /api/kyc/digilocker/callback>
+PUBLIC_BACKEND_URL=<public HTTPS origin of the deployed backend>
 ```
+
+`PUBLIC_BACKEND_URL` must be the stable, externally reachable HTTPS origin of the backend deployment. The callback URL supplied to IDTO is derived as `<PUBLIC_BACKEND_URL>/api/kyc/digilocker/callback`; only the configured origin changes between environments. Do not use localhost, a personal IP address or a temporary tunnel URL for live IDTO. The callback route and method remain unchanged.
 
 The identity-data encryption key is required for Aadhaar payload persistence:
 
