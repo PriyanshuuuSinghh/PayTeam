@@ -304,47 +304,47 @@
   opacity: 1 !important;
   cursor: not-allowed;
 }
-
-/* Keep the admin header and sidebar visually connected as one glass surface. */
-/* Unified glass surface for admin header and sidebar */
+/* Admin header + sidebar are one continuous glass surface.
+   Override the shared .gw-header treatment from workspace.css, which otherwise
+   adds a separate rounded panel and header-only highlight. */
 .gw.gw-admin-shell > .gw-header,
 .gw.gw-admin-shell > .gw-sidebar {
   background:
-    radial-gradient(ellipse at 18% 0%, rgba(255,255,255,.38), transparent 102%),
-    linear-gradient(145deg, rgba(224,238,255,.76), rgba(166,198,239,.62));
-  border-color: rgba(255,255,255,.72);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.82);
-  -webkit-backdrop-filter: blur(18px) saturate(1.22);
-  backdrop-filter: blur(18px) saturate(1.22);
+    radial-gradient(ellipse at 18% 0%, rgba(255,255,255,.42), transparent 65%),
+    linear-gradient(145deg, rgba(205,225,253,.78), rgba(151,184,230,.72)) !important;
+  border-color: rgba(255,255,255,.78) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  backdrop-filter: blur(20px) saturate(1.3);
 }
 
+/* Remove the header's independent card silhouette and join it to the sidebar. */
 .gw.gw-admin-shell > .gw-header {
-  border-bottom: 1px solid rgba(255,255,255,.48);
+  border: 0 !important;
+  border-radius: 0 !important;
+  border-bottom: 0 !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85) !important;
+}
+
+.gw.gw-admin-shell > .gw-header::before {
+  content: none !important;
 }
 
 .gw.gw-admin-shell > .gw-sidebar {
-  border-top: 0;
-  border-right: 1px solid rgba(255,255,255,.72);
+  border-top: 0 !important;
+  border-right: 1px solid rgba(255,255,255,.78) !important;
+  border-radius: 0 !important;
 }
 
-/* Final shared surface: admin header and sidebar */
-.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass))
-  > .gw-header,
-.gw.gw-admin-shell:not(:has(> .gw-main > .gw-overview > .payteam-admin-glass))
-  > .gw-sidebar {
+/* Keep the connected surface coherent in dark mode as well. */
+.gw.gw-admin-shell[data-theme="dark"] > .gw-header,
+.gw.gw-admin-shell[data-theme="dark"] > .gw-sidebar {
   background:
-    radial-gradient(
-      ellipse at 18% 0%,
-      rgba(255,255,255,.42),
-      transparent 65%
-    ),
-    linear-gradient(
-      145deg,
-      rgba(205,225,253,.78),
-      rgba(151,184,230,.72)
-    ) !important;
-  border-color: rgba(255,255,255,.78);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.85);
-  backdrop-filter: blur(20px) saturate(1.3);
-  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+    radial-gradient(ellipse at 18% 0%, rgba(218,234,255,.13), transparent 65%),
+    linear-gradient(145deg, rgba(35,54,80,.88), rgba(24,39,61,.88)) !important;
+  border-color: rgba(218,234,255,.22) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.13) !important;
+}
+.gw.gw-admin-shell[data-theme="dark"] > .gw-sidebar {
+  border-right-color: rgba(218,234,255,.22) !important;
 }
