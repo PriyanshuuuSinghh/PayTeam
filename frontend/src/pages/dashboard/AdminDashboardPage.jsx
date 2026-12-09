@@ -48,6 +48,7 @@ export default function AdminDashboardPage() {
 
     // Actions
     handleOnboardAgent,
+    handleToggleUserStatus,
     handleExportCSV,
   } = useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: searchParams.get('search') || '', status: searchParams.get('status') || 'All', page: requestedPage });
 
@@ -123,6 +124,7 @@ export default function AdminDashboardPage() {
               setStatusFilter={(value) => filter('status', value)}
               filteredMembers={lastUserLoad?.roleId !== directoryKey ? [] : defaultDirectory ? filteredMembers.filter(member => Number(member.role_id) === 2) : directoryKey ? filteredMembers : []}
               handleExportCSV={handleExportCSV}
+              onToggleUserStatus={handleToggleUserStatus}
               onRefresh={loadUsers}
               isRefreshing={isRefreshingUsers}
               isLoadingUsers={(defaultDirectory || Boolean(directoryKey)) && isLoadingUsers}

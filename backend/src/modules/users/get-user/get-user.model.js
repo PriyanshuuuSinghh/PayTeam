@@ -30,6 +30,7 @@ const USER_PROJECTION = `
   JOIN roles r ON r.id = u.role_id
   LEFT JOIN companies c ON c.id = u.company_id
   LEFT JOIN users p ON p.id = u.parent_id
+  LEFT JOIN user_wallets w ON w.user_id = u.id
   LEFT JOIN kyc_cases k ON k.user_id = u.id
 `;
 

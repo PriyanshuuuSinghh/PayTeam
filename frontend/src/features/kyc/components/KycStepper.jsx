@@ -1,11 +1,12 @@
 import { Check, Lock } from "lucide-react";
 
-export function KycStepper({ steps, currentStep, completedSteps = [], onSelectStep, lockedBeforeStep = 1, isSubmitted }) {
+export function KycStepper({ title = "Complete your KYC", steps, currentStep, completedSteps = [], onSelectStep, lockedBeforeStep = 1, isSubmitted }) {
   const completedCount = steps.filter((step) => completedSteps.includes(step.id)).length;
   const progress = steps.length ? Math.round((completedCount / steps.length) * 100) : 0;
 
   return (
     <aside className="pk-panel pk-stepper" aria-label="KYC verification steps">
+      <h1 className="pk-stepper-title">{title}</h1>
       <div className="pk-progress-head">
         <h2>Verification progress</h2>
         <div className="pk-progress-summary">

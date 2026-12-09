@@ -11,7 +11,6 @@ import {
   Smartphone,
   FileSignature,
   Loader2,
-  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { parseApiError } from "../../utils/errorHandler";
@@ -1196,17 +1195,8 @@ export function KycVerificationPage() {
 
   return (
     <div className="pk-kyc-page min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
-      <header className="pk-page-head">
-        <div className="pk-page-head-copy">
-          <span className="pk-page-head-icon" aria-hidden="true"><ShieldCheck size={28}/></span>
-          <div>
-            <h1>Complete your KYC</h1>
-            <p>Verify your identity to activate payment services on PayTeam.</p>
-            
-          </div>
-        </div>
-      </header>
       <KycStepper
+        title="Complete your KYC"
         steps={steps}
         currentStep={currentStep}
         completedSteps={completedSteps}
