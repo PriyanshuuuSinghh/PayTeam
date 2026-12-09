@@ -250,14 +250,20 @@ async function findAllUsersPaginated(options = {}) {
 }
 
 async function findUserById(userId) {
+  const adminProfileProjection = USER_PROJECTION.replace(
+    "u.updated_at",
+    "u.updated_at, u.last_login_at, w.mainbalance AS main_wallet_balance",
+  );
   const [rows] = await pool.execute(
-    `${USER_PROJECTION}
+    `${adminProfileProjection}
      WHERE u.id = ?
      LIMIT 1`,
     [userId],
   );
 
-  return formatUserRow(rows[0]);
+  const user = formatUserRow(rows[0]);
+  if (user?.kyc && rows[0]?.kyc_case_id) user.kyc.case_id = rows[0].kyc_case_id;
+  return user;
 }
 
 // Get children created by a parent.
