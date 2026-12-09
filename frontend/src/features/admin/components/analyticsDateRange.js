@@ -1,5 +1,8 @@
 const todayInIndia = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" });
 const dayMs = 86_400_000;
+const analyticsTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true,
+});
 
 export function analyticsToday(now = new Date()) {
   return todayInIndia.format(now);
@@ -13,13 +16,30 @@ const dateWithoutYear = new Intl.DateTimeFormat("en-GB", {
 });
 
 export function formatAnalyticsPeriod(range) {
-  if (!range) return "Last 7 days";
   const { startDate, endDate } = range;
   const first = new Date(`${startDate}T00:00:00Z`);
   const last = new Date(`${endDate}T00:00:00Z`);
   if (startDate === endDate) return dateWithYear.format(last);
   const startFormatter = startDate.slice(0, 4) === endDate.slice(0, 4) ? dateWithoutYear : dateWithYear;
   return `${startFormatter.format(first)} – ${dateWithYear.format(last)}`;
+}
+
+export function formatToday(date) {
+  return `Today · ${dateWithoutYear.format(new Date(`${date}T00:00:00Z`))} · IST`;
+}
+
+export function formatAnalyticsTime(iso) {
+  return analyticsTime.format(new Date(iso)).toUpperCase();
+}
+
+export function readAnalyticsRange(params, today) {
+  if (!params.has("startDate") && !params.has("endDate")) return undefined;
+  const range = { startDate: params.get("startDate"), endDate: params.get("endDate") };
+  return analyticsRangeError(range, today) ? undefined : range;
+}
+
+export function unresolvedFilters({ window, asOf }, page = 1) {
+  return { startDate: window.startDate, endDate: window.endDate, asOf, page };
 }
 
 export function analyticsRangeError({ startDate, endDate }, today = analyticsToday()) {

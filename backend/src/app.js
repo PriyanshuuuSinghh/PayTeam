@@ -9,7 +9,10 @@ import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
-import { createSilverPg5Router } from "./modules/payments/silver-pg/silverPg5.routes.js";
+import { createSilverPg5Router } from "./modules/payments/shared/payin.routes.js";
+import { createPg1CallbackRouter } from "./modules/payments/pg1/pg1.callback.routes.js";
+import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
+import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
@@ -43,14 +46,18 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);
+app.use("/api/dmt", createDmtCustomerRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
 // Explicit opt-in. Provider initiation has its own separate readiness checks.
-if (process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true") {
+// Callback receipt is an untrusted notification, never proof of payment.
+// The configured endpoint is independent of customer JWT and new checkout.
+app.use("/api/payments/callbacks", createPg1CallbackRouter());
+// Explicit opt-in. Provider initiation has its own separate readiness checks.
+if (payinRoutesEnabled()) {
   app.use("/api/payments", createSilverPg5Router());
 }
-// No public PG callback until its transport, authentication and retry contract is confirmed.
 
 app.use(notFound);
 app.use(errorHandler);

@@ -1,4 +1,7 @@
+import { effectiveServiceStatusSql } from "./serviceAvailability.js";
 import pool from "../../config/db.js";
+import ApiError from "../../utils/ApiError.js";
+import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
 const JOIN_OPERATORS = `
@@ -16,7 +19,7 @@ const CONFIGURATION_OPERATOR_PREFIX = "CFG_";
 const CONFIGURABLE = `(service.status = 1 AND (op.status = 1 OR
   (mapping.status = 0 AND LEFT(op.code, ${CONFIGURATION_OPERATOR_PREFIX.length}) = '${CONFIGURATION_OPERATOR_PREFIX}')))`;
 
-async function listOperators(versionId, serviceId, { connection = pool, catalogueOnly = false } = {}) {
+async function listOperators(versionId, serviceId, { connection = pool, catalogueOnly = false, lock = false } = {}) {
   const from = catalogueOnly ? `
     FROM services AS service
     JOIN service_operators AS mapping ON mapping.service_id = service.id
@@ -33,9 +36,10 @@ async function listOperators(versionId, serviceId, { connection = pool, catalogu
            pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${from}
     ORDER BY ${catalogueOnly ? "approved DESC," : ""} mapping.display_order, mapping.id
+    ${lock ? "FOR SHARE" : ""}
   `, [versionId, serviceId]);
   return rows.map(({ charge, cashback, commission, instantCharge, coinsMultiplier, configurable, ...row }) => ({
-    ...row, approved: row.approved === 1,
+    ...row, approved: Number(row.approved) === 1,
     ...(catalogueOnly ? { configurable: configurable === 1 } : {}),
     pricing: charge === null ? null : { charge, cashback, commission: commission ?? { type: "disabled" }, instantCharge,
       coinsMultiplier: coinsMultiplier ?? "0.0000" },
@@ -70,6 +74,32 @@ async function addInactiveMapping(connection, serviceId, operatorId) {
   return true;
 }
 
+// Caller holds the master service row lock. Stage only known standard methods;
+ // neither existing prices nor active mappings are changed.
+async function prepareStandardPayinMappings(connection, serviceId) {
+  const types = { UPI: "TRANSFER_CHANNEL", VISA: "CARD_NETWORK", RUPAY: "CARD_NETWORK",
+    MASTERCARD: "CARD_NETWORK", CORPORATE: "PAYMENT_METHOD" };
+  const [rows] = await connection.execute(
+    "SELECT CAST(id AS CHAR) AS id, code, status, operator_type AS operatorType FROM operators WHERE code IN (?, ?, ?, ?, ?) ORDER BY id FOR UPDATE",
+    PAYIN_OPERATOR_CODES);
+  const byCode = new Map(rows.map(row => [row.code, row]));
+  if (!byCode.has("CORPORATE")) {
+    const [conflicts] = await connection.execute("SELECT code FROM operators WHERE name = ? FOR UPDATE", ["Corporate"]);
+    if (conflicts.length) throw new ApiError(409, "Corporate master operator requires developer review");
+    const [inserted] = await connection.execute("INSERT INTO operators (code, name, operator_type, status) VALUES (?, ?, ?, 1)",
+      ["CORPORATE", "Corporate", types.CORPORATE]);
+    byCode.set("CORPORATE", { id: String(inserted.insertId), status: 1, operatorType: types.CORPORATE });
+  }
+  if (PAYIN_OPERATOR_CODES.some(code => Number(byCode.get(code)?.status) !== 1 || byCode.get(code)?.operatorType !== types[code])) {
+    throw new ApiError(409, "Standard payment operator configuration requires developer review");
+  }
+  const added = [];
+  for (const code of PAYIN_OPERATOR_CODES) {
+    if (await addInactiveMapping(connection, serviceId, byCode.get(code).id)) added.push(code);
+  }
+  return added;
+}
+
 // Called only for Silver 5 operators explicitly mapped to a confirmed provider method.
 async function approvePg5Mapping(connection, serviceId, operatorId) {
   const [[operator]] = await connection.execute(`SELECT operator_type, status FROM operators WHERE id = ${ID} FOR UPDATE`, [operatorId]);
@@ -82,7 +112,7 @@ async function approvePg5Mapping(connection, serviceId, operatorId) {
 
 async function findOperator(connection, versionId, serviceId, operatorId) {
   const [[row]] = await connection.execute(`
-    SELECT ${APPROVED} AS approved, pricing.charge, pricing.cashback, pricing.commission,
+    SELECT service.code AS serviceCode, op.code, ${APPROVED} AS approved, pricing.charge, pricing.cashback, pricing.commission,
       pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${JOIN_OPERATORS}
     WHERE link.scheme_version_id = ${ID} AND link.service_id = ${ID} AND op.id = ${ID}
@@ -109,8 +139,9 @@ async function clonePricing(connection, sourceVersionId, targetVersionId) {
   await connection.execute(`
     INSERT INTO scheme_operator_pricing
       (scheme_version_id, service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier)
-    SELECT ${ID}, service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier
-    FROM scheme_operator_pricing WHERE scheme_version_id = ${ID}
+    SELECT ${ID}, p.service_id, p.operator_id, p.charge, p.cashback, p.commission, p.instant_charge, p.coins_multiplier
+    FROM scheme_operator_pricing p JOIN services svc ON svc.id = p.service_id
+    WHERE p.scheme_version_id = ${ID} AND svc.code <> 'ACCOUNT_VERIFY'
   `, [targetVersionId, sourceVersionId]);
 }
 
@@ -120,7 +151,9 @@ async function publicationRows(connection, versionId) {
       op.code AS operatorCode, ${APPROVED} AS approved, pricing.charge, pricing.cashback,
       pricing.commission, pricing.instant_charge AS instantCharge, pricing.coins_multiplier AS coinsMultiplier
     ${JOIN_OPERATORS}
-    WHERE link.scheme_version_id = ${ID} AND link.status = 1
+    JOIN scheme_versions version ON version.id=link.scheme_version_id
+    LEFT JOIN scheme_service_availability live ON live.scheme_id=version.scheme_id AND live.service_id=link.service_id
+    WHERE link.scheme_version_id = ${ID} AND (link.status = 1 OR (${effectiveServiceStatusSql("service", "link", "live")}) = 1) AND service.code <> 'ACCOUNT_VERIFY'
     ORDER BY service.display_order, link.service_id, mapping.display_order, mapping.id
     FOR SHARE
   `, [versionId]);
@@ -155,5 +188,5 @@ async function publishVersion(connection, schemeId, versionId, actor) {
 }
 
 export { CONFIGURATION_OPERATOR_PREFIX };
-export default { listOperators, findOperatorsByName, ensureConfigurationOperator, addInactiveMapping, approvePg5Mapping, findOperator, savePricing, clonePricing,
+export default { listOperators, findOperatorsByName, ensureConfigurationOperator, addInactiveMapping, prepareStandardPayinMappings, approvePg5Mapping, findOperator, savePricing, clonePricing,
   publicationRows, versionConfiguration, publishVersion };

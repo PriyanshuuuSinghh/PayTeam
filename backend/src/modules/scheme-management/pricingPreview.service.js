@@ -1,3 +1,4 @@
+import { effectiveServiceStatusSql } from "./serviceAvailability.js";
 import { randomUUID } from "node:crypto";
 import ApiError from "../../utils/ApiError.js";
 import { parsePaise } from "../payments/money.js";
@@ -6,6 +7,7 @@ import { parseId } from "./schemeManagement.validator.js";
 import { resolveCustomerScheme } from "./schemeResolution.js";
 import { parsePricing } from "./schemePricing.validator.js";
 import { calculatePricing } from "./pricingEngine.js";
+import { serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 import { findPublishedPricing, insertQuote, findQuote, acceptQuote } from "./pricingQuote.model.js";
 
 function parseInput(body, admin) {
@@ -39,6 +41,14 @@ async function snapshotFor(connection, customerId, { serviceId, operatorId, amou
   const row = await findPublishedPricing(connection, scheme.id, serviceId, operatorId);
   if (!row) throw unavailable("The effective scheme has no unambiguous published pricing version");
   if (row.approved !== 1 || row.configured !== 1) throw unavailable("The service or operator is unavailable in the effective version");
+  // A prepared Premium 3 scheme must not issue customer quotes while the
+  // actual gateway is unavailable. Admin previews remain available.
+  if (!includeCommission && verifiedGatewayCode(row.serviceCode) === "PREMIUM_PG_3") {
+    const gateway = await model.findPaymentGateway(connection, "PREMIUM_PG_3");
+    if (serviceIntegration(row.serviceCode, gateway).status !== "configured") {
+      throw unavailable("The payment gateway is unavailable");
+    }
+  }
   let configuration;
   try {
     configuration = parsePricing({ charge: row.charge, cashback: row.cashback,
@@ -89,6 +99,12 @@ function acceptPricingQuote(rawId, customerId) {
     const quote = await findQuote(id, customerId, connection, true);
     if (!quote) throw new ApiError(404, "Pricing quote not found");
     if (quote.status === "accepted") return quote;
+    const [[available]] = await connection.execute(`SELECT 1 FROM pricing_quotes q
+      JOIN scheme_services link ON link.scheme_version_id=q.scheme_version_id AND link.service_id=q.service_id
+      JOIN services service ON service.id=link.service_id
+      LEFT JOIN scheme_service_availability live ON live.scheme_id=q.scheme_id AND live.service_id=q.service_id
+      WHERE q.id=? AND (${effectiveServiceStatusSql("service", "link", "live")})=1 FOR SHARE`, [id]);
+    if (!available) throw unavailable("This service is inactive for the effective scheme");
     if (quote.status === "expired" || !(await acceptQuote(connection, id))) {
       throw new ApiError(410, "Pricing quote expired", "PRICING_QUOTE_EXPIRED");
     }

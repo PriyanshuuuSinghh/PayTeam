@@ -145,6 +145,23 @@
   color: #245ed0;
 }
 
+.gw-admin-shell[data-theme="light"] .payteam-admin-glass {
+  --glass-rim: var(--payteam-panel-rim);
+  --glass-silver: var(--payteam-panel);
+  background: transparent;
+}
+
+.gw-admin-shell[data-theme="light"] :is(.payteam-admin-glass .admin-glass-section, .admin-glass-workview .admin-glass-card) {
+  background: var(--payteam-panel);
+  border-color: var(--payteam-panel-rim);
+  box-shadow: var(--payteam-panel-shadow);
+}
+
+.gw-admin-shell[data-theme="light"] .admin-glass-workview :is(.admin-glass-workview-toolbar, thead) {
+  background: var(--payteam-raised);
+  border-color: var(--payteam-panel-rim);
+}
+
 .admin-glass-menu {
   background: linear-gradient(150deg, #fff, #edf2fa);
   box-shadow: inset 0 0 0 1px #fff, 0 5px 13px rgb(32 32 32 / 18%);
@@ -180,7 +197,7 @@
 }
 
 .payteam-admin-glass :is(.admin-glass-workview, .admin-glass-modal) :is(input, select, textarea):focus-visible {
-  outline: 2px solid #5496ef;
+  outline: 2px solid var(--payteam-focus);
   outline-offset: 1px;
 }
 
@@ -192,36 +209,36 @@
 /* Admin dialogs and tooltips may be portalled outside the workspace. */
 :is(.gw-admin-shell[data-theme="dark"], body:has(.gw-admin-shell[data-theme="dark"]) :is([data-slot="dialog-content"], .admin-glass-tooltip)) {
   color-scheme: dark;
-  --admin-text: #f1f5fb;
-  --admin-muted: #b8c6d8;
-  --admin-link: #a5caff;
-  --admin-field: #252f3f;
-  --admin-surface: #354154;
-  --admin-hover: #435168;
-  --admin-line: #596a83;
-  --admin-rim: rgb(196 215 244 / 26%);
+  --admin-text: var(--payteam-text);
+  --admin-muted: var(--payteam-muted);
+  --admin-link: var(--payteam-link);
+  --admin-field: var(--payteam-field);
+  --admin-surface: var(--payteam-surface);
+  --admin-hover: var(--payteam-selection);
+  --admin-line: var(--payteam-line);
+  --admin-rim: var(--payteam-border);
   --admin-reflection: inset 0 1px rgb(206 222 248 / 16%);
   --admin-shadow: 0 3px 10px rgb(12 18 28 / 28%);
   --admin-glass: linear-gradient(145deg, rgb(72 85 108 / 92%), rgb(46 57 75 / 90%));
   --admin-section: linear-gradient(150deg, rgb(58 70 90 / 94%), rgb(40 50 66 / 92%));
   --admin-control: linear-gradient(150deg, #495970, #374459);
   --admin-fill: linear-gradient(180deg, #92bbff, #5688df);
-  --admin-success: #95e5bd;
-  --admin-warning: #ffd58a;
-  --admin-danger: #ffb0bc;
+  --admin-success: var(--payteam-success);
+  --admin-warning: var(--payteam-pending);
+  --admin-danger: var(--payteam-error);
   --admin-violet: #d7bcff;
-  --admin-success-bg: #24483d;
-  --admin-warning-bg: #4c402d;
-  --admin-danger-bg: #513740;
+  --admin-success-bg: var(--payteam-success-bg);
+  --admin-warning-bg: var(--payteam-pending-bg);
+  --admin-danger-bg: var(--payteam-error-bg);
   --admin-violet-bg: #403754;
 
   --foreground: var(--admin-text);
-  --background: var(--admin-field);
+  --background: var(--payteam-page);
   --card: var(--admin-surface);
   --card-foreground: var(--admin-text);
   --popover: var(--admin-surface);
   --popover-foreground: var(--admin-text);
-  --primary: #2e61aa;
+  --primary: var(--payteam-action);
   --primary-foreground: #fff;
   --secondary: var(--admin-surface);
   --secondary-foreground: var(--admin-text);
@@ -231,7 +248,7 @@
   --accent-foreground: var(--admin-text);
   --border: var(--admin-rim);
   --input: var(--admin-line);
-  --ring: var(--admin-link);
+  --ring: var(--payteam-focus);
   --destructive: var(--admin-danger);
 
   --color-slate-50: var(--admin-field);
@@ -298,7 +315,7 @@
   border-color: var(--admin-rim);
   box-shadow: none;
 }
-.gw-admin-shell[data-theme="dark"] :is([data-slot="card"], .admin-glass-card, .admin-glass-inset, .admin-glass-tile:not(.admin-glass-wallet), .admin-glass-menu) {
+.gw-admin-shell[data-theme="dark"] :is(.admin-glass-card, .admin-glass-inset, .admin-glass-tile:not(.admin-glass-wallet), .admin-glass-menu) {
   background: var(--admin-glass);
   border-color: var(--admin-rim);
   box-shadow: var(--admin-reflection), var(--admin-shadow);

@@ -1,0 +1,5541 @@
+{
+  "schemaVersion": 1,
+  "counts": {
+    "source": 1119,
+    "selectable": 1106,
+    "inactive": 0,
+    "unusableIfsc": 13
+  },
+  "banks": [
+    {
+      "id": "1099",
+      "name": "? THE NABAPALLI CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTNPCB"
+    },
+    {
+      "id": "56",
+      "name": "510 ARMY BASE W/S CREDIT COOP PRIMARY BANK LTD",
+      "ifsc": "ICIC00ABWCC"
+    },
+    {
+      "id": "3",
+      "name": "AB BANK LIMITED",
+      "ifsc": "HDFC0CABBLM"
+    },
+    {
+      "id": "7",
+      "name": "ABHINANDAN URBAN COOP BANK AMRAVATI",
+      "ifsc": "HDFC0CMAN01"
+    },
+    {
+      "id": "5",
+      "name": "ABHYUDAYA CO OPERATIVE BANK",
+      "ifsc": "ABHY0065001"
+    },
+    {
+      "id": "10",
+      "name": "ACE COOPERATIVE BANK LTD",
+      "ifsc": "IBKL0100ACB"
+    },
+    {
+      "id": "54",
+      "name": "ADARNIYA P.D. PATILSAHEB SAHAKARI BANK LTD.",
+      "ifsc": "HDFC0CPDPBK"
+    },
+    {
+      "id": "9",
+      "name": "ADARSH CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CADARS"
+    },
+    {
+      "id": "784",
+      "name": "ADV.SHAMRAOJI SHINDE SATYASHODHAK BANK LTD",
+      "ifsc": "YESB0SATYA0"
+    },
+    {
+      "id": "20",
+      "name": "AGRA DISTRICT CO OPERATIVE BANK LTD",
+      "ifsc": "ICIC00AGDCB"
+    },
+    {
+      "id": "21",
+      "name": "AGROHA COOPERATIVE URBAN BANK LTD",
+      "ifsc": "KKBK0ACUB01"
+    },
+    {
+      "id": "1111",
+      "name": "AGS EMPLOYEES CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CAGSBK"
+    },
+    {
+      "id": "25",
+      "name": "AHILYADEVI URBAN COOPERATIVE BANK LIMITED SOLAPUR",
+      "ifsc": "IBKL0478ADC"
+    },
+    {
+      "id": "59",
+      "name": "AHMEDNAGAR SHAHAR SAHAKARI BANK MARYADIT",
+      "ifsc": "SVCB0008002"
+    },
+    {
+      "id": "28",
+      "name": "AJMER CENTRAL COOPERATIVE BANK LTD AJMER",
+      "ifsc": "RSCB0011099"
+    },
+    {
+      "id": "2",
+      "name": "AKHAND ANAND CO OP BANK LTD",
+      "ifsc": "HDFC0CAACOB"
+    },
+    {
+      "id": "31",
+      "name": "AKOLA MERCHANT COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CAMBLA"
+    },
+    {
+      "id": "33",
+      "name": "ALAVI CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CALAVI"
+    },
+    {
+      "id": "34",
+      "name": "ALIGARH DISTRICT CO OPERATIVE BANK LTD",
+      "ifsc": "ICIC00AZSBL"
+    },
+    {
+      "id": "35",
+      "name": "ALLAHABAD DISTRICT CO OPERATIVE BANK LTD",
+      "ifsc": "ICIC00ALDCB"
+    },
+    {
+      "id": "65",
+      "name": "ALMORA URBAN CO-OPERATIVE BANK LTD.",
+      "ifsc": "AUCB0000001"
+    },
+    {
+      "id": "70",
+      "name": "ALMORA ZILA SAHKARI BANK LTD",
+      "ifsc": "YESB0AZSB01"
+    },
+    {
+      "id": "37",
+      "name": "AMAN SAHAKARI BANK LTD",
+      "ifsc": "ICIC00AMSBL"
+    },
+    {
+      "id": "12",
+      "name": "AMARNATH COOP BANK LTD",
+      "ifsc": "HDFC0CAMARN"
+    },
+    {
+      "id": "29",
+      "name": "AMBAJOGAI PEOPLES COOP BANK LTD",
+      "ifsc": "HDFC0CAPCBL"
+    },
+    {
+      "id": "30",
+      "name": "AMBARNATH JAI-HIND CO-OP.BANK LTD.",
+      "ifsc": "ICIC00AJHCB"
+    },
+    {
+      "id": "1085",
+      "name": "AMRAVATI ZILLA MAHILA SAHAKARI BANK LTD",
+      "ifsc": "KKBK0AZMSB1"
+    },
+    {
+      "id": "41",
+      "name": "AMRELI JILLA MADHYASTHA SAHAKARI BANK LTD",
+      "ifsc": "GSCB0AMR001"
+    },
+    {
+      "id": "45",
+      "name": "ANDAMAN AND NICOBAR STATE COOPERATIVE BANK LTD.",
+      "ifsc": "HDFC0CANSCB"
+    },
+    {
+      "id": "49",
+      "name": "ANDHRA PRADESH GRAMEENA VIKAS BANK",
+      "ifsc": "APGV0000001"
+    },
+    {
+      "id": "48",
+      "name": "ANDHRA PRAGATHI GRAMEENA BANK",
+      "ifsc": "APGB0000001"
+    },
+    {
+      "id": "11",
+      "name": "ANNASAHEB CHOUGULE URBAN CO-OP BANK LTD",
+      "ifsc": "HDFC0CDACUB"
+    },
+    {
+      "id": "42",
+      "name": "ANNASAHEB MAGAR SAHAKARI BANK MARYADIT",
+      "ifsc": "IBKL0250A01"
+    },
+    {
+      "id": "46",
+      "name": "ANURADHA URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CAUCBL"
+    },
+    {
+      "id": "50",
+      "name": "AP JANATA COOPERATIVE URBAN BANK LTD",
+      "ifsc": "HDFC0CAPJBK"
+    },
+    {
+      "id": "51",
+      "name": "AP MAHESH COOPERATIVE BANK",
+      "ifsc": "APMC0000001"
+    },
+    {
+      "id": "52",
+      "name": "APANI SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CAPANI"
+    },
+    {
+      "id": "58",
+      "name": "APNA SAHAKARI BANK LTD",
+      "ifsc": "ASBL0000001"
+    },
+    {
+      "id": "53",
+      "name": "ARUNACHAL PRADESH RURAL BANK",
+      "ifsc": "SBIN0RRARGB"
+    },
+    {
+      "id": "55",
+      "name": "ARUNACHAL PRADESH STATE COOPERATIVE APEX BANK LTD",
+      "ifsc": "YESB0ARCB01"
+    },
+    {
+      "id": "60",
+      "name": "ARVIND SAHAKARI BANK LTD",
+      "ifsc": "SVCB0015003"
+    },
+    {
+      "id": "63",
+      "name": "ASHOK SAHAKARI BANK LTD",
+      "ifsc": "ICIC00ASHSB"
+    },
+    {
+      "id": "61",
+      "name": "ASHOKNAGAR CO OP BANK LTD",
+      "ifsc": "UTIB0SACBL1"
+    },
+    {
+      "id": "23",
+      "name": "ASSAM GRAMIN VIKASH BANK",
+      "ifsc": "PUNB0RRBAGB"
+    },
+    {
+      "id": "64",
+      "name": "AU SMALL FINANCE BANK LTD",
+      "ifsc": "AUBL0000001"
+    },
+    {
+      "id": "1010",
+      "name": "AXIS BANK",
+      "ifsc": "UTIB0000248"
+    },
+    {
+      "id": "1122",
+      "name": "AXIS BANK CREDIT CARD",
+      "ifsc": "UTIB0000400"
+    },
+    {
+      "id": "1086",
+      "name": "AZAMGARH DISTRICT CO-OPERATIVE BANK LTD AZAMGARH",
+      "ifsc": "UPCB00ZSBLA"
+    },
+    {
+      "id": "155",
+      "name": "BADAUN ZILA SAHAKARI BANK LTD BUDAUN",
+      "ifsc": "ICIC00ZSBBU"
+    },
+    {
+      "id": "96",
+      "name": "BAHRAICH DISTRICT CO OPERATIVE BANK LTD BAHRAICH",
+      "ifsc": "ICIC00BAHDC"
+    },
+    {
+      "id": "108",
+      "name": "BALAGERIA CENTRAL COOP BANK LTD",
+      "ifsc": "IBKL0752BCB"
+    },
+    {
+      "id": "75",
+      "name": "BALANGIR DISTRICT CENTRAL CO OP BANK LTD BALANGIR",
+      "ifsc": "ORCB0BLR001"
+    },
+    {
+      "id": "76",
+      "name": "BALASINOR NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CBNSBL"
+    },
+    {
+      "id": "147",
+      "name": "BALITIKURI CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CBCBMN"
+    },
+    {
+      "id": "148",
+      "name": "BALOTRA URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "ICIC00BALUC"
+    },
+    {
+      "id": "103",
+      "name": "BANDA DISTRICT COOPERATIVE BANK LIMITED BANDA",
+      "ifsc": "ICIC00BDCBL"
+    },
+    {
+      "id": "104",
+      "name": "BANDA URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0BUCB01"
+    },
+    {
+      "id": "97",
+      "name": "BANDHAN BANK LIMITED",
+      "ifsc": "BDBL0001118"
+    },
+    {
+      "id": "111",
+      "name": "BANGIYA GRAMIN VIKASH BANK",
+      "ifsc": "PUNB0RRBBGB"
+    },
+    {
+      "id": "83",
+      "name": "BANK OF BAHRAIN AND KUWAIT",
+      "ifsc": "BBKM0000001"
+    },
+    {
+      "id": "77",
+      "name": "BANK OF BARODA",
+      "ifsc": "BARB0TREASU"
+    },
+    {
+      "id": "92",
+      "name": "BANK OF CEYLON",
+      "ifsc": "BCEY0CHEN01"
+    },
+    {
+      "id": "127",
+      "name": "BANK OF INDIA",
+      "ifsc": "BKID0000500"
+    },
+    {
+      "id": "535",
+      "name": "BANK OF MAHARASHTRA",
+      "ifsc": "MAHB0000001"
+    },
+    {
+      "id": "74",
+      "name": "BANKURA DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "WBSC0BDCB01"
+    },
+    {
+      "id": "93",
+      "name": "BAPUJI CO OP BANK LTD",
+      "ifsc": "IBKL0364BCB"
+    },
+    {
+      "id": "128",
+      "name": "BARAN KENDRIYA SAHAKARI BANK LTD BARAN",
+      "ifsc": "RSCB0039099"
+    },
+    {
+      "id": "143",
+      "name": "BARAN NAGRIK SAHKARI BANK LTD",
+      "ifsc": "HDFC0CBNB01"
+    },
+    {
+      "id": "109",
+      "name": "BARODA GUJARAT GRAMIN BANK",
+      "ifsc": "BARB0BGGBXX"
+    },
+    {
+      "id": "141",
+      "name": "BARODA RAJASTHAN KSHETRIYA GRAMIN BANK",
+      "ifsc": "BARB0BRGBXX"
+    },
+    {
+      "id": "151",
+      "name": "BARODA UTTAR PRADESH GRAMIN BANK",
+      "ifsc": "BARB0BUPGBX"
+    },
+    {
+      "id": "72",
+      "name": "BASSEIN CATHOLIC CO-OP BANK LTD",
+      "ifsc": "BACB0000001"
+    },
+    {
+      "id": "150",
+      "name": "BEAWAR URBAN CO-OPERATIVE BANK LTD.",
+      "ifsc": "HDFC0CBWRUB"
+    },
+    {
+      "id": "86",
+      "name": "BELLAD BAGEWADI URBAN SOUHARADA SAHAKARI BANK NYT",
+      "ifsc": "IBKL0101BBU"
+    },
+    {
+      "id": "114",
+      "name": "BHADOHI URBAN CO OPERATIVE BANK LTD GYANPUR",
+      "ifsc": "YESB0BHUC01"
+    },
+    {
+      "id": "100",
+      "name": "BHADRADRI COOPERATIVE URBAN BANK LTD",
+      "ifsc": "SRCB0BCB808"
+    },
+    {
+      "id": "134",
+      "name": "BHAGINI NIVEDITA SAHAKARI BANK LTD.",
+      "ifsc": "HDFC0CBNBNK"
+    },
+    {
+      "id": "120",
+      "name": "BHARATI SAHAKARI BANK LTD. PUNE",
+      "ifsc": "SVCB0010999"
+    },
+    {
+      "id": "133",
+      "name": "BHATPARA NAIHATI CO OPERATIVE BANK LTD",
+      "ifsc": "WBSC0BUCB01"
+    },
+    {
+      "id": "157",
+      "name": "BHAVANI SAHAKARI BANK LTD",
+      "ifsc": "IBKL0579BSB"
+    },
+    {
+      "id": "156",
+      "name": "BHAVNAGAR DISTRICT CO OP BANK LTD",
+      "ifsc": "GSCB0BVN001"
+    },
+    {
+      "id": "122",
+      "name": "BHILWARA URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CBHLUB"
+    },
+    {
+      "id": "102",
+      "name": "BHIND NAGRIK SAHAKARI BANK MYDT",
+      "ifsc": "HDFC0CBNSBM"
+    },
+    {
+      "id": "84",
+      "name": "BHINGAR URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "KKBK0BUCB01"
+    },
+    {
+      "id": "118",
+      "name": "BHOPAL CO OPERATIVE CENTRAL BANK LTD",
+      "ifsc": "CBIN0MPDCAE"
+    },
+    {
+      "id": "1083",
+      "name": "BIRBHUM DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "WBSC0BIRB02"
+    },
+    {
+      "id": "129",
+      "name": "BOMBAY MERCANTILE CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SBMCB1"
+    },
+    {
+      "id": "117",
+      "name": "BRAHMADEODADA MANE SAHAKARI BANK LTD SOLAPUR",
+      "ifsc": "YESB0BMSB01"
+    },
+    {
+      "id": "142",
+      "name": "BRAMHAPURI URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CBUCBB"
+    },
+    {
+      "id": "190",
+      "name": "CANARA BANK",
+      "ifsc": "CNRB0000002"
+    },
+    {
+      "id": "185",
+      "name": "CAPITAL LOCAL AREA BANK",
+      "ifsc": "CLBL0000001"
+    },
+    {
+      "id": "160",
+      "name": "CENTRAL BANK OF INDIA",
+      "ifsc": "CBIN0281107"
+    },
+    {
+      "id": "198",
+      "name": "CENTRAL COOPERATIVE BANK LTD ARA",
+      "ifsc": "IBKL0722CCB"
+    },
+    {
+      "id": "168",
+      "name": "CHAITANYA GODAVARI GRAMEENA BANK",
+      "ifsc": "UBIN0CG7999"
+    },
+    {
+      "id": "189",
+      "name": "CHAITANYA MAHILA SAHAKARI BANK LTD VIJAYAPUR",
+      "ifsc": "UTIB0SCHAIT"
+    },
+    {
+      "id": "169",
+      "name": "CHAMOLI ZILA SAHKARI BANK LTD",
+      "ifsc": "IBKL070CZSB"
+    },
+    {
+      "id": "202",
+      "name": "CHARTERED SAHAKARI BANK NIYAMITHA",
+      "ifsc": "CSBX0CSB001"
+    },
+    {
+      "id": "163",
+      "name": "CHENNAI CENTRAL CO-OPERATIVE BANK LTD.",
+      "ifsc": "TNSC0010500"
+    },
+    {
+      "id": "176",
+      "name": "CHERPALCHERI COOP URBAN BANK LTD",
+      "ifsc": "IBKL0763CCB"
+    },
+    {
+      "id": "167",
+      "name": "CHHATTISGARH RAJYA GRAMIN BANK",
+      "ifsc": "SBIN0RRCHGB"
+    },
+    {
+      "id": "199",
+      "name": "CHHATTISGARH RAJYA SAHAKARI BANK MYDT",
+      "ifsc": "CBIN0CGDCBN"
+    },
+    {
+      "id": "181",
+      "name": "CHITRADURGA DISTRICT COOPERATIVE CENTRAL BANK LTD",
+      "ifsc": "KSCB0004001"
+    },
+    {
+      "id": "174",
+      "name": "CHITTORGARH KENDRIYA SAHAKARI BANK LTD",
+      "ifsc": "RSCB0019099"
+    },
+    {
+      "id": "205",
+      "name": "CHITTORGARH URBAN COOPERATIVE BANK LTD CHITTORGARH",
+      "ifsc": "HDFC0CCUCBL"
+    },
+    {
+      "id": "210",
+      "name": "CHURU ZILA URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CRCZUC"
+    },
+    {
+      "id": "180",
+      "name": "CITIBANK N A",
+      "ifsc": "CITI0RTGSMI"
+    },
+    {
+      "id": "161",
+      "name": "CITIZEN CREDIT CO-OPERATIVE BANK LTD.",
+      "ifsc": "CCBL0209003"
+    },
+    {
+      "id": "203",
+      "name": "CITIZENS CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL01642C1"
+    },
+    {
+      "id": "182",
+      "name": "CITY UNION BANK LIMITED",
+      "ifsc": "CIUB0000082"
+    },
+    {
+      "id": "193",
+      "name": "COASTAL LOCAL AREA BANK LTD",
+      "ifsc": "COAS0000001"
+    },
+    {
+      "id": "747",
+      "name": "COL RD NIKAM SAINIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CRNSSB"
+    },
+    {
+      "id": "186",
+      "name": "COMMERCIAL COOP BANK LIMITED",
+      "ifsc": "ICIC00COMCB"
+    },
+    {
+      "id": "195",
+      "name": "CONTAI COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00CCBLT"
+    },
+    {
+      "id": "208",
+      "name": "CUTTACK CENTRAL CO OP BANK LTD",
+      "ifsc": "ORCB0CTC001"
+    },
+    {
+      "id": "258",
+      "name": "D.Y.PATIL SAHAKARI BANK LTD. KOLHAPUR",
+      "ifsc": "IBKL0463DYP"
+    },
+    {
+      "id": "248",
+      "name": "DAPOLI URBAN CO OP BANK LTD DAPOLI",
+      "ifsc": "IBKL0116DPC"
+    },
+    {
+      "id": "226",
+      "name": "DARJEELING DISTRICT CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "WBSC0DJCB01"
+    },
+    {
+      "id": "241",
+      "name": "DAUSA KENDRIYA SAHKARI BANK LTD DAUSA",
+      "ifsc": "RSCB0037099"
+    },
+    {
+      "id": "212",
+      "name": "DAUSA URBAN COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SDUCB3"
+    },
+    {
+      "id": "257",
+      "name": "DAVANAGERE DISTRICT CENTRAL COOPERATIVE BANK",
+      "ifsc": "KSCB0701001"
+    },
+    {
+      "id": "214",
+      "name": "DCB BANK LTD",
+      "ifsc": "DCBL0000037"
+    },
+    {
+      "id": "247",
+      "name": "DEENDAYAL NAGARI SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CDNSBA"
+    },
+    {
+      "id": "229",
+      "name": "DELHI NAGRIK SEHKARI BANK LTD",
+      "ifsc": "YESB0DNB002"
+    },
+    {
+      "id": "230",
+      "name": "DEOGIRI SAHAKARI BANK LTD AURANGABAD",
+      "ifsc": "DEOB0000001"
+    },
+    {
+      "id": "240",
+      "name": "DEORIA KASIA DISTRICT COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00DKDCB"
+    },
+    {
+      "id": "231",
+      "name": "DEUTSCHE BANK AG",
+      "ifsc": "DEUT0000PBC"
+    },
+    {
+      "id": "213",
+      "name": "DEVELOPMENT BANK OF SINGAPORE",
+      "ifsc": "DBSS0IN0811"
+    },
+    {
+      "id": "233",
+      "name": "DEVELOPMENT CO OPERATIVE BANK LTD KANPUR",
+      "ifsc": "YESB0DEVB01"
+    },
+    {
+      "id": "232",
+      "name": "DEVIKA URBAN COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00DUCBL"
+    },
+    {
+      "id": "236",
+      "name": "DHAKURIA CO OP BANK LTD",
+      "ifsc": "BKID000DCBL"
+    },
+    {
+      "id": "242",
+      "name": "DHANALAXMI BANK",
+      "ifsc": "DLXB0000146"
+    },
+    {
+      "id": "252",
+      "name": "DHARAMVIR SAMBHAJI URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "SVCB0004003"
+    },
+    {
+      "id": "225",
+      "name": "DHARMAPURI DISTRICT CENTRAL CO OP BANK LTD",
+      "ifsc": "TNSC0010100"
+    },
+    {
+      "id": "215",
+      "name": "DINDIGUL CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "TNSC0011700"
+    },
+    {
+      "id": "271",
+      "name": "DISTRICT CO OP BANK LTD FAIZABAD",
+      "ifsc": "ICIC00FDCCB"
+    },
+    {
+      "id": "239",
+      "name": "DISTRICT CO OP BANK LTD SITAPUR",
+      "ifsc": "ICIC00ZSBLS"
+    },
+    {
+      "id": "237",
+      "name": "DISTRICT CO OPERATIVE BANK LTD BARABANKI",
+      "ifsc": "ICIC00BBDCB"
+    },
+    {
+      "id": "228",
+      "name": "DISTRICT CO OPERATIVE BANK LTD DEHRADUN",
+      "ifsc": "YESB0DZSB02"
+    },
+    {
+      "id": "221",
+      "name": "DISTRICT CO OPERATIVE BANK LTD PILIBHIT",
+      "ifsc": "ICIC00PDCBL"
+    },
+    {
+      "id": "250",
+      "name": "DISTRICT CO OPERATIVE BANK LTD SAHARANPUR",
+      "ifsc": "ICIC00DCBLS"
+    },
+    {
+      "id": "223",
+      "name": "DISTRICT CO OPERATIVE BANK LTD. TELIYABAGH",
+      "ifsc": "ICIC00VDCBL"
+    },
+    {
+      "id": "253",
+      "name": "DISTRICT CO-OPERATIVE BANK LTD.RAEBARELI",
+      "ifsc": "ICIC00RBDCB"
+    },
+    {
+      "id": "1090",
+      "name": "DISTRICT COOPERATIVE BANK LTD JAUNPUR",
+      "ifsc": "UPCB00ZSBJR"
+    },
+    {
+      "id": "220",
+      "name": "DISTRICT COOPERATIVE BANK LTD MAINPURI",
+      "ifsc": "ICIC00MDCCB"
+    },
+    {
+      "id": "254",
+      "name": "DISTRICT COOPERATIVE BANK LTD PRATAPGARH",
+      "ifsc": "ICIC00PRDCB"
+    },
+    {
+      "id": "222",
+      "name": "DISTRICT COOPERATIVE BANK LTD SHAHJAHANPUR",
+      "ifsc": "ICIC00SJDCB"
+    },
+    {
+      "id": "244",
+      "name": "DMK JAOLI BANK",
+      "ifsc": "DMKJ0000001"
+    },
+    {
+      "id": "246",
+      "name": "DOMBIVILI NAGARI SAHAKARI BANK LTD",
+      "ifsc": "DNSB0000001"
+    },
+    {
+      "id": "251",
+      "name": "DURGAPUR STEEL PEOPLES' COOP BANK LTD",
+      "ifsc": "IBKL0256DSC"
+    },
+    {
+      "id": "261",
+      "name": "ELLAQUAI DEHATI BANK",
+      "ifsc": "SBIN0RRELGB"
+    },
+    {
+      "id": "259",
+      "name": "EMIRATES NBD BANK",
+      "ifsc": "EBIL0000001"
+    },
+    {
+      "id": "264",
+      "name": "EQUITAS SMALL FINANCE BANK LTD",
+      "ifsc": "ESFB0000001"
+    },
+    {
+      "id": "263",
+      "name": "ESAF SMALL FINANCE BANK LIMITED",
+      "ifsc": "ESMF0000001"
+    },
+    {
+      "id": "266",
+      "name": "ETAH DISTRICT COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00ETDCB"
+    },
+    {
+      "id": "267",
+      "name": "ETAH URBAN COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00ETUCB"
+    },
+    {
+      "id": "265",
+      "name": "ETAWAH DISTRICT COOPERATIVE BANK LTD ETWAH",
+      "ifsc": "ICIC00ETAWH"
+    },
+    {
+      "id": "268",
+      "name": "ETAWAH URBAN COOPERATIVE BANK LTD ETAWAH",
+      "ifsc": "HDFC0CEUCBL"
+    },
+    {
+      "id": "260",
+      "name": "EXCELLENT CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CECBL2"
+    },
+    {
+      "id": "273",
+      "name": "FEDERAL BANK",
+      "ifsc": "FDRL0000379"
+    },
+    {
+      "id": "274",
+      "name": "FEROKE CO-OPERATIVE BANK LTD",
+      "ifsc": "FDRL012FCUB"
+    },
+    {
+      "id": "276",
+      "name": "FINCARE SMALL FINANCE BANK LTD",
+      "ifsc": "FSFB0000001"
+    },
+    {
+      "id": "275",
+      "name": "FINGROWTH CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTUCBL"
+    },
+    {
+      "id": "282",
+      "name": "FIROZABAD ZILA SAHKARI BANK LTD",
+      "ifsc": "ICIC00FZSBL"
+    },
+    {
+      "id": "300",
+      "name": "GENERAL POST OFFICE",
+      "ifsc": "SBIN0000DOP"
+    },
+    {
+      "id": "305",
+      "name": "GODAVARI URBAN CO OP BANK LTD VAZIRABAD",
+      "ifsc": "YESB0GUCB01"
+    },
+    {
+      "id": "698",
+      "name": "GOPINATH PATIL PARSIK JANATA SAHAKARI BANK",
+      "ifsc": "PJSB0000001"
+    },
+    {
+      "id": "57",
+      "name": "GRAMIN BANK OF ARYAVART",
+      "ifsc": "BKID0ARYAGB"
+    },
+    {
+      "id": "304",
+      "name": "GUARDIAN SOUHARDA SAHAKARI BANK NIYAMITA",
+      "ifsc": "SVCB0002001"
+    },
+    {
+      "id": "296",
+      "name": "GULSHAN MERCANTILE URBAN CO OP BANK LTD",
+      "ifsc": "IBKL01529GM"
+    },
+    {
+      "id": "327",
+      "name": "HADAGALI URBAN COOP BANK LTD HADAGALI",
+      "ifsc": "UTIB0SHUCBH"
+    },
+    {
+      "id": "309",
+      "name": "HAMIRPUR DISTRICT CO OPERATIVE BANK LTD",
+      "ifsc": "ICIC00HDCCB"
+    },
+    {
+      "id": "328",
+      "name": "HANAMASAGAR URBAN CO OP BANK LTD HANAMASAGAR",
+      "ifsc": "UTIB0SHUCBL"
+    },
+    {
+      "id": "310",
+      "name": "HANUMANGARH KENDRIYA SAHAKARI BANK LTD",
+      "ifsc": "RSCB0038099"
+    },
+    {
+      "id": "323",
+      "name": "HAVELI SAHAKARI BANK MARYADIT MOSHI",
+      "ifsc": "YESB0HSBLM0"
+    },
+    {
+      "id": "1119",
+      "name": "HDFC BANK CREDIT CARD",
+      "ifsc": "HDFC0000128"
+    },
+    {
+      "id": "314",
+      "name": "HDFC BANK LTD",
+      "ifsc": "HDFC0999999"
+    },
+    {
+      "id": "317",
+      "name": "HIMACHAL GRAMIN BANK",
+      "ifsc": "PUNB0HPGB04"
+    },
+    {
+      "id": "318",
+      "name": "HIMATNAGAR NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "IBKL0218HNS"
+    },
+    {
+      "id": "329",
+      "name": "HISSAR URBAN COOPERATIVE BANK LIMITED",
+      "ifsc": "HDFC0CHUCBH"
+    },
+    {
+      "id": "320",
+      "name": "HOOGHLY DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "WBSC0HDCB01"
+    },
+    {
+      "id": "330",
+      "name": "HUTATMA SAHAKARI BANK LTD",
+      "ifsc": "HUSB0000001"
+    },
+    {
+      "id": "334",
+      "name": "ICICI BANK LTD",
+      "ifsc": "ICIC0000011"
+    },
+    {
+      "id": "331",
+      "name": "IDBI BANK",
+      "ifsc": "IBKL0000007"
+    },
+    {
+      "id": "1123",
+      "name": "IDFC BANK CREDIT CARD",
+      "ifsc": "IDFB0010225"
+    },
+    {
+      "id": "335",
+      "name": "IDFC BANK LIMITED",
+      "ifsc": "IDFB0000001"
+    },
+    {
+      "id": "337",
+      "name": "ILKAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SICB25"
+    },
+    {
+      "id": "339",
+      "name": "INDAPUR URBAN CO-OP BANK LTD",
+      "ifsc": "YESB0ICBL01"
+    },
+    {
+      "id": "343",
+      "name": "INDIA POST PAYMENTS BANK LIMITED",
+      "ifsc": "IPOS0000001"
+    },
+    {
+      "id": "336",
+      "name": "INDIAN BANK",
+      "ifsc": "IDIB000C080"
+    },
+    {
+      "id": "341",
+      "name": "INDIAN OVERSEAS BANK",
+      "ifsc": "IOBA0002683"
+    },
+    {
+      "id": "344",
+      "name": "INDORE PARASPAR SAHAKARI BANK LTD",
+      "ifsc": "ICIC00INPRS"
+    },
+    {
+      "id": "342",
+      "name": "INDORE PREMIER CO-OPERATIVE BANK LTD INDORE",
+      "ifsc": "CBIN0MPDCAO"
+    },
+    {
+      "id": "346",
+      "name": "INDORE SWAYAM MAHILA CO OP BANK LTD",
+      "ifsc": "HDFC0CISWAM"
+    },
+    {
+      "id": "345",
+      "name": "INDRAPRASTHA SEHKARI BANK LTD",
+      "ifsc": "UTIB0SIPSB1"
+    },
+    {
+      "id": "340",
+      "name": "INDUSIND BANK",
+      "ifsc": "INDB0000001"
+    },
+    {
+      "id": "349",
+      "name": "INTEGRAL URBAN CO-OP BANK LTD",
+      "ifsc": "HDFC0CIUCBL"
+    },
+    {
+      "id": "347",
+      "name": "IRINJALAKUDA TOWN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CITC01"
+    },
+    {
+      "id": "1056",
+      "name": "J AND K GRAMEEN BANK ACH",
+      "ifsc": "JAKA0GRAMEN"
+    },
+    {
+      "id": "1092",
+      "name": "JABALPUR MAHILA NAGRIK SAHKARI BANK MARYADIT",
+      "ifsc": "IBKL0052JMM"
+    },
+    {
+      "id": "367",
+      "name": "JAGRUTI CO-OPERATIVE URBAN BANK LTD",
+      "ifsc": "KKBK0JCUB01"
+    },
+    {
+      "id": "357",
+      "name": "JAIHIND URBAN CO-OP BANK LTD,WAKAD",
+      "ifsc": "SVCB0011002"
+    },
+    {
+      "id": "350",
+      "name": "JAIN CO-OPERATIVE BANK LIMITED",
+      "ifsc": "HDFC0CJCBLD"
+    },
+    {
+      "id": "368",
+      "name": "JALAUN DISTRICT CO-OPERATIVE BANK LTD",
+      "ifsc": "ICIC00JDCBL"
+    },
+    {
+      "id": "388",
+      "name": "JALGAON JANATA SAHKARI BANK LTD",
+      "ifsc": "JJSB0000001"
+    },
+    {
+      "id": "402",
+      "name": "JALNA MERCHANTS CO-OP BANK LTD.",
+      "ifsc": "HDFC0CJMCBL"
+    },
+    {
+      "id": "421",
+      "name": "JALORE NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CJALOR"
+    },
+    {
+      "id": "352",
+      "name": "JAMIA CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SJCB01"
+    },
+    {
+      "id": "404",
+      "name": "JAMSHEDPUR URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CJUCBL"
+    },
+    {
+      "id": "428",
+      "name": "JANA SMALL FINANCE BANK LTD",
+      "ifsc": "JSFB0000001"
+    },
+    {
+      "id": "423",
+      "name": "JANAKALYAN SAHAKARI BANK",
+      "ifsc": "JSBL0000001"
+    },
+    {
+      "id": "355",
+      "name": "JANASEVA SAHAKARI BANK (BORIVLI) LTD",
+      "ifsc": "JASB0000001"
+    },
+    {
+      "id": "353",
+      "name": "JANASEVA SAHAKARI BANK LTD PUNE",
+      "ifsc": "JANA0000001"
+    },
+    {
+      "id": "361",
+      "name": "JANATA CO-OP. BANK LTD MALEGAON.",
+      "ifsc": "HDFC0CJBMLG"
+    },
+    {
+      "id": "424",
+      "name": "JANATA SAHAKARI BANK LTD.",
+      "ifsc": "JSBP0000001"
+    },
+    {
+      "id": "356",
+      "name": "JANATHA SEVA COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CJSCBL"
+    },
+    {
+      "id": "411",
+      "name": "JANSEVA NAGARI SAHAKARI BANK MARYDIT",
+      "ifsc": "HDFC0CJNSBB"
+    },
+    {
+      "id": "438",
+      "name": "JAYSINGPUR UDGAON SAHAKARI BANK LTD JAYSINGPUR",
+      "ifsc": "ICIC00JUSBL"
+    },
+    {
+      "id": "391",
+      "name": "JHALAWAR KENDRIYA SAHKARI BANK LTD",
+      "ifsc": "RSCB0024099"
+    },
+    {
+      "id": "1027",
+      "name": "JHARKHAND RAJYA GRAMIN BANK",
+      "ifsc": "SBIN0RRVCGB"
+    },
+    {
+      "id": "425",
+      "name": "JHARKHAND STATE CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0063JCB"
+    },
+    {
+      "id": "373",
+      "name": "JHUNJHUNU KENDDRIYA SAHAKARI BAK LTD",
+      "ifsc": "RSCB0025099"
+    },
+    {
+      "id": "407",
+      "name": "JIJAMATA MAHILA SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CJMS99"
+    },
+    {
+      "id": "1091",
+      "name": "JIJAU COMMERCIAL CO-OPERATIVE BANK LTD. AMRAVATI.",
+      "ifsc": "IBKL0JCB001"
+    },
+    {
+      "id": "371",
+      "name": "JILA SAHAKARI BANK MYDT. GWALIOR",
+      "ifsc": "CBIN0MPDCAM"
+    },
+    {
+      "id": "378",
+      "name": "JILA SAHAKARI KENDARIYA BANK MYDT KHANDWA",
+      "ifsc": "CBIN0MPDCAR"
+    },
+    {
+      "id": "374",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT BALAGHAT",
+      "ifsc": "CBIN0MPDCAB"
+    },
+    {
+      "id": "401",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT BETUL",
+      "ifsc": "CBIN0MPDCAC"
+    },
+    {
+      "id": "358",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT BHIND",
+      "ifsc": "CBIN0MPDCAD"
+    },
+    {
+      "id": "375",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT CHHINDWARA",
+      "ifsc": "CBIN0MPDCAG"
+    },
+    {
+      "id": "393",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT JAGDALPUR",
+      "ifsc": "UTIB0SJSJ01"
+    },
+    {
+      "id": "430",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT RAIPUR",
+      "ifsc": "UTIB0JSBR01"
+    },
+    {
+      "id": "383",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT RAJGARH",
+      "ifsc": "CBIN0MPDCAZ"
+    },
+    {
+      "id": "420",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT RAJNANDGAON",
+      "ifsc": "UTIB0SJSN01"
+    },
+    {
+      "id": "360",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT SAGAR",
+      "ifsc": "CBIN0MPDCBC"
+    },
+    {
+      "id": "434",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT SHIVPURI",
+      "ifsc": "CBIN0MPDCBI"
+    },
+    {
+      "id": "384",
+      "name": "JILA SAHAKARI KENDRIYA BANK MARYADIT SIDHI",
+      "ifsc": "CBIN0MPDCBJ"
+    },
+    {
+      "id": "389",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT AMBIKAPUR",
+      "ifsc": "UTIB0SJSA01"
+    },
+    {
+      "id": "365",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT CHHATARPUR",
+      "ifsc": "CBIN0MPDCAF"
+    },
+    {
+      "id": "426",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT DHAR",
+      "ifsc": "CBIN0MPDCAK"
+    },
+    {
+      "id": "408",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT DURG",
+      "ifsc": "UTIB0SJSD01"
+    },
+    {
+      "id": "377",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT GUNA",
+      "ifsc": "CBIN0MPDCAL"
+    },
+    {
+      "id": "372",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT HOSHANGABAD",
+      "ifsc": "CBIN0MPDCAN"
+    },
+    {
+      "id": "379",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT MANDLA",
+      "ifsc": "CBIN0MPDACT"
+    },
+    {
+      "id": "400",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT MANDSAUR",
+      "ifsc": "CBIN0MPDCAU"
+    },
+    {
+      "id": "405",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT MORENA",
+      "ifsc": "CBIN0MPDCAV"
+    },
+    {
+      "id": "409",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT NARSINGHPUR",
+      "ifsc": "CBIN0MPDCAW"
+    },
+    {
+      "id": "415",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT PANNA",
+      "ifsc": "CBIN0MPDCAX"
+    },
+    {
+      "id": "418",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT RATLAM",
+      "ifsc": "CBIN0MPDCBA"
+    },
+    {
+      "id": "432",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT REWA",
+      "ifsc": "CBIN0MPDCBB"
+    },
+    {
+      "id": "433",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT SATNA",
+      "ifsc": "CBIN0MPDCBD"
+    },
+    {
+      "id": "427",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT SEHORE",
+      "ifsc": "CBIN0MPDCBE"
+    },
+    {
+      "id": "382",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT SHAHDOL",
+      "ifsc": "CBIN0MPDCBG"
+    },
+    {
+      "id": "429",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT SHAJAPUR",
+      "ifsc": "CBIN0MPDCBH"
+    },
+    {
+      "id": "435",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT TIKAMGARH",
+      "ifsc": "CBIN0MPDCBK"
+    },
+    {
+      "id": "419",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT UJJAIN",
+      "ifsc": "CBIN0MPDCBL"
+    },
+    {
+      "id": "399",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT VIDISHA",
+      "ifsc": "CBIN0MPDCBM"
+    },
+    {
+      "id": "390",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDT. JABALPUR",
+      "ifsc": "CBIN0MPDCAP"
+    },
+    {
+      "id": "369",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYDTT DEWAS",
+      "ifsc": "CBIN0MPDCAJ"
+    },
+    {
+      "id": "431",
+      "name": "JILA SAHAKARI KENDRIYA BANK MYT SEONI",
+      "ifsc": "CBIN0MPDCBF"
+    },
+    {
+      "id": "359",
+      "name": "JILA SAHKARI KENDRIYA BANK MARYADIT BILASPUR",
+      "ifsc": "UTIB0SJSB01"
+    },
+    {
+      "id": "392",
+      "name": "JILA SAHKARI KENDRIYA BANK MARYADIT KHARGONE",
+      "ifsc": "CBIN0MPDCAS"
+    },
+    {
+      "id": "376",
+      "name": "JILA SAHKARI KENDRIYA BANK MYDT DAMOH",
+      "ifsc": "CBIN0MPDCAH"
+    },
+    {
+      "id": "403",
+      "name": "JILA SAHKARI KENDRIYA BANK MYDT DATIA",
+      "ifsc": "CBIN0MPDCAI"
+    },
+    {
+      "id": "387",
+      "name": "JILA SAHKARI KENDRIYA BANK MYDT JHABUA",
+      "ifsc": "CBIN0MPDCAQ"
+    },
+    {
+      "id": "394",
+      "name": "JILLA SAHAKARI KENDRIYA BANK MYDT RAISEN",
+      "ifsc": "CBIN0MPDCAY"
+    },
+    {
+      "id": "381",
+      "name": "JIO PAYMENTS BANK LTD",
+      "ifsc": "JIOP0000001"
+    },
+    {
+      "id": "385",
+      "name": "JIVAJI SAHAKARI BANK LTD ICHALKARANJI",
+      "ifsc": "IBKL0467JSB"
+    },
+    {
+      "id": "439",
+      "name": "JIVAN COMMERCIAL CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0JIVAN1"
+    },
+    {
+      "id": "413",
+      "name": "JODHPUR NAGRIK SAHAKARI BANK LIMITED",
+      "ifsc": "HDFC0CJNB08"
+    },
+    {
+      "id": "370",
+      "name": "JOGINDRA CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "YESB0JCCB01"
+    },
+    {
+      "id": "518",
+      "name": "KALABURAGI AND YADGIR DIST CO OP CENTRAL BANK LTD",
+      "ifsc": "KSCB0017001"
+    },
+    {
+      "id": "444",
+      "name": "KALLAPPANNA AWADE ICHALKARANJI JANATASAHAKARI BANK",
+      "ifsc": "KAIJ0000001"
+    },
+    {
+      "id": "1093",
+      "name": "KALOL URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "GSCB0UKALOL"
+    },
+    {
+      "id": "455",
+      "name": "KANCHEEPURAM CENTRAL COOPERATIVE BANK",
+      "ifsc": "TNSC0010200"
+    },
+    {
+      "id": "447",
+      "name": "KARNATAKA BANK LTD",
+      "ifsc": "KARB0000001"
+    },
+    {
+      "id": "693",
+      "name": "KARNATAKA GRAMIN BANK",
+      "ifsc": "PKGB0000001"
+    },
+    {
+      "id": "184",
+      "name": "KARNATAKA MAHILA SAHAKARA BANK NIYAMITHA",
+      "ifsc": "UTIB0SCJMSB"
+    },
+    {
+      "id": "517",
+      "name": "KARNATAKA VIKAS GRAMEENA BANK",
+      "ifsc": "KVGB0000001"
+    },
+    {
+      "id": "516",
+      "name": "KARUR VYSA BANK",
+      "ifsc": "KVBL0001260"
+    },
+    {
+      "id": "502",
+      "name": "KASHIPUR URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CKUCPL"
+    },
+    {
+      "id": "449",
+      "name": "KASHMIR MERCANTILE CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CKAMCO"
+    },
+    {
+      "id": "464",
+      "name": "KEONJHAR CENTRAL CO OP BANK LTD",
+      "ifsc": "ORCB0KJR001"
+    },
+    {
+      "id": "476",
+      "name": "KERALA GRAMIN BANK",
+      "ifsc": "KLGB0000001"
+    },
+    {
+      "id": "499",
+      "name": "KERALA STATE CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL046KS01"
+    },
+    {
+      "id": "465",
+      "name": "KESHAV SEHKARI BANK LTD",
+      "ifsc": "IBKL0413KSB"
+    },
+    {
+      "id": "467",
+      "name": "KHALILABAD NAGAR SAHKARI BANK LTD",
+      "ifsc": "YESB0KHBKGB"
+    },
+    {
+      "id": "468",
+      "name": "KHARDAH COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00KDCBL"
+    },
+    {
+      "id": "470",
+      "name": "KOHINOOR SAHAKARI BANK LTD ICHALKARANJI",
+      "ifsc": "HDFC0CKSBL1"
+    },
+    {
+      "id": "477",
+      "name": "KOKAN MERCANTILE CO-OPERATIVE BANK LTD",
+      "ifsc": "KKBK0KMCB02"
+    },
+    {
+      "id": "491",
+      "name": "KOLHAPUR DIST.CENTRAL CO-OP BANK LTD KOLHAPUR",
+      "ifsc": "IBKL0463KDC"
+    },
+    {
+      "id": "479",
+      "name": "KOLHAPUR MAHILA SAHAKARI BANK LTD.",
+      "ifsc": "HDFC0CKMB01"
+    },
+    {
+      "id": "1094",
+      "name": "KONNAGAR SAMABAYA BANK LTD",
+      "ifsc": "UTIB0SKSBLC"
+    },
+    {
+      "id": "485",
+      "name": "KONOKLOTA MAHILA URBAN COOP BANK LTD",
+      "ifsc": "IBKL0743KMC"
+    },
+    {
+      "id": "487",
+      "name": "KORAPUT CENTRAL CO OP BANK LTD",
+      "ifsc": "ORCB0KPT001"
+    },
+    {
+      "id": "488",
+      "name": "KOTA NAGRIK SAHKARI BANK LTD KOTA",
+      "ifsc": "HDFC0CKNB02"
+    },
+    {
+      "id": "1120",
+      "name": "KOTAK MAHINDRA BANK CREDIT CARD",
+      "ifsc": "KKBK0000958"
+    },
+    {
+      "id": "474",
+      "name": "KOTAK MAHINDRA BANK LTD",
+      "ifsc": "KKBK0RTGSMI"
+    },
+    {
+      "id": "500",
+      "name": "KOTESHWARA SAHAKARI BANK NIYAMITHA",
+      "ifsc": "HDFC0CKSBNB"
+    },
+    {
+      "id": "453",
+      "name": "KRISHNA BHIMA SAMRUDDHI LOCAL AREA BANK",
+      "ifsc": "HDFC0CKBS01"
+    },
+    {
+      "id": "478",
+      "name": "KRISHNA MERCANTILE CO-OP BANK LTD",
+      "ifsc": "UTIB0SKMCBL"
+    },
+    {
+      "id": "497",
+      "name": "KRISHNA SAHAKARI BANK LTD RETHARE BK",
+      "ifsc": "IBKL0470KRS"
+    },
+    {
+      "id": "475",
+      "name": "KUMBHI KASARI SAHKARI BANK LTD KUDITRE",
+      "ifsc": "IBKL0463KS1"
+    },
+    {
+      "id": "483",
+      "name": "KURLA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "ICIC00KURLA"
+    },
+    {
+      "id": "515",
+      "name": "KUTTIADY CO OP URBAN BANK LTD",
+      "ifsc": "IBKL01307KU"
+    },
+    {
+      "id": "526",
+      "name": "LAKHIMPUR URBAN COOPERATIVE BANK LTD",
+      "ifsc": "YESB0LUBLMP"
+    },
+    {
+      "id": "520",
+      "name": "LALBAUG CO-OPERATIVE BANK LIMITED",
+      "ifsc": "HDFC0CLCBLO"
+    },
+    {
+      "id": "528",
+      "name": "LAXMI MAHILA NAGRIK SAHAKARI BANK MARYADIT",
+      "ifsc": "YESB0LMNSB2"
+    },
+    {
+      "id": "532",
+      "name": "LAXMI URBANCOOP BANK LTD LATUR",
+      "ifsc": "ICIC00LUCBL"
+    },
+    {
+      "id": "524",
+      "name": "LIC EMPLOYEES CO-OPERATIVE BANK LTD,UDUPI",
+      "ifsc": "IBKL0186LEC"
+    },
+    {
+      "id": "525",
+      "name": "LILUAH CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CLLC02"
+    },
+    {
+      "id": "527",
+      "name": "LOKMANGAL CO-OP. BANK LTD. SOLAPUR",
+      "ifsc": "IBKL0478LOK"
+    },
+    {
+      "id": "523",
+      "name": "LOKNETE DATTAJI PATIL SAHAKARI BANK LTD",
+      "ifsc": "UTIB0SLDP47"
+    },
+    {
+      "id": "530",
+      "name": "LOKVIKAS NAGARI SAHAKARI BANK LTD AURANGABAD",
+      "ifsc": "YESB0LNSB01"
+    },
+    {
+      "id": "531",
+      "name": "LONAVALA SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CLSABL"
+    },
+    {
+      "id": "588",
+      "name": "M.S.CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0553MSC"
+    },
+    {
+      "id": "595",
+      "name": "MADHESHWARI URBAN DEVELOPMENT CO OP BANK LTD",
+      "ifsc": "HDFC0CMUDCB"
+    },
+    {
+      "id": "583",
+      "name": "MADHTYA PRADESH RAJYA SAHAKARI BANK MARYADIT",
+      "ifsc": "CBIN0MPABAA"
+    },
+    {
+      "id": "534",
+      "name": "MADHYANCHAL GRAMIN BANK",
+      "ifsc": "SBIN0RRMBGB"
+    },
+    {
+      "id": "543",
+      "name": "MADYA BIHAR GRAMIN BANK",
+      "ifsc": "PUNB0MBGB06"
+    },
+    {
+      "id": "569",
+      "name": "MAHANAGAR NAGRIK SAHAKARI BANK MARYADIT",
+      "ifsc": "YESB0MNSB01"
+    },
+    {
+      "id": "563",
+      "name": "MAHARASHTRA GRAMIN BANK",
+      "ifsc": "MAHG0004000"
+    },
+    {
+      "id": "589",
+      "name": "MAHARASHTRA STATE CO-OPERATIVE BANK LTD",
+      "ifsc": "MSCI0082002"
+    },
+    {
+      "id": "552",
+      "name": "MAHAVEER CO-OPERATIVE URBAN BANK LIMITED",
+      "ifsc": "HDFC0CMCUBL"
+    },
+    {
+      "id": "570",
+      "name": "MAHESH SAHAKARI BANK LTD PUNE",
+      "ifsc": "HDFC0CMASBL"
+    },
+    {
+      "id": "551",
+      "name": "MAHESH URBAN CO-OPERATIVE BANK LTD PARBHANI",
+      "ifsc": "UTIB0SMUCB1"
+    },
+    {
+      "id": "545",
+      "name": "MAHESH URBAN COOP BANK LTD AHMEDPUR",
+      "ifsc": "ICIC00MUCBA"
+    },
+    {
+      "id": "571",
+      "name": "MAHESH URBANK CO-OP BANK LTD PARLI V.",
+      "ifsc": "ICIC00MAUCB"
+    },
+    {
+      "id": "577",
+      "name": "MAHILA COOP NAGARIK BANK LTD,BHARUCH",
+      "ifsc": "HDFC0CTMCNB"
+    },
+    {
+      "id": "576",
+      "name": "MAHILA NAGRIK SAHAKARI BANK MARYADIT MAHASAMUND",
+      "ifsc": "HDFC0CMNSBM"
+    },
+    {
+      "id": "567",
+      "name": "MAHOBA URBAN COOPERATIVE BANK LTD MAHOBA",
+      "ifsc": "UTIB0SMUC12"
+    },
+    {
+      "id": "575",
+      "name": "MALDA DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "WBSC0MALD15"
+    },
+    {
+      "id": "539",
+      "name": "MALVIYA URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CMUCBL"
+    },
+    {
+      "id": "557",
+      "name": "MANDYA DISTRICT CO-OPERATIVE CENTRAL BANK LIMITED",
+      "ifsc": "KSCB0008001"
+    },
+    {
+      "id": "1096",
+      "name": "MANINAGAR CO OP BANK LTD",
+      "ifsc": "UTIB0SMCB02"
+    },
+    {
+      "id": "584",
+      "name": "MANIPUR RURAL BANK",
+      "ifsc": "PUNB0RRBMRB"
+    },
+    {
+      "id": "537",
+      "name": "MANJERI CO OPERATIVE URBAN BANK LTD",
+      "ifsc": "ICIC00MCUBL"
+    },
+    {
+      "id": "558",
+      "name": "MANN DESHI MAHILA SAHKARI BANK LTD",
+      "ifsc": "YESB0MAN001"
+    },
+    {
+      "id": "586",
+      "name": "MANSAROVAR URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "SRCB0001MCB"
+    },
+    {
+      "id": "565",
+      "name": "MANSING CO-OPERATIVE BANK LTD.",
+      "ifsc": "HDFC0CMCBLD"
+    },
+    {
+      "id": "601",
+      "name": "MANVI PATTANA SOUHARDA SAHAKARI BANK NI",
+      "ifsc": "HDFC0CMPSSB"
+    },
+    {
+      "id": "1098",
+      "name": "MANWATH URBAN COOPERATIVE BANK LTD MANWATH",
+      "ifsc": "UTIB0SMANWT"
+    },
+    {
+      "id": "585",
+      "name": "MARATHA COOPERATIVE BANK LTD",
+      "ifsc": "IBKL0101MCB"
+    },
+    {
+      "id": "574",
+      "name": "MARKETYARD COMMERCIAL CO-OPBANK LIMITED",
+      "ifsc": "GSCB0UMCCBL"
+    },
+    {
+      "id": "1064",
+      "name": "MATHURA ZILA SAHKARI BANK LTD MATHURA",
+      "ifsc": "ICIC00MZSBL"
+    },
+    {
+      "id": "560",
+      "name": "MEGHALAYA RURAL BANK",
+      "ifsc": "SBIN0RRMEGB"
+    },
+    {
+      "id": "605",
+      "name": "MIZORAM RURAL BANK",
+      "ifsc": "SBIN0RRMIGB"
+    },
+    {
+      "id": "555",
+      "name": "MODEL CO-OPERATIVE BANK LTD",
+      "ifsc": "MDBK0000001"
+    },
+    {
+      "id": "553",
+      "name": "MUMBAI DISTRICT CENTRAL CO-OP BANK LTD",
+      "ifsc": "MDCB0680001"
+    },
+    {
+      "id": "549",
+      "name": "MUZAFFARNAGAR DISTRICT COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00MUZAF"
+    },
+    {
+      "id": "1084",
+      "name": "NABAGRAM PEOPLES CO OPERATIVE CREDIT BANK LTD",
+      "ifsc": "HDFC0CNPCCB"
+    },
+    {
+      "id": "608",
+      "name": "NADAPURAM CO OP URBAN BANK",
+      "ifsc": "IBKL0114NUB"
+    },
+    {
+      "id": "626",
+      "name": "NADIA DISTRICT CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "WBSC0NDCB01"
+    },
+    {
+      "id": "609",
+      "name": "NAGALAND RURAL BANK",
+      "ifsc": "SBIN0RRNLGB"
+    },
+    {
+      "id": "653",
+      "name": "NAGALAND STATE COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SNSCB1"
+    },
+    {
+      "id": "654",
+      "name": "NAGAR SAHAKARI BANK LTD. GORAKHPUR",
+      "ifsc": "YESB0NBGKPI"
+    },
+    {
+      "id": "629",
+      "name": "NAGAR SAHAKARI BANK LTD.MAHARAJGANJ",
+      "ifsc": "YESB0NSB001"
+    },
+    {
+      "id": "632",
+      "name": "NAGAR SAHKARI BANK LTD",
+      "ifsc": "IBKL01064NS"
+    },
+    {
+      "id": "663",
+      "name": "NAGAR VIKAS SAHKARI BANK LTD",
+      "ifsc": "YESB0NVSB01"
+    },
+    {
+      "id": "651",
+      "name": "NAGARIK SAHAKARI BANK LTD BHIWANDI",
+      "ifsc": "IBKL0100NS2"
+    },
+    {
+      "id": "634",
+      "name": "NAGARIK SAHAKARI BANK MARYADIT DURG",
+      "ifsc": "HDFC0CNSBLD"
+    },
+    {
+      "id": "655",
+      "name": "NAGARIK SAHAKARI BANK MARYADIT,JAGDALPUR",
+      "ifsc": "HDFC0CNSBMJ"
+    },
+    {
+      "id": "631",
+      "name": "NAGINA URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CNGUBL"
+    },
+    {
+      "id": "622",
+      "name": "NAGNATH URBAN CO OP BANK LTD HINGOLI",
+      "ifsc": "HDFC0CNUB01"
+    },
+    {
+      "id": "1102",
+      "name": "NAGPUR MAHANAGARPALIKA KARMACHARI SAHAKARI BANK",
+      "ifsc": "KKBK0NMPK01"
+    },
+    {
+      "id": "633",
+      "name": "NAGPUR NAGARIK SAHAKARI BANK LTD.",
+      "ifsc": "NGSB0000001"
+    },
+    {
+      "id": "658",
+      "name": "NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CNSBLR"
+    },
+    {
+      "id": "652",
+      "name": "NAGRIK SAHAKARI BANK LTD LUCKNOW",
+      "ifsc": "IBKL0015NSB"
+    },
+    {
+      "id": "630",
+      "name": "NAGRIK SAHAKARI BANK MARYADIT GWALIOR",
+      "ifsc": "INDB0NSBG01"
+    },
+    {
+      "id": "618",
+      "name": "NAGRIK SAHAKARI BANK, VIDISHA",
+      "ifsc": "HDFC0CNSBMV"
+    },
+    {
+      "id": "610",
+      "name": "NAINITAL DISTRICT CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0NDCB01"
+    },
+    {
+      "id": "607",
+      "name": "NALANDA CENTRAL COOPERATIVE BANK LTD NALANDA",
+      "ifsc": "IBKL0780NCB"
+    },
+    {
+      "id": "617",
+      "name": "NALBARI URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SNUCB1"
+    },
+    {
+      "id": "606",
+      "name": "NANDANI SAHAKARI BANK LTD NANDANI",
+      "ifsc": "HDFC0CNSBLN"
+    },
+    {
+      "id": "640",
+      "name": "NARMADA JHABUA GRAMIN BANK",
+      "ifsc": "BKID0NAMRGB"
+    },
+    {
+      "id": "1112",
+      "name": "NASHIK DISTRICT INDUSTRIAL AND MERCANTILE CO OP BA",
+      "ifsc": "ICIC00NDIMC"
+    },
+    {
+      "id": "613",
+      "name": "NASIK DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "ICIC00NDCCB"
+    },
+    {
+      "id": "611",
+      "name": "NATIONAL URBAN COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SNUC01"
+    },
+    {
+      "id": "661",
+      "name": "NAVABHARAT CO-OP. URBAN BANK LTD.",
+      "ifsc": "KKBK0NCUB01"
+    },
+    {
+      "id": "662",
+      "name": "NAVANAGARA URBAN CO-OPERATIVE BANK LTD.",
+      "ifsc": "HDFC0CNUCBK"
+    },
+    {
+      "id": "644",
+      "name": "NAVI MUMBAI CO-OPERATIVE BANK LIMITED",
+      "ifsc": "IBKL0123NMC"
+    },
+    {
+      "id": "1100",
+      "name": "NAVSARJAN INDUSTRIAL CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CNICBL"
+    },
+    {
+      "id": "627",
+      "name": "NAYAGARH DISTRICT CENTRAL CO OP BANK LTD",
+      "ifsc": "ORCB0NGR001"
+    },
+    {
+      "id": "635",
+      "name": "NEW INDIA CO-OP BANK LTD",
+      "ifsc": "NICB0000001"
+    },
+    {
+      "id": "636",
+      "name": "NIDHI CO OPERATIVE BANK LTD",
+      "ifsc": "ICIC00NIDHI"
+    },
+    {
+      "id": "638",
+      "name": "NILESHWAR COOPERATIVE URBAN BANK LTD",
+      "ifsc": "IBKL0340NCU"
+    },
+    {
+      "id": "637",
+      "name": "NIRMAL URBAN CO OP BANK LTD. NAGPUR",
+      "ifsc": "HDFC0CNB311"
+    },
+    {
+      "id": "657",
+      "name": "NISHIGANDHA SAHAKARI BANK LTD.PANDHARPUR",
+      "ifsc": "ICIC00NGSBL"
+    },
+    {
+      "id": "641",
+      "name": "NKGSB CO-OP. BANK LTD.",
+      "ifsc": "NKGS0000001"
+    },
+    {
+      "id": "647",
+      "name": "NOBLE COOPERATIVE BANK LTD",
+      "ifsc": "YESB0NCB001"
+    },
+    {
+      "id": "648",
+      "name": "NOIDA COMMERCIAL CO-OPERATIVE BAK LTD",
+      "ifsc": "INDB0NCCB00"
+    },
+    {
+      "id": "628",
+      "name": "NORTH EAST SMALL FINANCE BANK LTD",
+      "ifsc": "NESF0000001"
+    },
+    {
+      "id": "650",
+      "name": "NORTHERN RAILWAY MULTI STATE PRIMARY CO OP BANK LT",
+      "ifsc": "UTIB0SNRP03"
+    },
+    {
+      "id": "656",
+      "name": "NSDL PAYMENTS BANK",
+      "ifsc": "NSPB0000001"
+    },
+    {
+      "id": "646",
+      "name": "NUTAN NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "NNSB0000001"
+    },
+    {
+      "id": "666",
+      "name": "ODISHA GRAMYA BANK",
+      "ifsc": "IOBA0ROGB01"
+    },
+    {
+      "id": "668",
+      "name": "OMKAR NAGREEYA SAHKARI BANK LTD",
+      "ifsc": "YESB0OMKAR1"
+    },
+    {
+      "id": "665",
+      "name": "OSMANABAD DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "YESB0DCC001"
+    },
+    {
+      "id": "669",
+      "name": "OSMANABAD JANATA SAHAKARI BANK LTD",
+      "ifsc": "HDFC0COJSBL"
+    },
+    {
+      "id": "673",
+      "name": "PALI URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CPUB04"
+    },
+    {
+      "id": "670",
+      "name": "PALLAVAN GRAMA BANK",
+      "ifsc": "IDIB0PLB001"
+    },
+    {
+      "id": "699",
+      "name": "PALUS SAHAKARI BANK LTD",
+      "ifsc": "UTIB0SPSB01"
+    },
+    {
+      "id": "1104",
+      "name": "PANVEL CO OPERATIVE URBAN BANK LTD",
+      "ifsc": "IBKL0189PCU"
+    },
+    {
+      "id": "680",
+      "name": "PARSHWANATH CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CPCB01"
+    },
+    {
+      "id": "676",
+      "name": "PASCHIM BANGA GRAMIN BANK",
+      "ifsc": "UCBA0RRBPBG"
+    },
+    {
+      "id": "679",
+      "name": "PATAN CO-OPEARTIVE BANK LTD",
+      "ifsc": "HDFC0CPATAN"
+    },
+    {
+      "id": "721",
+      "name": "PATAN NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UPATAN"
+    },
+    {
+      "id": "729",
+      "name": "PAYTM PAYMENTS BANK LTD",
+      "ifsc": "PYTM0000001"
+    },
+    {
+      "id": "1103",
+      "name": "PEOPLES CO OP BANK LTD DHOLKA",
+      "ifsc": "HDFC0CPCBLD"
+    },
+    {
+      "id": "684",
+      "name": "PEOPLES' CO-OPERATIVE BANK LTD",
+      "ifsc": "SVCB0009002"
+    },
+    {
+      "id": "685",
+      "name": "PIMPRI CHINCHWAD SAHAKARI BANK MARYADIT,PIMPRI",
+      "ifsc": "IBKL0087PCS"
+    },
+    {
+      "id": "697",
+      "name": "PITHORAGARH ZILA SAHKARI BANK LTD",
+      "ifsc": "IBKL0768PJS"
+    },
+    {
+      "id": "706",
+      "name": "POORNAWADI NAGRIK SAHAKARI BANK M.BEED.",
+      "ifsc": "HDFC0CPNSBL"
+    },
+    {
+      "id": "702",
+      "name": "PRAGATI MAHILA NAGRIK SAHAKARI BANK LTD BHILAI",
+      "ifsc": "YESB0PMNSB1"
+    },
+    {
+      "id": "714",
+      "name": "PRAGATI SAHAKARI BANK LTD",
+      "ifsc": "YESB0PSB002"
+    },
+    {
+      "id": "712",
+      "name": "PRAVARA SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CPSBLN"
+    },
+    {
+      "id": "710",
+      "name": "PRERANA CO-OP BANK LTD.",
+      "ifsc": "HDFC0CPRCBL"
+    },
+    {
+      "id": "701",
+      "name": "PRIME CO-OPERATIVE BANK LTD.",
+      "ifsc": "PMEC0000001"
+    },
+    {
+      "id": "691",
+      "name": "PRIYADARSHANI NAGARI SAHAKARI BANK LTD JALNA.",
+      "ifsc": "KKBK0PNSB01"
+    },
+    {
+      "id": "694",
+      "name": "PROGRESSIVE CO-OPERATIVE BANK LIMITED",
+      "ifsc": "KKBK0PCBL01"
+    },
+    {
+      "id": "711",
+      "name": "PROGRESSIVE MERCANTILE CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CPMCBL"
+    },
+    {
+      "id": "695",
+      "name": "PROGRESSIVE URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CPUCBL"
+    },
+    {
+      "id": "723",
+      "name": "PUDUKOTTAI DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "TNSC0010900"
+    },
+    {
+      "id": "678",
+      "name": "PUDUVAI BHARATHIAR GRAMA BANK",
+      "ifsc": "IDIB0PBG001"
+    },
+    {
+      "id": "687",
+      "name": "PUNE CANTONMENT SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CPCSBL"
+    },
+    {
+      "id": "690",
+      "name": "PUNE DISTRICT CENTRAL CO-OPERATIVE BANK LTD.",
+      "ifsc": "HDFC0CPDCCB"
+    },
+    {
+      "id": "704",
+      "name": "PUNE MERCHANT'S CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0548PMC"
+    },
+    {
+      "id": "707",
+      "name": "PUNE PEOPLE'S CO-OP.BANK LTD .",
+      "ifsc": "IBKL0548PPC"
+    },
+    {
+      "id": "726",
+      "name": "PUNE URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CCPUBL"
+    },
+    {
+      "id": "716",
+      "name": "PUNJAB AND SIND BANK",
+      "ifsc": "PSIB0000005"
+    },
+    {
+      "id": "724",
+      "name": "PUNJAB GRAMIN BANK",
+      "ifsc": "PUNB0PGB003"
+    },
+    {
+      "id": "725",
+      "name": "PUNJAB NATIONAL BANK",
+      "ifsc": "PUNB0244200"
+    },
+    {
+      "id": "681",
+      "name": "PURULIA CENTRAL CO OP BANK LTD",
+      "ifsc": "WBSC0PCCB01"
+    },
+    {
+      "id": "722",
+      "name": "PUSAD URBAN CO-OP BANK LTD.",
+      "ifsc": "YESB0PUB001"
+    },
+    {
+      "id": "730",
+      "name": "QATAR NATIONAL BANK SAQ",
+      "ifsc": "HDFC0CQNB01"
+    },
+    {
+      "id": "746",
+      "name": "RAIGAD DISTRICT CENTRAL CO-OP BANK LTD",
+      "ifsc": "IBKL0299RDC"
+    },
+    {
+      "id": "752",
+      "name": "RAIGANJ CENTRAL CO OP BANK LTD",
+      "ifsc": "WBSC0RCCB03"
+    },
+    {
+      "id": "749",
+      "name": "RAILWAY POLICE COPERATIVE BANKING SOCIETY LTD",
+      "ifsc": "YESB0RECBS1"
+    },
+    {
+      "id": "745",
+      "name": "RAJADHANI CO OP URBAN BANK LTD",
+      "ifsc": "KKBK0RCUB01"
+    },
+    {
+      "id": "763",
+      "name": "RAJAPUR URBAN COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00RUCBL"
+    },
+    {
+      "id": "739",
+      "name": "RAJARAMBAPU SAHAKARI BANK LTD PETH",
+      "ifsc": "RRBP0000001"
+    },
+    {
+      "id": "767",
+      "name": "RAJARSHI SHAHU GOVT SERVANTS COOPERATIVE BANK KOLH",
+      "ifsc": "IBKL0464GSB"
+    },
+    {
+      "id": "766",
+      "name": "RAJARSHI SHAHU SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CRSSBL"
+    },
+    {
+      "id": "556",
+      "name": "RAJASTHAN MARUDHARA GRAMIN BANK",
+      "ifsc": "SBIN0RRMRGB"
+    },
+    {
+      "id": "760",
+      "name": "RAJDHANI NAGAR SAHKARI BANK LTD",
+      "ifsc": "ICIC00RNSBL"
+    },
+    {
+      "id": "751",
+      "name": "RAJGURUNAGAR SAHAKARI BANK LTD",
+      "ifsc": "RSBL0000001"
+    },
+    {
+      "id": "759",
+      "name": "RAJKOT NAGARIK SAHAKARI BANK LTD.",
+      "ifsc": "RNSB0000001"
+    },
+    {
+      "id": "734",
+      "name": "RAJKOT PEOPLES COOPERATIVE BANK LTD",
+      "ifsc": "IBKL01642RP"
+    },
+    {
+      "id": "738",
+      "name": "RAJLAXMI URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0RLB001"
+    },
+    {
+      "id": "754",
+      "name": "RAJPIPLA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0URNSBL"
+    },
+    {
+      "id": "770",
+      "name": "RAMPUR ZILA SAHKARI BANK LTD",
+      "ifsc": "ICIC00RAMPR"
+    },
+    {
+      "id": "764",
+      "name": "RAMRAJYA SAHAKARI BANK LTD",
+      "ifsc": "YESB0RSBL01"
+    },
+    {
+      "id": "1072",
+      "name": "RANI CHANNAMMA MAHILA SAHAKARI BANK NIYAMT BELGAVI",
+      "ifsc": "IBKL0101BZR"
+    },
+    {
+      "id": "756",
+      "name": "RANILAXMIBAI URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CRLUCB"
+    },
+    {
+      "id": "1106",
+      "name": "RATANCHAND SHAH SAHAKARI BANK LTD MANGALWEDHA",
+      "ifsc": "UTIB0SRSSB1"
+    },
+    {
+      "id": "758",
+      "name": "RATNAGIRI DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0574RDC"
+    },
+    {
+      "id": "737",
+      "name": "RATNAKAR BANK",
+      "ifsc": "RATN0TREASU"
+    },
+    {
+      "id": "744",
+      "name": "RAVI COMMERCIAL URBAN CO OPERATIVE BANK LIMITED",
+      "ifsc": "YESB0RCUB01"
+    },
+    {
+      "id": "748",
+      "name": "RENDAL SAHAKARI BANK LTD RENDAL",
+      "ifsc": "IBKL0116RSB"
+    },
+    {
+      "id": "740",
+      "name": "RESERVE BANK EMPLOYEES COOPERATIVE BANK LIMITED",
+      "ifsc": "INDB0RBECBL"
+    },
+    {
+      "id": "741",
+      "name": "RESERVE BANK OF INDIA",
+      "ifsc": "RBIS0RBIPI0"
+    },
+    {
+      "id": "761",
+      "name": "ROHIKA CENTRAL COOPERATIVE BANK LTD MADHUBANI",
+      "ifsc": "IBKL01066RC"
+    },
+    {
+      "id": "836",
+      "name": "S S L S A KURUNDWAD URBAN BANK LTD",
+      "ifsc": "IBKL0116SBK"
+    },
+    {
+      "id": "813",
+      "name": "SADGURU GAHININATH URBAN COOP BANK LTD AKLUJ",
+      "ifsc": "HDFC0CSGUCB"
+    },
+    {
+      "id": "776",
+      "name": "SADHANA SAHAKARI BANK LTD PUNE",
+      "ifsc": "HDFC0CSBL02"
+    },
+    {
+      "id": "779",
+      "name": "SAIBABA NAGARI SAHAKARI BANK MARYADIT",
+      "ifsc": "UTIB0SSNS01"
+    },
+    {
+      "id": "865",
+      "name": "SAMARTH SAHAKARI BANK LTD. SOLAPUR",
+      "ifsc": "ICIC00SMRTH"
+    },
+    {
+      "id": "803",
+      "name": "SAMATA CO-OPERATIVE DEVELOPMENT BANK LTD",
+      "ifsc": "HDFC0CSAMAT"
+    },
+    {
+      "id": "778",
+      "name": "SAMATA SAHAKARI BANK LTD",
+      "ifsc": "SRCB0SAM001"
+    },
+    {
+      "id": "809",
+      "name": "SAMBALPUR DISTRICT COOPERATIVE CENTRAL BANK LTD",
+      "ifsc": "ORCB0SBP001"
+    },
+    {
+      "id": "837",
+      "name": "SAMPADA SAHAKARI BANK LTD PUNE",
+      "ifsc": "IBKL0459SBS"
+    },
+    {
+      "id": "798",
+      "name": "SAMRUDDHI CO OP BANK LTD NAGPUR",
+      "ifsc": "IBKL0041SCB"
+    },
+    {
+      "id": "856",
+      "name": "SANDUR PATTANA SOUHARDA SAHAKARI BANK NIYAMITHA",
+      "ifsc": "IBKL0776SPS"
+    },
+    {
+      "id": "812",
+      "name": "SANGLI DISTRICT CENTRAL CO-OP BANK LTD",
+      "ifsc": "IBKL0487SDC"
+    },
+    {
+      "id": "872",
+      "name": "SANGLI URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CSUCBL"
+    },
+    {
+      "id": "829",
+      "name": "SANMATI SAHAKARI BANK LTD",
+      "ifsc": "UTIB0SSSBL1"
+    },
+    {
+      "id": "777",
+      "name": "SANMITRA SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CSSB01"
+    },
+    {
+      "id": "866",
+      "name": "SANT SOPANKAKA SAHAKARI BANK LTD.",
+      "ifsc": "HDFC0CSSSBL"
+    },
+    {
+      "id": "852",
+      "name": "SAPTAGIRI GRAMEENA BANK",
+      "ifsc": "IDIB0SGB001"
+    },
+    {
+      "id": "848",
+      "name": "SARAKARI NAUKARARA SAHAKARI BANK NIYAMT VIJAYAPURA",
+      "ifsc": "UTIB0SSNSBK"
+    },
+    {
+      "id": "842",
+      "name": "SARASPUR NAGARIK CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CSNCBL"
+    },
+    {
+      "id": "857",
+      "name": "SARASWAT BANK",
+      "ifsc": "SRCB0000001"
+    },
+    {
+      "id": "771",
+      "name": "SARASWATI SAHAKARI BANK LTD",
+      "ifsc": "KKBK0SSBL02"
+    },
+    {
+      "id": "790",
+      "name": "SARDAR BHILADWALA PARDI PEOPLE'S COOP BANK LTD",
+      "ifsc": "UTIB0SBPP02"
+    },
+    {
+      "id": "781",
+      "name": "SARDARGANJ MERCANTILE CO OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SSMC01"
+    },
+    {
+      "id": "315",
+      "name": "SARVA HARYANA GRAMIN BANK",
+      "ifsc": "PUNB0HGB001"
+    },
+    {
+      "id": "871",
+      "name": "SARVA UP GRAMIN BANK",
+      "ifsc": "PUNB0SUPGB5"
+    },
+    {
+      "id": "884",
+      "name": "SARVODAYA COMMERICAL CO OP BANK LTD",
+      "ifsc": "IBKL0443SCC"
+    },
+    {
+      "id": "775",
+      "name": "SAURASHTRA GRAMIN BANK",
+      "ifsc": "SBIN0RRSRGB"
+    },
+    {
+      "id": "785",
+      "name": "SAWAI MADHOPUR KENDRIYA SAHAKARI BANK LTD",
+      "ifsc": "RSCB0030099"
+    },
+    {
+      "id": "889",
+      "name": "SAWAI MADHOPUR URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CSWMUB"
+    },
+    {
+      "id": "867",
+      "name": "SBM BANK INDIA LTD",
+      "ifsc": "STCB0000065"
+    },
+    {
+      "id": "814",
+      "name": "SHANKAR NAGARI SAHAKARI BANK LTD",
+      "ifsc": "SVCB0023002"
+    },
+    {
+      "id": "822",
+      "name": "SHARAD SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CSHSBL"
+    },
+    {
+      "id": "827",
+      "name": "SHIHORI NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0USHNBL"
+    },
+    {
+      "id": "819",
+      "name": "SHIKSHAK SAHAKARI BANK LTD",
+      "ifsc": "SKSB0000001"
+    },
+    {
+      "id": "886",
+      "name": "SHIVAJI NAGARI SAHAKARI BANK LTD",
+      "ifsc": "ICIC00SHNSB"
+    },
+    {
+      "id": "818",
+      "name": "SHIVALIK MERCANTILE CO-OP BANK LTD",
+      "ifsc": "SMCB0000001"
+    },
+    {
+      "id": "862",
+      "name": "SHIVDAULAT SAHAKARI BANK LTD.",
+      "ifsc": "HDFC0CSDSBL"
+    },
+    {
+      "id": "792",
+      "name": "SHREE BALAJI URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "ICIC00SBUCB"
+    },
+    {
+      "id": "858",
+      "name": "SHREE BHARAT COOP BANK LTD",
+      "ifsc": "HDFC0CSBCBL"
+    },
+    {
+      "id": "789",
+      "name": "SHREE BHAVNAGAR NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0USBNBL"
+    },
+    {
+      "id": "137",
+      "name": "SHREE BOTAD MERCANTILE COOP BANK LTD",
+      "ifsc": "IBKL01606BM"
+    },
+    {
+      "id": "860",
+      "name": "SHREE DHARATI COOP BANK LTD",
+      "ifsc": "IBKL01642SD"
+    },
+    {
+      "id": "462",
+      "name": "SHREE KADI NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "YESB0KNB002"
+    },
+    {
+      "id": "536",
+      "name": "SHREE MAHALAXMI URBAN CO-OP CREDIT BANK LTD.",
+      "ifsc": "SVCB0012002"
+    },
+    {
+      "id": "839",
+      "name": "SHREE MAHUVA NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CMNSAA"
+    },
+    {
+      "id": "855",
+      "name": "SHREE PANCHGANGA NAGARI SAHAKARI BANK LTD",
+      "ifsc": "IBKL0464PNS"
+    },
+    {
+      "id": "321",
+      "name": "SHREE PARSWANATH CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CSPCBK"
+    },
+    {
+      "id": "1107",
+      "name": "SHREE SAVLI NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0USAVLI"
+    },
+    {
+      "id": "982",
+      "name": "SHREE THYAGARAJA CO-OPERATIVE BANK LIMITED",
+      "ifsc": "INDB0STCB01"
+    },
+    {
+      "id": "888",
+      "name": "SHREE VARDHAMAN SAHAKARI BANK LTD.",
+      "ifsc": "YESB0SVSB01"
+    },
+    {
+      "id": "890",
+      "name": "SHREE WARANA SAHAKARI BANK LTD.",
+      "ifsc": "HDFC0CSWSBL"
+    },
+    {
+      "id": "17",
+      "name": "SHRI ADINATH CO-OP.BANK LTD.",
+      "ifsc": "HDFC0CSACBL"
+    },
+    {
+      "id": "1118",
+      "name": "SHRI ANAND NAGARI SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CMBANK"
+    },
+    {
+      "id": "772",
+      "name": "SHRI ARIHANT CO-OPERATIVE BANK LTD",
+      "ifsc": "ICIC00ARIHT"
+    },
+    {
+      "id": "1114",
+      "name": "SHRI BARIA NAGARIK SAHAKARI BANK LIMITED",
+      "ifsc": "GSCB0UBAR01"
+    },
+    {
+      "id": "79",
+      "name": "SHRI BASAVESHWAR SAHAKARI BANK NYT.BAGALKOT",
+      "ifsc": "ICIC00SBSBN"
+    },
+    {
+      "id": "791",
+      "name": "SHRI BHARAT URBAN CO OP BANK LTD JAYSINGPUR",
+      "ifsc": "HDFC0CBHRAT"
+    },
+    {
+      "id": "797",
+      "name": "SHRI CHHANI NAGRIK SAHKARI BANK LTD",
+      "ifsc": "HDFC0CSCNSB"
+    },
+    {
+      "id": "200",
+      "name": "SHRI CHHATRAPATI RAJARSHI SHAHU URBAN CO-OP BANK",
+      "ifsc": "CRUB0000001"
+    },
+    {
+      "id": "808",
+      "name": "SHRI D T PATIL CO OPERATIVE BANK LTD CHIKODI",
+      "ifsc": "IBKL01340DT"
+    },
+    {
+      "id": "817",
+      "name": "SHRI GANESH SAHAKARI BANK LTD",
+      "ifsc": "SVCB0019002"
+    },
+    {
+      "id": "568",
+      "name": "SHRI MAHALAXMI CO-OP BAK LTD KOLHAPUR",
+      "ifsc": "IBKL0116MCO"
+    },
+    {
+      "id": "840",
+      "name": "SHRI MAHAVIR URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CSMUCB"
+    },
+    {
+      "id": "811",
+      "name": "SHRI MAHILA SEWA SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CSMSSB"
+    },
+    {
+      "id": "755",
+      "name": "SHRI RAJKOT DISTRICT CO OP BANK LTD",
+      "ifsc": "GSCB0RJT001"
+    },
+    {
+      "id": "1022",
+      "name": "SHRI VEERSHAIV CO-OP BANK LTD.",
+      "ifsc": "HDFC0CSVCBL"
+    },
+    {
+      "id": "833",
+      "name": "SHRIKRISHNA COOPERATIVE BANK LTD UMRER",
+      "ifsc": "YESB0SCB003"
+    },
+    {
+      "id": "780",
+      "name": "SHRIMANT MALOJIRAJE SAHAKARI BANK LTD,PHALTAN",
+      "ifsc": "ICIC00SMSBL"
+    },
+    {
+      "id": "815",
+      "name": "SHRIRAM URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CSUB01"
+    },
+    {
+      "id": "877",
+      "name": "SIDDHESHWAR URBAN COOPERATIVE BANK MARYADIT SILLOD",
+      "ifsc": "ICIC00SIDUC"
+    },
+    {
+      "id": "821",
+      "name": "SIHOR MERCANTILE CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CHOKSB"
+    },
+    {
+      "id": "826",
+      "name": "SIHOR NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CSNSBH"
+    },
+    {
+      "id": "834",
+      "name": "SIKKIM STATE CO OPERATIVE BANK LTD",
+      "ifsc": "IBKL0108SIC"
+    },
+    {
+      "id": "805",
+      "name": "SINDHUDURG DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CSINDC"
+    },
+    {
+      "id": "841",
+      "name": "SIR M VISVESVARAYA CO-OPERATIVE BANK LTD",
+      "ifsc": "INDB0VCB001"
+    },
+    {
+      "id": "831",
+      "name": "SIWAN CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "IBKL01076SB"
+    },
+    {
+      "id": "849",
+      "name": "SMRITI NAGRIK SAHAKARI BANK",
+      "ifsc": "YESB0SNSB01"
+    },
+    {
+      "id": "832",
+      "name": "SOLAPUR JANATA SAHAKARI BANK LTD.",
+      "ifsc": "SJSB0000001"
+    },
+    {
+      "id": "806",
+      "name": "SOLAPUR SIDDHESHWAR SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CSIDDH"
+    },
+    {
+      "id": "851",
+      "name": "SONBHADRA NAGAR SAHKARI BANK LTD",
+      "ifsc": "HDFC0CSNSBL"
+    },
+    {
+      "id": "823",
+      "name": "SOUTH INDIAN BANK",
+      "ifsc": "SIBL0000001"
+    },
+    {
+      "id": "801",
+      "name": "SREE CHARAN SOUHARDHA CO-OP BANK LTD",
+      "ifsc": "INDB0SCSC02"
+    },
+    {
+      "id": "859",
+      "name": "SREE NARAYANA GURU COOPERATIVE BANK LTD",
+      "ifsc": "SVCB0020002"
+    },
+    {
+      "id": "864",
+      "name": "SREENIDHI SOUHARDA SAHAKARI BANK NIYAMITHA",
+      "ifsc": "INDB0SSBN01"
+    },
+    {
+      "id": "788",
+      "name": "SRI BANASHANKARI MAHILA COOPERATIVE BANK LTD",
+      "ifsc": "INDB0SBMC01"
+    },
+    {
+      "id": "482",
+      "name": "SRI KANNIKAPARAMESWARI CO-OPERATIVE BANK LIMITED",
+      "ifsc": "IBKL0100SKP"
+    },
+    {
+      "id": "717",
+      "name": "SRI POTTI SRIRAMULU NELLORE DCCB",
+      "ifsc": "APBL0009002"
+    },
+    {
+      "id": "793",
+      "name": "STANDARD CHARTERED BANK",
+      "ifsc": "SCBL0036001"
+    },
+    {
+      "id": "787",
+      "name": "STATE BANK OF INDIA",
+      "ifsc": "SBIN0004343"
+    },
+    {
+      "id": "868",
+      "name": "STATE TRANSPORT CO-OP BANK LTD",
+      "ifsc": "IBKL0617STB"
+    },
+    {
+      "id": "870",
+      "name": "STERLING URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CSTUCB"
+    },
+    {
+      "id": "863",
+      "name": "SUCO SOUHARDA SAHAKARI BANK",
+      "ifsc": "HDFC0CSUCOB"
+    },
+    {
+      "id": "802",
+      "name": "SUDHA CO-OPERATIVE URBAN BANK LTD",
+      "ifsc": "HDFC0CSUCUB"
+    },
+    {
+      "id": "874",
+      "name": "SULAIMANI COOP BANK LTD",
+      "ifsc": "ICIC00SULCB"
+    },
+    {
+      "id": "876",
+      "name": "SURAT NATIONAL CO-OP. BANK LTD",
+      "ifsc": "HDFC0CSNCBR"
+    },
+    {
+      "id": "878",
+      "name": "SURYODAY SMALL FINANCE BANK LIMITED",
+      "ifsc": "SURY0000001"
+    },
+    {
+      "id": "882",
+      "name": "SUVARNAYUG SAHAKARI BANK LTD.",
+      "ifsc": "HDFC0CSUVRN"
+    },
+    {
+      "id": "883",
+      "name": "SVC CO-OPERATIVE BANK LTD",
+      "ifsc": "SVCB0000001"
+    },
+    {
+      "id": "943",
+      "name": "TAMILNAD MERCANTILE BANK LTD",
+      "ifsc": "TMBL0000151"
+    },
+    {
+      "id": "952",
+      "name": "TAMILNADU STATE APEX CO-OP BANK LTD",
+      "ifsc": "TNSC0099999"
+    },
+    {
+      "id": "920",
+      "name": "TAMLUK-GHATAL CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "WBSC0TCCB01"
+    },
+    {
+      "id": "913",
+      "name": "TEHRI GARHWAL ZILA SAHKARI BANK LTD",
+      "ifsc": "IBKL070TGZS"
+    },
+    {
+      "id": "234",
+      "name": "TELANGANA GRAMEENA BANK",
+      "ifsc": "SBIN0RRDCGB"
+    },
+    {
+      "id": "960",
+      "name": "TELANGANA STATE CO OPERATIVE APEX BANK LTD",
+      "ifsc": "TSAB0000001"
+    },
+    {
+      "id": "916",
+      "name": "TEXTILE TRADERS CO-OPERATIVE BANK LIMITED",
+      "ifsc": "HDFC0CTTCBL"
+    },
+    {
+      "id": "901",
+      "name": "THANE BHARAT SAHAKARI BANK LTD.",
+      "ifsc": "TBSB0000001"
+    },
+    {
+      "id": "933",
+      "name": "THANJAVUR CENTRAL CO OP BANK LTD",
+      "ifsc": "TNSC0011300"
+    },
+    {
+      "id": "6",
+      "name": "THE ABHINAV SAHAKARI BANK LIMITED",
+      "ifsc": "SVCB0007002"
+    },
+    {
+      "id": "14",
+      "name": "THE ADARSH COOPERATIVE URBAN BANK LIMITED",
+      "ifsc": "ICIC00ADRSH"
+    },
+    {
+      "id": "18",
+      "name": "THE ADILABAD DISTRICT CO-OP CENTRAL BANK LTD.",
+      "ifsc": "APBL0019001"
+    },
+    {
+      "id": "891",
+      "name": "THE ADINATH COOP BANK LTD",
+      "ifsc": "YESB0ACB002"
+    },
+    {
+      "id": "19",
+      "name": "THE AGRASEN CO-OPERATIVE URBAN BANK LTD",
+      "ifsc": "HDFC0CAUB01"
+    },
+    {
+      "id": "22",
+      "name": "THE AGRASEN NAGARI SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CTANSB"
+    },
+    {
+      "id": "15",
+      "name": "THE AHMEDABAD DISTRICT CO-OPERATIVE BANK LTD",
+      "ifsc": "GSCB0ADC001"
+    },
+    {
+      "id": "39",
+      "name": "THE AHMEDABAD MERCANTILE CO-OP BANK LTD",
+      "ifsc": "AMCB0RTGS4S"
+    },
+    {
+      "id": "24",
+      "name": "THE AHMEDNAGAR DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "ICIC00ADCCB"
+    },
+    {
+      "id": "44",
+      "name": "THE AHMEDNAGAR MERCHANT'S CO-OP BANK LTD",
+      "ifsc": "HDFC0CMBANK"
+    },
+    {
+      "id": "66",
+      "name": "THE AJARA URBAN CO-OP. BANK LTD.",
+      "ifsc": "IBKL0116AUC"
+    },
+    {
+      "id": "27",
+      "name": "THE AKOLA JANATA COMMERCIAL CO-OPERATIVE BANK LTD",
+      "ifsc": "AKJB0000001"
+    },
+    {
+      "id": "32",
+      "name": "THE AKOLA URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0AUBHO1"
+    },
+    {
+      "id": "16",
+      "name": "THE AKOLA WASHIM DISTRICT CENTRAL CO OP BANK LTD",
+      "ifsc": "ADCC0000001"
+    },
+    {
+      "id": "36",
+      "name": "THE ALWAR CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "RSCB0012001"
+    },
+    {
+      "id": "38",
+      "name": "THE AMBALA CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "UTIB0ACCB01"
+    },
+    {
+      "id": "43",
+      "name": "THE AMBIKA MAHILA SAHAKARI BANK LTD. AHMEDNAGAR",
+      "ifsc": "HDFC0CAMSBA"
+    },
+    {
+      "id": "68",
+      "name": "THE AMRAVATI DISTRICT CENTRAL CO OP BANK LTD",
+      "ifsc": "YESB0ADB001"
+    },
+    {
+      "id": "40",
+      "name": "THE AMRITSAR CENTRAL COOPERATIVE BANK LIMITED.",
+      "ifsc": "UTIB0SASR01"
+    },
+    {
+      "id": "893",
+      "name": "THE ANAND MERCANTILE COOPERATIVE BANK LIMITED",
+      "ifsc": "UTIB0SAMC01"
+    },
+    {
+      "id": "892",
+      "name": "THE ANANTAPUR DISTRICT COOPERATIVE CENTRAL BANK LT",
+      "ifsc": "APBL0012001"
+    },
+    {
+      "id": "47",
+      "name": "THE ANDHRA PRADESH STATE COOPERATIVE BANK LTD",
+      "ifsc": "APBL0000001"
+    },
+    {
+      "id": "894",
+      "name": "THE ANNASAHEB SAVANT CO-OP URBAN BANK MAHAD LTD",
+      "ifsc": "HDFC0CMAHAD"
+    },
+    {
+      "id": "13",
+      "name": "THE ARYAPURAM COOPERATIVE URBAN BANK LTD",
+      "ifsc": "HDFC0CACUB9"
+    },
+    {
+      "id": "965",
+      "name": "THE ASKA CO OP CENTRAL BANK LTD ASKA",
+      "ifsc": "ORCB0ASK001"
+    },
+    {
+      "id": "8",
+      "name": "THE ASSAM COOPERATIVE APEX BANK LTD",
+      "ifsc": "HDFC0CACABL"
+    },
+    {
+      "id": "62",
+      "name": "THE ASSOCIATE CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0ASCB02"
+    },
+    {
+      "id": "4",
+      "name": "THE AURANGABAD DISTRICT CENTRAL COOP BANK LIMITED",
+      "ifsc": "YESB0AURDCC"
+    },
+    {
+      "id": "67",
+      "name": "THE AURANGABAD DISTRICT CENTRAL COOP BANK. BIHAR",
+      "ifsc": "IBKL01192AC"
+    },
+    {
+      "id": "71",
+      "name": "THE AZAD URBAN CO-OP BANK LTD. HUBLI",
+      "ifsc": "IBKL0069AZB"
+    },
+    {
+      "id": "80",
+      "name": "THE BADAGARA COOPERATIVE URBAN BANK LTD",
+      "ifsc": "IBKL01365B1"
+    },
+    {
+      "id": "135",
+      "name": "THE BAGALKOT DISTRICT CENTRAL CO-OPERATIVE BANK",
+      "ifsc": "IBKL01071BD"
+    },
+    {
+      "id": "95",
+      "name": "THE BAGHAT URBAN CO-OP BANK LTD",
+      "ifsc": "IBKL0773BCB"
+    },
+    {
+      "id": "146",
+      "name": "THE BAIDYABATI SHEORAPHULI CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CBDSCB"
+    },
+    {
+      "id": "903",
+      "name": "THE BALUSSERI COOPERATIVE URBAN BANK LTD NO LL27",
+      "ifsc": "IBKL0114BCU"
+    },
+    {
+      "id": "126",
+      "name": "THE BANASKANTHA DIST CENTRAL COOP BANK LTD",
+      "ifsc": "GSCB0BKD001"
+    },
+    {
+      "id": "131",
+      "name": "THE BANASKANTHA MERCANTILE CO-OPERATIVE BANK LTD.",
+      "ifsc": "HDFC0CTBMCB"
+    },
+    {
+      "id": "85",
+      "name": "THE BANGALORE BANGALORE RURA AND RAMANAGARA DCCB LTD",
+      "ifsc": "KSCB0002001"
+    },
+    {
+      "id": "89",
+      "name": "THE BANGALORE CITY CO-OPERATIVE BANK LIMITED",
+      "ifsc": "INDB0BCCB02"
+    },
+    {
+      "id": "91",
+      "name": "THE BANSWARA CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "RSCB0013099"
+    },
+    {
+      "id": "88",
+      "name": "THE BANTRA CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CBCBBK"
+    },
+    {
+      "id": "898",
+      "name": "THE BAPUNAGAR MAHILA COOP BANK LTD",
+      "ifsc": "GSCB0UBMCBL"
+    },
+    {
+      "id": "145",
+      "name": "THE BARAMATI SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CBSB01"
+    },
+    {
+      "id": "1087",
+      "name": "The Bardoli Nagrik Sahakari Bank Ltd.",
+      "ifsc": "GSCB0UTBNBL"
+    },
+    {
+      "id": "130",
+      "name": "THE BARMER CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "RSCB0014099"
+    },
+    {
+      "id": "140",
+      "name": "THE BARODA CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "GSCB0BRD001"
+    },
+    {
+      "id": "78",
+      "name": "THE BARODA CITY CO OPERATIVE BANK LTD",
+      "ifsc": "KKBK0BCCB04"
+    },
+    {
+      "id": "90",
+      "name": "THE BATHINDA CENTRAL CO-OPERATIVE BANK LTD.",
+      "ifsc": "UTIB0SBCB01"
+    },
+    {
+      "id": "81",
+      "name": "THE BAVLA NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CTBNSB"
+    },
+    {
+      "id": "899",
+      "name": "THE BECHARAJI NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UTBSBL"
+    },
+    {
+      "id": "105",
+      "name": "THE BEED DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SBDCC1"
+    },
+    {
+      "id": "110",
+      "name": "THE BEGUSARAI CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "IBKL01077BD"
+    },
+    {
+      "id": "106",
+      "name": "THE BELGAUM DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "IBKL0101BDC"
+    },
+    {
+      "id": "98",
+      "name": "THE BELLARY DISTRICT COOP CENTRAL BANK LTD",
+      "ifsc": "IBKL0103925"
+    },
+    {
+      "id": "138",
+      "name": "THE BHADGAON PEOPLE'S CO-OP BANK LTD.",
+      "ifsc": "HDFC0CBPCBL"
+    },
+    {
+      "id": "897",
+      "name": "THE BHADRAN PEOPLE'S CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SBPCB1"
+    },
+    {
+      "id": "115",
+      "name": "THE BHAGALPUR CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "IBKL0721BCC"
+    },
+    {
+      "id": "132",
+      "name": "THE BHAGYALAKSHMI MAHILA SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CBLMSB"
+    },
+    {
+      "id": "112",
+      "name": "THE BHAGYODAYA CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTBCBL"
+    },
+    {
+      "id": "101",
+      "name": "THE BHANDARA DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "IBKL0596BDC"
+    },
+    {
+      "id": "149",
+      "name": "THE BHANDARA URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CBHUCB"
+    },
+    {
+      "id": "87",
+      "name": "THE BHARAT CO-OPERATIVE BANK LTD",
+      "ifsc": "BCBM0000001"
+    },
+    {
+      "id": "895",
+      "name": "THE BHARATH CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0008BCB"
+    },
+    {
+      "id": "119",
+      "name": "THE BHARATPUR CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "RSCB0015001"
+    },
+    {
+      "id": "144",
+      "name": "THE BHARUCH DISTRICT CENTRAL COOP BANK LTD BHARUC",
+      "ifsc": "GSCB0BRC001"
+    },
+    {
+      "id": "121",
+      "name": "THE BHATKAL URBAN COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SBUCB1"
+    },
+    {
+      "id": "139",
+      "name": "THE BHAVANA RISHI COOP. URBAN BANK LIMITED",
+      "ifsc": "YESB0BRCB01"
+    },
+    {
+      "id": "125",
+      "name": "THE BHAVASARA KSHATRIYA COOPERATIVE BANK LTD",
+      "ifsc": "BKID099BKCB"
+    },
+    {
+      "id": "82",
+      "name": "THE BHAWANIPATNA CENTRAL CO OP BANK LTD",
+      "ifsc": "ORCB0BWP001"
+    },
+    {
+      "id": "123",
+      "name": "THE BHIWANI CENTRAL CO-OPERATIVE BANK LTD BHIWANI",
+      "ifsc": "UTIB0BHIW01"
+    },
+    {
+      "id": "113",
+      "name": "THE BHUJ COMMERCIAL CO-OP BANK LTD",
+      "ifsc": "UTIB0BCCB01"
+    },
+    {
+      "id": "116",
+      "name": "THE BHUJ MERCENTILE COOP BANK LTD",
+      "ifsc": "FDRL01BMCOB"
+    },
+    {
+      "id": "94",
+      "name": "THE BICHOLIM URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CBUCBG"
+    },
+    {
+      "id": "73",
+      "name": "THE BIHAR AWAMI CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CBACOB"
+    },
+    {
+      "id": "902",
+      "name": "THE BIHAR STATE CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0BSCB01"
+    },
+    {
+      "id": "99",
+      "name": "THE BIJAPUR DISTRICT CENTRAL CO-OP BANK",
+      "ifsc": "KSCB0014001"
+    },
+    {
+      "id": "124",
+      "name": "THE BIJNOR URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CBUCBL"
+    },
+    {
+      "id": "136",
+      "name": "THE BORAL UNION CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTBUCB"
+    },
+    {
+      "id": "900",
+      "name": "THE BOTAD PEOPLES CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL01606BP"
+    },
+    {
+      "id": "896",
+      "name": "THE BULDANA DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "UTIB0SBLDB1"
+    },
+    {
+      "id": "152",
+      "name": "THE BUNDI CENTRAL COOP BANK LTD",
+      "ifsc": "RSCB0018099"
+    },
+    {
+      "id": "153",
+      "name": "THE BURDWAN CENTRAL CO OP BANK LTD",
+      "ifsc": "HDFC0CBCCBL"
+    },
+    {
+      "id": "154",
+      "name": "THE BUSINESS CO-OPERATIVE BANK LTD",
+      "ifsc": "YESB0BCBL02"
+    },
+    {
+      "id": "158",
+      "name": "THE CALICUT CO-OPERATIVE URBAN BANK LTD",
+      "ifsc": "FDRL0CCUB01"
+    },
+    {
+      "id": "201",
+      "name": "THE CATHOLIC SYRIAN BANK",
+      "ifsc": "CSBK0000282"
+    },
+    {
+      "id": "204",
+      "name": "THE CENTRAL CO-OPERATIVE BANK LTD TONK",
+      "ifsc": "RSCB0034099"
+    },
+    {
+      "id": "166",
+      "name": "THE CENTRAL COOP BANK LTD BIKANER",
+      "ifsc": "RSCB0017001"
+    },
+    {
+      "id": "159",
+      "name": "THE CENTRAL COOPERATIVE BANK LTD BHILWARA",
+      "ifsc": "RSCB0016001"
+    },
+    {
+      "id": "170",
+      "name": "THE CHAMBA URBAN COOPERATIVE BANK LTD CHAMBA",
+      "ifsc": "HDFC0C0CUCB"
+    },
+    {
+      "id": "164",
+      "name": "THE CHANASMA COMMERCIAL CO-OPERATIVE BANK LTD",
+      "ifsc": "GSCB0UCCCBL"
+    },
+    {
+      "id": "1108",
+      "name": "THE CHANASMA NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UCHANA"
+    },
+    {
+      "id": "177",
+      "name": "THE CHANDIGARH STATE CO-OP BANK LTD",
+      "ifsc": "UTIB0CSCB22"
+    },
+    {
+      "id": "197",
+      "name": "THE CHANDRAPUR DISTRICT CENTRAL CO OP BANK LTD",
+      "ifsc": "YESB0CDC016"
+    },
+    {
+      "id": "1088",
+      "name": "THE CHARADA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UCNSBL"
+    },
+    {
+      "id": "191",
+      "name": "THE CHEMBUR NAGARIK SAHAKARI BANK",
+      "ifsc": "ICIC00CNSBL"
+    },
+    {
+      "id": "1089",
+      "name": "THE CHHAPI NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UCHAPI"
+    },
+    {
+      "id": "173",
+      "name": "THE CHIKHLI URBAN CO-OP BANK LTD.",
+      "ifsc": "HDFC0CCUB01"
+    },
+    {
+      "id": "179",
+      "name": "THE CHIKMAGALUR DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "KSCB0012001"
+    },
+    {
+      "id": "206",
+      "name": "THE CHIPLUN URBAN COOPERATIVE BANK LTD",
+      "ifsc": "SVCB0006002"
+    },
+    {
+      "id": "178",
+      "name": "THE CHITNAVISPURA SAHAKARI BANK LTD",
+      "ifsc": "KKBK0TCSB02"
+    },
+    {
+      "id": "172",
+      "name": "THE CHITTOOR DISTRICT CO-OP CENTRAL BANK LTD",
+      "ifsc": "APBL0010001"
+    },
+    {
+      "id": "175",
+      "name": "THE CHOPDA PEOPLES COOP BANK LIMITED",
+      "ifsc": "UTIB0SCPCB1"
+    },
+    {
+      "id": "171",
+      "name": "THE CHURU CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "RSCB0020001"
+    },
+    {
+      "id": "162",
+      "name": "THE CITIZEN COOPERATIVE BANK LIMITED",
+      "ifsc": "HDFC0CTZNBK"
+    },
+    {
+      "id": "207",
+      "name": "THE CITIZENS URBAN COOPERATIVE BANK LTD.",
+      "ifsc": "YESB0CB0001"
+    },
+    {
+      "id": "183",
+      "name": "THE CITIZENS' CO-OPERATIVE BANK LTD JAMMU",
+      "ifsc": "YESB0CJ0101"
+    },
+    {
+      "id": "192",
+      "name": "THE CO OPERATIVE CITY BANK LTD",
+      "ifsc": "HDFC0CCCB02"
+    },
+    {
+      "id": "904",
+      "name": "THE CO-OPERATIVE BANK OF RAJKOT LTD",
+      "ifsc": "YESB0RAJ001"
+    },
+    {
+      "id": "187",
+      "name": "THE COIMBATORE DISTRICT CENTRAL CO-OP BANK LIMITED",
+      "ifsc": "TNSC0010000"
+    },
+    {
+      "id": "188",
+      "name": "THE COMMERCIAL CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0COMMCO"
+    },
+    {
+      "id": "905",
+      "name": "THE COMMERCIAL COOPERATIVE BANK LIMITED",
+      "ifsc": "HDFC0CTCCBK"
+    },
+    {
+      "id": "194",
+      "name": "THE COOP BANK OF MEHSANA LTD",
+      "ifsc": "IBKL0443MCB"
+    },
+    {
+      "id": "196",
+      "name": "THE COSMOS COOPERATIVE BANK LTD",
+      "ifsc": "COSB0000025"
+    },
+    {
+      "id": "165",
+      "name": "THE CUDDALORE DISTRICT CENTRAL COOPERATIVE BANK",
+      "ifsc": "TNSC0011200"
+    },
+    {
+      "id": "211",
+      "name": "THE DAHOD MERCANTILE CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CDMCBD"
+    },
+    {
+      "id": "227",
+      "name": "THE DAKSHIN DINAJPUR DISTRICT CENTRAL CO-OP BANK",
+      "ifsc": "WBSC0DDCB01"
+    },
+    {
+      "id": "224",
+      "name": "THE DARUSSALAM COOPERATIVE URBAN BANK LTD",
+      "ifsc": "HDFC0CDUCBL"
+    },
+    {
+      "id": "255",
+      "name": "THE DAUND URBAN CO-OP BANK LTD",
+      "ifsc": "HDFC0CDACBL"
+    },
+    {
+      "id": "243",
+      "name": "THE DECCAN MERCHANTS CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0501DMC"
+    },
+    {
+      "id": "249",
+      "name": "THE DELHI STATE COOPERATIVE BANK LIMITED",
+      "ifsc": "DLSC0000001"
+    },
+    {
+      "id": "235",
+      "name": "THE DHANBAD CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SDCCB1"
+    },
+    {
+      "id": "910",
+      "name": "THE DHANERA MERCANTILE CO OP BANK LTD",
+      "ifsc": "HDFC0CDMCBL"
+    },
+    {
+      "id": "245",
+      "name": "THE DHULE AND NANDURBAR DIST CENTRAL COOP BANK LTD",
+      "ifsc": "IBKL0483DND"
+    },
+    {
+      "id": "217",
+      "name": "THE DISTRICT CENTRAL COOP BANK LIMITED ELLURU",
+      "ifsc": "APBL0005001"
+    },
+    {
+      "id": "218",
+      "name": "THE DISTRICT CENTRAL COOPEARATIVE BANK LTD KHAMMAM",
+      "ifsc": "APBL0022001"
+    },
+    {
+      "id": "909",
+      "name": "THE DISTRICT CO-OP CENTRAL BANK LTD KAKINADA",
+      "ifsc": "APBL0004001"
+    },
+    {
+      "id": "238",
+      "name": "THE DISTRICT CO-OP CENTRAL BANK LTD VISAKHAPATNAM",
+      "ifsc": "APBL0003001"
+    },
+    {
+      "id": "559",
+      "name": "THE DISTRICT CO-OPERATIVE CENTRAL BANK LTD.MEDAK",
+      "ifsc": "APBL0017001"
+    },
+    {
+      "id": "980",
+      "name": "THE DISTRICT COOP CENTRAL BANK LTD VIZIANAGARAM",
+      "ifsc": "APBL0002001"
+    },
+    {
+      "id": "907",
+      "name": "THE DISTRICT COOPERATIVE CENTRAL BANK LTD BIDAR",
+      "ifsc": "KSCB0018001"
+    },
+    {
+      "id": "219",
+      "name": "THE DISTRICT COOPERATIVE CENTRAL BANK LTD KURNOOL",
+      "ifsc": "APBL0013001"
+    },
+    {
+      "id": "963",
+      "name": "THE DISTRICT COOPERATIVE CENTRAL BANK LTD SRIKAKUL",
+      "ifsc": "APBL0001001"
+    },
+    {
+      "id": "216",
+      "name": "THE DISTRICT COOPERATIVE CENTRAL BANK MAHABUBNAGAR",
+      "ifsc": "APBL0014001"
+    },
+    {
+      "id": "256",
+      "name": "THE DUNGARPUR CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "RSCB0021099"
+    },
+    {
+      "id": "912",
+      "name": "THE EENADU COOP URBAN BANK LTD",
+      "ifsc": "HDFC0CEENAD"
+    },
+    {
+      "id": "262",
+      "name": "THE ERODE DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "TNSC0010800"
+    },
+    {
+      "id": "279",
+      "name": "THE FARIDABAD CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SFCB01"
+    },
+    {
+      "id": "270",
+      "name": "THE FARIDKOT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SFDK03"
+    },
+    {
+      "id": "272",
+      "name": "THE FARRUKHABAD DISTRICT COOP BANK LTD FATEHGARH",
+      "ifsc": "ICIC00FDCBL"
+    },
+    {
+      "id": "917",
+      "name": "THE FATEHABAD CENTRAL CO-OP BANK LTD",
+      "ifsc": "UTIB0FCCB01"
+    },
+    {
+      "id": "280",
+      "name": "THE FATEHGRAH SAHIB CENTRAL COOPERATIVE BANK",
+      "ifsc": "UTIB0SFGH01"
+    },
+    {
+      "id": "269",
+      "name": "THE FAZILKA CENTRAL COOP. BANK LTD",
+      "ifsc": "UTIB0SFAZ01"
+    },
+    {
+      "id": "281",
+      "name": "THE FEROZEPUR CENTRAL COOP. BANK LTD",
+      "ifsc": "UTIB0SFCB02"
+    },
+    {
+      "id": "278",
+      "name": "THE FINANCIAL CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0FINCO2"
+    },
+    {
+      "id": "289",
+      "name": "THE GADCHIROLI DISTRICT CENTRAL COOPERATIVE BANK",
+      "ifsc": "GDCB0000001"
+    },
+    {
+      "id": "283",
+      "name": "THE GADHINGLAJ URBAN CO-OP BANK LTD",
+      "ifsc": "ICIC00GUCCB"
+    },
+    {
+      "id": "299",
+      "name": "THE GANDEVI PEOPLE'S CO-OPERATIVE BANK LIMITED",
+      "ifsc": "IBKL0068GP1"
+    },
+    {
+      "id": "297",
+      "name": "THE GANDHI COOPERATIVE URBAN BANK LTD",
+      "ifsc": "YESB0GCUB01"
+    },
+    {
+      "id": "1116",
+      "name": "THE GANDHI GUNJ CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL01081GG"
+    },
+    {
+      "id": "284",
+      "name": "THE GANDHIDHAM CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CGCBLG"
+    },
+    {
+      "id": "295",
+      "name": "THE GANDHIDHAM MERCANTILE CO-OPERATIVE BANK LTD",
+      "ifsc": "YESB0GMCB01"
+    },
+    {
+      "id": "923",
+      "name": "THE GANDHINAGAR NAGRIK COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CGNCBL"
+    },
+    {
+      "id": "924",
+      "name": "THE GANDHINAGAR URBAN COOP BANK LTD",
+      "ifsc": "HDFC0CTGUCB"
+    },
+    {
+      "id": "294",
+      "name": "THE GANGANAGAR KENDRIYA SAHAKARI BANK LTD",
+      "ifsc": "RSCB0033099"
+    },
+    {
+      "id": "287",
+      "name": "THE GAUHATI CO-OPERATIVE URBAN BANK LTD",
+      "ifsc": "IBKL0115GCU"
+    },
+    {
+      "id": "288",
+      "name": "THE GAYATRI COOPERATIVE URBAN BANK LTD",
+      "ifsc": "HDFC0CTGCUB"
+    },
+    {
+      "id": "293",
+      "name": "THE GHATAL PEOPLES' COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CGPCBL"
+    },
+    {
+      "id": "302",
+      "name": "THE GOA STATE CO-OPERATIVE BANK LTD",
+      "ifsc": "YESB0GSCB02"
+    },
+    {
+      "id": "306",
+      "name": "THE GOA URBAN CO-OPERATIVE BANK LTD.",
+      "ifsc": "HDFC0CGUB02"
+    },
+    {
+      "id": "1115",
+      "name": "THE GODHRA CITY CO OP BANK LTD",
+      "ifsc": "GSCB0UGCCBL"
+    },
+    {
+      "id": "291",
+      "name": "THE GODHRA URBAN COOP BANK LTD",
+      "ifsc": "UTIB0SGUCB1"
+    },
+    {
+      "id": "919",
+      "name": "THE GOKAK URBAN CO OP CREDIT BANK LTD",
+      "ifsc": "IBKL01720GU"
+    },
+    {
+      "id": "921",
+      "name": "THE GONDIA DISTRICT CENTRAL COOP BANK LTD GONDIA",
+      "ifsc": "UTIB0SGDC01"
+    },
+    {
+      "id": "292",
+      "name": "THE GOPALGANJ CENTRAL CO-OPERTATIVE BANK LIMITED",
+      "ifsc": "IBKL01011GC"
+    },
+    {
+      "id": "298",
+      "name": "THE GOZARIA NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CTGNSB"
+    },
+    {
+      "id": "301",
+      "name": "THE GRAIN MERCHANTS' CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0551GMC"
+    },
+    {
+      "id": "285",
+      "name": "THE GREATER BOMBAY CO-OPERATIVE BANK LIMITED",
+      "ifsc": "GBCB0000001"
+    },
+    {
+      "id": "303",
+      "name": "THE GUJARAT STATE CO-OP BANK LTD",
+      "ifsc": "GSCB0000001"
+    },
+    {
+      "id": "307",
+      "name": "THE GUNTUR CO-OPERATIVE URBAN BANK LTD",
+      "ifsc": "UTIB0SGUB02"
+    },
+    {
+      "id": "290",
+      "name": "THE GUNTUR DISTRICT COOPERATIVE CENTRAL BANK LTD.",
+      "ifsc": "APBL0007001"
+    },
+    {
+      "id": "286",
+      "name": "THE GURDASPUR CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SGDS01"
+    },
+    {
+      "id": "308",
+      "name": "THE GURGAON CENTRAL COOP BANK LTD",
+      "ifsc": "UTIB0SGCB01"
+    },
+    {
+      "id": "324",
+      "name": "THE HARYANA STATE CO-OPERATIVE APEX BANK LTD.",
+      "ifsc": "HARC0000001"
+    },
+    {
+      "id": "325",
+      "name": "THE HASSAN DISTRICT CO-OPERATIVE CENTRAL BANK LTD",
+      "ifsc": "UTIB0SHDCCB"
+    },
+    {
+      "id": "312",
+      "name": "THE HASTI CO-OP. BANK LTD.",
+      "ifsc": "HCBL0000001"
+    },
+    {
+      "id": "322",
+      "name": "THE HIMACHAL PRADESH STATE CO-OPERATIVE BANK LTD",
+      "ifsc": "HPSC0000001"
+    },
+    {
+      "id": "326",
+      "name": "THE HINDUSTAN SHIPYARD STAFF COOP BANK LTD",
+      "ifsc": "YESB0HSCB01"
+    },
+    {
+      "id": "311",
+      "name": "THE HINDUSTHAN CO-OPERATIVE BANK LTD",
+      "ifsc": "SVCB0001002"
+    },
+    {
+      "id": "316",
+      "name": "THE HISAR CENTRAL CO-OPERATIVE BANK LTD HISAR",
+      "ifsc": "UTIB0HCCB01"
+    },
+    {
+      "id": "1117",
+      "name": "THE HONAVAR URBAN CO OPERATIVE BANK LIMITED",
+      "ifsc": "IBKL01874HC"
+    },
+    {
+      "id": "925",
+      "name": "THE HOOGHLY COOPERATIVE CREDIT BANK LTD",
+      "ifsc": "IBKL0401THC"
+    },
+    {
+      "id": "319",
+      "name": "THE HOSHIARPUR CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SHSP01"
+    },
+    {
+      "id": "928",
+      "name": "THE HOWRAH DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "WBSC0HCCB01"
+    },
+    {
+      "id": "313",
+      "name": "THE HYDERABAD DISTRICT COOPERATIVE BANK LTD",
+      "ifsc": "APBL0015022"
+    },
+    {
+      "id": "333",
+      "name": "THE ICHALKARANJI MERCHANTS COOP BANK",
+      "ifsc": "HDFC0CIMB01"
+    },
+    {
+      "id": "338",
+      "name": "THE IMPHAL URBAN CO OPERATIVE BANK",
+      "ifsc": "UTIB0SIUCB1"
+    },
+    {
+      "id": "348",
+      "name": "THE INCOME TAX DEPT COOP BANK LTD MUMBAI",
+      "ifsc": "IBKL0100ITB"
+    },
+    {
+      "id": "332",
+      "name": "THE INDUSTRIAL CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0115ICB"
+    },
+    {
+      "id": "395",
+      "name": "THE J AND K STATE CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SJKCB1"
+    },
+    {
+      "id": "422",
+      "name": "THE JAIN SAHAKARI BANK LTD",
+      "ifsc": "IBKL0452JSB"
+    },
+    {
+      "id": "362",
+      "name": "THE JAIPUR CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "RSCB0022099"
+    },
+    {
+      "id": "931",
+      "name": "THE JAISALMER CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "RSCB0036099"
+    },
+    {
+      "id": "363",
+      "name": "THE JALANDHAR CENTRAL COOPERATIVE BANK LIMITED",
+      "ifsc": "UTIB0SJAL01"
+    },
+    {
+      "id": "934",
+      "name": "THE JALGAON DISTRICT CENTRAL COOP BANK LTD JALGAON",
+      "ifsc": "ICIC00JDCCB"
+    },
+    {
+      "id": "416",
+      "name": "THE JALGAON PEOPLES CO OP BANK LTD",
+      "ifsc": "JPCB0000001"
+    },
+    {
+      "id": "397",
+      "name": "THE JALNA DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "IBKL0530JDC"
+    },
+    {
+      "id": "398",
+      "name": "THE JALNA PEOPLES COOP BANK LTD JALNA",
+      "ifsc": "HDFC0CJPCBL"
+    },
+    {
+      "id": "396",
+      "name": "THE JALORE CENTRAL COOPERATIVE BANK LTD JALORE",
+      "ifsc": "RSCB0023012"
+    },
+    {
+      "id": "417",
+      "name": "THE JALPAIGURI CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "WBSC0JCCB01"
+    },
+    {
+      "id": "351",
+      "name": "THE JAMMU AND KASHMIR BANK LTD",
+      "ifsc": "JAKA0DEALER"
+    },
+    {
+      "id": "364",
+      "name": "THE JAMNAGAR DISTRICT COOP BANK LTD",
+      "ifsc": "GSCB0JMN001"
+    },
+    {
+      "id": "935",
+      "name": "THE JAMNAGAR MAHILA SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UJAMNA"
+    },
+    {
+      "id": "406",
+      "name": "THE JAMNAGAR PEOPLES COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTJPCB"
+    },
+    {
+      "id": "366",
+      "name": "THE JANATA CO OP BANK LTD GODHRA",
+      "ifsc": "ICIC00JCBLG"
+    },
+    {
+      "id": "354",
+      "name": "THE JANATA CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTJCBL"
+    },
+    {
+      "id": "932",
+      "name": "THE JANATA COOPERATIVE BANK LTD SADALGA",
+      "ifsc": "IBKL01340JC"
+    },
+    {
+      "id": "386",
+      "name": "THE JHAJJAR CENTRAL CO-OP BANK LTD",
+      "ifsc": "UTIB0JCCB01"
+    },
+    {
+      "id": "380",
+      "name": "THE JIND CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "UTIB0JIND01"
+    },
+    {
+      "id": "412",
+      "name": "THE JODHPUR CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "RSCB0026099"
+    },
+    {
+      "id": "414",
+      "name": "THE JOWAI COOPERATIVE URBAN BANK LTD",
+      "ifsc": "HDFC0CJCUBL"
+    },
+    {
+      "id": "437",
+      "name": "THE JUNAGADH COMMERCIAL CO-OP BANK LTD",
+      "ifsc": "HDFC0CJCCBL"
+    },
+    {
+      "id": "410",
+      "name": "THE JUNAGADH JILLA SAHAKARI BANK LTD",
+      "ifsc": "GSCB0JNDC01"
+    },
+    {
+      "id": "442",
+      "name": "THE KACHCHH DISTRICT CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "GSCB0KTC001"
+    },
+    {
+      "id": "440",
+      "name": "THE KADAPPA DISTRICT CO-OPERATIVE CENTRAL BANK LTD",
+      "ifsc": "APBL0011001"
+    },
+    {
+      "id": "506",
+      "name": "THE KADUTHURUTHY URBAN CO OP BANK LTD",
+      "ifsc": "UTIB0SKU399"
+    },
+    {
+      "id": "443",
+      "name": "THE KAGAL CO OPERATIVE BANK LTD KAGAL",
+      "ifsc": "IBKL0116KCB"
+    },
+    {
+      "id": "448",
+      "name": "THE KAIRA DIST CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0KDCC01"
+    },
+    {
+      "id": "472",
+      "name": "THE KAITHAL CENTRAL COOP BANK LTD",
+      "ifsc": "UTIB0KAIT01"
+    },
+    {
+      "id": "938",
+      "name": "THE KAKATIYA COOPERATIVE URBAN BANK LTD",
+      "ifsc": "IBKL0280KCB"
+    },
+    {
+      "id": "445",
+      "name": "THE KALNA TOWN CREDIT COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CKTCCB"
+    },
+    {
+      "id": "480",
+      "name": "THE KALOL NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "IBKL01282KB"
+    },
+    {
+      "id": "454",
+      "name": "THE KALUPUR COMMERCIAL CO-OPERATIVE BANK",
+      "ifsc": "KCCB0RTGS4C"
+    },
+    {
+      "id": "473",
+      "name": "THE KALYAN JANATA SAHAKARI BANK LTD.",
+      "ifsc": "KJSB0000001"
+    },
+    {
+      "id": "451",
+      "name": "THE KANAKAMAHALAKSHMI CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0150KMC"
+    },
+    {
+      "id": "446",
+      "name": "THE KANARA DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "KSCB0016001"
+    },
+    {
+      "id": "441",
+      "name": "THE KANGRA CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "KACE0000001"
+    },
+    {
+      "id": "458",
+      "name": "THE KANGRA CO-OPERATIVE BANK LTD",
+      "ifsc": "KANG0000001"
+    },
+    {
+      "id": "460",
+      "name": "THE KANNUR CO-OP URBAN BANK LTD",
+      "ifsc": "IBKL0340KU1"
+    },
+    {
+      "id": "450",
+      "name": "THE KANYAKUMARI DISTRICT CENTRAL COOPERATIVE BANK",
+      "ifsc": "TNSC0010300"
+    },
+    {
+      "id": "503",
+      "name": "THE KAPURTHALA CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SKPT01"
+    },
+    {
+      "id": "507",
+      "name": "THE KARAD URBAN CO-OP BANK LTD",
+      "ifsc": "KUCB0488036"
+    },
+    {
+      "id": "940",
+      "name": "THE KARAN URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CKUCBK"
+    },
+    {
+      "id": "461",
+      "name": "THE KARIMNAGAR DISTRICT COOPERATIVE CENTRAL BANK",
+      "ifsc": "APBL0020001"
+    },
+    {
+      "id": "937",
+      "name": "THE KARJAN NAGRIK SAHAKARI BANK LIMITED",
+      "ifsc": "GSCB0UTKSBL"
+    },
+    {
+      "id": "481",
+      "name": "THE KARNAL CENTRAL COOP BANK LTD",
+      "ifsc": "UTIB0KCCB01"
+    },
+    {
+      "id": "456",
+      "name": "THE KARNATAK CENTRAL CO-OPERATIVE BANK LTD DHARWAD",
+      "ifsc": "KSCB0015001"
+    },
+    {
+      "id": "498",
+      "name": "THE KARNATAKA STATE CO-OPERATIVE APEX BANK LTD.",
+      "ifsc": "KSCB0000001"
+    },
+    {
+      "id": "495",
+      "name": "THE KARNAVATI CO.OP. BANK LTD",
+      "ifsc": "KKBK0TKCB01"
+    },
+    {
+      "id": "501",
+      "name": "THE KASARAGOD COOPERATIVE TOWN BANK LTD NO 970",
+      "ifsc": "IBKL0450KCT"
+    },
+    {
+      "id": "504",
+      "name": "THE KATIHAR DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "YESB0KCCB01"
+    },
+    {
+      "id": "466",
+      "name": "THE KHAGARIA DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "IBKL01077KD"
+    },
+    {
+      "id": "452",
+      "name": "THE KHAMBHAT NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UKNSBL"
+    },
+    {
+      "id": "471",
+      "name": "THE KHAMGAON URBAN COOP BANK LTD",
+      "ifsc": "HDFC0CKUB01"
+    },
+    {
+      "id": "459",
+      "name": "THE KHATTRI COOPERATIVE URBAN BANK LIMITED",
+      "ifsc": "YESB0KCUB01"
+    },
+    {
+      "id": "469",
+      "name": "THE KHEDA PEOPLE'S CO-OPERATIVE BANK LIMITED",
+      "ifsc": "GSCB0UKPCBL"
+    },
+    {
+      "id": "463",
+      "name": "THE KODAGU DISTRICT CO-OP CENTRAL BANK LTD",
+      "ifsc": "KSCB0011001"
+    },
+    {
+      "id": "489",
+      "name": "THE KODINAR TALUKA COOPERATIVE BANKING UNION LTD K",
+      "ifsc": "GSCB0KDT001"
+    },
+    {
+      "id": "510",
+      "name": "THE KODOLI URBAN CO-OP BANK LTD KODOLI",
+      "ifsc": "IBKL0116KUC"
+    },
+    {
+      "id": "486",
+      "name": "THE KODUNGALLUR TOWN CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0269KTC"
+    },
+    {
+      "id": "492",
+      "name": "THE KOLAR AND CHICKBALLAPUR DT CO OP CENTRAL BANK",
+      "ifsc": "KSCB0003001"
+    },
+    {
+      "id": "508",
+      "name": "THE KOLHAPUR URBAN CO-OP BANK LTD",
+      "ifsc": "HDFC0CKUCBL"
+    },
+    {
+      "id": "513",
+      "name": "THE KONARK URBAN CO-OP BANK LTD",
+      "ifsc": "YESB0KNUCB1"
+    },
+    {
+      "id": "484",
+      "name": "THE KOPARGAON PEOPLES CO OP BANK LTD",
+      "ifsc": "SVCB0035002"
+    },
+    {
+      "id": "457",
+      "name": "THE KOTA CENTRAL COOP BANK LTD KOTA",
+      "ifsc": "RSCB0027001"
+    },
+    {
+      "id": "939",
+      "name": "THE KOTTAKKAL COOPERATIVE URBAN BANK LTD",
+      "ifsc": "UTIB0SKCU78"
+    },
+    {
+      "id": "490",
+      "name": "THE KOYLANCHAL URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CKOUCB"
+    },
+    {
+      "id": "496",
+      "name": "THE KRANTHI CO OPERATIVE URBAN BANK LTD",
+      "ifsc": "UTIB0SKRN01"
+    },
+    {
+      "id": "493",
+      "name": "THE KRISHNA DISTRICT COOPERATIVE BANK",
+      "ifsc": "APBL0006001"
+    },
+    {
+      "id": "494",
+      "name": "THE KRISHNAGAR CITY CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CKCCBL"
+    },
+    {
+      "id": "509",
+      "name": "THE KUKARWADA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CTKNSB"
+    },
+    {
+      "id": "511",
+      "name": "THE KUMBAKONAM CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "TNSC0010400"
+    },
+    {
+      "id": "512",
+      "name": "THE KURMANCHAL NAGAR SAHKARI BANK LTD",
+      "ifsc": "KNSB0000001"
+    },
+    {
+      "id": "514",
+      "name": "THE KURUKSHETRA CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0KURU01"
+    },
+    {
+      "id": "1095",
+      "name": "THE KUTCH MERCANTILE CO OP BANK LTD",
+      "ifsc": "GSCB0UKUTCH"
+    },
+    {
+      "id": "522",
+      "name": "THE LATUR DISTRICT CENTRAL CO OP BANK LTD",
+      "ifsc": "IBKL0497LDC"
+    },
+    {
+      "id": "519",
+      "name": "THE LATUR URBAN COOP BANK LTD LATUR",
+      "ifsc": "IBKL0497LUC"
+    },
+    {
+      "id": "521",
+      "name": "THE LUDHIANA CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SLDH01"
+    },
+    {
+      "id": "529",
+      "name": "THE LUNAWADA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "UTIB0SLNSB1"
+    },
+    {
+      "id": "941",
+      "name": "THE LUNAWADA PEOPLES COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CLPCBL"
+    },
+    {
+      "id": "942",
+      "name": "THE MADANAPALLE COOPERATIVE TOWN BANK LTD",
+      "ifsc": "HDFC0CMPLTB"
+    },
+    {
+      "id": "554",
+      "name": "THE MADURAI DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "TNSC0010600"
+    },
+    {
+      "id": "566",
+      "name": "THE MAGADH CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "IBKL0414MCB"
+    },
+    {
+      "id": "546",
+      "name": "THE MAHANAGAR CO-OP. BANK LTD.",
+      "ifsc": "MCBL0960009"
+    },
+    {
+      "id": "600",
+      "name": "THE MAHAVEER CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTMCBL"
+    },
+    {
+      "id": "550",
+      "name": "THE MAHENDRAGARH CENTRAL CO-OP BANK LTD",
+      "ifsc": "UTIB0SMCCB1"
+    },
+    {
+      "id": "596",
+      "name": "THE MAHUDHA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "UTIB0STMNBI"
+    },
+    {
+      "id": "538",
+      "name": "THE MAKARPURA INDUSTRIAL ESTATE COOP BANK LTD",
+      "ifsc": "YESB0MIEB02"
+    },
+    {
+      "id": "587",
+      "name": "THE MALAD SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CMALAD"
+    },
+    {
+      "id": "582",
+      "name": "THE MALAPPURAM DISTRICT CO-OPERATIVE BANK LIMITED",
+      "ifsc": "IBKL0209M01"
+    },
+    {
+      "id": "533",
+      "name": "THE MALLESHWARAM CO-OP BANK LTD",
+      "ifsc": "HDFC0CMCOBL"
+    },
+    {
+      "id": "947",
+      "name": "THE MANGALORE COOPERATIVE TOWN BANK LTD",
+      "ifsc": "IBKL0078MCT"
+    },
+    {
+      "id": "590",
+      "name": "THE MANIPUR STATE CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0MSCB01"
+    },
+    {
+      "id": "544",
+      "name": "THE MANMANDIR CO-OP BANK LTD",
+      "ifsc": "ICIC00MMCBL"
+    },
+    {
+      "id": "578",
+      "name": "THE MANSA CENTRAL CO-OPERATIVE BANK LTD.",
+      "ifsc": "UTIB0SMSA01"
+    },
+    {
+      "id": "540",
+      "name": "THE MANSA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "YESB0TMNS02"
+    },
+    {
+      "id": "541",
+      "name": "THE MAYANI URBAN CO OP BANK LTD MAYANI",
+      "ifsc": "ICIC00TMUCB"
+    },
+    {
+      "id": "603",
+      "name": "THE MAYURBHANJ CENTRAL CO OP BANK LTD",
+      "ifsc": "ORCB0MYB001"
+    },
+    {
+      "id": "561",
+      "name": "THE MEENACHIL EAST URBAN COOPERATIVE BANK LTD",
+      "ifsc": "FDRL01MEUCB"
+    },
+    {
+      "id": "602",
+      "name": "THE MEGHALAYA COOPERATIVE APEX BANK LTD",
+      "ifsc": "YESB0MCA001"
+    },
+    {
+      "id": "597",
+      "name": "THE MEHMADABAD URBAN PEOPLES CO-OP BANK LTD",
+      "ifsc": "ICIC00MUPCB"
+    },
+    {
+      "id": "592",
+      "name": "THE MEHSANA DISTRICT CENTRAL CO OP BANK LTD",
+      "ifsc": "GSCB0MSN001"
+    },
+    {
+      "id": "1097",
+      "name": "THE MEHSANA JILLA PANCHAYAT KARMACHARI CO OP BANK",
+      "ifsc": "GSCB0UMEHSA"
+    },
+    {
+      "id": "579",
+      "name": "THE MEHSANA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "IBKL0443MNB"
+    },
+    {
+      "id": "591",
+      "name": "THE MEHSANA URBAN CO-OPERATIVE BANK",
+      "ifsc": "MSNU0000001"
+    },
+    {
+      "id": "593",
+      "name": "THE MERCHANTS SOUHARDA SAHAKARA BANK NIYAMITA",
+      "ifsc": "IBKL01241MB"
+    },
+    {
+      "id": "572",
+      "name": "THE MIZORAM COOPERATIVE APEX BANK LTD",
+      "ifsc": "YESB0MAB001"
+    },
+    {
+      "id": "946",
+      "name": "THE MODASA NAGARIK SAHKARI BANK LTD",
+      "ifsc": "KKBK0MNSB01"
+    },
+    {
+      "id": "580",
+      "name": "THE MOGA CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SMCB01"
+    },
+    {
+      "id": "564",
+      "name": "THE MOGAVEERA CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0452MCB"
+    },
+    {
+      "id": "581",
+      "name": "THE MOIRANG PRIMARY CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SMPCB1"
+    },
+    {
+      "id": "573",
+      "name": "THE MONGHYR JAMUI CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL01078MJ"
+    },
+    {
+      "id": "944",
+      "name": "THE MOTIHARI CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL01075MC"
+    },
+    {
+      "id": "542",
+      "name": "THE MUGBERIA CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "WBSC0MGCB01"
+    },
+    {
+      "id": "548",
+      "name": "THE MUKTSAR CENTRAL CO-OPERATED BANK LTD",
+      "ifsc": "UTIB0SMCC01"
+    },
+    {
+      "id": "594",
+      "name": "THE MUNICIPAL CO-OP BANK LTD",
+      "ifsc": "MUBL0000001"
+    },
+    {
+      "id": "598",
+      "name": "THE MURSHIDABAD DISTRICT CENTRAL CO-OP BANK LTD.",
+      "ifsc": "WBSC0MCCB01"
+    },
+    {
+      "id": "599",
+      "name": "THE MUSLIM CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CMUSLM"
+    },
+    {
+      "id": "562",
+      "name": "THE MUZAFFARPUR CENTRAL COOPERATIVE BANK LIMITED",
+      "ifsc": "IBKL0294MCC"
+    },
+    {
+      "id": "604",
+      "name": "THE MYSORE CHAMARAJANAGAR DISTRICT CO OP BANK LTD",
+      "ifsc": "KSCB0007001"
+    },
+    {
+      "id": "945",
+      "name": "THE MYSORE SILK CLOTH MERCHANTS CO OP BANK LTD",
+      "ifsc": "KKBK0MSCMB1"
+    },
+    {
+      "id": "621",
+      "name": "THE NABADWIP CO-OPERATIVE CREDIT BANK LTD",
+      "ifsc": "HDFC0CNCCBL"
+    },
+    {
+      "id": "614",
+      "name": "THE NAGAUR CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "RSCB0028099"
+    },
+    {
+      "id": "1101",
+      "name": "THE NAGPUR DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "IBKL0510N01"
+    },
+    {
+      "id": "659",
+      "name": "THE NAINITAL BANK LIMITED",
+      "ifsc": "NTBL0DEL080"
+    },
+    {
+      "id": "949",
+      "name": "THE NAKODAR HINDU URBAN COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CNHUCB"
+    },
+    {
+      "id": "642",
+      "name": "THE NALGONDA DIST. CO-OP. CENTRAL BANK LTD.",
+      "ifsc": "APBL0023001"
+    },
+    {
+      "id": "612",
+      "name": "THE NANDED DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SNDCC1"
+    },
+    {
+      "id": "951",
+      "name": "THE NANDED MERCHANTS COOP BANK LTD NANDED",
+      "ifsc": "IBKL0500NMC"
+    },
+    {
+      "id": "953",
+      "name": "THE NANDURA URBAN COOP BANK LTD NANDURA",
+      "ifsc": "HDFC0CNUCBN"
+    },
+    {
+      "id": "645",
+      "name": "THE NARODA NAGRIK CO-OPERATIVE BANK LTD",
+      "ifsc": "GSCB0UNNCBL"
+    },
+    {
+      "id": "643",
+      "name": "THE NASIK MERCHANTS COOPERATIVE BANK LTD",
+      "ifsc": "NMCB0000001"
+    },
+    {
+      "id": "649",
+      "name": "THE NASIK ROAD DEOLALI VYAPARI SAHAKARI BANK LTD",
+      "ifsc": "YESB0NRDB01"
+    },
+    {
+      "id": "948",
+      "name": "THE NATIONAL CENTRAL COOPERATIVE BANK LTD BETTIAH",
+      "ifsc": "IBKL01248NC"
+    },
+    {
+      "id": "619",
+      "name": "THE NATIONAL CO-OPERATIVE BANK LTD",
+      "ifsc": "KKBK0TNCB02"
+    },
+    {
+      "id": "639",
+      "name": "THE NAV JEEVAN CO-OP BANK LTD",
+      "ifsc": "ICIC00NVJVN"
+    },
+    {
+      "id": "624",
+      "name": "THE NAVAL DOCKYARD CO OP BANK LTD",
+      "ifsc": "IBKL0452ND1"
+    },
+    {
+      "id": "615",
+      "name": "THE NAVNIRMAN CO-OPERATIVE BANK LTD",
+      "ifsc": "NVNM0000001"
+    },
+    {
+      "id": "664",
+      "name": "THE NAWADA CENTRAL CO-OPERATIVE BANK LTD.",
+      "ifsc": "YESB0NCCB01"
+    },
+    {
+      "id": "616",
+      "name": "THE NAWANAGAR CO OPERATIVE BANK LTD",
+      "ifsc": "IBKL0427NCB"
+    },
+    {
+      "id": "620",
+      "name": "THE NAWANSHAHR CENTRAL COOPERATIVE BANK LTD.",
+      "ifsc": "UTIB0SNWS01"
+    },
+    {
+      "id": "660",
+      "name": "THE NEW URBAN CO-OPERATIVE BANK LTD RAMPUR",
+      "ifsc": "HDFC0CNUCBL"
+    },
+    {
+      "id": "623",
+      "name": "THE NILAMBUR CO-OPERATIVE URBAN BANK LTD",
+      "ifsc": "FDRL0NCUB01"
+    },
+    {
+      "id": "625",
+      "name": "THE NILGIRIS DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "TNSC0010700"
+    },
+    {
+      "id": "667",
+      "name": "THE OJHAR MERCHANT'S CO-OP BANK LTD",
+      "ifsc": "HDFC0COMC01"
+    },
+    {
+      "id": "954",
+      "name": "THE OTTAPALAM COOPERATIVE URBAN BANK LTD",
+      "ifsc": "IBKL0763OCB"
+    },
+    {
+      "id": "708",
+      "name": "THE PACHORA PEOPLES CO-OP. BANK LTD.PACHORA",
+      "ifsc": "HDFC0CPPCB1"
+    },
+    {
+      "id": "672",
+      "name": "THE PADRA NAGAR NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UPNSBL"
+    },
+    {
+      "id": "671",
+      "name": "THE PALI CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "RSCB0029099"
+    },
+    {
+      "id": "682",
+      "name": "THE PANCHKULA CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SPKL01"
+    },
+    {
+      "id": "674",
+      "name": "THE PANCHMAHAL DISTRICT CO OPERATIVE BANK LTD",
+      "ifsc": "GSCB0PDC001"
+    },
+    {
+      "id": "683",
+      "name": "THE PANCHSHEEL MERCANTILE CO-OP BANK LTD",
+      "ifsc": "YESB0PMCB02"
+    },
+    {
+      "id": "692",
+      "name": "THE PANDHARPUR URBAN CO-OP BANK LTD",
+      "ifsc": "PUCB0000002"
+    },
+    {
+      "id": "703",
+      "name": "THE PANIPAT URBAN COOPERATIVE BANK LTD",
+      "ifsc": "YESB0PUCB01"
+    },
+    {
+      "id": "675",
+      "name": "THE PARBHANI DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "YESB0PDBHO1"
+    },
+    {
+      "id": "720",
+      "name": "THE PATAN URBAN CO-OP BANK LTD PATAN",
+      "ifsc": "HDFC0CPUBLP"
+    },
+    {
+      "id": "719",
+      "name": "THE PATIALA CENTRAL COOPERATIVE BANK LTD.",
+      "ifsc": "UTIB0SPCB01"
+    },
+    {
+      "id": "955",
+      "name": "THE PATLIPUTRA CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0140PCC"
+    },
+    {
+      "id": "727",
+      "name": "THE PAVANA SAHAKARI BANK LTD",
+      "ifsc": "IBKL0087PSB"
+    },
+    {
+      "id": "677",
+      "name": "THE PAYANGADI URBAN COOPERATIVE BANK LTD",
+      "ifsc": "IBKL0340PC1"
+    },
+    {
+      "id": "1105",
+      "name": "THE PAYYANUR CO OPERATIVE TOWN BANK LTD",
+      "ifsc": "ICIC00PCTBL"
+    },
+    {
+      "id": "728",
+      "name": "THE PAYYOLI COOPERATIVE URBAN BANK LIMITED",
+      "ifsc": "IBKL0114PCB"
+    },
+    {
+      "id": "700",
+      "name": "THE PIMPALGAON MERCHANTS CO-OP BANK LTD",
+      "ifsc": "HDFC0CPIMCO"
+    },
+    {
+      "id": "688",
+      "name": "THE POCHAMPALLY COOPERATIVE URBAN BANK LTD",
+      "ifsc": "YESB0PCUB01"
+    },
+    {
+      "id": "686",
+      "name": "THE PONDICHERRY STATE CO-OP BANK LTD",
+      "ifsc": "TNSC0160101"
+    },
+    {
+      "id": "696",
+      "name": "THE PRAGATI COOPERATIVE BANK LTD.,THARA",
+      "ifsc": "GSCB0UTPCBL"
+    },
+    {
+      "id": "956",
+      "name": "THE PRAKASAM DISTRICT CO-OP CENTRAL BANK LTD",
+      "ifsc": "APBL0008001"
+    },
+    {
+      "id": "718",
+      "name": "THE PRATHAMIK SHIKSHAK SAHAKARI BANK LTD",
+      "ifsc": "IBKL0464PSS"
+    },
+    {
+      "id": "709",
+      "name": "THE PRODDATUR COOPERATIVE TOWN BANK LTD",
+      "ifsc": "IBKL01272PC"
+    },
+    {
+      "id": "715",
+      "name": "THE PUNJAB STATE COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0PSCB01"
+    },
+    {
+      "id": "689",
+      "name": "THE PURNEA DISTRICT CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "YESB0PDCCBL"
+    },
+    {
+      "id": "731",
+      "name": "THE QUILON CO-OPERATIVE URBAN BANK LTD",
+      "ifsc": "IBKL0737Q01"
+    },
+    {
+      "id": "927",
+      "name": "THE RAICHUR DISTRICT CENTRAL COOP BANK LTD RAICHUR",
+      "ifsc": "IBKL0296RDC"
+    },
+    {
+      "id": "732",
+      "name": "THE RAILWAY EMPLOYEES COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0SRECB1"
+    },
+    {
+      "id": "769",
+      "name": "THE RAIPUR URBAN MERCANTILE CO OP BANK LTD",
+      "ifsc": "HDFC0CTRUMC"
+    },
+    {
+      "id": "753",
+      "name": "THE RAJAJINAGAR COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CRCBLB"
+    },
+    {
+      "id": "765",
+      "name": "THE RAJASTHAN STATE CO-OPERATIVE BANK LTD",
+      "ifsc": "RSCB0000001"
+    },
+    {
+      "id": "768",
+      "name": "THE RAJASTHAN URBAN COOP BANK LTD",
+      "ifsc": "UTIB0SRUCB1"
+    },
+    {
+      "id": "735",
+      "name": "THE RAJPUTANA MAHILA URBAN CO OPERATIVE BAK LTD",
+      "ifsc": "HDFC0CRMUCB"
+    },
+    {
+      "id": "733",
+      "name": "THE RAJSAMAND URBAN CO OP BANK LTD",
+      "ifsc": "YESB0RUCB05"
+    },
+    {
+      "id": "743",
+      "name": "THE RAMANATHAPURAM DISTRICT CENTRAL CO OP BANK LTD",
+      "ifsc": "TNSC0011000"
+    },
+    {
+      "id": "736",
+      "name": "THE RANDER PEOPLES COOP BANK LTD",
+      "ifsc": "HDFC0CRPCBL"
+    },
+    {
+      "id": "757",
+      "name": "THE RANUJ NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CRANUJ"
+    },
+    {
+      "id": "750",
+      "name": "THE REWARI CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0REWA01"
+    },
+    {
+      "id": "762",
+      "name": "THE ROHTAK CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "UTIB0RCCB01"
+    },
+    {
+      "id": "742",
+      "name": "THE ROPAR CENTRAL COOPERATIVE BANK",
+      "ifsc": "UTIB0SRCB01"
+    },
+    {
+      "id": "783",
+      "name": "THE S.A.S NAGAR CENTRAL COOPERATIVE BANK LTD.",
+      "ifsc": "UTIB0SAS001"
+    },
+    {
+      "id": "774",
+      "name": "THE SABARKANTHA DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "GSCB0SKB001"
+    },
+    {
+      "id": "782",
+      "name": "THE SAHYADRI SAHAKARI BANK LTD",
+      "ifsc": "SVCB0013002"
+    },
+    {
+      "id": "795",
+      "name": "THE SALEM DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "TNSC0011100"
+    },
+    {
+      "id": "869",
+      "name": "THE SAMASTIPUR DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "IBKL0065SDC"
+    },
+    {
+      "id": "838",
+      "name": "THE SANGAMNER MERCHANTS CO OP BANK LTD",
+      "ifsc": "HDFC0CTSMCB"
+    },
+    {
+      "id": "820",
+      "name": "THE SANGHAMITRA CO OP URBAN BANK LTD",
+      "ifsc": "YESB0SCUB01"
+    },
+    {
+      "id": "800",
+      "name": "THE SANGRUR CENTRAL CO-OPERATIVE BANK LTD.",
+      "ifsc": "UTIB0SCCB01"
+    },
+    {
+      "id": "835",
+      "name": "THE SANKHEDA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CSNSB0"
+    },
+    {
+      "id": "962",
+      "name": "THE SANTRAGACHI CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTSGCB"
+    },
+    {
+      "id": "846",
+      "name": "THE SARANGPUR CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTSCBL"
+    },
+    {
+      "id": "966",
+      "name": "THE SARDARGUNJ MERCANTILE COOP BANK LTD PATAN",
+      "ifsc": "GSCB0USMCBL"
+    },
+    {
+      "id": "773",
+      "name": "THE SARVODAYA COOP BANK LTD MUMBAI",
+      "ifsc": "HDFC0CSCBL1"
+    },
+    {
+      "id": "843",
+      "name": "THE SARVODAYA NAGRIK SAHKARI BANK LTD",
+      "ifsc": "GSCB0UTSNBL"
+    },
+    {
+      "id": "887",
+      "name": "THE SARVODAYA SAHAKARI BANK LTD",
+      "ifsc": "YESB0SSBL01"
+    },
+    {
+      "id": "961",
+      "name": "THE SASARAM BHABHUA CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0782SBC"
+    },
+    {
+      "id": "807",
+      "name": "THE SATARA DISTRICT CENTRAL CO-OPERATIVE BANK LTD.",
+      "ifsc": "IBKL0485SDC"
+    },
+    {
+      "id": "861",
+      "name": "THE SATARA SHAKARI BANK LTD",
+      "ifsc": "TSSB0000001"
+    },
+    {
+      "id": "969",
+      "name": "THE SAURASHTRA COOPERATIVE BANK LTD",
+      "ifsc": "GSCB0USAURA"
+    },
+    {
+      "id": "810",
+      "name": "THE SEVALIA URBAN CO-OP BANK LTD",
+      "ifsc": "ICIC00SEVUC"
+    },
+    {
+      "id": "964",
+      "name": "THE SHILLONG COOPERATIVE URBAN BANK LTD",
+      "ifsc": "IBKL0158SCU"
+    },
+    {
+      "id": "816",
+      "name": "THE SHIMLA URBAN COOP BANK LTD",
+      "ifsc": "YESB0SUCB01"
+    },
+    {
+      "id": "799",
+      "name": "THE SHIMOGA DISTRICT COOP CENTRAL BANK LTD, SHIMOGA",
+      "ifsc": "KSCB0005001"
+    },
+    {
+      "id": "854",
+      "name": "THE SHIRPUR PEOPLES CO-OP BANK LTD",
+      "ifsc": "IBKL01600SP"
+    },
+    {
+      "id": "967",
+      "name": "THE SHORANUR CO OPERATIVE URBAN BANK LTD",
+      "ifsc": "IBKL0763SCU"
+    },
+    {
+      "id": "824",
+      "name": "THE SIKAR KENDRIYA SAHAKARI BANK LTD",
+      "ifsc": "RSCB0031099"
+    },
+    {
+      "id": "845",
+      "name": "THE SIND COOPERATIVE URBAN BANK LTD",
+      "ifsc": "YESB0SIND01"
+    },
+    {
+      "id": "828",
+      "name": "THE SIRCILLA COOPERATIVE URBAN BANK LTD",
+      "ifsc": "SVCB0025002"
+    },
+    {
+      "id": "794",
+      "name": "THE SIROHI CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "RSCB0032099"
+    },
+    {
+      "id": "825",
+      "name": "THE SIRSA CENTRAL CO-OP BANK LTD",
+      "ifsc": "UTIB0SIRS01"
+    },
+    {
+      "id": "880",
+      "name": "THE SIRSI URBAN SAHAKARI BANK LTD SIRSI",
+      "ifsc": "IBKL0069S01"
+    },
+    {
+      "id": "830",
+      "name": "THE SITAMARHI CENTRAL COOP BANK LTD",
+      "ifsc": "IBKL0719SCB"
+    },
+    {
+      "id": "885",
+      "name": "THE SIVAGANGAI DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "TNSC0011900"
+    },
+    {
+      "id": "850",
+      "name": "THE SOLAPUR DISTRICT CENTRAL CO-OP. BANK LTD",
+      "ifsc": "YESB0SDC001"
+    },
+    {
+      "id": "847",
+      "name": "THE SONEPAT CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "UTIB0SONE01"
+    },
+    {
+      "id": "844",
+      "name": "THE SONEPAT URBAN CO-OP.BANK LTD.",
+      "ifsc": "IBKL0729SUC"
+    },
+    {
+      "id": "796",
+      "name": "THE SOUTH CANARA DISTRICT CENTRAL CO-OP BANK LTD",
+      "ifsc": "IBKL078SCDC"
+    },
+    {
+      "id": "786",
+      "name": "THE SULTAN'S BATTERY CO-OPERATIVE URBAN BANK LTD",
+      "ifsc": "ICIC00SBCUB"
+    },
+    {
+      "id": "804",
+      "name": "THE SURAT DISTRICT CO-OP BANK",
+      "ifsc": "SDCB0000001"
+    },
+    {
+      "id": "875",
+      "name": "THE SURAT MERCANTILE COOP BANK LTD",
+      "ifsc": "YESB0SMCB05"
+    },
+    {
+      "id": "853",
+      "name": "THE SURAT PEOPLE'S CO-OP. BANK LTD.",
+      "ifsc": "SPCB0251TIM"
+    },
+    {
+      "id": "873",
+      "name": "THE SURENDRANAGAR DISTRICT COOP BANK LTD",
+      "ifsc": "GSCB0SNR001"
+    },
+    {
+      "id": "881",
+      "name": "THE SUTEX CO-OP.BANK LTD.",
+      "ifsc": "SUTB0000001"
+    },
+    {
+      "id": "950",
+      "name": "THE TAMILNADU INDUSTRIAL COOPERATIVE BANK LTD",
+      "ifsc": "TNSC0015000"
+    },
+    {
+      "id": "970",
+      "name": "THE TARN TARAN CENTRAL COOPERATIVE BANK LTD",
+      "ifsc": "UTIB0STTN01"
+    },
+    {
+      "id": "915",
+      "name": "THE TEXTILE CO OPERATIVE BANK OF SURAT LTD",
+      "ifsc": "YESB0TCB002"
+    },
+    {
+      "id": "914",
+      "name": "THE TEXTILE MANUFACTURERS COOPERATIVE BANK LTD",
+      "ifsc": "INDB0TMCB01"
+    },
+    {
+      "id": "908",
+      "name": "THE THANE DIST. CENTRAL CO-OP. BANK LTD",
+      "ifsc": "TDCB0000001"
+    },
+    {
+      "id": "929",
+      "name": "THE THIRUVANNAMALAI DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "TNSC0012000"
+    },
+    {
+      "id": "926",
+      "name": "THE THOOTHUKUDI DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "TNSC0012100"
+    },
+    {
+      "id": "959",
+      "name": "THE TIRUCHIRAPALLI DIST. CENT COOPERATIVE BANK LTD",
+      "ifsc": "TNSC0011400"
+    },
+    {
+      "id": "930",
+      "name": "THE TIRUNELVELI DISTRICT CENTRAL CO-OP BANK LTD",
+      "ifsc": "TNSC0011500"
+    },
+    {
+      "id": "971",
+      "name": "THE TIRUR URBAN COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00TUCBL"
+    },
+    {
+      "id": "906",
+      "name": "THE TOWN CO OP BANK LTD HOSKOTE",
+      "ifsc": "IBKL0693TCB"
+    },
+    {
+      "id": "972",
+      "name": "THE TRICHUR URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTR384"
+    },
+    {
+      "id": "988",
+      "name": "THE UDAIPUR CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "RSCB0035008"
+    },
+    {
+      "id": "996",
+      "name": "THE UDAIPUR MAHILA SAMRIDHI URBAN CO-OP BANK LTD",
+      "ifsc": "YESB0MSB002"
+    },
+    {
+      "id": "976",
+      "name": "THE UDAIPUR MAHILA URBAN CO-OP BANK LTD",
+      "ifsc": "ICIC00UMUCB"
+    },
+    {
+      "id": "1014",
+      "name": "THE UDAIPUR URBAN CO-OP BANK LTD",
+      "ifsc": "UUCB0000001"
+    },
+    {
+      "id": "1109",
+      "name": "THE UDUPI CO-OPERATIVE TOWN BANK LTD",
+      "ifsc": "UTIB0SUCTBL"
+    },
+    {
+      "id": "995",
+      "name": "THE UMRETH URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CUUCB2"
+    },
+    {
+      "id": "1000",
+      "name": "THE UNAVA NAGRIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UUNSBL"
+    },
+    {
+      "id": "973",
+      "name": "THE UNION CO OP BANK LTD MAHINAGAR",
+      "ifsc": "HDFC0CUCBLM"
+    },
+    {
+      "id": "977",
+      "name": "THE UNION CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CUCBNR"
+    },
+    {
+      "id": "998",
+      "name": "THE UNITED CO OPERATIVE BANK LTD",
+      "ifsc": "GSCB0UUCOBL"
+    },
+    {
+      "id": "958",
+      "name": "THE URBAN COOP BANK LTD",
+      "ifsc": "IBKL0763P10"
+    },
+    {
+      "id": "975",
+      "name": "THE URBAN COOPERATIVE BANK LTD DHARANGAON",
+      "ifsc": "ICIC00TUCBD"
+    },
+    {
+      "id": "978",
+      "name": "THE URBAN COOPERATIVE BANK LTD SAHARANPUR",
+      "ifsc": "IBKL0236UCS"
+    },
+    {
+      "id": "1007",
+      "name": "THE UTTARPARA CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CTUCB1"
+    },
+    {
+      "id": "1044",
+      "name": "THE VAIDYANATH URBAN COOP BANK LTD",
+      "ifsc": "HDFC0CVUCBL"
+    },
+    {
+      "id": "1020",
+      "name": "THE VAISH CO OPERATIVE ADARSH BANK LTD",
+      "ifsc": "YESB0VCA001"
+    },
+    {
+      "id": "1023",
+      "name": "THE VAISH CO-OPERATIVE NEW BANK LTD",
+      "ifsc": "YESB0VNB001"
+    },
+    {
+      "id": "1028",
+      "name": "THE VAISHALI DISTRICT CENTRAL COOP BANK LTD",
+      "ifsc": "IBKL0724VDC"
+    },
+    {
+      "id": "1045",
+      "name": "THE VALLABH VIDYANAGAR COMMERCIAL BANK LTD",
+      "ifsc": "HDFC0CVVCCB"
+    },
+    {
+      "id": "1018",
+      "name": "THE VARACHHA CO-OP BANK LTD",
+      "ifsc": "VARA0000001"
+    },
+    {
+      "id": "1025",
+      "name": "THE VELLORE DISTRICT CENTRAL CO-OP BANK LTD.",
+      "ifsc": "TNSC0011600"
+    },
+    {
+      "id": "1026",
+      "name": "THE VERAVAL MERCANTILE CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CVMCBA"
+    },
+    {
+      "id": "981",
+      "name": "THE VERAVAL PEOPLES COOP BANK LTD",
+      "ifsc": "HDFC0CVPCBL"
+    },
+    {
+      "id": "1031",
+      "name": "THE VIJAY CO OPERATIVE BANK LTD",
+      "ifsc": "VCOB0000001"
+    },
+    {
+      "id": "1024",
+      "name": "THE VILLUPURAM DISTRICT CENTRAL CO-OP BANK LTD",
+      "ifsc": "TNSC0012200"
+    },
+    {
+      "id": "1033",
+      "name": "THE VIRAMGAM MERCANTILE CO OPERATIVE BANK LTD",
+      "ifsc": "GSCB0UVIRAM"
+    },
+    {
+      "id": "1034",
+      "name": "THE VIRUDHUNAGAR DISTRICT CENTRAL CO-OP BANK LTD",
+      "ifsc": "TNSC0011800"
+    },
+    {
+      "id": "1035",
+      "name": "THE VISAKHAPATNAM CO-OPERATIVE BANK LTD",
+      "ifsc": "IBKL0031VCB"
+    },
+    {
+      "id": "1040",
+      "name": "THE VISHWESHWAR SAHAKARI BANK LTD",
+      "ifsc": "VSBL0000001"
+    },
+    {
+      "id": "1049",
+      "name": "THE WAI URBAN CO OP BANK LTD",
+      "ifsc": "SVCB0016101"
+    },
+    {
+      "id": "1050",
+      "name": "THE WARANGAL DISTRICT COOPERATIVE CENTRAL BANK LTD",
+      "ifsc": "APBL0021001"
+    },
+    {
+      "id": "1054",
+      "name": "THE WASHIM URBAN CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CWUCBL"
+    },
+    {
+      "id": "1051",
+      "name": "THE WEST BENGAL STATE CO-OP BANK LTD",
+      "ifsc": "WBSC0000001"
+    },
+    {
+      "id": "1052",
+      "name": "THE WOMEN'S CO-OPERATIVE BANK LTD",
+      "ifsc": "HDFC0CWOMEN"
+    },
+    {
+      "id": "1061",
+      "name": "THE YAMUNA NAGAR CENTRAL CO OPERATIVE BANK LTD",
+      "ifsc": "UTIB0YCCB01"
+    },
+    {
+      "id": "1058",
+      "name": "THE YASHWANT CO-OP BANK LTD",
+      "ifsc": "HDFC0CYACBP"
+    },
+    {
+      "id": "1065",
+      "name": "THE ZOROASTRIAN CO-OPERATIVE BANK LTD",
+      "ifsc": "ZCBL0000001"
+    },
+    {
+      "id": "974",
+      "name": "TIRUPATI URBAN CO-OP. BANK LTD.",
+      "ifsc": "HDFC0CTUB02"
+    },
+    {
+      "id": "936",
+      "name": "TJSB SAHAKARI BANK LTD",
+      "ifsc": "TJSB0000001"
+    },
+    {
+      "id": "918",
+      "name": "TRIPURA GRAMIN BANK",
+      "ifsc": "PUNB0RRBTGB"
+    },
+    {
+      "id": "957",
+      "name": "TRIPURA STATE COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00TSCBL"
+    },
+    {
+      "id": "922",
+      "name": "TUMKUR GRAIN MERCHANT'S CO-OPERATE BANK LTD",
+      "ifsc": "TGMB0000001"
+    },
+    {
+      "id": "986",
+      "name": "UCO BANK",
+      "ifsc": "UCBA0000001"
+    },
+    {
+      "id": "1006",
+      "name": "UDHAM SINGH NAGAR DISTRICT CO OPERATIVE BANK LTD",
+      "ifsc": "ICIC00USNDC"
+    },
+    {
+      "id": "1110",
+      "name": "UDYAM VIKAS SAHAKARI BANK LTD  PUNE",
+      "ifsc": "HDFC0CUDYAM"
+    },
+    {
+      "id": "1005",
+      "name": "UJJIVAN SMALL FINANCE BANK LIMITED",
+      "ifsc": "UJVN0000001"
+    },
+    {
+      "id": "994",
+      "name": "UMA CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0UMA002"
+    },
+    {
+      "id": "997",
+      "name": "UMIYA URBAN CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0UMIB01"
+    },
+    {
+      "id": "985",
+      "name": "UNION BANK OF INDIA",
+      "ifsc": "UBIN0550451"
+    },
+    {
+      "id": "999",
+      "name": "UNITED MERCANTILE CO OPERATIVE BANK LTD",
+      "ifsc": "YESB0UMCBHO"
+    },
+    {
+      "id": "990",
+      "name": "UNIVERSAL CO-OPERATIVE URBAN BANK LTD.",
+      "ifsc": "HDFC0CUCUB9"
+    },
+    {
+      "id": "992",
+      "name": "UNJHA NAGARIK SAHAKARI BANK LTD",
+      "ifsc": "GSCB0UUNJBL"
+    },
+    {
+      "id": "1002",
+      "name": "URBAN CO OPERATIVA BANK LTD SIDDHARTHNAGAR",
+      "ifsc": "ICIC00SIDRH"
+    },
+    {
+      "id": "989",
+      "name": "URBAN CO-OPERATIVE BANK LTD DEHRADUN",
+      "ifsc": "YESB0DUCB01"
+    },
+    {
+      "id": "987",
+      "name": "URBAN CO-OPERATIVE BANK LTD. BAREILLY",
+      "ifsc": "IBKL0232UCB"
+    },
+    {
+      "id": "983",
+      "name": "URBAN COOPERATIVE BANK LTD BASTI",
+      "ifsc": "ICIC00BASTI"
+    },
+    {
+      "id": "1003",
+      "name": "URBAN COOPERATIVE BANK LTD BUDAUN",
+      "ifsc": "IBKL01263UC"
+    },
+    {
+      "id": "1004",
+      "name": "URBAN COOPERATIVE BANK LTD MAINPURI",
+      "ifsc": "IBKL01269UB"
+    },
+    {
+      "id": "991",
+      "name": "UTKAL GRAMEEN BANK",
+      "ifsc": "SBIN0RRUKGB"
+    },
+    {
+      "id": "1011",
+      "name": "UTKARSH SMALL FINANCE BANK LTD",
+      "ifsc": "UTKS0000001"
+    },
+    {
+      "id": "984",
+      "name": "UTTAR BIHAR GRAMIN BANK",
+      "ifsc": "CBIN0R10001"
+    },
+    {
+      "id": "1001",
+      "name": "UTTAR PRADESH CO-OPERATIVE BANK LTD",
+      "ifsc": "UPCB0000001"
+    },
+    {
+      "id": "1009",
+      "name": "UTTARAKHAND GRAMIN BANK",
+      "ifsc": "SBIN0RRUTGB"
+    },
+    {
+      "id": "1012",
+      "name": "UTTARAKHAND STATE COOPERATIVE BANK LTD",
+      "ifsc": "ICIC00USCBD"
+    },
+    {
+      "id": "993",
+      "name": "UTTARBANGA KSHETRIYA GRAMIN BANK",
+      "ifsc": "CBIN0R40012"
+    },
+    {
+      "id": "1013",
+      "name": "UTTARKASHI ZILA SAHKARI BANK LTD",
+      "ifsc": "YESB0DCBU01"
+    },
+    {
+      "id": "1008",
+      "name": "UTTRAKHAND COOPERATIVE BANK LTD",
+      "ifsc": "HDFC0CUCOBL"
+    },
+    {
+      "id": "1017",
+      "name": "VAISHYA NAGARI SAHAKARI BANK LTD PARBHANI",
+      "ifsc": "UTIB0SVNS01"
+    },
+    {
+      "id": "1016",
+      "name": "VAISHYA SAHAKARI BANK LTD MUMBAI",
+      "ifsc": "IBKL0501VSB"
+    },
+    {
+      "id": "1019",
+      "name": "VALMIKI URBAN CO-OP BANK LTD.,PATHRI",
+      "ifsc": "KKBK0VUCB01"
+    },
+    {
+      "id": "1015",
+      "name": "VALSAD DISTRICT CENTRAL CO-OP BANK LTD",
+      "ifsc": "GSCB0VDC001"
+    },
+    {
+      "id": "1038",
+      "name": "VARDHAMAN (MAHILA) CO-OP. URBAN BANK LTD.",
+      "ifsc": "HDFC0CVB003"
+    },
+    {
+      "id": "1036",
+      "name": "VASAI JANATA SAHAKARI BANK LTD",
+      "ifsc": "VASJ0000001"
+    },
+    {
+      "id": "1046",
+      "name": "VASAI VIKAS SAHAKARI BANK LTD",
+      "ifsc": "VVSB0000001"
+    },
+    {
+      "id": "1043",
+      "name": "VEERASHAIVA SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CVSBHO"
+    },
+    {
+      "id": "1053",
+      "name": "VIDHARBHA KOKAN GRAMIN BANK",
+      "ifsc": "BKID0WAINGB"
+    },
+    {
+      "id": "1041",
+      "name": "VIDYA SAHAKARI BANK LTD",
+      "ifsc": "SVCB0003002"
+    },
+    {
+      "id": "1030",
+      "name": "VIDYASAGAR CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "WBSC0VCCB01"
+    },
+    {
+      "id": "1029",
+      "name": "VIJAY COMMERCIAL CO OPERATIVE BANK LTD",
+      "ifsc": "KKBK0VCCB01"
+    },
+    {
+      "id": "1042",
+      "name": "VIKAS SOUHARDA CO-OPERATIVE BANK LTD",
+      "ifsc": "ICIC00VSCBL"
+    },
+    {
+      "id": "1032",
+      "name": "VIKRAMADITYA NAGRIK SAHAKARI BANK",
+      "ifsc": "YESB0VNSB01"
+    },
+    {
+      "id": "1037",
+      "name": "VIMA KAMGAR CO OPERATIVE BANK LIMITED",
+      "ifsc": "IBKL0452VK1"
+    },
+    {
+      "id": "1021",
+      "name": "VISHWAS CO-OP BANK LTD.",
+      "ifsc": "HDFC0CVCBLN"
+    },
+    {
+      "id": "1039",
+      "name": "VIVEKANAND NAGRIK SAHKARI BANK MYDT",
+      "ifsc": "ICIC00VNSBL"
+    },
+    {
+      "id": "1048",
+      "name": "VYAPARI SAHAKARI BANK MARYADIT SOLAPUR",
+      "ifsc": "HDFC0CVSBMS"
+    },
+    {
+      "id": "1047",
+      "name": "VYAVSAYAK SAHKARI BANK LTD",
+      "ifsc": "YESB0VSBL02"
+    },
+    {
+      "id": "1055",
+      "name": "WARDHA ZILLA PARISHAD EMP URBAN CO-OP BANK LTD",
+      "ifsc": "UTIB0SWJP01"
+    },
+    {
+      "id": "1060",
+      "name": "YADAGIRI LAKSHMI NARSIMHA SWAMY COOP URBAN BANK",
+      "ifsc": "YESB0YLNS01"
+    },
+    {
+      "id": "1057",
+      "name": "YAVATMAL DISTRICT CENTRAL CO-OPERATIVE BANK LTD",
+      "ifsc": "YESB0YDC001"
+    },
+    {
+      "id": "1059",
+      "name": "YES BANK",
+      "ifsc": "YESB0000001"
+    },
+    {
+      "id": "1062",
+      "name": "YESHWANT NAGARI SAHAKARI BANK LTD",
+      "ifsc": "HDFC0CYNSBL"
+    },
+    {
+      "id": "1113",
+      "name": "YOUTH DEVELOPMENT CO OP BANK LTD",
+      "ifsc": "HDFC0CYDCBL"
+    },
+    {
+      "id": "1069",
+      "name": "ZILA SAHAKARI BANK LIMTED LUCKNOW",
+      "ifsc": "YESB0ZSBL15"
+    },
+    {
+      "id": "1075",
+      "name": "ZILA SAHAKARI BANK LTD BIJNOR",
+      "ifsc": "ICIC00BIJNR"
+    },
+    {
+      "id": "1077",
+      "name": "ZILA SAHAKARI BANK LTD HARIDWAR",
+      "ifsc": "ICIC00ZSBHA"
+    },
+    {
+      "id": "1080",
+      "name": "ZILA SAHAKARI BANK LTD LAKHIMPUR KHERI",
+      "ifsc": "ICIC00KHIRI"
+    },
+    {
+      "id": "1070",
+      "name": "ZILA SAHAKARI BANK LTD LALITPUR",
+      "ifsc": "ICIC00LDCBL"
+    },
+    {
+      "id": "1081",
+      "name": "ZILA SAHAKARI BANK LTD MEERUT",
+      "ifsc": "ICIC00MERUT"
+    },
+    {
+      "id": "1063",
+      "name": "ZILA SAHKARI BANK LTD BULANDSHAHAR",
+      "ifsc": "ICIC00BULND"
+    },
+    {
+      "id": "1076",
+      "name": "ZILA SAHKARI BANK LTD GARHWAL KOTDWAR",
+      "ifsc": "ICIC00ZSKTW"
+    },
+    {
+      "id": "1074",
+      "name": "ZILA SAHKARI BANK LTD GHAZIABAD",
+      "ifsc": "ZSBL0000001"
+    },
+    {
+      "id": "1078",
+      "name": "ZILA SAHKARI BANK LTD JHANSI",
+      "ifsc": "ICIC00ZSBLJ"
+    },
+    {
+      "id": "1079",
+      "name": "ZILA SAHKARI BANK LTD KANPUR",
+      "ifsc": "ICIC00KZSBL"
+    },
+    {
+      "id": "1073",
+      "name": "ZILA SAHKARI BANK LTD MAU",
+      "ifsc": "ICIC00ZSMAU"
+    },
+    {
+      "id": "1068",
+      "name": "ZILA SAHKARI BANK LTD MIRZAPUR",
+      "ifsc": "ICIC00MIRZA"
+    },
+    {
+      "id": "1071",
+      "name": "ZILA SAHKARI BANK LTD MORADABAD",
+      "ifsc": "ICIC00MORAD"
+    },
+    {
+      "id": "1067",
+      "name": "ZILA SAHKARI BANK LTD UNNAO",
+      "ifsc": "ICIC00UDCCB"
+    },
+    {
+      "id": "1066",
+      "name": "ZILA SAHKARI BANK LTD.BAREILLY",
+      "ifsc": "ICIC00ZSBLB"
+    }
+  ]
+}

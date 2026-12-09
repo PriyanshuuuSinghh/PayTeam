@@ -4,9 +4,12 @@ const labels = {
   unregistered: "Gateway registration incomplete",
   unverified: "Gateway mapping unverified",
   managed_separately: "Uses separate Add Money configuration",
+  pricing_only: "Scheme pricing available",
 };
 
 export function integrationLabel(integration) {
+  if (integration?.activationReady) return "Ready to activate on publication";
+  if (integration?.pricingPreparationAllowed) return "Ready for pricing setup · checkout disabled";
   return labels[integration?.status] ?? labels.unverified;
 }
 

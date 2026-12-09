@@ -1,16 +1,17 @@
 import { useEffect, useRef } from "react";
 
-export default function FormDialog({ title, close, wide, children, returnFocusRef }) {
+export default function FormDialog({ title, close, wide, drawer, children, returnFocusRef, initialFocusRef }) {
   const ref = useRef(null);
   useEffect(() => {
     const element = ref.current;
     element.showModal();
+    initialFocusRef?.current?.focus({ preventScroll: true });
     return () => {
       element.close();
       if (returnFocusRef?.current?.isConnected) returnFocusRef.current.focus({ preventScroll: true });
     };
-  }, [returnFocusRef]);
-  return <dialog ref={ref} aria-label={title} className={"gw-form-dialog" + (wide ? " gw-wide" : "")}
+  }, [initialFocusRef, returnFocusRef]);
+  return <dialog ref={ref} aria-label={title} className={"gw-form-dialog" + (wide ? " gw-wide" : "") + (drawer ? " gw-side-drawer" : "")}
     onCancel={event => { event.preventDefault(); close(); }}
     onClick={event => {
       if (event.target !== ref.current) return;

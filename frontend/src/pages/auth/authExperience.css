@@ -133,3 +133,39 @@ html:has(.pt-auth), body:has(.pt-auth), #root:has(.pt-auth) {width:100%;height:1
   .pt-register .pt-note {font-size:9px;}
   .pt-register .pt-switch {margin-top:6px;font-size:12px;}
 }
+
+/* PayTeam integration: dark-mode compatibility only. */
+.dark :is(.pt-auth,.pt-otp-dialog) {
+  color-scheme: dark;
+  --pt-ink: var(--payteam-text, #f1f5fb);
+  --pt-muted: var(--payteam-muted, #b8c6d8);
+  --pt-blue: var(--payteam-link, #a5caff);
+  --pt-line: var(--payteam-border, #465975);
+  --pt-glass: radial-gradient(ellipse at 3% 0%,#bedaff20,transparent 55%),linear-gradient(135deg,#354d70c9,#283e5caa 60%,#293b54de);
+  --pt-raised: linear-gradient(148deg,#4b678c,#334a69 48%,#304767 78%,#3b526f);
+  --pt-shadow: inset 0 1px 2px #cfdeff45,inset 0 -1px 1px #c1d8ff26,inset 0 0 13px #c1d8ff17,0 12px 20px -11px #07132699,0 3px 6px #07132644;
+}
+.dark .pt-auth.pt-live-gradient-host { background: var(--payteam-page, #182232); }
+.dark .pt-auth .pt-velaris { filter: brightness(.42) saturate(.7); }
+.dark :is(.pt-auth,.pt-otp-dialog) :is(.pt-form-content,.pt-input-wrap,.pt-otp-cell,.pt-dialog-close,.pt-success-icon) { border-color: var(--pt-line); }
+.dark :is(.pt-auth,.pt-otp-dialog) .pt-input-wrap { background: linear-gradient(150deg,#283d59,#263a54 55%,#2e4563); }
+.dark :is(.pt-auth,.pt-otp-dialog) .pt-input-wrap input::placeholder { color: var(--pt-muted); }
+.dark :is(.pt-auth,.pt-otp-dialog) .pt-input-wrap input:autofill { -webkit-box-shadow: 0 0 0 50px var(--payteam-field, #1e293a) inset; -webkit-text-fill-color: var(--pt-ink); }
+.dark :is(.pt-auth,.pt-otp-dialog) .pt-input-wrap:focus-within { background: var(--payteam-field, #1e293a); border-color: var(--payteam-focus, #9ac5ff); box-shadow: 0 0 0 3px color-mix(in srgb,var(--payteam-focus, #9ac5ff) 22%,transparent); }
+.dark :is(.pt-auth,.pt-otp-dialog) .pt-input-wrap.pt-invalid { border-color: var(--payteam-error, #ffadb8); }
+.dark :is(.pt-auth,.pt-otp-dialog) .pt-field-error { color: var(--payteam-error, #ffadb8); }
+.dark :is(.pt-auth,.pt-otp-dialog) .pt-eye:hover { background: var(--payteam-selection, #344e70); }
+.dark :is(.pt-auth,.pt-otp-dialog) :is(button,a):focus-visible { outline-color: var(--payteam-focus, #9ac5ff); }
+.dark :is(.pt-auth,.pt-otp-dialog) .pt-primary { background: radial-gradient(ellipse at 4% 0%,#2fc8ff,transparent 47%),radial-gradient(ellipse at 92% 5%,#19a9f4,transparent 48%),linear-gradient(145deg,var(--payteam-action, #2d62af),var(--payteam-action-hover, #235395) 48%,var(--payteam-action, #2d62af) 84%,var(--payteam-action-hover, #235395)); }
+.dark .pt-otp-dialog { background: radial-gradient(ellipse at 0% 0%,#b6d5ff24,transparent 55%),linear-gradient(145deg,#324968ed,#243852ed 65%,#2a3d57eb); }
+.dark .pt-otp-dialog .pt-otp-cell.is-filled { background: var(--payteam-selection, #344e70); color: var(--pt-blue); }
+.dark .pt-otp-dialog .pt-otp-code:focus-within .pt-otp-cell.is-current { border-color: var(--payteam-focus, #9ac5ff); }
+.dark .pt-otp-dialog .pt-success-icon { color: var(--payteam-success, #81decb); }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .dark :is(.pt-auth,.pt-otp-dialog) :is(.pt-shell,.pt-form-side,.pt-form-content,.pt-benefit,.pt-input-wrap),
+  .dark .pt-otp-dialog { background: var(--payteam-surface, #252f3f); backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+  .dark :is(.pt-auth,.pt-otp-dialog) { --pt-ink: CanvasText; --pt-muted: CanvasText; --pt-blue: LinkText; --pt-line: CanvasText; }
+  .dark .pt-auth .pt-velaris { filter: none; }
+}

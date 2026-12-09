@@ -46,6 +46,42 @@ test("scheme input validation restricts metadata and validates identifiers, pagi
   assert.throws(() => validateEmptyAction({ status: "published" }), invalid);
 });
 
+test("live service status changes atomically without publishing a draft or changing pricing", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  const audit = [];
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: "DMT", catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status: 1, revision: "7" }));
+  t.mock.method(model, "setLiveAvailability", async (_connection, schemeId, serviceId, status, revision) => {
+    assert.deepEqual([schemeId, serviceId, status, revision], ["5", "9", 0, "7"]);
+    return true;
+  });
+  t.mock.method(model, "findWorkspaceVersions", () => assert.fail("Status change must not touch pricing versions"));
+  t.mock.method(model, "appendAudit", async (_connection, event) => audit.push(event));
+  assert.deepEqual(await service.setServiceAvailability("5", uuid, { status: 0, revision: "7" }, "1"),
+    { uuid, status: 0, revision: "8" });
+  assert.equal(audit[0].action, "LIVE_SERVICE_STATUS_CHANGED");
+  assert.equal(audit[0].versionId, undefined);
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 0, revision: "6" }, "1"),
+    { code: "SCHEME_STATUS_STALE" });
+});
+
+test("live activation requires published service pricing and a fresh revision", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: "DMT", catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status: 0, revision: "0" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: null }));
+  const update = t.mock.method(model, "setLiveAvailability", () => assert.fail("Missing pricing must not activate DMT"));
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "0" }, "1"),
+    { code: "SCHEME_PRICING_REQUIRED" });
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"),
+    { code: "SCHEME_STATUS_STALE" });
+  assert.equal(update.mock.callCount(), 0);
+});
+
 test("scheme creation validates the idempotency key before acquiring a connection", (t) => {
   const transaction = t.mock.method(model, "transaction", () => assert.fail("Invalid fields must not reach the database"));
   assert.throws(() => service.createScheme({ name: "Scheme" }, "1", "short"), { statusCode: 400, code: "SCHEME_CREATION_KEY_INVALID" });
@@ -125,6 +161,31 @@ test("publishing a scheme draft rejects overlapping Add Money pricing and audits
   assert.equal(publish.mock.callCount(), 1);
   assert.equal(audit[0].action, "SCHEME_VERSION_PUBLISHED");
   assert.equal(audit[0].schemeId, "5");
+});
+
+test("reviewed transfer pricing on an Add Money scheme keeps its effective-date publication rules", async t => {
+  const version = { id: "4", schemeId: "5", status: "draft" };
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  t.mock.method(model, "findVersion", async () => version);
+  t.mock.method(model, "listPublicationDomains", async () => [{ ...version, addMoney: 1, transferPricing: 1, operatorPricing: 0 }]);
+  t.mock.method(model, "findLatestVersion", async () => ({ id: "3", status: "published" }));
+  t.mock.method(pricingModel, "versionConfiguration", async () => []);
+  t.mock.method(pricingModel, "publicationRows", async () => [
+    "DMT_ACCOUNT_VERIFY", "DMT_PAYOUT_1", "DMT_PAYOUT_2", "DMT_PAYOUT_3",
+  ].map(operatorCode => ({ serviceCode: "DMT", operatorCode, approved: 1,
+    charge: { type: "flat", value: "1.00" }, cashback: { type: "disabled" } })));
+  t.mock.method(model, "latestSchemeAudit", async () => ({ revision: "9" }));
+  const overlap = t.mock.method(model, "findPublishedAddMoneyOverlap", async () => ({ serviceCode: "ADD_MONEY" }));
+  const publish = t.mock.method(model, "publishVersion", async () => ({ ...version, status: "published" }));
+  const audit = t.mock.method(model, "appendAudit", async () => {});
+  assert.match((await service.getPublicationReview("5", "4")).blocker, /overlap/);
+  overlap.mock.mockImplementation(async () => null);
+  const review = await service.getPublicationReview("5", "4");
+  assert.ok(review.token);
+  await service.publishVersion("5", "4", "1", { reviewToken: review.token });
+  assert.equal(publish.mock.callCount(), 1);
+  assert.equal(audit.mock.calls[0].arguments[1].after.reviewToken, review.token);
 });
 
 test("default lookup fails closed when the configured row is missing", async () => {
@@ -263,6 +324,7 @@ test("scheme admin routes enforce existing authentication and the feature flag",
   for (const [method, path] of [["GET", ""], ["POST", ""], ["PATCH", "/1"], ["GET", "/1/versions"],
     ["POST", "/1/versions"], ["GET", "/1/versions/1"], ["POST", "/1/versions/1/clone"],
     ["POST", "/1/versions/1/publish"], ["GET", "/1/versions/1/add-money/ADD_MONEY"],
+    ["POST", "/1/services/1/pricing-preview"],
     ["PUT", "/1/versions/1/add-money/ADD_MONEY"], ["POST", "/customers/1/add-money-calculation"],
     ["GET", "/1/versions/1/services"], ["PUT", "/1/versions/1/services/1"],
     ["POST", "/1/activate"], ["POST", "/1/deactivate"], ["PUT", "/1/default"], ["GET", "/customers/1/resolution"],
@@ -304,4 +366,185 @@ test("scheme admin routes enforce existing authentication and the feature flag",
   assert.equal(outage.status, 503);
   assert.equal((await outage.json()).code, "SERVICE_UNAVAILABLE");
   assert.equal(db.mock.callCount(), 0);
+});
+
+test("disabled Premium 3 can enable and publish independent operator rates without confirming payment modes", async (t) => {
+  const previousFlag = process.env.NIXASOFT_PREMIUM_PG3_ENABLED;
+  process.env.NIXASOFT_PREMIUM_PG3_ENABLED = "false";
+  t.after(() => {
+    if (previousFlag === undefined) delete process.env.NIXASOFT_PREMIUM_PG3_ENABLED;
+    else process.env.NIXASOFT_PREMIUM_PG3_ENABLED = previousFlag;
+  });
+  const draft = { id: "4", schemeId: "5", status: "draft" };
+  const published = { ...draft, status: "published" };
+  const disabledRule = { type: "disabled" };
+  const makePricing = (service, instant, coins) => ({
+    charge: { type: "percentage", value: service },
+    instantCharge: { type: "percentage", value: instant },
+    commission: disabledRule, cashback: disabledRule, coinsMultiplier: coins,
+  });
+  const visa = makePricing("1.5000", "0.5000", "1.0000");
+  const upi = makePricing("2.0000", "1.0000", "0.5000");
+  const gateway = { code: "PREMIUM_PG_3", endpoint: "premium-pg-3", enabled: 0 };
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  const version = t.mock.method(model, "findVersion", async () => draft);
+  t.mock.method(model, "findMasterService", async () => ({ id: "6", code: "Diamond 4", status: 1 }));
+  const gatewayLookup = t.mock.method(model, "findPaymentGateway", async () => gateway);
+  t.mock.method(model, "findLinkedService", async () => ({ status: 0 }));
+  t.mock.method(model, "ensureServiceIdentity", async () => {});
+  t.mock.method(model, "appendAudit", async () => {});
+  const save = t.mock.method(model, "saveLinkedService", async () => ({ status: 1 }));
+  const list = t.mock.method(pricingModel, "listOperators", async () => [
+    { code: "VISA", approved: true, pricing: visa },
+    { code: "UPI", approved: true, pricing: null },
+  ]);
+  await assert.rejects(service.configureService("5", "4", "6", { status: 1 }, "1"),
+    { statusCode: 409 });
+  assert.equal(save.mock.callCount(), 0);
+  list.mock.mockImplementation(async () => [
+    { code: "VISA", approved: true, pricing: visa },
+    { code: "UPI", approved: true, pricing: upi },
+  ]);
+  gatewayLookup.mock.mockImplementation(async () => ({ ...gateway, enabled: 1 }));
+  await assert.rejects(service.configureService("5", "4", "6", { status: 1 }, "1"),
+    { statusCode: 409, code: "SERVICE_INTEGRATION_UNAVAILABLE" });
+  assert.equal(save.mock.callCount(), 0);
+  gatewayLookup.mock.mockImplementation(async () => gateway);
+  assert.deepEqual(await service.configureService("5", "4", "6", { status: 1 }, "1"), { status: 1 });
+  assert.equal(save.mock.callCount(), 1);
+
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", operatorPricing: 1, addMoney: 0 }]);
+  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(pricingModel, "versionConfiguration", async () => []);
+  t.mock.method(pricingModel, "publicationRows", async () => [
+    { serviceId: "6", serviceCode: "Diamond 4", serviceName: "Nixa Premium 3", operatorCode: "VISA", approved: 1, ...visa },
+    { serviceId: "6", serviceCode: "Diamond 4", serviceName: "Nixa Premium 3", operatorCode: "UPI", approved: 1, ...upi },
+  ]);
+  const publish = t.mock.method(pricingModel, "publishVersion", async () => {
+    version.mock.mockImplementation(async () => published);
+    return [];
+  });
+  assert.deepEqual(await service.publishVersion("5", "4", "1"), published);
+  assert.equal(publish.mock.callCount(), 1);
+});
+
+
+test("inactive Silver 1 is assignable for pricing with database checkout disabled even if transport is enabled", async t => {
+  const previous = process.env.NIXASOFT_SILVER_PG_1_ENABLED;
+  process.env.NIXASOFT_SILVER_PG_1_ENABLED = "true";
+  t.after(() => { if (previous === undefined) delete process.env.NIXASOFT_SILVER_PG_1_ENABLED; else process.env.NIXASOFT_SILVER_PG_1_ENABLED = previous; });
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  t.mock.method(model, "listEligibleServices", async () => ({ items: [{ id: "7", serviceCode: "Silver 1", catalogueStatus: 0, assignedUuid: null }], pagination: { total: 1 } }));
+  const gateway = { code: "SILVER_PG_1", endpoint: "nixa-silver-1", enabled: 0 };
+  const lookup = t.mock.method(model, "listPaymentGateways", async () => [gateway]);
+  const result = await service.listEligibleServices("5", { view: "catalogue" });
+  assert.equal(result.items[0].canAssign, true);
+  assert.equal(result.items[0].canPrepareCatalogue, true);
+  lookup.mock.mockImplementation(async () => [{ ...gateway, enabled: 1 }]);
+  assert.equal((await service.listEligibleServices("5", { view: "catalogue" })).items[0].canAssign, false);
+});
+
+test("every registered pay-in service can be disabled immediately without publishing a pricing version", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  let code = "Silver 1";
+  let status = 0;
+  let revision = "0";
+  const audit = [];
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: code, catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status, revision }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: { id: "4" } }));
+  t.mock.method(model, "findLinkedService", async () => ({ status: 1 }));
+  t.mock.method(model, "setLiveAvailability", async (_connection, schemeId, serviceId, next, expected) => {
+    assert.deepEqual([schemeId, serviceId, next, expected], ["5", "9", 0, "0"]);
+    status = next; revision = "1"; return true;
+  });
+  t.mock.method(model, "appendAudit", async (_connection, event) => audit.push(event));
+  t.mock.method(model, "saveLinkedService", () => assert.fail("A live switch must not edit versioned pricing"));
+  for (code of ["Silver 1", "Diamond 3", "Silver 2", "Silver 5", "Diamond 4"]) {
+    status = 0; revision = "0";
+    assert.deepEqual(await service.setServiceAvailability("5", uuid, { status: 0, revision: "0" }, "1"),
+      { uuid, status: 0, revision: "1" });
+    assert.equal(audit.at(-1).before.status, 1);
+    await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "0" }, "1"),
+      { code: "SCHEME_STATUS_STALE" });
+  }
+});
+test("pay-in activation rejects missing published pricing and unsupported services", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  let serviceCode = "Silver 5";
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode, catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status: 0, revision: "1" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: null }));
+  const update = t.mock.method(model, "setLiveAvailability", () => assert.fail("Invalid activation must not write"));
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"),
+    { code: "SCHEME_PRICING_REQUIRED" });
+  serviceCode = "ADD_MONEY";
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"), { statusCode: 409 });
+  assert.equal(update.mock.callCount(), 0);
+});
+
+test("published and configured pay-in pricing can be activated without creating a draft", async t => {
+  const settings = { APP_ENV: "test", NODE_ENV: "test", NIXASOFT_SILVER_PG_5_ENABLED: "true",
+    NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token", NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
+    NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice", NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5",
+    PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true", PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED: "true",
+    PAYTEAM_PG5_MIN_AMOUNT: "10", PAYTEAM_PG5_MAX_AMOUNT: "1000", PAYTEAM_PG5_T1_MIN_DELAY_HOURS: "24",
+    PAYTEAM_PG5_PROVIDER_MODE_MAP: '{"synthetic-upi":"UPI"}', PAYTEAM_PG5_UNIFORM_OPERATOR_CODES: "" };
+  const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+  Object.assign(process.env, settings);
+  t.after(() => { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: "Silver 5", catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status: 0, revision: "1" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: { id: "4" } }));
+  t.mock.method(model, "findLinkedService", async () => ({ status: 1 }));
+  const gateway = { code: "SILVER_PG_5", endpoint: "nixa-silver-5", enabled: 1, callbackAuthConfirmed: 1 };
+  const lookup = t.mock.method(model, "findPaymentGateway", async () => gateway);
+  const operators = t.mock.method(pricingModel, "listOperators", async () => [{ code: "UPI", approved: true, pricing: null }]);
+  const update = t.mock.method(model, "setLiveAvailability", async () => true);
+  t.mock.method(model, "appendAudit", async () => {});
+  t.mock.method(model, "saveLinkedService", () => assert.fail("Live activation must not rewrite pricing"));
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"), { statusCode: 409 });
+  assert.equal(update.mock.callCount(), 0);
+  operators.mock.mockImplementation(async () => [{ code: "UPI", approved: true, pricing: {
+    charge: { type: "flat", value: "2.00" }, cashback: { type: "disabled" },
+    commission: { type: "disabled" }, instantCharge: { type: "disabled" }, coinsMultiplier: "0.0000" } }]);
+  lookup.mock.mockImplementation(async () => ({ ...gateway, enabled: 0 }));
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"),
+    { code: "SERVICE_INTEGRATION_UNAVAILABLE" });
+  assert.equal(update.mock.callCount(), 0);
+  lookup.mock.mockImplementation(async () => gateway);
+  assert.deepEqual(await service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"),
+    { uuid, status: 1, revision: "2" });
+  assert.equal(update.mock.callCount(), 1);
+});
+
+test("a pay-in identity missing its migration-035 availability row can be toggled safely", async t => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  t.mock.method(model, "transaction", async work => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: "Silver 1", catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => null);
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ published: { id: "4" } }));
+  t.mock.method(model, "findLinkedService", async () => ({ status: 1 }));
+  const init = t.mock.method(model, "initializePayinAvailability", async (_c, scheme, svc, status, actor) => {
+    assert.deepEqual([scheme, svc, status, actor], ["5", "9", 1, "1"]);
+  });
+  const update = t.mock.method(model, "setLiveAvailability", async (_c, scheme, svc, status, revision) => {
+    assert.equal(init.mock.callCount(), 1);
+    assert.deepEqual([scheme, svc, status, revision], ["5", "9", 0, "0"]);
+    return true;
+  });
+  t.mock.method(model, "appendAudit", async () => {});
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 0, revision: "3" }, "1"), { code: "SCHEME_STATUS_STALE" });
+  assert.equal(init.mock.callCount(), 0);
+  assert.deepEqual(await service.setServiceAvailability("5", uuid, { status: 0, revision: "0" }, "1"), { uuid, status: 0, revision: "1" });
+  assert.equal(update.mock.callCount(), 1);
 });

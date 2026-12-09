@@ -58,7 +58,7 @@ void main() {
 
 export const VELARIS_PRESETS = Object.freeze({
   auth: Object.freeze({ intensity: 0.85, speed: 0.65, fps: 30, maxPixels: 520000 }),
-  kyc: Object.freeze({ intensity: 0.75, speed: 1.50, fps: 24, maxPixels: 360000 }),
+  kyc: Object.freeze({ intensity: 0.75, speed: 0.45, fps: 24, maxPixels: 360000 }),
   customer: Object.freeze({ intensity: 0.40, speed: 0.22, fps: 18, maxPixels: 260000 }),
   admin: Object.freeze({ intensity: 2, speed: 1.5, fps: 30, maxPixels: 230000 }),
   quiet: Object.freeze({ intensity: 0.23, speed: 0.10, fps: 12, maxPixels: 200000 }),

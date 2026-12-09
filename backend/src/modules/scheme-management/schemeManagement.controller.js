@@ -17,6 +17,7 @@ const updateScheme = respond((req) => service.updateScheme(req.params.schemeId, 
 const listAssignedCustomers = respond((req) => service.listAssignedCustomers(req.params.schemeId, req.query));
 const listAuditEvents = respond((req) => service.listAuditEvents(req.params.schemeId, req.query));
 const listServiceIdentities = respond((req) => service.listServiceIdentities(req.params.schemeId, req.query));
+const setServiceAvailability = respond((req) => service.setServiceAvailability(req.params.schemeId, req.params.uuid, req.body, req.user.id));
 const listEligibleServices = respond((req) => service.listEligibleServices(req.params.schemeId, req.query));
 const addSchemeService = respond((req) => service.addSchemeService(req.params.schemeId, req.body, req.user.id));
 const getSchemeService = respond((req) => service.getSchemeService(req.params.schemeId, req.params.uuid, req.query.version));
@@ -57,6 +58,6 @@ export {
   listAssignmentOptions, listAssignmentHistory, assignCustomer, assignCustomers,
   listPricingOperators, configurePricing, publishVersion,
   simulatePricing,
-  listServiceIdentities, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
+  listServiceIdentities, setServiceAvailability, listEligibleServices, addSchemeService, getSchemeService, prepareServiceDraft,
   getAddMoneyConfiguration, setAddMoneyConfiguration, calculateAddMoney,
 };

@@ -157,6 +157,7 @@ export {
   getOtpConfig,
   getPublicBackendUrl,
   getRedisConfig,
+  getRuntimeEnvironment,
   isDevelopmentEnvironment,
   positiveInteger,
   requiredString,

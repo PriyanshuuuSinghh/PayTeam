@@ -1,12 +1,29 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import pool from "../../config/db.js";
 import ApiError from "../../utils/ApiError.js";
 import { unavailable, conflict, invalid, notConfigured } from "./payment.errors.js";
+import { assertIdempotencyPayloadMatches, hashIdempotencyPayload, validateIdempotencyKey } from "./paymentIdempotency.js";
+import { activePayoutReservationPaise } from "./payout/payoutWallet.js";
+import { readPayoutEligibility, requirePayoutEligibility, recordPayoutEligibility, verifyEligibilityProof,
+  grantPayoutEligibility, revokePayoutEligibility } from "./payout/payoutEligibility.js";
+import { payoutId, payoutPaise, quoteCredentials, payoutQuoteFingerprint, safeBeneficiary,
+  currentPayoutTerms, checkPayoutVelocity } from "./payout/payoutTerms.js";
+import { createAccountVerification, LOCAL_BANK_DESTINATION } from "./payout/accountVerification.js";
+import { createDmtCustomerRepository, DMT_PREPARATION } from "./payout/dmtCustomer.js";
+import { currentRecipientEvidence } from "./payout/recipientAccess.js";
+import { decryptAccountNumber } from "../kyc/bank-details/bankAccountEncryption.js";
+import { validateDmtDispatchDetails, encryptDmtDispatchDetails, decryptDmtDispatchDetails } from "./payout/dmtDispatchDetails.js";
 
 const PAYMENT_SELECT = `SELECT * FROM payment_transactions`;
+const PAYOUT_SELECT = `SELECT CAST(id AS CHAR) AS id, CAST(user_id AS CHAR) AS user_id, CAST(beneficiary_id AS CHAR) AS beneficiary_id, request_id, idempotency_payload_hash,
+  CAST(amount_paise AS CHAR) AS amount_paise, CAST(total_debit_paise AS CHAR) AS total_debit_paise,
+  quote_id, currency, status, reconciliation_required
+  FROM payouts`;
 const JSON_FIELDS = ["configuration_snapshot", "charges_snapshot", "gateway_response"];
 
-function createMysqlPaymentRepository(db = pool) {
+function createMysqlPaymentRepository(db = pool, {
+  verifyPayoutClearingEvidence, payoutPolicy, accountVerificationQuoteTtlSeconds, accountVerificationExecution,
+} = {}) {
   db = guardDatabaseErrors(db);
   async function transaction(work) {
     const connection = await db.getConnection();
@@ -23,7 +40,7 @@ function createMysqlPaymentRepository(db = pool) {
     }
   }
 
-  async function findSchemeConfiguration({ userId, serviceCode, operator, includeCommissions }) {
+  async function findSchemeConfiguration({ userId, serviceCode, operator }) {
     const [rows] = await db.execute(
       `SELECT s.id AS schemeId, c.id AS configurationId, c.configuration_version AS configurationVersion,
               c.service_charge_type AS serviceChargeType, CAST(c.service_charge_value AS CHAR) AS serviceChargeValue,
@@ -48,14 +65,6 @@ function createMysqlPaymentRepository(db = pool) {
       serviceCharge: { type: row.serviceChargeType, value: row.serviceChargeValue },
       instantCharge: row.instantChargeType === null ? null : { type: row.instantChargeType, value: row.instantChargeValue },
     };
-    if (includeCommissions) {
-      const [rates] = await db.execute(
-        `SELECT hierarchy_level AS hierarchyLevel, rate_type AS type, CAST(rate_value AS CHAR) AS value
-           FROM scheme_commission_rates WHERE configuration_id = ? ORDER BY hierarchy_level`,
-        [row.configurationId],
-      );
-      result.commissions = rates;
-    }
     return result;
   }
 
@@ -172,6 +181,8 @@ function createMysqlPaymentRepository(db = pool) {
   }
 
   return Object.freeze({
+    ...createDmtCustomerRepository({ transaction }),
+    ...createAccountVerification({ db, transaction, quoteTtlSeconds: accountVerificationQuoteTtlSeconds, execution: accountVerificationExecution }),
     async listAvailableSchemesForUser(userId) {
       const [rows] = await db.execute(
         `SELECT s.id, s.name, s.is_default AS isDefault
@@ -258,8 +269,7 @@ function createMysqlPaymentRepository(db = pool) {
       );
       return rows[0] || null;
     },
-    async findSafeConfigurationForUser(args) { return findSchemeConfiguration({ ...args, includeCommissions: false }); },
-    async findApplicableConfiguration(args) { return findSchemeConfiguration({ ...args, includeCommissions: true }); },
+    async findSafeConfigurationForUser(args) { return findSchemeConfiguration(args); },
     async setApplicableConfiguration({ schemeId, serviceCode, operator, configuration, createdBy }) {
       return transaction(async (connection) => {
         const [scheme] = await connection.execute("SELECT id FROM schemes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE", [schemeId]);
@@ -277,9 +287,6 @@ function createMysqlPaymentRepository(db = pool) {
           [schemeId, mapping[0].id, nextVersion, configuration.serviceCharge.type, configuration.serviceCharge.value,
             configuration.instantCharge?.type || null, configuration.instantCharge?.value || null, createdBy],
         );
-        for (const rate of configuration.commissions) {
-          await connection.execute("INSERT INTO scheme_commission_rates (configuration_id, hierarchy_level, rate_type, rate_value) VALUES (?, ?, ?, ?)", [created.insertId, rate.hierarchyLevel, rate.type, rate.value]);
-        }
         return { schemeId, serviceCode, operator, configurationId: created.insertId, configurationVersion: nextVersion, configuration };
       });
     },
@@ -488,36 +495,6 @@ function createMysqlPaymentRepository(db = pool) {
         return updated[0];
       });
     },
-    async listEligibleAncestors({ userId, hierarchyLevels = [] }) {
-      const wantedLevels = [...new Set(hierarchyLevels.map(Number))];
-      if (wantedLevels.some((n) => !Number.isSafeInteger(n) || n < 1)) throw invalid("Invalid eligible hierarchy levels", "HIERARCHY_CONFIGURATION_INVALID");
-      const [rows] = await db.execute(
-        `WITH RECURSIVE ancestors AS (
-           SELECT parent.id, parent.parent_id, parent.role_id, child.role_id AS child_role_id, 1 AS hierarchy_level,
-                  (rh.parent_role_id IS NOT NULL) AS edge_valid,
-                  CAST(CONCAT('/', child.id, '/', parent.id, '/') AS CHAR(4096)) AS id_path,
-                  (child.id = parent.id) AS cycle_found
-             FROM users child JOIN users parent ON parent.id = child.parent_id
-             LEFT JOIN role_hierarchy rh ON rh.parent_role_id = parent.role_id AND rh.child_role_id = child.role_id
-            WHERE child.id = ?
-           UNION ALL
-           SELECT parent.id, parent.parent_id, parent.role_id, a.role_id, a.hierarchy_level + 1,
-                  (rh.parent_role_id IS NOT NULL),
-                  CONCAT(a.id_path, parent.id, '/'),
-                  (LOCATE(CONCAT('/', parent.id, '/'), a.id_path) > 0)
-             FROM ancestors a JOIN users parent ON parent.id = a.parent_id
-             LEFT JOIN role_hierarchy rh ON rh.parent_role_id = parent.role_id AND rh.child_role_id = a.role_id
-            WHERE a.cycle_found = 0 AND a.hierarchy_level < 128
-         ) SELECT id, parent_id, role_id, hierarchy_level, edge_valid, cycle_found FROM ancestors ORDER BY hierarchy_level`,
-        [userId],
-      );
-      if (rows.some((row) => !row.edge_valid || row.cycle_found)) throw invalid("User hierarchy could not be verified", "HIERARCHY_CONFIGURATION_INVALID");
-      if (Number(rows.at(-1)?.hierarchy_level) === 128 && rows.at(-1)?.parent_id != null) {
-        throw invalid("User hierarchy exceeds the supported verification depth", "HIERARCHY_CONFIGURATION_INVALID");
-      }
-      const selected = rows.filter((row) => wantedLevels.includes(Number(row.hierarchy_level)));
-      return { eligibilityResolved: true, ancestors: selected.map((row) => ({ userId: row.id, roleId: row.role_id, hierarchyLevel: Number(row.hierarchy_level) })) };
-    },
     async updateSettlement(requestId, { status, amountPaise, evidenceType, evidenceReference, gateway = "PREMIUM_PG_3", providerSettlementReference = null }) {
       const allowed = ["SETTLEMENT_PENDING", "SETTLED", "SETTLEMENT_FAILED", "UNCONFIRMED"];
       if (!allowed.includes(status)) throw invalid("Invalid settlement status", "SETTLEMENT_STATUS_INVALID");
@@ -539,55 +516,23 @@ function createMysqlPaymentRepository(db = pool) {
         return { request_id: requestId, settlement_status: nextSettlementStatus, payment_status: rows[0].paymentStatus };
       });
     },
-    async postWalletLedgerCommissionsAtomically({ requestId, walletCreditPaise }) {
-      const credit = String(walletCreditPaise ?? "");
-      if (!/^\d+$/.test(credit) || BigInt(credit) <= 0n) throw invalid("An approved wallet credit amount in paise is required", "WALLET_CREDIT_AMOUNT_INVALID");
-      return transaction(async (connection) => {
-        const [rows] = await connection.execute("SELECT * FROM payment_transactions WHERE request_id = ? FOR UPDATE", [requestId]);
-        const payment = rows[0];
-        if (!payment || payment.operation !== "ADD_MONEY_DIAMOND_4" || payment.status !== "SUCCESS" || payment.settlement_status !== "SETTLED") throw invalid("Wallet and commission posting requires a settled Add Money transaction", "PAYMENT_NOT_SETTLED");
-        const [already] = await connection.execute("SELECT id, entry_type, amount_paise, posting_key, source_type FROM wallet_ledger_entries WHERE source_request_id = ?", [requestId]);
-        const charges = parseJson(payment.charges_snapshot) || {};
-        const payableCommissions = (charges.commissions || []).filter((item) => String(item.amountPaise) !== "0");
-        if (already.length) {
-          const principal = already.find((entry) => entry.source_type === "ADD_MONEY");
-          if (!principal || String(principal.amount_paise) !== credit || already.length !== 1 + payableCommissions.length) throw invalid("Financial posting record is incomplete or conflicts with replay", "FINANCIAL_POSTING_CONFLICT");
-          return { duplicate: true, request_id: requestId };
-        }
-        const ownerWalletId = await getActiveWallet(connection, payment.user_id);
-        const walletCreditKey = digest(`${requestId}:wallet-credit:${payment.user_id}`);
-        await connection.execute("INSERT INTO wallet_ledger_entries (wallet_id, user_id, entry_type, amount_paise, source_type, source_request_id, posting_key) VALUES (?, ?, 'CREDIT', ?, 'ADD_MONEY', ?, ?)", [ownerWalletId, payment.user_id, credit, requestId, walletCreditKey]);
-        await connection.execute("UPDATE wallets SET balance_paise = balance_paise + ? WHERE id = ?", [credit, ownerWalletId]);
-        for (const commission of charges.commissions || []) {
-          const amount = String(commission.amountPaise || "");
-          const payeeId = commission.userId;
-          const level = Number(commission.hierarchyLevel);
-          if (!/^\d+$/.test(amount) || !/^\d+$/.test(String(payeeId)) || String(payeeId) === String(payment.initiator_user_id) || !Number.isSafeInteger(level) || level < 1 || !payment.scheme_configuration_id) {
-            throw invalid("Stored commission attribution is incomplete", "COMMISSION_POSTING_INVALID");
-          }
-          if (BigInt(amount) === 0n) continue;
-          const commissionWalletId = await getActiveWallet(connection, payeeId);
-          const postingKey = digest(`${requestId}:commission:${payeeId}:${level}`);
-          await connection.execute("INSERT INTO hierarchy_commission_entries (payee_user_id, configuration_id, hierarchy_level, amount_paise, source_request_id, posting_key) VALUES (?, ?, ?, ?, ?, ?)", [payeeId, payment.scheme_configuration_id, level, amount, requestId, postingKey]);
-          await connection.execute("INSERT INTO wallet_ledger_entries (wallet_id, user_id, entry_type, amount_paise, source_type, source_request_id, posting_key) VALUES (?, ?, 'CREDIT', ?, 'HIERARCHY_COMMISSION', ?, ?)", [commissionWalletId, payeeId, amount, requestId, digest(`${postingKey}:ledger`)]);
-          await connection.execute("UPDATE wallets SET balance_paise = balance_paise + ? WHERE id = ?", [amount, commissionWalletId]);
-        }
-        return { duplicate: false, request_id: requestId };
-      });
-    },
     async listBeneficiaries({ userId }) {
-      const [rows] = await db.execute("SELECT id, gateway, display_name, masked_account_reference, verification_status, status, created_at FROM payout_beneficiaries WHERE user_id = ? ORDER BY id DESC", [userId]);
-      return rows;
+      const [rows] = await db.execute(`SELECT CAST(b.id AS CHAR) AS id, b.display_name, b.masked_account_reference, b.verification_status, b.status
+        FROM payout_beneficiaries b JOIN users u ON u.id=b.user_id AND u.status='active' AND u.role_id=2
+        WHERE b.user_id = CAST(? AS UNSIGNED) AND b.status='ACTIVE' AND b.recipient_id IS NULL ORDER BY b.id DESC`, [payoutId(userId)]);
+      return rows.map(safeBeneficiary);
     },
     async findBeneficiaryForUser({ userId, beneficiaryId }) {
-      const [rows] = await db.execute("SELECT id, user_id, gateway, provider_beneficiary_reference, display_name, masked_account_reference, verification_status, status FROM payout_beneficiaries WHERE id = ? AND user_id = ? LIMIT 1", [beneficiaryId, userId]);
-      return rows[0] || null;
+      const [[row]] = await db.execute(`SELECT CAST(id AS CHAR) AS id, display_name, masked_account_reference, verification_status, status
+        FROM payout_beneficiaries WHERE id = CAST(? AS UNSIGNED) AND user_id = CAST(? AS UNSIGNED)`, [payoutId(beneficiaryId), payoutId(userId)]);
+      return safeBeneficiary(row);
     },
-    async assertPayoutBeneficiaryEligible() { throw notConfigured("Payout beneficiary eligibility policy"); },
     async recordBeneficiaryVerification({ userId, beneficiaryId, normalizedResult }) {
       const status = normalizedResult?.status;
       if (!["PENDING", "VERIFIED", "FAILED", "UNKNOWN"].includes(status)) throw invalid("Provider returned an invalid beneficiary verification status");
-      const [result] = await db.execute("UPDATE payout_beneficiaries SET verification_status = ? WHERE id = ? AND user_id = ?", [status, beneficiaryId, userId]);
+      const [result] = await db.execute(`UPDATE payout_beneficiaries SET verification_status = ?
+        WHERE id = CAST(? AS UNSIGNED) AND user_id = CAST(? AS UNSIGNED) AND recipient_id IS NULL AND gateway <> ?`,
+      [status, payoutId(beneficiaryId), payoutId(userId), LOCAL_BANK_DESTINATION]);
       return result.affectedRows ? this.findBeneficiaryForUser({ userId, beneficiaryId }) : null;
     },
     async verifyBeneficiary(args) { return this.recordBeneficiaryVerification(args); },
@@ -595,40 +540,267 @@ function createMysqlPaymentRepository(db = pool) {
       if (!normalized || typeof normalized.providerReference !== "string" || !normalized.providerReference || normalized.providerReference.length > 255) throw invalid("Provider beneficiary reference is invalid");
       const gateway = typeof normalized.gateway === "string" ? normalized.gateway : "UNCONFIGURED";
       const verification = ["NOT_VERIFIED", "PENDING", "VERIFIED", "FAILED", "UNKNOWN"].includes(normalized.verificationStatus) ? normalized.verificationStatus : "UNKNOWN";
-      const [result] = await db.execute("INSERT INTO payout_beneficiaries (user_id, gateway, provider_beneficiary_reference, display_name, masked_account_reference, verification_status) VALUES (?, ?, ?, ?, ?, ?)", [userId, gateway, normalized.providerReference, boundedText(normalized.displayName, 120), boundedText(normalized.maskedAccountReference, 80), verification]);
-      return this.findBeneficiaryForUser({ userId, beneficiaryId: result.insertId });
-    },
-    async findIdempotentPayout(scope) {
-      const [rows] = await db.execute(`SELECT p.* FROM payment_transactions p JOIN payouts o ON o.payment_transaction_id = p.id WHERE p.user_id = ? AND p.operation = ? AND p.idempotency_key = ? LIMIT 1`, [scope.userId, scope.operation, scope.idempotencyKey]);
-      return mapPayment(rows[0]);
-    },
-    async findPayoutBeneficiary({ userId, beneficiaryId }) { return this.findBeneficiaryForUser({ userId, beneficiaryId }); },
-    async persistPayout(data) {
-      const transactionData = { ...data, gateway: data.gateway || "PAYOUT_UNCONFIGURED", intended_settlement_mode: "NOT_APPLICABLE" };
-      const childSql = "INSERT INTO payouts (payment_transaction_id, user_id, beneficiary_id) VALUES (?, ?, ?)";
-      const selectSql = "SELECT p.* FROM payment_transactions p JOIN payouts o ON o.payment_transaction_id = p.id WHERE p.user_id = ? AND p.operation = ? AND p.idempotency_key = ? LIMIT 1";
-      const result = await persistProductChild({ transactionData, gatewayFallback: "PAYOUT_UNCONFIGURED", childSql, childValues: [data.user_id, data.beneficiary_id], selectSql, selectValues: [data.user_id, data.operation, data.idempotency_key], resultKey: "transaction" });
-      return result;
-    },
-    async updatePayout(requestId, patch) {
-      return transaction(async (connection) => {
-        const [rows] = await connection.execute("SELECT id, status FROM payment_transactions WHERE request_id = ? AND operation = 'PAYOUT' FOR UPDATE", [requestId]);
-        if (!rows.length) return null;
-        const next = monotonicProductStatus(rows[0].status, patch.status);
-        await connection.execute("UPDATE payment_transactions SET status = ?, reconciliation_required = ? WHERE id = ?", [next, Boolean(patch.reconciliation_required), rows[0].id]);
-        await connection.execute("UPDATE payouts SET provider_reference = ? WHERE payment_transaction_id = ?", [patch.provider_reference || null, rows[0].id]);
-        const [updated] = await connection.execute(`${PAYMENT_SELECT} WHERE id = ?`, [rows[0].id]);
-        return mapPayment(updated[0]);
+      const safe = safeBeneficiary({ display_name: normalized.displayName, masked_account_reference: normalized.maskedAccountReference });
+      return transaction(async connection => {
+        await payoutWrite(connection, `INSERT INTO payout_beneficiaries (user_id, gateway, provider_beneficiary_reference,
+          display_name, masked_account_reference, verification_status) VALUES (?, ?, ?, ?, ?, ?)`,
+        [payoutId(userId), gateway, normalized.providerReference, safe.display_name, safe.masked_account_reference, verification]);
+        const [[{ id }]] = await connection.execute("SELECT CAST(LAST_INSERT_ID() AS CHAR) AS id");
+        return { id, display_name: safe.display_name, masked_account_reference: safe.masked_account_reference,
+          verification_status: verification, status: "ACTIVE" };
       });
     },
-    async createPayout(data) { return this.persistPayout(data); },
-    async findPayoutForUser({ userId, payoutId }) {
-      const [rows] = await db.execute("SELECT p.* FROM payment_transactions p JOIN payouts o ON o.payment_transaction_id = p.id WHERE p.id = ? AND p.user_id = ? LIMIT 1", [payoutId, userId]);
-      return mapPayment(rows[0]);
+    async findIdempotentPayout(scope) {
+      if (scope.operation !== "PAYOUT") return null;
+      const [rows] = await db.execute(`${PAYOUT_SELECT} WHERE user_id = CAST(? AS UNSIGNED) AND idempotency_key = ?`, [payoutId(scope.userId), validateIdempotencyKey(scope.idempotencyKey)]);
+      return rows[0] || null;
     },
-    async findPayout({ requestId }) {
-      const [rows] = await db.execute("SELECT p.* FROM payment_transactions p JOIN payouts o ON o.payment_transaction_id = p.id WHERE p.request_id = ? LIMIT 1", [requestId]);
-      return mapPayment(rows[0]);
+    async findPayoutBeneficiary({ userId, beneficiaryId }) { return this.findBeneficiaryForUser({ userId, beneficiaryId }); },
+    async grantPayoutEligibility(input) {
+      const proof = await verifyEligibilityProof(verifyPayoutClearingEvidence, input);
+      return transaction(async connection => {
+        const balance = await lockMainWallet(connection, input.userId);
+        const eligibility = await readPayoutEligibility(connection, input.userId, balance);
+        return grantPayoutEligibility(connection, eligibility, input, proof);
+      });
+    },
+    async revokePayoutEligibility(input) {
+      return transaction(async connection => {
+        const balance = await lockMainWallet(connection, input.userId);
+        const eligibility = await readPayoutEligibility(connection, input.userId, balance);
+        return revokePayoutEligibility(connection, eligibility, input);
+      });
+    },
+    async issuePayoutQuote({ userId, beneficiaryId, principalPaise }) {
+      payoutId(userId);
+      payoutId(beneficiaryId);
+      if (payoutPaise(principalPaise) === 0n) throw invalid("Payout principal must be positive");
+      return transaction(async connection => {
+        const terms = await currentPayoutTerms(connection, { userId, beneficiaryId, principalPaise }, payoutPolicy);
+        const id = randomUUID();
+        const fingerprint = payoutQuoteFingerprint(id, terms);
+        await payoutWrite(connection, `INSERT INTO payout_quotes (id, user_id, beneficiary_id, scheme_id, scheme_version_id,
+          snapshot, fingerprint, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP(3)))`,
+        [id, userId, beneficiaryId, terms.schemeId, terms.schemeVersionId, JSON.stringify(terms), fingerprint, payoutPolicy.quoteTtlSeconds]);
+        const [[{ expiresAt }]] = await connection.execute(`SELECT DATE_FORMAT(expires_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS expiresAt
+          FROM payout_quotes WHERE id = ?`, [id]);
+        const { currency, feePaise, taxPaise, discountPaise, totalDebitPaise } = terms;
+        return { id, fingerprint, expiresAt, beneficiaryId, currency, principalPaise, feePaise, taxPaise, discountPaise,
+          totalDebitPaise, ...(terms.recipientId ? { verificationEvidenceId: terms.verificationEvidenceId,
+            recipientId: terms.recipientId, transferMode: terms.transferMode } : {}) };
+      });
+    },
+    async confirmPayoutQuote({ userId, quoteId, fingerprint, idempotencyKey, dispatchDetails }) {
+      payoutId(userId);
+      quoteCredentials(quoteId, fingerprint);
+      validateIdempotencyKey(idempotencyKey);
+      const payloadHash = hashIdempotencyPayload({ operation: "PAYOUT", quoteId, fingerprint });
+      return transaction(async connection => {
+        // The wallet lock serializes replays, balance checks and velocity limits with all payout writes.
+        const before = await lockMainWallet(connection, userId);
+        const [[existing]] = await connection.execute(`${PAYOUT_SELECT} WHERE user_id = CAST(? AS UNSIGNED) AND idempotency_key = ?`, [userId, idempotencyKey]);
+        if (existing) {
+          assertIdempotencyPayloadMatches(existing, payloadHash);
+          return { created: false, transaction: existing };
+        }
+        const [[quote]] = await connection.execute(`SELECT CAST(beneficiary_id AS CHAR) AS beneficiaryId,
+          CAST(scheme_id AS CHAR) AS schemeId, CAST(scheme_version_id AS CHAR) AS schemeVersionId,
+          snapshot, fingerprint, expires_at <= UTC_TIMESTAMP(3) AS expired FROM payout_quotes
+          WHERE id = ? AND user_id = CAST(? AS UNSIGNED) FOR SHARE`, [quoteId, userId]);
+        if (!quote) throw new ApiError(404, "Payout quote not found", [], "NOT_FOUND");
+        if (Number(quote.expired)) throw conflict("Payout quote has expired", "PAYOUT_QUOTE_EXPIRED");
+        const snapshot = parseJson(quote.snapshot);
+        if (snapshot?.kind === DMT_PREPARATION) throw conflict("Payout preparation cannot be executed", "PAYOUT_POLICY_BLOCKED");
+        if (!snapshot || fingerprint !== quote.fingerprint || payoutQuoteFingerprint(quoteId, snapshot) !== fingerprint ||
+            snapshot.schemeId !== quote.schemeId || snapshot.schemeVersionId !== quote.schemeVersionId) {
+          throw conflict("Payout quote changed", "PAYOUT_QUOTE_CHANGED");
+        }
+        const [[used]] = await connection.execute("SELECT 1 FROM payouts WHERE quote_id = ?", [quoteId]);
+        if (used) throw conflict("Payout quote already used", "PAYOUT_QUOTE_USED");
+        const terms = await currentPayoutTerms(connection, { userId, beneficiaryId: quote.beneficiaryId, principalPaise: snapshot.principalPaise },
+          payoutPolicy);
+        if (hashIdempotencyPayload(terms) !== hashIdempotencyPayload(snapshot)) throw conflict("Payout quote changed", "PAYOUT_QUOTE_CHANGED");
+        let encryptedDispatch = null;
+        if (terms.recipientId && terms.transferMode) {
+          const [[recipient]] = await connection.execute(`SELECT number_fingerprint FROM dmt_saved_recipient_numbers
+            WHERE id=CAST(? AS UNSIGNED) AND payer_id=CAST(? AS UNSIGNED) FOR SHARE`, [terms.recipientId, userId]);
+          if (!recipient || !dispatchDetails || !terms.transferMode) throw invalid("DMT dispatch details are required");
+          try {
+            const details = validateDmtDispatchDetails({ payerId: userId, numberFingerprint: recipient.number_fingerprint,
+              ...dispatchDetails });
+            encryptedDispatch = details;
+          } catch { throw invalid("DMT recipient contact or location does not match the saved recipient"); }
+        }
+        const amount = payoutPaise(terms.totalDebitPaise);
+        await checkPayoutVelocity(connection, userId, payoutPaise(terms.principalPaise), payoutPolicy);
+        if (before < amount) throw conflict("Insufficient main wallet balance", "PAYOUT_INSUFFICIENT_FUNDS");
+        const eligibility = await readPayoutEligibility(connection, userId, before);
+        requirePayoutEligibility(eligibility);
+        if (eligibility.available < amount) throw conflict("Insufficient proven withdrawable funds", "PAYOUT_ELIGIBILITY_INSUFFICIENT");
+        const requestId = randomUUID();
+        const [[beneficiary]] = await connection.execute(`SELECT gateway, masked_account_reference, verification_status FROM payout_beneficiaries
+          WHERE id = CAST(? AS UNSIGNED) AND user_id = CAST(? AS UNSIGNED) FOR SHARE`, [quote.beneficiaryId, userId]);
+        const [[availableQuote]] = await connection.execute("SELECT 1 FROM payout_quotes WHERE id = ? AND expires_at > UTC_TIMESTAMP(3) FOR SHARE", [quoteId]);
+        if (!availableQuote) throw conflict("Payout quote has expired", "PAYOUT_QUOTE_EXPIRED");
+        await payoutWrite(connection, `INSERT INTO payouts (request_id, user_id, beneficiary_id, idempotency_key,
+          idempotency_payload_hash, amount_paise, currency, quote_id, total_debit_paise, beneficiary_gateway, beneficiary_masked_reference, beneficiary_verification_status)
+          VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?)`, [requestId, userId, quote.beneficiaryId, idempotencyKey,
+          payloadHash, terms.principalPaise, quoteId, terms.totalDebitPaise, beneficiary.gateway, safeBeneficiary(beneficiary).masked_account_reference,
+          beneficiary.verification_status]);
+        const [[payout]] = await connection.execute(`${PAYOUT_SELECT} WHERE request_id = ?`, [requestId]);
+        if (encryptedDispatch) await payoutWrite(connection, `INSERT INTO dmt_payout_dispatch_details
+          (payout_id,user_id,encrypted_payload) VALUES (?,?,?)`,
+        [payout.id, userId, encryptDmtDispatchDetails(payout.id, encryptedDispatch)]);
+        const debitId = await writePayoutWallet(connection, payout, before, before - amount, amount);
+        await recordPayoutEligibility(connection, { userId, kind: "PAYOUT_HOLD", entryId: debitId, delta: -amount });
+        await payoutWrite(connection, `INSERT INTO payout_reservations (payout_id, user_id, amount_paise, debit_entry_id)
+          VALUES (?, ?, ?, ?)`, [payout.id, userId, amount.toString(), debitId]);
+        await payoutWrite(connection, `INSERT INTO payout_dispatch_outbox (payout_id, submission_key) VALUES (?, ?)`,
+          [payout.id, digest(`${payout.request_id}:payout-submission`)]);
+        await payoutEvent(connection, payout.id, null, "PENDING", "FUNDS_RESERVED");
+        return { created: true, fundsSecured: true, transaction: payout };
+      });
+    },
+    async claimPayoutDispatch(requestId) {
+      return transaction(async connection => {
+        const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
+        if (payout.status !== "PENDING" || dispatch.submission_started_at ||
+            !(dispatch.state === "READY" || (dispatch.state === "LEASED" && dispatch.expired))) return null;
+        const leaseToken = randomUUID();
+        await payoutWrite(connection, `UPDATE payout_dispatch_outbox SET state = 'LEASED', lease_token = ?,
+          lease_until = UTC_TIMESTAMP(3) + INTERVAL 30 SECOND WHERE payout_id = CAST(? AS UNSIGNED) AND submission_started_at IS NULL
+          AND (state = 'READY' OR (state = 'LEASED' AND lease_until <= UTC_TIMESTAMP(3)))`, [leaseToken, payout.id]);
+        await payoutEvent(connection, payout.id, payout.status, payout.status, "DISPATCH_LEASED");
+        return { leaseToken };
+      });
+    },
+    async beginPayoutSubmission(requestId, leaseToken) {
+      return transaction(async connection => {
+        const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
+        if (payout.status !== "PENDING" || dispatch.state !== "LEASED" || dispatch.expired || !leaseToken || dispatch.lease_token !== leaseToken) return null;
+        const balance = await lockMainWallet(connection, payout.user_id);
+        const eligibility = await readPayoutEligibility(connection, payout.user_id, balance);
+        requirePayoutEligibility(eligibility);
+        const [[reservation]] = await connection.execute(`SELECT CAST(debit_entry_id AS CHAR) AS debit_entry_id
+          FROM payout_reservations WHERE payout_id = CAST(? AS UNSIGNED) AND state = 'HELD' FOR SHARE`, [payout.id]);
+        if (!reservation || eligibility.heldByDebit.get(reservation.debit_entry_id) !== BigInt(payout.total_debit_paise ?? payout.amount_paise)) {
+          throw conflict("Reservation has no proven eligibility debit", "PAYOUT_ELIGIBILITY_INCOMPLETE");
+        }
+        const [[dmtDetails]] = await connection.execute(`SELECT 1 FROM dmt_payout_dispatch_details
+          WHERE payout_id=CAST(? AS UNSIGNED)`, [payout.id]);
+        if (dmtDetails) {
+          const [[quote]] = await connection.execute(`SELECT snapshot FROM payout_quotes WHERE id=?`, [payout.quote_id]);
+          const snapshot = parseJson(quote?.snapshot);
+          const [[bank]] = await connection.execute(`SELECT b.*, CAST(b.recipient_id AS CHAR) AS recipientId
+            FROM payout_beneficiaries b WHERE b.id=CAST(? AS UNSIGNED) AND b.user_id=CAST(? AS UNSIGNED) FOR SHARE`,
+          [payout.beneficiary_id, payout.user_id]);
+          const evidenceId = bank && await currentRecipientEvidence(connection, payout.user_id, bank, { lock: true });
+          if (!evidenceId || evidenceId !== snapshot?.verificationEvidenceId ||
+              bank.recipientId !== snapshot.recipientId || bank.verification_status !== "VERIFIED") {
+            throw conflict("DMT bank verification changed before submission", "DMT_BANK_UNVERIFIED");
+          }
+        }
+        await payoutWrite(connection, `UPDATE payout_dispatch_outbox SET state = 'SUBMITTING', submission_started_at = UTC_TIMESTAMP(3)
+          WHERE payout_id = CAST(? AS UNSIGNED) AND state = 'LEASED' AND lease_token = ? AND lease_until > UTC_TIMESTAMP(3)
+          AND submission_started_at IS NULL`, [payout.id, leaseToken]);
+        await payoutEvent(connection, payout.id, payout.status, payout.status, "SUBMISSION_MAY_HAVE_STARTED");
+        // Return the submission key only after the transaction commits the marker.
+        return { submissionKey: dispatch.submission_key };
+      });
+    },
+    async markPayoutSubmissionUnknown(requestId, leaseToken = null) {
+      return transaction(async connection => {
+        const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
+        if (payout.status === "UNKNOWN" && dispatch.state === "UNCERTAIN") return payout;
+        if (payout.status !== "PENDING" || dispatch.state !== "SUBMITTING" ||
+            !(leaseToken === null ? dispatch.expired : dispatch.lease_token === leaseToken)) return null;
+        await payoutWrite(connection, `UPDATE payout_dispatch_outbox SET state = 'UNCERTAIN', lease_token = NULL, lease_until = NULL
+          WHERE payout_id = CAST(? AS UNSIGNED) AND state = 'SUBMITTING'`, [payout.id]);
+        return savePayoutStatus(connection, payout, "UNKNOWN", "SUBMISSION_UNCERTAIN");
+      });
+    },
+    async markDmtPayoutPending(requestId, leaseToken) {
+      return transaction(async connection => {
+        const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
+        if (dispatch.state === "UNCERTAIN" && payout.status === "PENDING") return payout;
+        if (payout.status !== "PENDING" || dispatch.state !== "SUBMITTING" || dispatch.lease_token !== leaseToken) return null;
+        await payoutWrite(connection, `UPDATE payout_dispatch_outbox SET state='UNCERTAIN', lease_token=NULL, lease_until=NULL
+          WHERE payout_id=CAST(? AS UNSIGNED) AND state='SUBMITTING'`, [payout.id]);
+        await payoutEvent(connection, payout.id, "PENDING", "PENDING", "PROVIDER_ACCEPTED_PENDING");
+        return payout;
+      });
+    },
+    async getDmtPayoutCommand(requestId) {
+      return transaction(async connection => {
+        const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
+        if (payout.status !== "PENDING" || !["LEASED", "SUBMITTING"].includes(dispatch.state)) return null;
+        const [[details]] = await connection.execute(`SELECT encrypted_payload FROM dmt_payout_dispatch_details
+          WHERE payout_id=CAST(? AS UNSIGNED) AND user_id=CAST(? AS UNSIGNED)`, [payout.id, payout.user_id]);
+        const [[quote]] = await connection.execute(`SELECT snapshot FROM payout_quotes WHERE id=? AND user_id=?`,
+          [payout.quote_id, payout.user_id]);
+        const snapshot = parseJson(quote?.snapshot);
+        if (!details || !snapshot?.recipientId || !snapshot.transferMode) throw unavailable("DMT dispatch details are unavailable");
+        const [[bank]] = await connection.execute(`SELECT b.*, CAST(b.recipient_id AS CHAR) AS recipientId
+          FROM payout_beneficiaries b WHERE b.id=CAST(? AS UNSIGNED) AND b.user_id=CAST(? AS UNSIGNED) FOR SHARE`,
+        [payout.beneficiary_id, payout.user_id]);
+        if (!bank || bank.recipientId !== snapshot.recipientId || bank.gateway !== "PAYTEAM_LOCAL_BANK" ||
+            bank.verification_status !== "VERIFIED") throw unavailable("Verified DMT destination changed");
+        const evidenceId = await currentRecipientEvidence(connection, payout.user_id, bank, { lock: true });
+        if (evidenceId !== snapshot.verificationEvidenceId) throw unavailable("DMT verification evidence changed");
+        const [[accepted]] = await connection.execute(`SELECT account_holder_name FROM dmt_verification_acceptances
+          WHERE evidence_id=CAST(? AS UNSIGNED)`, [evidenceId]);
+        if (!accepted?.account_holder_name || !bank.bank_catalogue_name || !bank.bank_ifsc_code) {
+          throw unavailable("Verified DMT bank details are unavailable");
+        }
+        const contact = decryptDmtDispatchDetails(payout.id, details.encrypted_payload);
+        return { requestId: payout.request_id, amount: paiseToDecimal(BigInt(payout.amount_paise)),
+          ...contact, accountNumber: decryptAccountNumber(bank.bank_account_ciphertext), ifscCode: bank.bank_ifsc_code,
+          beneficiaryName: accepted.account_holder_name, bankName: bank.bank_catalogue_name,
+          transferMode: snapshot.transferMode };
+      });
+    },
+    async listExpiredPayoutSubmissions() {
+      const [rows] = await db.execute(`SELECT p.request_id FROM payout_dispatch_outbox d JOIN payouts p ON p.id = d.payout_id
+        WHERE d.state = 'SUBMITTING' AND d.lease_until <= UTC_TIMESTAMP(3) ORDER BY d.lease_until, d.payout_id LIMIT 100`);
+      return rows;
+    },
+    async listRecoverableDmtPayouts() {
+      const [rows] = await db.execute(`SELECT p.request_id AS requestId,
+        JSON_UNQUOTE(JSON_EXTRACT(q.snapshot,'$.transferMode')) AS mode, d.state
+        FROM dmt_payout_dispatch_details x JOIN payouts p ON p.id=x.payout_id
+        JOIN payout_quotes q ON q.id=p.quote_id JOIN payout_dispatch_outbox d ON d.payout_id=p.id
+        WHERE (d.state='READY' OR (d.state='LEASED' AND d.lease_until<=UTC_TIMESTAMP(3))
+          OR (d.state='SUBMITTING' AND d.lease_until<=UTC_TIMESTAMP(3)))
+          AND p.status='PENDING' ORDER BY p.id LIMIT 50`);
+      return rows;
+    },
+    async cancelUndispatchedPayout(requestId) {
+      return transaction(async connection => {
+        const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
+        if (payout.status === "CANCELLED") return payout;
+        if (payout.status !== "PENDING" || dispatch.submission_started_at || !["READY", "LEASED"].includes(dispatch.state)) {
+          throw conflict("Payout may have been submitted", "PAYOUT_DISPATCH_UNCERTAIN");
+        }
+        return finalizePayout(connection, payout, dispatch, "CANCELLED", "UNDISPATCHED_CANCELLED");
+      });
+    },
+    // Internal accounting boundary. A future D5 adapter must authenticate and
+    // correlate evidence before calling this method. There are no runtime callers.
+    async applyVerifiedPayoutOutcome(requestId, { status, evidenceReference }) {
+      if (!["SUCCESS", "FAILED"].includes(status) || typeof evidenceReference !== "string" ||
+          !/^[A-Za-z0-9._:-]{1,128}$/.test(evidenceReference)) throw invalid("A verified payout outcome reference is required");
+      return transaction(async connection => {
+        const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
+        if (payout.status === status && dispatch.state === "CLOSED" && dispatch.final_evidence_reference === evidenceReference) return payout;
+        if (!["PENDING", "UNKNOWN"].includes(payout.status) || !["SUBMITTING", "UNCERTAIN"].includes(dispatch.state)) {
+          throw conflict("Payout outcome conflicts with stored state", "PAYOUT_OUTCOME_CONFLICT");
+        }
+        return finalizePayout(connection, payout, dispatch, status, "VERIFIED_OUTCOME", evidenceReference);
+      });
+    },
+    async findPayoutForUser({ userId, payoutId: id }) {
+      const [rows] = await db.execute(`${PAYOUT_SELECT} WHERE id = CAST(? AS UNSIGNED) AND user_id = CAST(? AS UNSIGNED)`, [payoutId(id), payoutId(userId)]);
+      return rows[0] || null;
     },
     async findIdempotentBillEnquiry(scope) {
       const [rows] = await db.execute("SELECT * FROM credit_card_bill_enquiries WHERE user_id = ? AND idempotency_key = ? LIMIT 1", [scope.userId, scope.idempotencyKey]);
@@ -699,6 +871,77 @@ function createMysqlPaymentRepository(db = pool) {
 
 const MAX_WALLET_PAISE = 999999999999999999n;
 
+async function payoutWrite(connection, sql, values) {
+  const [result] = await connection.execute(sql, values);
+  if (result.affectedRows !== 1) throw unavailable("Payout write did not affect exactly one row");
+}
+
+async function lockMainWallet(connection, userId) {
+  const [[wallet]] = await connection.execute("SELECT CAST(mainbalance AS CHAR) AS mainbalance FROM user_wallets WHERE user_id = CAST(? AS UNSIGNED) FOR UPDATE", [userId]);
+  if (!wallet) throw unavailable("Customer wallet is not initialized");
+  const balance = decimalToPaise(wallet.mainbalance);
+  if (balance < 0n) throw unavailable("Customer wallet balance is invalid");
+  return balance;
+}
+
+async function writePayoutWallet(connection, payout, before, after, amount, originalDebit = null) {
+  await payoutWrite(connection, "UPDATE user_wallets SET mainbalance = ? WHERE user_id = CAST(? AS UNSIGNED) AND mainbalance = CAST(? AS DECIMAL(18,2))",
+    [paiseToDecimal(after), payout.user_id, paiseToDecimal(before)]);
+  const reason = originalDebit ? "PAYOUT_RELEASE" : "PAYOUT_DEBIT";
+  await payoutWrite(connection, `INSERT INTO wallet_ledger_entries (user_id, wallet_balance_type, entry_type, amount,
+    balance_before, balance_after, payout_id, related_entry_id, idempotency_key, reason)
+    VALUES (?, 'MAIN', ?, ?, ?, ?, ?, ?, ?, ?)`, [payout.user_id, originalDebit ? "CREDIT" : "DEBIT",
+    paiseToDecimal(amount), paiseToDecimal(before), paiseToDecimal(after), payout.id, originalDebit,
+    digest(`${payout.request_id}:${originalDebit ? "payout-release" : "payout-debit"}`), reason]);
+  const [[entry]] = await connection.execute("SELECT CAST(LAST_INSERT_ID() AS CHAR) AS id");
+  return entry.id;
+}
+
+async function payoutEvent(connection, payoutId, previous, next, reason, evidenceReference = null) {
+  await payoutWrite(connection, `INSERT INTO payout_state_events (payout_id, previous_status, new_status, reason, evidence_reference)
+    VALUES (?, ?, ?, ?, ?)`, [payoutId, previous, next, reason, evidenceReference]);
+}
+
+async function lockPayoutDispatch(connection, requestId) {
+  const [[payout]] = await connection.execute(`${PAYOUT_SELECT} WHERE request_id = ? FOR UPDATE`, [requestId]);
+  if (!payout) throw new ApiError(404, "Payout not found", [], "NOT_FOUND");
+  const [[dispatch]] = await connection.execute(`SELECT *, lease_until <= UTC_TIMESTAMP(3) AS expired
+    FROM payout_dispatch_outbox WHERE payout_id = CAST(? AS UNSIGNED) FOR UPDATE`, [payout.id]);
+  if (!dispatch) throw conflict("Payout has no durable dispatch history", "PAYOUT_DISPATCH_HISTORY_MISSING");
+  return { payout, dispatch: { ...dispatch, expired: Number(dispatch.expired) === 1 } };
+}
+
+async function savePayoutStatus(connection, payout, status, reason, evidenceReference = null) {
+  const reconciliationRequired = Number(status === "UNKNOWN");
+  await payoutWrite(connection, `UPDATE payouts SET status = ?, reconciliation_required = ? WHERE id = CAST(? AS UNSIGNED) AND status = ?`,
+    [status, reconciliationRequired, payout.id, payout.status]);
+  await payoutEvent(connection, payout.id, payout.status, status, reason, evidenceReference);
+  return { ...payout, status, reconciliation_required: reconciliationRequired };
+}
+
+async function finalizePayout(connection, payout, dispatch, status, reason, evidenceReference = null) {
+  // Existing payout/outbox first, then wallet, reservation and ledger. Creation
+  // locks the wallet first and only inserts new payout rows. It never locks a replay row.
+  const before = await lockMainWallet(connection, payout.user_id);
+  const [[reservation]] = await connection.execute(`SELECT CAST(amount_paise AS CHAR) AS amount_paise,
+    CAST(debit_entry_id AS CHAR) AS debit_entry_id FROM payout_reservations WHERE payout_id = CAST(? AS UNSIGNED) AND state = 'HELD' FOR UPDATE`, [payout.id]);
+  if (!reservation || reservation.amount_paise !== (payout.total_debit_paise ?? payout.amount_paise)) throw unavailable("Payout reservation could not be confirmed");
+  if (status !== "SUCCESS") {
+    const amount = storedPaise(reservation.amount_paise, "reservation amount");
+    if (before + amount > MAX_WALLET_PAISE) throw unavailable("Payout release exceeds the wallet storage range");
+    const eligibility = await readPayoutEligibility(connection, payout.user_id, before);
+    const restore = eligibility.complete && !eligibility.disputed && eligibility.heldByDebit.get(reservation.debit_entry_id) === amount;
+    const releaseId = await writePayoutWallet(connection, payout, before, before + amount, amount, reservation.debit_entry_id);
+    await recordPayoutEligibility(connection, { userId: payout.user_id, kind: "PAYOUT_RELEASE", entryId: releaseId, delta: restore ? amount : 0n });
+  }
+  await payoutWrite(connection, "UPDATE payout_reservations SET state = ? WHERE payout_id = CAST(? AS UNSIGNED) AND state = 'HELD'",
+    [status === "SUCCESS" ? "CONSUMED" : "RELEASED", payout.id]);
+  await payoutWrite(connection, `UPDATE payout_dispatch_outbox SET state = 'CLOSED', lease_token = NULL, lease_until = NULL,
+    final_evidence_reference = ? WHERE payout_id = CAST(? AS UNSIGNED) AND state = ?`, [evidenceReference, payout.id, dispatch.state]);
+  const finalized = await savePayoutStatus(connection, payout, status, reason, evidenceReference);
+  return finalized;
+}
+
 async function settleAddMoney(connection, payment, input) {
   const credit = storedPaise(payment.wallet_credit_paise, "wallet credit");
   const cashback = storedPaise(payment.cashback_paise, "cashback");
@@ -708,7 +951,8 @@ async function settleAddMoney(connection, payment, input) {
   const [wallets] = await connection.execute("SELECT mainbalance FROM user_wallets WHERE user_id = ? FOR UPDATE", [payment.user_id]);
   if (!wallets.length) throw unavailable("Customer wallet is not initialized", "WALLET_UNAVAILABLE");
   const before = decimalToPaise(wallets[0].mainbalance);
-  if (before < 0n || before + total > MAX_WALLET_PAISE) throw invalid("Wallet balance is outside the supported range", "WALLET_BALANCE_INVALID");
+  const reserved = await activePayoutReservationPaise(connection, payment.user_id);
+  if (before < 0n || before + total + reserved > MAX_WALLET_PAISE) throw invalid("Wallet balance is outside the supported range", "WALLET_BALANCE_INVALID");
   let running = before;
   if (credit > 0n) {
     const after = running + credit;
@@ -834,12 +1078,6 @@ function transitionSettlement(current, incoming) {
   if (["SETTLED", "SETTLEMENT_FAILED"].includes(current)) return current;
   if (incoming === "UNCONFIRMED") return current;
   return incoming;
-}
-async function getActiveWallet(connection, userId) {
-  await connection.execute("INSERT INTO wallets (user_id, currency) VALUES (?, 'INR') ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)", [userId]);
-  const [rows] = await connection.execute("SELECT id, status FROM wallets WHERE user_id = ? AND currency = 'INR' FOR UPDATE", [userId]);
-  if (!rows[0] || rows[0].status !== "ACTIVE") throw invalid("Wallet is unavailable for financial posting", "WALLET_UNAVAILABLE");
-  return rows[0].id;
 }
 function guardDatabaseErrors(raw) {
   const guarded = {

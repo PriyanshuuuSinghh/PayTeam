@@ -34,69 +34,34 @@ export function maxVolumePaise(series) {
   }, 0n);
 }
 
+export function volumeDelta(current, baseline) {
+  if (baseline == null) return { tone: "neutral", text: "Yesterday’s comparison is unavailable" };
+  const previous = toPaise(baseline);
+  if (previous <= 0n) return { tone: "neutral", text: "No successful volume in yesterday’s matched period" };
+  const difference = toPaise(current) - previous;
+  const absolute = difference < 0n ? -difference : difference;
+  const tenths = (absolute * 1000n + previous / 2n) / previous;
+  const tone = difference === 0n ? "neutral" : difference < 0n ? "down" : "up";
+  const mark = tone === "up" ? "↑ " : tone === "down" ? "↓ " : "";
+  const percentage = tenths === 0n && difference !== 0n ? "<0.1%" : `${tenths / 10n}.${tenths % 10n}%`;
+  return { tone, text: difference === 0n ? "No change" : `${mark}${percentage}`, comparable: true };
+}
+
+export function buildVolumeBars(series, { width, height, top, bottom, ceiling }) {
+  const slot = width / Math.max(1, series.length);
+  const plotHeight = height - top - bottom;
+  const baseline = top + plotHeight;
+  return {
+    baseline, plotHeight,
+    bars: series.map((bucket, index) => {
+      const barHeight = ratio(toPaise(bucket.successfulVolumePaise), ceiling) * plotHeight;
+      return { x: index * slot + slot * 0.16, y: baseline - barHeight, width: slot * 0.68, height: barHeight };
+    }),
+  };
+}
+
 function ratio(value, max) {
   if (max <= 0n) return 0;
   // Scale before converting to Number so very large paise values stay stable.
   return Number((value * 1_000_000n) / max) / 1_000_000;
-}
-
-export function buildVolumeGeometry(series, {
-  width = 600, height = 160, top = 12, bottom = 18, left = 8, right = 8, ceiling,
-} = {}) {
-  const n = series.length;
-  const max = maxVolumePaise(series);
-  const plotWidth = width - left - right;
-  const plotHeight = height - top - bottom;
-  const baseline = top + plotHeight;
-
-  const points = series.map((day, index) => {
-    const value = toPaise(day.successfulVolumePaise);
-    const x = n <= 1 ? left + plotWidth / 2 : left + (index * plotWidth) / (n - 1);
-    const y = baseline - ratio(value, ceiling ?? max) * plotHeight;
-    return { date: day.date, value, x, y };
-  });
-
-  const line = points.length
-    ? points.map((point, index) => `${index ? "L" : "M"} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(" ")
-    : "";
-  const area = points.length
-    ? `${line} L ${points.at(-1).x.toFixed(2)} ${baseline} L ${points[0].x.toFixed(2)} ${baseline} Z`
-    : "";
-
-  return { points, line, area, max, baseline, plotHeight };
-}
-
-export function buildOutcomeGeometry(series, {
-  width = 600, height = 160, top = 12, bottom = 18, left = 8, right = 8, ceiling,
-} = {}) {
-  const n = series.length;
-  const plotWidth = width - left - right;
-  const plotHeight = height - top - bottom;
-  const baseline = top + plotHeight;
-  const peak = Math.max(0, ...series.map((day) => day.requestCount));
-  const scaleMax = Math.max(1, ceiling ?? peak);
-  const slot = n ? plotWidth / n : plotWidth;
-  const barWidth = Math.max(3, slot * 0.58);
-
-  const bars = series.map((day, index) => {
-    const x = left + index * slot + (slot - barWidth) / 2;
-    const segments = [
-      { key: "successful", value: day.successfulCount, color: "#129483" },
-      { key: "failed", value: day.failedCount + day.reversedCount, color: "#df8076" },
-      { key: "unresolved", value: day.unresolvedCount, color: "#e3b24e" },
-    ];
-
-    let cursor = baseline;
-    const rects = [];
-    for (const segment of segments) {
-      if (segment.value <= 0) continue;
-      const rectHeight = (segment.value / scaleMax) * plotHeight;
-      cursor -= rectHeight;
-      rects.push({ ...segment, x, y: cursor, width: barWidth, height: rectHeight });
-    }
-
-    return { date: day.date, x, width: barWidth, total: day.requestCount, rects };
-  });
-
-  return { bars, peak, scaleMax, slot, barWidth, baseline, plotHeight };
 }
