@@ -210,8 +210,6 @@ export default function AdminCustomerProfile({ userId }) {
             ["Mobile Number", profile.mobile],
             ["Email Address", profile.email],
             ["Customer ID", `#${profile.id}`],
-            ["Account Status", <StatusPill status={profile.status} />],
-            ["KYC Verification", <StatusPill status={kycStatus} />],
             ["Member Since", formatDate(profile.created_at)],
             ["City", profile.city],
             ["State", profile.state],
