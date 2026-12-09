@@ -82,8 +82,8 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
   // The checkout steps share the existing workspace back navigation.
   const paymentParams = new URLSearchParams(location.search);
-  const compactAddMoneyNavigation = !admin && normalizedPath === "/user/payments/add-money"
-    && !paymentParams.get("requestId") && paymentParams.get("history") !== "1";
+  const compactPaymentNavigation = !admin && ((normalizedPath === "/user/payments/add-money"
+    && !paymentParams.get("requestId") && paymentParams.get("history") !== "1") || normalizedPath === "/user/payments/invoice");
   const backDestination = admin
     ? (normalizedPath.startsWith("/admin/users/") ? "/admin/users"
       : normalizedPath.startsWith("/admin/reports/") ? "/admin/reports"
@@ -306,7 +306,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
         <motion.div key={location.pathname} className={overview ? "gw-overview" : "gw-internal"}
           initial={reduced ? false : { opacity: 0, filter: "blur(3px)" }} animate={{ opacity: 1, filter: "none", transition: { duration: .32 } }}
           exit={{ opacity: 0, transition: { duration: reduced ? 0 : .14 } }} style={{ filter: "none" }}
-        >{!customerKycPage && backDestination && (compactAddMoneyNavigation ? (
+        >{!customerKycPage && backDestination && (compactPaymentNavigation ? (
             <nav className="gw-payment-toolbar" aria-label="Payment navigation">
               <Link className="gw-page-back group" to={backDestination}>
                 <span className="gw-page-back__label">Back</span>

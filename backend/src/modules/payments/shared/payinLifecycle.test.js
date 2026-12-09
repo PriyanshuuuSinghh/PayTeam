@@ -33,7 +33,7 @@ function fixture({ activePayoutReservations = [], startingBalance = "10.00", eli
   let state = { payment: null, balance: startingBalance, ledger: [], points: [], coins: [], events: [], availableFunding, fundingEvents: [] };
   let tail = Promise.resolve();
   const trace = [], network = [];
-  const row = () => state.payment ? { ...state.payment } : null;
+  const row = () => state.payment ? { ...state.payment, checkout_issued: Number(state.events.some(e => e[2] === "PENDING" && e[3] === "PG5_INITIATION_RESPONSE")) } : null;
   async function execute(sql, args = []) {
     const normalized = sql.replace(/\s+/g, " ").trim();
     trace.push({ sql: normalized, args });
@@ -832,3 +832,17 @@ test("pay-in credit leaves wallet capacity to refund active payout reservations"
   assert.equal(f.state().payment.status, "PENDING");
   assert.deepEqual(f.state().ledger, []);
 });
+
+// PayTeam checkout issuance regression
+ test("issued checkout remains invoice-eligible after settlement; rejected or uncertain checkout does not", async () => {
+   const issued = fixture();
+   assert.equal((await issued.service.initiate(input)).checkoutIssued, true);
+   assert.equal((await issued.service.refresh({ userId, requestId })).checkoutIssued, true);
+   issued.state().payment.payment_link = null;
+   assert.equal((await issued.service.getStatus({ userId, requestId })).checkoutIssued, true);
+   const rejected = fixture({ initiation: "FAILED" });
+   assert.equal((await rejected.service.initiate(input)).checkoutIssued, false);
+   const uncertain = fixture({ providerError: true });
+   await assert.rejects(uncertain.service.initiate(input), { code: "PG5_RECONCILIATION_REQUIRED" });
+   assert.equal((await uncertain.service.getStatus({ userId, requestId })).checkoutIssued, false);
+ });
