@@ -19,7 +19,7 @@ export function verificationStatus(bank) {
     case "DECLINED": return "Verified details were declined. This bank cannot receive a payout.";
     case "EVIDENCE_UNAVAILABLE": return "The verification offer expired or is unavailable. Contact support if you still need to verify this bank.";
     case "BLOCKED": return "An earlier request was recorded without contacting the provider. Verify this bank when live verification is available.";
-    case "UNKNOWN": return "The provider result could not be confirmed. This can happen after a timeout. This bank cannot receive a payout. Contact support to resolve this request.";
+    case "UNKNOWN": return "We could not confirm the earlier verification. You can try again or remove this bank.";
     case "FAILED": return "The provider did not verify this bank account. Check the saved details and add a corrected bank account if needed.";
     case "QUEUED":
     case "SUBMITTED":
@@ -31,6 +31,7 @@ export function verificationStatus(bank) {
 export function bankRowAction(bank) {
   if (bank.status === "VERIFIED") return "Pay now";
   if (verificationOffer(bank)) return "Review verified details";
+  if (bank.status === "NOT_VERIFIED" && bank.attempt?.status === "UNKNOWN") return "Verify again";
   if (bank.status === "NOT_VERIFIED" && ["QUEUED", "SUBMITTED", "PENDING"].includes(bank.attempt?.status)) return "Check status";
   if (bank.attempt?.status === "DECLINED") return null;
   // A historical record-only attempt can be queued now that execution is enabled.
@@ -66,18 +67,29 @@ export function dmtStatusBadge(bank) {
   }
 }
 
-export function dmtReviewCharges(review) {
+export function dmtReviewCharges(review, developmentUnfunded = false) {
   const charges = [
-    { label: "Principal", value: review.principalPaise },
+    { label: developmentUnfunded ? "Entered amount (unfunded test)" : "Wallet debit (entered amount)", value: review.enteredAmountPaise },
     { label: "DMT slab charge", value: review.slabChargePaise },
   ];
   if (review.instantChargePaise && BigInt(review.instantChargePaise) > 0n) {
     charges.push({ label: "Instant charge", value: review.instantChargePaise });
   }
-  charges.push({ label: "Review total (principal + published charges)", value: review.previewTotalPaise });
+  charges.push({ label: "Bank receives", value: review.transferAmountPaise });
   return charges.map(({ label, value }) => ({
     label, amount: typeof value === "string" && /^\d+$/.test(value) ? formatDmtPaise(value) : "Unavailable",
   }));
+}
+
+export function payoutSubmissionBlock({ modeAvailable, previousAttempt, email, location, recipientNumber, verifiedDestination, fundingMode, developmentAvailable }) {
+  if (!modeAvailable) return "Payout is unavailable for this transfer mode. Choose another mode.";
+  if (previousAttempt) return "An earlier payout may still be processing. Check that attempt before starting another transfer.";
+  if (fundingMode === "DEVELOPMENT_TEST" && !developmentAvailable) return "Development provider testing is unavailable.";
+  if (!verifiedDestination) return "Wait for the verified bank details to load before paying.";
+  if (!/^\+91[6-9]\d{9}$/.test(recipientNumber || "")) return "Confirm the recipient mobile number before paying.";
+  if (!/^\S+@\S+\.\S+$/.test(email?.trim() || "")) return "Enter a valid recipient email address before paying.";
+  if (!location) return "Select Use my location to provide the payout location before paying.";
+  return "";
 }
 
 export function dmtError(error) {
@@ -93,23 +105,29 @@ export function dmtError(error) {
     case "ACCOUNT_VERIFICATION_QUOTE_EXPIRED": return "This verification quote expired. Get a new quote.";
     case "ACCOUNT_VERIFICATION_QUOTE_CHANGED": return "The bank or pricing changed. Recheck the verification charge.";
     case "ACCOUNT_VERIFICATION_QUOTE_USED": return "A verification request already exists. Refresh its status.";
+    case "ACCOUNT_VERIFICATION_RETRY_UNAVAILABLE": return "This bank's verification status changed. Refresh the saved bank list before trying again.";
+    case "DMT_BANK_REMOVE_UNAVAILABLE": return "This bank cannot be removed now. Refresh the saved bank list.";
     case "DMT_BANK_UNVERIFIED": return "This bank needs current verification before a payout quote.";
     case "DMT_VERIFICATION_UNAVAILABLE": return "The verification offer expired or is unavailable. Review the saved bank status.";
     case "DMT_VERIFICATION_INSUFFICIENT_FUNDS": return "Insufficient main wallet balance for the displayed bank verification charge. Add funds and try again.";
     case "DMT_VERIFICATION_SCHEME_UNAVAILABLE": return "Bank verification is inactive or unavailable under your current DMT scheme. Contact support.";
     case "ACCOUNT_VERIFICATION_ALREADY_VERIFIED": return "This bank is already verified. Review the refreshed saved bank status.";
     case "ACCOUNT_VERIFICATION_INELIGIBLE": return "This bank is ineligible for live verification. Contact support.";
-    case "NOT_CONFIGURED": return "Live bank verification is unavailable right now.";
+    case "NOT_CONFIGURED": return "This service is unavailable right now.";
     case "DMT_MODE_INVALID": return "Choose a mode listed for this payout preview.";
     case "DMT_PREVIEW_CHANGED": return "The bank, pricing or first-payout charge changed. Prepare a new preview.";
     case "DMT_PREVIEW_EXPIRED": return "This payout preview expired. Prepare a new preview.";
     case "PAYOUT_POLICY_BLOCKED": return "Payout limits or pricing are unavailable. Try again later.";
     case "PAYOUT_QUOTE_CHANGED": return "Payout details changed. Review the amount and bank again.";
     case "PAYOUT_QUOTE_EXPIRED": return "The final payout quote expired. Prepare a new preview.";
+    case "PAYOUT_QUOTE_USED": return "This payout was already submitted. Check your previous payout before trying again.";
+    case "IDEMPOTENCY_KEY_REUSED": return "This payout request key belongs to another transfer. Check your previous payout.";
+    case "PAYOUT_OUTCOME_CONFLICT": return "The recorded payout outcome conflicts with this request. Contact support.";
     case "PAYOUT_INSUFFICIENT_FUNDS": return "Insufficient MAIN wallet balance for the total payout debit.";
     case "PAYOUT_ELIGIBILITY_INSUFFICIENT": return "The wallet does not have enough cleared, withdrawable funds for this payout.";
     case "PAYOUT_ELIGIBILITY_INCOMPLETE": return "Payout funding evidence is incomplete. Contact support.";
     case "PAYOUT_LIMIT_EXCEEDED": return "This payout exceeds an approved transaction or daily limit.";
+    case "PAYOUT_AMOUNT_BELOW_CHARGES": return "Enter an amount greater than the published payout charges.";
     case "DMT_BANK_CATALOGUE_UNAVAILABLE": return "The bank catalogue is temporarily unavailable.";
     case "DMT_BANK_UNAVAILABLE": return "Choose an available bank from the catalogue.";
     case "DMT_BANK_ACCOUNT_INVALID": return "Enter a bank account number with 9 to 18 digits.";

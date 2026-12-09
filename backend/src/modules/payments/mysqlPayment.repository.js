@@ -17,7 +17,7 @@ import { validateDmtDispatchDetails, encryptDmtDispatchDetails, decryptDmtDispat
 const PAYMENT_SELECT = `SELECT * FROM payment_transactions`;
 const PAYOUT_SELECT = `SELECT CAST(id AS CHAR) AS id, CAST(user_id AS CHAR) AS user_id, CAST(beneficiary_id AS CHAR) AS beneficiary_id, request_id, idempotency_payload_hash,
   CAST(amount_paise AS CHAR) AS amount_paise, CAST(total_debit_paise AS CHAR) AS total_debit_paise,
-  quote_id, currency, status, reconciliation_required
+  quote_id, currency, status, reconciliation_required, provider_reference, provider_utr
   FROM payouts`;
 const JSON_FIELDS = ["configuration_snapshot", "charges_snapshot", "gateway_response"];
 
@@ -571,24 +571,36 @@ function createMysqlPaymentRepository(db = pool, {
         return revokePayoutEligibility(connection, eligibility, input);
       });
     },
-    async issuePayoutQuote({ userId, beneficiaryId, principalPaise }) {
+    async issuePayoutQuote({ userId, beneficiaryId, principalPaise, fundingMode = "WALLET" }) {
       payoutId(userId);
       payoutId(beneficiaryId);
       if (payoutPaise(principalPaise) === 0n) throw invalid("Payout principal must be positive");
       return transaction(async connection => {
         const terms = await currentPayoutTerms(connection, { userId, beneficiaryId, principalPaise }, payoutPolicy);
+        if (payoutPolicy?.serviceCode === "DMT" && !["WALLET", "DEVELOPMENT_TEST"].includes(fundingMode)) {
+          throw invalid("Invalid DMT funding mode");
+        }
+        const snapshot = payoutPolicy?.serviceCode === "DMT" ? { ...terms, fundingMode } : terms;
         const id = randomUUID();
-        const fingerprint = payoutQuoteFingerprint(id, terms);
+        const fingerprint = payoutQuoteFingerprint(id, snapshot);
         await payoutWrite(connection, `INSERT INTO payout_quotes (id, user_id, beneficiary_id, scheme_id, scheme_version_id,
           snapshot, fingerprint, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), TIMESTAMPADD(SECOND, ?, UTC_TIMESTAMP(3)))`,
-        [id, userId, beneficiaryId, terms.schemeId, terms.schemeVersionId, JSON.stringify(terms), fingerprint, payoutPolicy.quoteTtlSeconds]);
+        [id, userId, beneficiaryId, terms.schemeId, terms.schemeVersionId, JSON.stringify(snapshot), fingerprint, payoutPolicy.quoteTtlSeconds]);
         const [[{ expiresAt }]] = await connection.execute(`SELECT DATE_FORMAT(expires_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS expiresAt
           FROM payout_quotes WHERE id = ?`, [id]);
         const { currency, feePaise, taxPaise, discountPaise, totalDebitPaise } = terms;
-        return { id, fingerprint, expiresAt, beneficiaryId, currency, principalPaise, feePaise, taxPaise, discountPaise,
-          totalDebitPaise, ...(terms.recipientId ? { verificationEvidenceId: terms.verificationEvidenceId,
+        return { id, fingerprint, expiresAt, beneficiaryId, currency, principalPaise: terms.principalPaise,
+          ...(terms.enteredAmountPaise ? { enteredAmountPaise: terms.enteredAmountPaise } : {}), feePaise, taxPaise, discountPaise,
+          totalDebitPaise, ...(terms.recipientId ? { fundingMode, verificationEvidenceId: terms.verificationEvidenceId,
             recipientId: terms.recipientId, transferMode: terms.transferMode } : {}) };
       });
+    },
+    async payoutQuoteFundingMode({ userId, quoteId }) {
+      payoutId(userId);
+      if (typeof quoteId !== "string" || !/^[a-f0-9-]{36}$/.test(quoteId)) throw invalid("Invalid payout quote ID");
+      const [[row]] = await db.execute(`SELECT JSON_UNQUOTE(JSON_EXTRACT(snapshot, '$.fundingMode')) AS fundingMode
+        FROM payout_quotes WHERE id=? AND user_id=CAST(? AS UNSIGNED)`, [quoteId, userId]);
+      return row ? row.fundingMode || "WALLET" : null;
     },
     async confirmPayoutQuote({ userId, quoteId, fingerprint, idempotencyKey, dispatchDetails }) {
       payoutId(userId);
@@ -603,6 +615,11 @@ function createMysqlPaymentRepository(db = pool, {
           assertIdempotencyPayloadMatches(existing, payloadHash);
           return { created: false, transaction: existing };
         }
+        if (payoutPolicy?.serviceCode === "DMT") {
+          const [[developmentKey]] = await connection.execute(`SELECT 1 FROM dmt_dev_unfunded_payouts
+            WHERE user_id=CAST(? AS UNSIGNED) AND idempotency_key=?`, [userId, idempotencyKey]);
+          if (developmentKey) throw conflict("Payout request key belongs to another transfer", "IDEMPOTENCY_KEY_REUSED");
+        }
         const [[quote]] = await connection.execute(`SELECT CAST(beneficiary_id AS CHAR) AS beneficiaryId,
           CAST(scheme_id AS CHAR) AS schemeId, CAST(scheme_version_id AS CHAR) AS schemeVersionId,
           snapshot, fingerprint, expires_at <= UTC_TIMESTAMP(3) AS expired FROM payout_quotes
@@ -611,15 +628,33 @@ function createMysqlPaymentRepository(db = pool, {
         if (Number(quote.expired)) throw conflict("Payout quote has expired", "PAYOUT_QUOTE_EXPIRED");
         const snapshot = parseJson(quote.snapshot);
         if (snapshot?.kind === DMT_PREPARATION) throw conflict("Payout preparation cannot be executed", "PAYOUT_POLICY_BLOCKED");
-        if (!snapshot || fingerprint !== quote.fingerprint || payoutQuoteFingerprint(quoteId, snapshot) !== fingerprint ||
+        if (!snapshot || (payoutPolicy?.serviceCode === "DMT" &&
+            snapshot.fundingMode !== undefined && snapshot.fundingMode !== "WALLET") ||
+            fingerprint !== quote.fingerprint || payoutQuoteFingerprint(quoteId, snapshot) !== fingerprint ||
             snapshot.schemeId !== quote.schemeId || snapshot.schemeVersionId !== quote.schemeVersionId) {
           throw conflict("Payout quote changed", "PAYOUT_QUOTE_CHANGED");
         }
         const [[used]] = await connection.execute("SELECT 1 FROM payouts WHERE quote_id = ?", [quoteId]);
         if (used) throw conflict("Payout quote already used", "PAYOUT_QUOTE_USED");
-        const terms = await currentPayoutTerms(connection, { userId, beneficiaryId: quote.beneficiaryId, principalPaise: snapshot.principalPaise },
+        const [[developmentUsed]] = await connection.execute("SELECT 1 FROM dmt_dev_unfunded_payouts WHERE quote_id = ?", [quoteId]);
+        if (developmentUsed) throw conflict("Payout quote already used by a development transaction", "PAYOUT_QUOTE_USED");
+        if (payoutPolicy?.serviceCode === "DMT") {
+          try {
+            await connection.execute(`INSERT INTO dmt_payout_request_claims (user_id,idempotency_key,quote_id,funding_mode)
+              VALUES (?,?,?,'WALLET')`, [userId, idempotencyKey, quoteId]);
+          } catch (error) {
+            if (error?.code === "ER_DUP_ENTRY") throw conflict("Payout request key belongs to another transfer", "IDEMPOTENCY_KEY_REUSED");
+            throw error;
+          }
+        }
+        if (payoutPolicy.serviceCode === "DMT" && !snapshot.enteredAmountPaise) {
+          throw conflict("Payout quote changed", "PAYOUT_QUOTE_CHANGED");
+        }
+        const terms = await currentPayoutTerms(connection, { userId, beneficiaryId: quote.beneficiaryId,
+          principalPaise: snapshot.enteredAmountPaise ?? snapshot.principalPaise },
           payoutPolicy);
-        if (hashIdempotencyPayload(terms) !== hashIdempotencyPayload(snapshot)) throw conflict("Payout quote changed", "PAYOUT_QUOTE_CHANGED");
+        const { fundingMode: _fundingMode, ...pricedSnapshot } = snapshot;
+        if (hashIdempotencyPayload(terms) !== hashIdempotencyPayload(pricedSnapshot)) throw conflict("Payout quote changed", "PAYOUT_QUOTE_CHANGED");
         let encryptedDispatch = null;
         if (terms.recipientId && terms.transferMode) {
           const [[recipient]] = await connection.execute(`SELECT number_fingerprint FROM dmt_saved_recipient_numbers
@@ -632,7 +667,8 @@ function createMysqlPaymentRepository(db = pool, {
           } catch { throw invalid("DMT recipient contact or location does not match the saved recipient"); }
         }
         const amount = payoutPaise(terms.totalDebitPaise);
-        await checkPayoutVelocity(connection, userId, payoutPaise(terms.principalPaise), payoutPolicy);
+        await checkPayoutVelocity(connection, userId,
+          payoutPaise(terms.enteredAmountPaise ?? terms.principalPaise), payoutPolicy);
         if (before < amount) throw conflict("Insufficient main wallet balance", "PAYOUT_INSUFFICIENT_FUNDS");
         const eligibility = await readPayoutEligibility(connection, userId, before);
         requirePayoutEligibility(eligibility);
@@ -719,11 +755,15 @@ function createMysqlPaymentRepository(db = pool, {
         return savePayoutStatus(connection, payout, "UNKNOWN", "SUBMISSION_UNCERTAIN");
       });
     },
-    async markDmtPayoutPending(requestId, leaseToken) {
+    async markDmtPayoutPending(requestId, leaseToken, providerReference = null) {
       return transaction(async connection => {
         const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
         if (dispatch.state === "UNCERTAIN" && payout.status === "PENDING") return payout;
         if (payout.status !== "PENDING" || dispatch.state !== "SUBMITTING" || dispatch.lease_token !== leaseToken) return null;
+        if (providerReference !== null) {
+          if (!/^[A-Za-z0-9_-]{1,128}$/.test(providerReference)) throw invalid("Invalid provider payout reference");
+          await payoutWrite(connection, `UPDATE payouts SET provider_reference=? WHERE id=CAST(? AS UNSIGNED)`, [providerReference, payout.id]);
+        }
         await payoutWrite(connection, `UPDATE payout_dispatch_outbox SET state='UNCERTAIN', lease_token=NULL, lease_until=NULL
           WHERE payout_id=CAST(? AS UNSIGNED) AND state='SUBMITTING'`, [payout.id]);
         await payoutEvent(connection, payout.id, "PENDING", "PENDING", "PROVIDER_ACCEPTED_PENDING");
@@ -784,18 +824,54 @@ function createMysqlPaymentRepository(db = pool, {
         return finalizePayout(connection, payout, dispatch, "CANCELLED", "UNDISPATCHED_CANCELLED");
       });
     },
-    // Internal accounting boundary. A future D5 adapter must authenticate and
-    // correlate evidence before calling this method. There are no runtime callers.
-    async applyVerifiedPayoutOutcome(requestId, { status, evidenceReference }) {
+    // Internal accounting boundary for a validated immediate provider response.
+    // An unsigned later callback must never call this method directly.
+    async applyVerifiedPayoutOutcome(requestId, { status, evidenceReference, providerReference = null, utr = null }) {
       if (!["SUCCESS", "FAILED"].includes(status) || typeof evidenceReference !== "string" ||
-          !/^[A-Za-z0-9._:-]{1,128}$/.test(evidenceReference)) throw invalid("A verified payout outcome reference is required");
+          !/^[A-Za-z0-9._:-]{1,128}$/.test(evidenceReference) ||
+          (providerReference !== null && !/^[A-Za-z0-9_-]{1,128}$/.test(providerReference)) ||
+          (utr !== null && !/^[A-Za-z0-9_-]{4,64}$/.test(utr))) throw invalid("A verified payout outcome reference is required");
       return transaction(async connection => {
         const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
         if (payout.status === status && dispatch.state === "CLOSED" && dispatch.final_evidence_reference === evidenceReference) return payout;
         if (!["PENDING", "UNKNOWN"].includes(payout.status) || !["SUBMITTING", "UNCERTAIN"].includes(dispatch.state)) {
           throw conflict("Payout outcome conflicts with stored state", "PAYOUT_OUTCOME_CONFLICT");
         }
+        if (providerReference || utr) await payoutWrite(connection, `UPDATE payouts SET
+          provider_reference=COALESCE(?,provider_reference),provider_utr=COALESCE(?,provider_utr)
+          WHERE id=CAST(? AS UNSIGNED)`, [providerReference, utr, payout.id]);
         return finalizePayout(connection, payout, dispatch, status, "VERIFIED_OUTCOME", evidenceReference);
+      });
+    },
+    async reconcileDmtPayout({ adminId, requestId, amount, status, evidenceReference, utr }) {
+      payoutId(adminId);
+      if (typeof requestId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(requestId) ||
+          typeof amount !== "string" || !/^[1-9]\d{0,11}\.\d{2}$/.test(amount) ||
+          !["SUCCESS", "FAILED"].includes(status) || typeof evidenceReference !== "string" ||
+          !/^[A-Za-z0-9._:/-]{8,128}$/.test(evidenceReference) ||
+          (utr != null && (typeof utr !== "string" || !/^[A-Za-z0-9_-]{4,64}$/.test(utr))) ||
+          (status === "SUCCESS" && !utr)) {
+        throw invalid("A confirmed dashboard outcome, transfer amount, reference and successful UTR are required");
+      }
+      return transaction(async connection => {
+        const { payout, dispatch } = await lockPayoutDispatch(connection, requestId);
+        const [[dmt]] = await connection.execute(`SELECT 1 FROM dmt_payout_dispatch_details
+          WHERE payout_id=CAST(? AS UNSIGNED) AND user_id=CAST(? AS UNSIGNED)`, [payout.id, payout.user_id]);
+        if (!dmt || paiseToDecimal(storedPaise(payout.amount_paise, "transfer amount")) !== amount) {
+          throw conflict("DMT payout reference or transfer amount does not match", "PAYOUT_OUTCOME_CONFLICT");
+        }
+        const [[previous]] = await connection.execute(`SELECT status,evidence_reference AS evidenceReference,utr
+          FROM dmt_payout_admin_reconciliations WHERE payout_id=CAST(? AS UNSIGNED)`, [payout.id]);
+        if (payout.status === status && dispatch.state === "CLOSED" && previous?.status === status &&
+            previous.evidenceReference === evidenceReference && (previous.utr || null) === (utr || null)) return payout;
+        if (!["PENDING", "UNKNOWN"].includes(payout.status) || !["SUBMITTING", "UNCERTAIN"].includes(dispatch.state)) {
+          throw conflict("Payout outcome conflicts with stored state", "PAYOUT_OUTCOME_CONFLICT");
+        }
+        await payoutWrite(connection, `INSERT INTO dmt_payout_admin_reconciliations
+          (payout_id,admin_user_id,status,evidence_reference,utr) VALUES (?,?,?,?,?)`,
+        [payout.id, adminId, status, evidenceReference, utr || null]);
+        if (utr) await payoutWrite(connection, `UPDATE payouts SET provider_utr=? WHERE id=CAST(? AS UNSIGNED)`, [utr, payout.id]);
+        return finalizePayout(connection, payout, dispatch, status, "ADMIN_RECONCILIATION", evidenceReference);
       });
     },
     async findPayoutForUser({ userId, payoutId: id }) {

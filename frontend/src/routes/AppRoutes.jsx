@@ -19,6 +19,7 @@ const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const Analytics = lazy(loadAdminAnalytics);
 const AdminWallet = lazy(loadAdminWallet);
 const AdminReportsPage = lazy(() => import("../features/admin/components/AdminReportsPage"));
+const DmtPayoutReconciliationPage = lazy(() => import("../features/admin/components/DmtPayoutReconciliationPage"));
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminCustomerProfile = lazy(() => import("../features/admin/components/AdminCustomerProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
@@ -100,6 +101,7 @@ export function AppRoutes() {
           <Route path="schemes/*" element={<AdminSchemeManager />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="wallet" element={<AdminWallet />} />
+          <Route path="reconciliation" element={<DmtPayoutReconciliationPage />} />
           {adminNavigationGroups.flatMap(group => group.items.filter(item => item.unavailable).map(item =>
             <Route key={item.path} path={item.path} element={<AdminUnavailable label={item.label} />} />))}
           <Route path="*" element={<AdminUnavailable />} />

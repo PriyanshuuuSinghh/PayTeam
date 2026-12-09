@@ -123,9 +123,11 @@ export function createAccountVerification({ db, transaction, quoteTtlSeconds, ex
       return transaction(connection => verificationSchemeEnabled(connection, userId));
     },
 
-    async requestDmtVerification({ userId, beneficiaryId, expectedChargePaise, expectedSchemeVersionId, expectedFeeWaived }, { recordOnly = true } = {}) {
+    async requestDmtVerification({ userId, beneficiaryId, expectedChargePaise, expectedSchemeVersionId, expectedFeeWaived,
+      retryUnknown = false }, { recordOnly = true } = {}) {
       payoutId(userId);
       payoutId(beneficiaryId);
+      if (typeof retryUnknown !== "boolean") throw invalid("Invalid verification retry choice");
       return transaction(async connection => {
         const [[wallet]] = !recordOnly ? await connection.execute(
           "SELECT CAST(mainbalance AS CHAR) AS balance FROM user_wallets WHERE user_id=? FOR UPDATE", [userId]) : [[]];
@@ -144,7 +146,7 @@ export function createAccountVerification({ db, transaction, quoteTtlSeconds, ex
         const scope = [userId, beneficiaryId, destinationFingerprint];
         const findAttempt = async () => {
           const [[attempt]] = await connection.execute(`SELECT ${attemptFields} FROM dmt_account_verification_attempts
-            WHERE user_id=? AND beneficiary_id=? AND destination_fingerprint=? FOR UPDATE`, scope);
+            WHERE user_id=? AND beneficiary_id=? AND destination_fingerprint=? ORDER BY id DESC LIMIT 1 FOR UPDATE`, scope);
           return attempt;
         };
         const previous = await findAttempt();
@@ -161,12 +163,16 @@ export function createAccountVerification({ db, transaction, quoteTtlSeconds, ex
         if (previous) {
           const status = await getWorkflowStatus(previous.attemptId, connection) ??
             (recordOnly || previous.quoteId ? previous.status : await queue(connection, previous, eligibility));
-          return attemptStatus({ ...previous, status }, true);
+          if (!retryUnknown) return attemptStatus({ ...previous, status }, true);
+          if (recordOnly || status !== "UNKNOWN") {
+            throw conflict("Only an uncertain verification can be retried", "ACCOUNT_VERIFICATION_RETRY_UNAVAILABLE");
+          }
         }
         if (bank.verification_status !== "NOT_VERIFIED") {
           throw conflict("Beneficiary is unavailable for a new verification request", "ACCOUNT_VERIFICATION_DESTINATION_UNAVAILABLE");
         }
-        const key = `dmt-bank:${beneficiaryId}:${destinationFingerprint}`;
+        const key = previous ? `dmt-bank-retry:${randomUUID()}` :
+          `dmt-bank:${beneficiaryId}:${destinationFingerprint}`;
         await connection.execute(`INSERT INTO dmt_account_verification_attempts
           (user_id,beneficiary_id,destination_fingerprint,idempotency_key,direct_recipient_id,direct_catalogue_bank_id,direct_bank_ifsc_code)
           VALUES (?,?,?,?,?,?,?)`, [...scope, key, bank.recipientId, bank.catalogueBankId, bank.ifscCode]);

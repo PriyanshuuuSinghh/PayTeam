@@ -111,6 +111,8 @@ function safePayout(transaction, replayed = false) {
     currency: transaction.currency,
     status: transaction.status,
     reconciliation_required: Boolean(transaction.reconciliation_required || transaction.status === "UNKNOWN"),
+    ...(transaction.provider_reference ? { providerReference: transaction.provider_reference } : {}),
+    ...(transaction.provider_utr ? { utr: transaction.provider_utr } : {}),
     replayed,
   };
 }

@@ -5,7 +5,7 @@ import { resolvePublishedTransferPricing } from "../../scheme-management/transfe
 import { parsePaise } from "../money.js";
 import { conflict, invalid, unavailable } from "../payment.errors.js";
 import { hashIdempotencyPayload } from "../paymentIdempotency.js";
-import { payoutId, quoteCredentials, safeBeneficiary } from "./payoutTerms.js";
+import { dmtNetAmount, payoutId, quoteCredentials, safeBeneficiary } from "./payoutTerms.js";
 import { currentRecipientEvidence, recipientNumberFingerprint, verificationDestinationFingerprint } from "./recipientAccess.js";
 import { recoverExpiredRecipientSubmissions } from "./accountVerificationWorkflow.js";
 import { decryptAccountNumber, fingerprintPayoutBankDestination } from "../../kyc/bank-details/bankAccountEncryption.js";
@@ -39,6 +39,37 @@ const registrationFields = "d.full_name AS fullName, d.city, DATE_FORMAT(d.date_
 
 export function createDmtCustomerRepository({ transaction }) {
   return {
+    async archiveUnknownBank({ userId, recipientId, beneficiaryId }) {
+      payoutId(userId); payoutId(recipientId); payoutId(beneficiaryId);
+      return transaction(async connection => {
+        const [[bank]] = await connection.execute(`SELECT b.status,b.verification_status,b.gateway
+          FROM payout_beneficiaries b JOIN dmt_saved_recipient_numbers r
+            ON r.id=b.recipient_id AND r.payer_id=b.user_id
+          WHERE b.id=? AND b.user_id=? AND b.recipient_id=? FOR UPDATE`,
+        [beneficiaryId, userId, recipientId]);
+        if (!bank) throw missing();
+        if (bank.status !== "ACTIVE" || bank.verification_status !== "NOT_VERIFIED" ||
+            bank.gateway !== "PAYTEAM_LOCAL_BANK") {
+          throw conflict("This bank cannot be removed", "DMT_BANK_REMOVE_UNAVAILABLE");
+        }
+        const [[latest]] = await connection.execute(`SELECT j.state FROM dmt_account_verification_attempts a
+          JOIN dmt_verification_jobs j ON j.attempt_id=a.id
+          WHERE a.user_id=? AND a.beneficiary_id=? ORDER BY a.id DESC LIMIT 1 FOR UPDATE`, [userId, beneficiaryId]);
+        if (latest?.state !== "UNKNOWN") {
+          throw conflict("Only a bank with an uncertain verification can be removed", "DMT_BANK_REMOVE_UNAVAILABLE");
+        }
+        const [[used]] = await connection.execute(`SELECT 1 AS used FROM payouts WHERE user_id=? AND beneficiary_id=? LIMIT 1`,
+          [userId, beneficiaryId]);
+        const [[testUsed]] = await connection.execute(`SELECT 1 AS used FROM dmt_dev_unfunded_payouts
+          WHERE user_id=? AND beneficiary_id=? LIMIT 1`, [userId, beneficiaryId]);
+        if (used || testUsed) throw conflict("This bank has payout history and cannot be removed", "DMT_BANK_REMOVE_UNAVAILABLE");
+        const [updated] = await connection.execute(`UPDATE payout_beneficiaries SET status='INACTIVE'
+          WHERE id=? AND user_id=? AND recipient_id=? AND status='ACTIVE' AND verification_status='NOT_VERIFIED'`,
+        [beneficiaryId, userId, recipientId]);
+        if (updated.affectedRows !== 1) throw conflict("Bank status changed", "DMT_BANK_REMOVE_UNAVAILABLE");
+        return { archived: true };
+      });
+    },
     async getVerifiedBankDestination({ userId, recipientId, beneficiaryId }) {
       payoutId(userId);
       payoutId(recipientId);
@@ -145,7 +176,8 @@ export function createDmtCustomerRepository({ transaction }) {
             LEFT JOIN dmt_verification_acceptances c ON c.attempt_id=a.id
             LEFT JOIN dmt_verification_fee_events f ON f.attempt_id=a.id AND f.kind='RESERVATION_PLANNED'
             LEFT JOIN dmt_verification_fee_events charged ON charged.attempt_id=a.id AND charged.kind='CHARGED'
-            WHERE a.user_id=? AND a.beneficiary_id=? AND a.destination_fingerprint=?`,
+            WHERE a.user_id=? AND a.beneficiary_id=? AND a.destination_fingerprint=?
+            ORDER BY a.id DESC LIMIT 1`,
           [userId, id, verificationDestinationFingerprint(bank)]);
           otherBanks.push({ ...choice, status: bank.verification_status === "VERIFIED" ? "EVIDENCE_UNAVAILABLE" : bank.verification_status,
             ...(bank.catalogueId ? { accountHolderName: bank.display_name } : {}),
@@ -181,10 +213,12 @@ export function createDmtCustomerRepository({ transaction }) {
         const price = await resolvePublishedTransferPricing(connection, effectiveScheme.id, {
           service: "DMT", principal: canonicalAmount, instant: true,
         }, { lock: true, reportInactive: true });
-        const previewTotalPaise = BigInt(price.principalPaise) + BigInt(price.chargePaise) + BigInt(price.instantChargePaise);
+        const publishedCharges = BigInt(price.chargePaise) + BigInt(price.instantChargePaise);
+        const transferAmount = dmtNetAmount(principal, publishedCharges);
         const charges = { beneficiaryId, mode, schemeVersion: price.versionNumber, currency: price.currency,
-          principalPaise: price.principalPaise, slabChargePaise: price.chargePaise,
-          instantChargePaise: price.instantChargePaise, previewTotalPaise: previewTotalPaise.toString() };
+          enteredAmountPaise: price.principalPaise, transferAmountPaise: transferAmount.toString(),
+          slabChargePaise: price.chargePaise, instantChargePaise: price.instantChargePaise,
+          previewTotalPaise: price.principalPaise };
         const snapshot = { kind: DMT_PREPARATION, userId, recipientId, evidenceId,
           destinationFingerprint: verificationDestinationFingerprint(bank), schemeId: effectiveScheme.id,
           schemeVersionId: price.versionId, operatorId: price.operatorId, ...charges };

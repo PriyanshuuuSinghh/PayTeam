@@ -40,9 +40,10 @@ export async function dispatchDmtPayout(repository, provider, requestId) {
     if (outcome.requestId !== requestId) throw new Error("Mismatched provider payout request");
     if (outcome.status === "SUCCESS" || outcome.status === "FAILED") {
       await repository.applyVerifiedPayoutOutcome(requestId, { status: outcome.status,
-        evidenceReference: evidenceReference(outcome) });
+        evidenceReference: evidenceReference(outcome), providerReference: outcome.providerReference,
+        utr: outcome.utr || null });
     } else if (outcome.status === "PENDING") {
-      await repository.markDmtPayoutPending(requestId, claimed.leaseToken);
+      await repository.markDmtPayoutPending(requestId, claimed.leaseToken, outcome.providerReference);
     } else {
       await repository.markPayoutSubmissionUnknown(requestId, claimed.leaseToken);
     }

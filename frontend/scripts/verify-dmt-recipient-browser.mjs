@@ -15,8 +15,9 @@ const index = await readFile(new URL("index.html", origin), "utf8");
 const contentTypes = { ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
 const bank = { id: "13", bankName: "Punjab Fixture Bank", ifsc: "PUNB0000123", maskedAccount: "ending in 6789",
   accountHolderName: "Entered Name" };
-const quote = { id: "fixture-preview", fingerprint: "fixture-fingerprint", mode: "NEFT", principalPaise: "10000",
-  slabChargePaise: "2100", previewTotalPaise: "12100", expiresAt: "2090-01-01T00:00:00Z" };
+const quote = { id: "fixture-preview", fingerprint: "fixture-fingerprint", mode: "NEFT",
+  enteredAmountPaise: "10000", transferAmountPaise: "7900",
+  slabChargePaise: "2100", previewTotalPaise: "10000", expiresAt: "2090-01-01T00:00:00Z" };
 
 async function journey(width, verificationAvailable, submissionEnabled, registrationRace, resume) {
   const check = (condition, message) => { if (!condition) throw new Error(message); };

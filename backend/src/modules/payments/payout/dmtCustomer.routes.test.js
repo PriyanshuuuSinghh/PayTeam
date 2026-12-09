@@ -20,6 +20,7 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
     async getDmtRecipient(input) { calls.push(input); return { recipientId: null, verifiedBanks: [], otherBanks: [] }; },
     async registerDmtRecipient(input) { registrations.push(input); return "4"; },
     async addBankDestination(input) { calls.push(input); return { id: "7" }; },
+    async archiveUnknownBank(input) { calls.push({ archived: input }); return { archived: true }; },
     async canRequestDmtVerification(userId) { assert.equal(userId, "2"); return true; },
     async getVerifiedBankDestination(input) {
       destinationReads.push(input);
@@ -89,6 +90,13 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   assert.equal(destination.headers.get("Cache-Control"), "no-store");
   assert.equal((await destination.json()).data.accountHolderName, "Verified Holder");
   assert.deepEqual(destinationReads, [{ userId: "2", recipientId: "4", beneficiaryId: "7" }]);
+  const removed = await fetch(root + "/recipients/4/banks/7", { method: "DELETE", headers: {
+    Authorization: `Bearer ${jwt.sign({ ver: 0 }, getAuthConfig().secret, {
+      subject: "2", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m",
+    })}`,
+  } });
+  assert.equal(removed.status, 200);
+  assert.deepEqual(calls.at(-2), { archived: { userId: "2", recipientId: "4", beneficiaryId: "7" } });
   assert.equal((await request("/verification-fees/7")).status, 401);
   const feeResponse = await request("/verification-fees/7", undefined, "2");
   assert.equal(feeResponse.headers.get("Cache-Control"), "no-store");
@@ -131,6 +139,7 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   assert.equal(savedData.recipient.capabilities.verificationRequests, "RECORD_ONLY");
   assert.deepEqual(calls, [{ ...lookup, userId: "2" },
     { input: { userId: "2", beneficiaryId: "7" }, options: { recordOnly: true } },
+    { archived: { userId: "2", recipientId: "4", beneficiaryId: "7" } }, { userId: "2", recipientId: "4" },
     { recipientId: "4", userId: "2", details: { accountNumber: "000123456789", ifscCode: "TEST0000123" },
       catalogueBank: { id: "004", name: "Fixture Bank", holder: "Fixture Holder" } }, { recipientId: "4", userId: "2" }]);
   const registration = { ...lookup, fullName: "Fixture Recipient", city: "Pune", dateOfBirth: "1994-03-20" };
@@ -143,4 +152,37 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   assert.deepEqual(registrations, [{ ...registration, userId: "2" }]);
   const { recipientId: _ignored, ...bankDetails } = input;
   assert.equal((await request("/banks", { ...bankDetails, ...lookup }, "2")).status, 400);
+});
+
+test("live bank retry forwards the explicit choice and does not accept extra fields", async t => {
+  t.mock.method(authService, "getCurrentUser", async () => ({ role_id: 2 }));
+  const calls = [];
+  const repository = {
+    async requestDmtVerification(input, options) {
+      calls.push({ input, options });
+      return { attemptId: "8", status: "QUEUED" };
+    },
+    async processAccountVerification(id) { calls.push({ process: id }); },
+    async canRequestDmtVerification() { return true; },
+  };
+  const app = express();
+  app.use(express.json());
+  app.use("/api/dmt", createDmtCustomerRouter({ repository, startVerification: true,
+    payoutProvider: null, developmentPayoutService: null }));
+  app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const token = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
+    subject: "2", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m",
+  });
+  const send = body => fetch(`http://127.0.0.1:${server.address().port}/api/dmt/verification-requests`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const request = { beneficiaryId: "7", expectedChargePaise: "450", expectedSchemeVersionId: "12",
+    expectedFeeWaived: false, retryUnknown: true };
+  assert.equal((await send({ ...request, userId: "other" })).status, 400);
+  assert.equal((await send(request)).status, 200);
+  assert.deepEqual(calls, [{ input: { ...request, userId: "2" }, options: { recordOnly: false } }, { process: "8" }]);
 });

@@ -6,6 +6,7 @@ import { dmtInvoiceMessage, dmtInvoiceStatus } from "./dmtInvoice";
 export default function DmtPayoutInvoicePage() {
   const [params] = useSearchParams();
   const payoutId = params.get("payoutId");
+  const developmentUnfunded = params.get("source") === "development";
   const [payout, setPayout] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -16,11 +17,11 @@ export default function DmtPayoutInvoicePage() {
     }
     setBusy(true);
     setError("");
-    try { setPayout(await readDmtPayout(payoutId, signal)); }
+    try { setPayout(await readDmtPayout(payoutId, signal, developmentUnfunded)); }
     catch (failure) {
       if (!signal?.aborted) setError(failure?.response?.data?.message || "The payout record could not be loaded.");
     } finally { if (!signal?.aborted) setBusy(false); }
-  }, [payoutId]);
+  }, [payoutId, developmentUnfunded]);
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
@@ -39,8 +40,11 @@ export default function DmtPayoutInvoicePage() {
         <dt>PayTeam reference</dt><dd className="break-all">{payout.payoutId}</dd>
         <dt>Provider request ID</dt><dd className="break-all">{payout.request_id}</dd>
         <dt>Transfer amount</dt><dd>₹{payout.amount}</dd>
-        {payout.totalDebit != null && <><dt>Wallet debit</dt><dd>₹{payout.totalDebit}</dd></>}
+        {payout.totalDebit != null && <><dt>{payout.developmentUnfunded ? "Entered amount (unfunded test)" : "Wallet debit"}</dt><dd>₹{payout.totalDebit}</dd></>}
+        {payout.providerReference && <><dt>Provider transaction ID</dt><dd className="break-all">{payout.providerReference}</dd></>}
+        {payout.utr && <><dt>UTR</dt><dd className="break-all">{payout.utr}</dd></>}
       </dl>
+      {payout.developmentUnfunded && <p className="text-sm">Development provider test. No PayTeam wallet amount was held or debited.</p>}
       {payout.reconciliation_required && <p>PayTeam is reconciling this transfer. Please do not submit it again.</p>}
       <button className="ptg-pill" type="button" disabled={busy} onClick={() => void load()}>Refresh status</button>
       {dmtInvoiceStatus(payout) !== "SUCCESS" && <p className="text-sm">This invoice is not proof of a completed transfer.</p>}

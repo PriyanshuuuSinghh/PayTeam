@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
-import { fingerprintPayoutRecipientNumber } from "../../kyc/bank-details/bankAccountEncryption.js";
+import { recipientNumberFingerprint } from "./recipientAccess.js";
 
 const domain = "payteam:dmt-payout-dispatch:v1";
 function key() {
@@ -11,7 +11,7 @@ function key() {
 
 export function validateDmtDispatchDetails({ payerId, numberFingerprint, mobileNumber, emailId, latitude, longitude }) {
   if (typeof mobileNumber !== "string" || !/^[6-9]\d{9}$/.test(mobileNumber) ||
-      fingerprintPayoutRecipientNumber(payerId, mobileNumber) !== numberFingerprint ||
+      recipientNumberFingerprint(payerId, mobileNumber) !== numberFingerprint ||
       typeof emailId !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailId) || emailId.length > 254 ||
       !/^-?\d{1,3}(?:\.\d{1,8})?$/.test(latitude) || Number(latitude) < -90 || Number(latitude) > 90 ||
       !/^-?\d{1,3}(?:\.\d{1,8})?$/.test(longitude) || Number(longitude) < -180 || Number(longitude) > 180) {

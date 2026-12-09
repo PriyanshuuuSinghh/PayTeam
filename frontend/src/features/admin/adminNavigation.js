@@ -1,5 +1,5 @@
 import {
-  ArrowLeftRight, Bell, ChartNoAxesColumnIncreasing, ClipboardList, LayoutGrid, FileText,
+  Bell, ChartNoAxesColumnIncreasing, ClipboardList, LayoutGrid, FileText,
   MessageCircle, RotateCcw, Settings, ShieldAlert, ShieldCheck,
   SquarePlus, Users, Wallet,
 } from "lucide-react";
@@ -23,7 +23,7 @@ export const adminNavigationGroups = [
     { label: "Wallet Management", icon: Wallet, path: "/admin/wallet" },
     { label: "Withdrawals", icon: SquarePlus, path: "/admin/withdrawals", unavailable: true },
     { label: "Refunds", icon: RotateCcw, path: "/admin/refunds", unavailable: true },
-    { label: "Reconciliation", icon: ClipboardList, path: "/admin/reconciliation", unavailable: true },
+    { label: "Reconciliation", icon: ClipboardList, path: "/admin/reconciliation" },
   ] },
   { label: "Business Management", items: [
     { label: "Scheme Manager", icon: Settings, path: "/admin/schemes" },

@@ -10,6 +10,7 @@ import { dmtPreviewModes } from "./dmtCustomer.js";
 import { approvedDmtNixasoftExecution } from "./dmtNixasoftAdapter.js";
 import { configuredDmtPayoutPolicy } from "./dmtPayoutPolicy.js";
 import { configuredDmtPayoutProvider, dispatchDmtPayout } from "./dmtPayoutExecution.js";
+import { createDevelopmentPayoutService } from "./dmtDevelopmentPayout.js";
 import { createPayoutService } from "./payout.service.js";
 
 function body(req, keys) {
@@ -28,6 +29,8 @@ export function createDmtCustomerRouter({
   payoutRepositoryForMode = mode => createMysqlPaymentRepository(undefined,
     { payoutPolicy: configuredDmtPayoutPolicy(process.env, mode) }),
   payoutProvider = configuredDmtPayoutProvider(),
+  developmentPayoutService = createDevelopmentPayoutService({ provider: payoutProvider,
+    policyForMode: mode => configuredDmtPayoutPolicy(process.env, mode) }),
 } = {}) {
   const router = Router();
   router.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
@@ -45,6 +48,7 @@ export function createDmtCustomerRouter({
   const withCapabilities = async (recipient, userId) => ({ ...recipient, capabilities: {
     previewModes: dmtPreviewModes,
     payoutModes,
+    ...(developmentPayoutService ? { developmentUnfunded: true } : {}),
     verificationRequests: startVerification ? "SUBMISSION" : "RECORD_ONLY",
     verificationAvailable: await repository.canRequestDmtVerification(userId),
   } });
@@ -60,6 +64,11 @@ export function createDmtCustomerRouter({
     withCapabilities(await repository.getDmtRecipient({ recipientId: req.params.recipientId, userId }), userId)));
   router.get("/recipients/:recipientId/banks/:beneficiaryId/destination", send((req, userId) =>
     repository.getVerifiedBankDestination({ userId, recipientId: req.params.recipientId, beneficiaryId: req.params.beneficiaryId })));
+  router.delete("/recipients/:recipientId/banks/:beneficiaryId", send(async (req, userId) => {
+    const recipientId = req.params.recipientId;
+    await repository.archiveUnknownBank({ userId, recipientId, beneficiaryId: req.params.beneficiaryId });
+    return withCapabilities(await repository.getDmtRecipient({ userId, recipientId }), userId);
+  }));
   router.get("/verification-fees/:beneficiaryId", send((req, userId) =>
     repository.quoteDmtVerificationFee({ userId, beneficiaryId: req.params.beneficiaryId })));
   router.get("/banks", send(req => catalogue().list(req.query)));
@@ -82,7 +91,8 @@ export function createDmtCustomerRouter({
     return { bank: { id: bank.id }, recipient: await withCapabilities(recipient, userId) };
   }));
   router.post("/verification-requests", send(async (req, userId) => {
-    const fields = startVerification ? ["beneficiaryId", "expectedChargePaise", "expectedSchemeVersionId", "expectedFeeWaived"] : ["beneficiaryId"];
+    const fields = startVerification ? ["beneficiaryId", "expectedChargePaise", "expectedSchemeVersionId", "expectedFeeWaived",
+      ...(Object.hasOwn(req.body || {}, "retryUnknown") ? ["retryUnknown"] : [])] : ["beneficiaryId"];
     const attempt = await repository.requestDmtVerification({ ...body(req, fields), userId },
       { recordOnly: !startVerification });
     if (startVerification && attempt.status === "QUEUED") await repository.processAccountVerification(attempt.attemptId);
@@ -107,15 +117,22 @@ export function createDmtCustomerRouter({
     return payoutRepositoryForMode(mode);
   };
   router.post("/payout-quotes", send(async (req, userId) => {
-    const { id, fingerprint, recipientId, beneficiaryId, amount, mode } =
-      body(req, ["id", "fingerprint", "recipientId", "beneficiaryId", "amount", "mode"]);
+    const { id, fingerprint, recipientId, beneficiaryId, amount, mode, fundingMode = "WALLET" } =
+      body(req, ["id", "fingerprint", "recipientId", "beneficiaryId", "amount", "mode",
+        ...(Object.hasOwn(req.body || {}, "fundingMode") ? ["fundingMode"] : [])]);
+    if (fundingMode !== "WALLET" && fundingMode !== "DEVELOPMENT_TEST") throw invalid("Choose a valid payout funding mode");
+    if (fundingMode === "DEVELOPMENT_TEST" && !developmentPayoutService) {
+      throw new ApiError(403, "Development provider testing is unavailable", [], "PAYOUT_POLICY_BLOCKED");
+    }
     const repo = payoutRepository(mode);
     const preview = await repository.previewDmtPayout({ userId, recipientId, beneficiaryId, amount, mode }, { id, fingerprint });
-    const quote = await repo.issuePayoutQuote({ userId, beneficiaryId, principalPaise: preview.principalPaise });
-    if (quote.principalPaise !== preview.principalPaise || quote.verificationEvidenceId !== preview.verificationEvidenceId ||
+    const quote = await repo.issuePayoutQuote({ userId, beneficiaryId, principalPaise: preview.enteredAmountPaise, fundingMode });
+    if (quote.fundingMode !== fundingMode || quote.principalPaise !== preview.transferAmountPaise || quote.verificationEvidenceId !== preview.verificationEvidenceId ||
         quote.recipientId !== recipientId || quote.transferMode !== mode ||
         BigInt(quote.feePaise) !== BigInt(preview.slabChargePaise) + BigInt(preview.instantChargePaise) ||
         quote.taxPaise !== "0" || quote.discountPaise !== "0" ||
+        quote.enteredAmountPaise !== preview.enteredAmountPaise ||
+        quote.totalDebitPaise !== preview.enteredAmountPaise ||
         BigInt(quote.totalDebitPaise) !== BigInt(quote.principalPaise) + BigInt(quote.feePaise)) {
       throw new ApiError(409, "Payout terms changed; review again", [], "DMT_PREVIEW_CHANGED");
     }
@@ -126,10 +143,31 @@ export function createDmtCustomerRouter({
       body(req, ["quoteId", "fingerprint", "mode", "recipientNumber", "emailId", "latitude", "longitude"]);
     const repo = payoutRepository(mode);
     const idempotencyKey = req.get("Idempotency-Key");
+    const fundingMode = await repo.payoutQuoteFundingMode({ userId, quoteId });
+    if (!fundingMode) throw new ApiError(404, "Payout quote not found", [], "NOT_FOUND");
+    if (fundingMode === "DEVELOPMENT_TEST") {
+      if (!developmentPayoutService) throw new ApiError(403, "Development provider testing is unavailable", [], "PAYOUT_POLICY_BLOCKED");
+      return developmentPayoutService.confirm({ userId, quoteId, fingerprint,
+        idempotencyKey, mode, dispatchDetails: { mobileNumber: recipientNumber, emailId, latitude, longitude } });
+    }
+    if (fundingMode !== "WALLET") throw invalid("Invalid payout funding mode");
     const result = await repo.confirmPayoutQuote({ userId, quoteId, fingerprint, idempotencyKey,
       dispatchDetails: { mobileNumber: recipientNumber, emailId, latitude, longitude } });
     if (result.created) await dispatchDmtPayout(repo, payoutProvider, result.transaction.request_id);
     return createPayoutService({ repository: repo }).getPayout({ userId, payoutId: result.transaction.id });
+  }));
+  router.get("/dev-payouts/:payoutId", send((req, userId) => {
+    if (!developmentPayoutService) throw new ApiError(404, "Payout not found", [], "NOT_FOUND");
+    return developmentPayoutService.read({ userId, payoutId: req.params.payoutId });
+  }));
+  router.get("/payout-attempts/:idempotencyKey", send(async (req, userId) => {
+    const key = req.params.idempotencyKey;
+    const development = developmentPayoutService && await developmentPayoutService.readByKey({ userId, idempotencyKey: key });
+    const funded = await repository.findIdempotentPayout({ userId, operation: "PAYOUT", idempotencyKey: key });
+    if (development && funded) throw new ApiError(409, "Payout request key is ambiguous; contact support", [], "PAYOUT_OUTCOME_CONFLICT");
+    const previous = development || funded;
+    if (!previous) throw new ApiError(404, "Payout attempt not found", [], "NOT_FOUND");
+    return previous.developmentUnfunded ? previous : createPayoutService({ repository }).getPayout({ userId, payoutId: previous.id });
   }));
   return router;
 }

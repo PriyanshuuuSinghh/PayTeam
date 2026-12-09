@@ -208,6 +208,9 @@ export function createAccountVerificationWorkflow({ db, transaction, execution, 
       const [[proof]] = await connection.execute(`SELECT evidence_id AS evidenceId, declined_at AS declinedAt,
         valid_until <= UTC_TIMESTAMP(3) AS expired FROM dmt_verification_acceptances WHERE attempt_id=? FOR UPDATE`, [attemptId]);
       const blocked = () => conflict("Verification details are unavailable", "DMT_VERIFICATION_UNAVAILABLE");
+      const [[newer]] = await connection.execute(`SELECT 1 AS newer FROM dmt_account_verification_attempts
+        WHERE user_id=? AND beneficiary_id=? AND id>? LIMIT 1`, [userId, beneficiaryId, attemptId]);
+      if (newer) throw blocked();
       if (job?.state !== "VERIFIED" || !job.evidenceReference || !proof) throw blocked();
       if (proof.declinedAt) {
         if (decision === "decline") return { status: "DECLINED" };
