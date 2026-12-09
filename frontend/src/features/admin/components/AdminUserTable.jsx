@@ -298,12 +298,16 @@ export function AdminUserTable({
   return (
     <div className="admin-glass-workview customer-directory mx-auto max-w-7xl space-y-4 pb-8">
       <style>{`
-        .customer-directory .skeuomorphic-toggle { position: relative; display: block; width: 44px; height: 24px; padding: 2px; border: 1px solid rgb(148 163 184 / 48%); border-radius: 999px; background: linear-gradient(180deg, #cbd5e1, #94a3b8); box-shadow: inset 0 1px 2px rgb(15 23 42 / 13%), 0 1px 2px rgb(15 23 42 / 7%); transition: background .2s ease, border-color .2s ease; }
-        .customer-directory .skeuomorphic-toggle[aria-checked="true"] { border-color: rgb(22 163 74 / 55%); background: linear-gradient(180deg, #4ade80, #16a34a); }
-        .customer-directory .skeuomorphic-toggle__thumb { position: absolute; top: 2px; left: 2px; display: block; width: 18px; height: 18px; border: 1px solid #fff; border-radius: 50%; background: linear-gradient(180deg, #fff, #f1f5f9); box-shadow: 0 1px 3px rgb(15 23 42 / 22%); transition: transform .2s ease; }
+        .customer-directory .skeuomorphic-toggle { position: relative; display: block; flex: 0 0 44px; width: 44px; height: 24px; padding: 2px; overflow: hidden; border: 1px solid rgb(148 163 184 / 48%); border-radius: 999px; cursor: pointer; user-select: none; background: linear-gradient(180deg, rgb(203 213 225 / 82%), rgb(148 163 184 / 88%)); box-shadow: inset 0 1px 2px rgb(15 23 42 / 13%), 0 1px 2px rgb(15 23 42 / 7%); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .2s ease, border-color .2s ease, box-shadow .2s ease; }
+        .customer-directory .skeuomorphic-toggle[aria-checked="true"] { border-color: rgb(37 99 235 / 55%); background: linear-gradient(180deg, #4b91f4, #2563eb); box-shadow: inset 0 1px 2px rgb(255 255 255 / 24%), 0 1px 3px rgb(37 99 235 / 18%); }
+        .customer-directory .skeuomorphic-toggle__thumb { position: absolute; top: 2px; left: 2px; display: block; width: 18px; height: 18px; border: 1px solid rgb(255 255 255 / 92%); border-radius: 50%; background: linear-gradient(180deg, #fff 0%, #f1f5f9 100%); box-shadow: 0 1px 3px rgb(15 23 42 / 22%), inset 0 1px 1px #fff; transform: translateX(0); transition: transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s ease; }
         .customer-directory .skeuomorphic-toggle[aria-checked="true"] .skeuomorphic-toggle__thumb { transform: translateX(20px); }
+        .customer-directory .skeuomorphic-toggle:not(:disabled):hover { filter: brightness(1.025); }
+        .customer-directory .skeuomorphic-toggle:active:not(:disabled) { filter: brightness(.98); }
         .customer-directory .skeuomorphic-toggle:focus-visible { outline: 3px solid rgb(37 99 235 / 28%); outline-offset: 3px; }
         .customer-directory .skeuomorphic-toggle:disabled { cursor: not-allowed; opacity: .6; }
+        .gw-admin-shell[data-theme="dark"] .customer-directory .skeuomorphic-toggle { border-color: rgb(100 116 139 / 70%); background: linear-gradient(180deg, #475569, #334155); box-shadow: inset 0 1px 2px rgb(0 0 0 / 24%), 0 1px 2px rgb(0 0 0 / 18%); }
+        .gw-admin-shell[data-theme="dark"] .customer-directory .skeuomorphic-toggle[aria-checked="true"] { border-color: rgb(96 165 250 / 65%); background: linear-gradient(180deg, #3b82f6, #1d4ed8); }
         @media (prefers-reduced-motion: reduce) { .customer-directory .skeuomorphic-toggle, .customer-directory .skeuomorphic-toggle__thumb { transition: none; } }
       `}</style>
       {/* Page heading */}
@@ -408,8 +412,10 @@ export function AdminUserTable({
             <thead>
               <tr className="bg-slate-50/70 border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 <th className="py-3 px-5 w-28 text-center">Status</th>
-                <th className="py-3 px-5 min-w-[360px] w-[38%]">Customer & contact</th>
-                <th className="py-3 px-5 min-w-[170px] w-[20%] text-center">Main Wallet</th>
+                <th className="py-3 pl-13 pr-11 min-w-[360px] w-[38%]">Customer & contact</th>
+                <th className="py-3 px-4 min-w-[145px] text-center">Main Wallet</th>
+                <th className="py-3 px-4 min-w-[125px] text-center">PG Wallet</th>
+                <th className="py-3 px-4 min-w-[155px] text-center">Settlement Wallet</th>
                 <th className="py-3 px-5 w-36 text-center">KYC Compliance</th>
                 <th className="py-3 px-5 w-20 text-center">Action</th>
               </tr>
@@ -417,7 +423,7 @@ export function AdminUserTable({
             <tbody className="divide-y divide-slate-100 text-xs">
               {isLoadingUsers ? (
                 <tr>
-                  <td colSpan="5" className="text-center py-12 text-slate-400">
+                  <td colSpan="7" className="text-center py-12 text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                       <span className="text-xs">Loading customer records…</span>
@@ -425,10 +431,10 @@ export function AdminUserTable({
                   </td>
                 </tr>
               ) : loadError ? (
-                <tr><td colSpan="5" className="py-8 text-center text-sm text-rose-700"><p role="alert">{loadError}</p></td></tr>
+                <tr><td colSpan="7" className="py-8 text-center text-sm text-rose-700"><p role="alert">{loadError}</p></td></tr>
               ) : filteredMembers.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="text-center py-12 text-slate-400">
+                  <td colSpan="7" className="text-center py-12 text-slate-400">
                     <div className="max-w-sm mx-auto space-y-1.5">
                       <p className="font-semibold text-slate-700 text-sm">
                         {metricView ? "No matching customers" : selectedRoleId ? `No ${getCurrentRoleTitle()} users found` : "Choose a role directory"}
@@ -467,7 +473,7 @@ export function AdminUserTable({
                       </td>
 
                       {/* Customer & contact */}
-                      <td className="py-4 px-5 align-middle">
+                      <td className="py-4 pl-13 pr-11 align-middle">
                         <div className="flex min-w-0 items-center gap-3">
                           <CustomerSelfieAvatar userId={m.id} name={m.name} />
                           <div className="min-w-0">
@@ -501,6 +507,18 @@ export function AdminUserTable({
                           {m.main_wallet_balance == null
                             ? "Unavailable"
                             : `₹${Number(m.main_wallet_balance).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        </span>
+                      </td>
+
+                      {/* PG and settlement wallet balances are not exposed by the customer-directory API. */}
+                      <td className="py-4 px-4 text-center align-middle">
+                        <span className="inline-flex min-w-[110px] justify-center font-semibold tabular-nums text-sm text-slate-900">
+                          Unavailable
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 text-center align-middle">
+                        <span className="inline-flex min-w-[110px] justify-center font-semibold tabular-nums text-sm text-slate-900">
+                          Unavailable
                         </span>
                       </td>
 
