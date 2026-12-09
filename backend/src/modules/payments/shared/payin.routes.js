@@ -7,7 +7,8 @@ import ApiError from "../../../utils/ApiError.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import { createPayinService } from "../payin.service.js";
-import { getPayinGateway } from "../payinGateways.js";
+import { getPayinGateway, gatewayCodes } from "../payinGateways.js";
+import { createCustomerDashboardReader } from "./customerDashboard.js";
 import { SETTLEMENT_TYPES } from "../shared/checkoutPolicy.js";
 
 // Shared Redis, not an in-memory limiter: multiple app instances must observe
@@ -33,10 +34,15 @@ function createPg5Throttle({ getClient = getRedisClient, getPrefix = () => getRe
 function createSilverPg5Router({
   service = createPayinService(pool),
   throttle = createPg5Throttle(),
+  dashboardReader = createCustomerDashboardReader({ db: pool, payinService: service, gatewayCodes }),
 } = {}) {
   const router = Router();
   router.use((_req, res, next) => { res.set("Cache-Control", "no-store"); next(); });
   router.use(requireAuth);
+
+  router.get("/dashboard/overview", asyncHandler(async (req, res) => {
+    res.status(200).json(new ApiResponse(200, await dashboardReader({ userId: req.user.id })));
+  }));
 
   router.get("/add-money/overview", asyncHandler(async (req, res) => {
     res.status(200).json(new ApiResponse(200, await service.overview({ userId: req.user.id })));

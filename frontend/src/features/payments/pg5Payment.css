@@ -372,3 +372,82 @@
   .pt-receipt-table {min-width:0!important;}
   .pt-receipt-heading,.pt-receipt-columns,.pt-receipt-table-wrap,.pt-receipt-total {break-inside:avoid;}
 }
+
+/* PayTeam two-step checkout */
+.pt-pay-wizard-progress ol {grid-template-columns:repeat(2,minmax(0,1fr));}
+.pt-pay-wizard-progress {max-width:760px;}
+.pt-pay-wizard .pt-pay-combined-step {width:min(100%,1120px);max-width:1120px;gap:18px;padding:clamp(16px,2vw,26px);}
+.pt-pay-combined-grid {display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(16px,2vw,28px);align-items:start;min-width:0;}
+.pt-pay-combined-entry,.pt-pay-combined-summary {display:grid;gap:14px;min-width:0;align-content:start;}
+.pt-pay-combined-summary {padding:18px;border:1px solid var(--ptg-rim,#c5d5ed);border-radius:17px;background:var(--ptg-inner,#eef5ff);}
+.pt-pay-combined-summary>h3,.pt-pay-combined-charges>h3 {font-size:16px;}
+.pt-pay-combined-charges {display:grid;gap:10px;min-width:0;}
+.pt-pay-combined-charges .pt-pay-review-table {max-width:100%;overflow-x:auto;}
+.pt-pay-combined-charges .pt-pay-review-table table {min-width:440px;}
+.pt-pay-combined-charges .pt-pay-review-table :is(td,th) {padding:9px 6px;}
+.pt-pay-wizard .pt-pay-combined-entry .pt-pay-input input {background:transparent;box-shadow:none;border:0;}
+@media(max-width:1150px) {.pt-pay-combined-grid {grid-template-columns:minmax(0,1fr);}}
+@media(max-width:620px) {.pt-pay-wizard .pt-pay-combined-step,.pt-pay-combined-summary {padding:14px;} }
+
+/* PayTeam refined two-step checkout */
+.pt-pay-wizard .pt-pay-refined-step {width:min(100%,1050px);max-width:1050px;padding:clamp(16px,1.8vw,24px);gap:16px;justify-self:center;min-width:0;}
+.pt-pay-refined-header {display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--ptg-line,#c5d5ed);}
+.pt-pay-refined-header .pt-pay-selected-heading {gap:3px;}
+.pt-pay-refined-header .pt-pay-selected-heading h2 {font-size:clamp(20px,2vw,25px);line-height:1.2;}
+.pt-pay-refined-change {flex:none;white-space:nowrap;}
+.pt-pay-refined-main {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start;gap:clamp(20px,2.4vw,34px);min-width:0;}
+.pt-pay-refined-entry {min-width:0;}
+.pt-pay-refined-entry .pt-pay-compact-fields {gap:15px;}
+.pt-pay-refined-entry .pt-pay-compact-modes button {min-height:60px;padding:11px 12px;box-shadow:none;}
+.pt-pay-wizard .pt-pay-refined-entry .pt-pay-compact-modes button[aria-pressed=true] {background:var(--ptg-accent,#0755d9);color:#fff;box-shadow:none;border-color:var(--ptg-accent,#0755d9);}
+.pt-pay-wizard .pt-pay-refined-entry .pt-pay-input {padding:9px 13px;}
+.pt-pay-wizard .pt-pay-refined-entry .pt-pay-input input {background:transparent;box-shadow:none;border:0;padding:0;min-width:0;font-size:28px;}
+.pt-pay-refined-summary {min-width:0;display:grid;align-content:start;gap:10px;border-inline-start:1px solid var(--ptg-line,#c5d5ed);padding-inline-start:clamp(18px,2.4vw,32px);}
+.pt-pay-refined-summary h3,.pt-pay-refined-charges h3 {font-size:15px;font-weight:720;}
+.pt-pay-refined-total {display:flex;justify-content:space-between;align-items:baseline;gap:10px;min-width:0;padding:10px 0;border-bottom:1px solid var(--ptg-line,#c5d5ed);font-size:13px;color:var(--ptg-muted,#41597d);}
+.pt-pay-refined-total strong {font-size:clamp(23px,2.25vw,30px);font-weight:750;letter-spacing:-.035em;color:var(--ptg-ink,#142b50);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;text-align:right;}
+.pt-pay-refined-status {font-size:12px;line-height:1.5;min-height:36px;color:var(--ptg-muted,#41597d);}
+.pt-pay-refined-summary .pt-pay-test-disclosure {font-size:11px;line-height:1.4;}
+.pt-pay-refined-summary .pt-pay-review-pay {width:100%;min-height:44px;font-size:14px;border-radius:12px;}
+.pt-pay-refined-summary .pt-pay-review-pay:disabled {background:var(--ptg-inner,#e5efff);color:var(--ptg-muted,#41597d);box-shadow:none;border:1px solid var(--ptg-rim,#c5d5ed);opacity:1;}
+.pt-pay-refined-summary .pt-pay-refined-retry {justify-self:start;}
+.pt-pay-refined-charges {display:grid;gap:8px;min-width:0;padding-top:14px;border-top:1px solid var(--ptg-line,#c5d5ed);}
+.pt-pay-refined-charges-title {display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;}
+.pt-pay-refined-charges .pt-pay-review-table {max-width:100%;overflow-x:auto;}
+.pt-pay-refined-charges .pt-pay-review-table table {min-width:440px;}
+.pt-pay-refined-charges .pt-pay-review-table :is(td,th) {padding:7px 10px;font-size:12px;line-height:1.4;}
+.pt-pay-refined-charges .pt-pay-review-table th:first-child {text-align:left;}
+.pt-pay-refined-step button:not(:disabled):is(:hover,:active) {transform:none;}
+@media(prefers-reduced-motion:no-preference) {
+  .pt-pay-refined-step {animation:pt-pay-refined-fade .16s ease-out both;}
+  .pt-pay-refined-step :is(button,.pt-pay-input) {transition:background-color .16s ease,border-color .16s ease,opacity .16s ease;}
+  @keyframes pt-pay-refined-fade {from{opacity:0}to{opacity:1}}
+}
+@media(max-width:1050px) {.pt-pay-refined-main {grid-template-columns:minmax(0,1fr);gap:16px;} .pt-pay-refined-summary {border-inline-start:0;padding-inline-start:0;padding-top:14px;border-top:1px solid var(--ptg-line,#c5d5ed);}}
+@media(max-width:620px) {.pt-pay-refined-header {align-items:flex-start;}.pt-pay-wizard .pt-pay-refined-step {padding:14px;}}
+
+/* PayTeam optional checkout charges */
+/* Use exactly the same optical blue as the Pay button for either selected mode. */
+.pt-pay-wizard .pt-pay-refined-entry .pt-pay-compact-modes button[aria-pressed=true] {
+  background:var(--ptg-primary,linear-gradient(135deg,#0877ed,#0648c5));
+  box-shadow:var(--ptg-primary-shadow,0 5px 13px #1c59bd35);
+  border-color:#c7efff;color:#fff;
+}
+.pt-pay-wizard .pt-pay-refined-entry .pt-pay-compact-modes button[aria-pressed=true] :is(strong,small) {color:#fff;}
+.pt-pay-quote-status-row {display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;min-height:40px;}
+.pt-pay-quote-status-row .pt-pay-refined-status {flex:1;min-width:0;min-height:0;}
+.pt-pay-wizard .pt-pay-charges-toggle {display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-height:34px;padding:6px 10px;font-size:12px;white-space:nowrap;}
+.pt-pay-charges-toggle:disabled {opacity:.45;cursor:not-allowed;}
+.pt-pay-charges-toggle svg {flex:none;width:14px;height:14px;}
+.pt-pay-charges-toggle[aria-expanded=true] svg {transform:rotate(180deg);}
+/* Grid tracks animate to the natural table height, without a fixed-height cap. */
+.pt-pay-refined-step .pt-pay-charges-reveal {display:grid;grid-template-rows:0fr;min-width:0;opacity:0;margin-top:-16px;}
+.pt-pay-refined-step .pt-pay-charges-reveal[data-open=true] {grid-template-rows:1fr;opacity:1;margin-top:0;}
+.pt-pay-charges-clip {min-height:0;min-width:0;overflow:hidden;}
+.pt-pay-charges-reveal[data-open=false] {pointer-events:none;}
+@media(prefers-reduced-motion:no-preference) {
+  .pt-pay-refined-step .pt-pay-charges-reveal {transition:grid-template-rows .24s ease,opacity .18s ease,margin-top .24s ease;}
+  .pt-pay-charges-toggle svg {transition:transform .2s ease;}
+  .pt-pay-wizard .pt-pay-refined-entry .pt-pay-compact-modes button {transition:box-shadow .18s ease,border-color .18s ease,color .18s ease;}
+}
+@media(max-width:480px) {.pt-pay-quote-status-row {flex-wrap:wrap;} .pt-pay-quote-status-row .pt-pay-refined-status {flex-basis:100%;}}

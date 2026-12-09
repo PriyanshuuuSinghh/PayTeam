@@ -421,3 +421,32 @@
   }
   .gw[data-theme="dark"] .gw-header { background: rgba(28, 43, 63, .92) !important; }
 }
+
+/* Compact Add Money navigation */
+.gw-payment-toolbar {display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 14px;min-width:0;}
+.gw-payment-toolbar .gw-page-back {margin:0;flex-shrink:0;}
+.gw-payment-toolbar .ptg-pill {display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:8px 15px;font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap;}
+@media(max-width:380px) {.gw-payment-toolbar {gap:6px;} .gw-payment-toolbar .gw-page-back {width:100px;} .gw-payment-toolbar .ptg-pill {padding-inline:10px;font-size:12px;}}
+
+/* PayTeam: payment toolbar alignment and seamless Back animation */
+/* Override the shared .gw nav grid and sidebar link styles only for this toolbar. */
+.gw .gw-payment-toolbar {
+  display:flex; flex-direction:row; flex-wrap:nowrap; align-items:center;
+  justify-content:space-between; width:100%; min-width:0; gap:12px;
+}
+.gw .gw-payment-toolbar > .gw-page-back {
+  flex:0 0 132px; min-height:38px; margin:0; padding:0 14px;
+  justify-content:center; font-weight:650; background:var(--glass);
+}
+.gw .gw-payment-toolbar > .ptg-pill {
+  flex:0 0 auto; margin:0 0 0 auto; min-height:38px; padding:8px 15px;
+  justify-content:center; font-size:13px; font-weight:700;
+}
+/* One continuous surface, including while the icon expands on hover. */
+.gw .gw-page-back__icon { background:transparent; }
+.gw .gw-page-back:hover { background:var(--glass); }
+@media(max-width:380px) {
+  .gw .gw-payment-toolbar { gap:6px; }
+  .gw .gw-payment-toolbar > .gw-page-back { flex-basis:100px; width:100px; }
+  .gw .gw-payment-toolbar > .ptg-pill { padding-inline:10px; font-size:12px; }
+}

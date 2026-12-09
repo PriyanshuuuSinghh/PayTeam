@@ -1,4 +1,5 @@
-import { getSessionTag } from "../../api/sessionState";
+import { getSessionTag, getSessionRevision } from "../../api/sessionState";
+import { useAuth } from "../../context/AuthContext";
 import React, { useEffect, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
@@ -7,21 +8,20 @@ import { services } from "../../components/workspace/catalog";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import { resolveAddMoneyAvailability } from "../../features/payments/addMoneyAvailability";
-import { getPaymentOverview } from "../../features/payments/pg5Api";
+import { getDashboardOverview } from "../../features/payments/pg5Api";
+import { mapDashboardOverview } from "../../features/payments/dashboardOverview";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
 const quickServices = ["Mobile recharge", "DTH", "Electricity", "Water", "Broadband", "BBPS"].map(name => services.find(service => service.name === name));
 const spendingCategories = [
-  { label: "Recharges", color: "#0668f5" },
-  { label: "Bill Payments", color: "#22c8ef" },
-  { label: "Utilities", color: "#a170ed" },
-  { label: "Others", color: "#9aaccb" },
+  { label: "Payouts", color: "#0668f5" },
+  { label: "Bank verification", color: "#22c8ef" },
 ];
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 
 // Presentation-only contract. No fabricated balances, transactions or analytics.
 // Null means unavailable; balances come from the owner-scoped payment overview.
-const unavailableFinancials = Object.freeze({ balance: null, settlementBalance: null, transactionCount: null, monthSpent: null, savings: null, trend: null, categories: null, transactions: null });
+const unavailableFinancials = Object.freeze({ balance: null, settlementBalance: null, transactionCount: null, monthSpent: null, savings: null, coinsCredited: null, trend: null, categories: null, transactions: null });
 
 const formatAmount = (value) => value == null ? "—" : money.format(value);
 const formatCount = (value) => value == null ? "—" : count.format(Math.round(value));
@@ -100,7 +100,7 @@ function TrendChart({ series, reduced }) {
           {hasData && <g className={reduced ? "" : "ptg-line-reveal"}><path d={`${path} L ${width} ${height} H 0 Z`} fill={`url(#${fillId})`} /><path d={path} fill="none" stroke="#0879f9" strokeWidth="2.8" vectorEffect="non-scaling-stroke" strokeLinecap="round" /></g>}
           {active && <><line x1={active[0]} x2={active[0]} y1={active[1]} y2={height} stroke="#1475ed" strokeDasharray="3 3" /><circle cx={active[0]} cy={active[1]} r="4" fill="#0879f9" stroke="white" strokeWidth="1.4" /></>}
         </svg>
-        {hasData ? <><div className="ptg-chart-zones">{series.map((item, index) => <button key={index} type="button" aria-label={`${item.label}: ${money.format(item.amount)}`} onFocus={() => setSelected(index)} onBlur={() => setSelected(null)} onMouseEnter={() => setSelected(index)} onClick={() => setSelected(index)} />)}</div>{active && <span className="ptg-chart-tooltip" style={{ "--ptg-point": `${selected / (series.length - 1) * 100}%` }}>{money.format(series[selected].amount)}</span>}</> : <div className="ptg-chart-empty"><History aria-hidden="true" /><strong>Transaction data unavailable</strong><span>Payment reporting is not enabled yet.</span></div>}
+        {hasData ? <><div className="ptg-chart-zones">{series.map((item, index) => <button key={index} type="button" aria-label={`${item.label}: ${money.format(item.amount)}`} onFocus={() => setSelected(index)} onBlur={() => setSelected(null)} onMouseEnter={() => setSelected(index)} onClick={() => setSelected(index)} />)}</div>{active && <span className="ptg-chart-tooltip" style={{ "--ptg-point": `${selected / (series.length - 1) * 100}%` }}>{money.format(series[selected].amount)}</span>}</> : <div className="ptg-chart-empty"><History aria-hidden="true" /><strong>Transaction data unavailable</strong><span>Confirmed transaction data could not be loaded.</span></div>}
       </div>
       <div className="ptg-chart-months" aria-hidden="true">{hasData ? series.map((item, index) => <span key={index}>{item.label}</span>) : <span>Transaction history</span>}</div>
     </div>
@@ -110,9 +110,10 @@ function TrendChart({ series, reduced }) {
 function MonthSummary({ categories, total, reduced }) {
   const maskId = `ptg-ring-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [active, setActive] = useState(null);
-  const hasData = Array.isArray(categories) && categories.length === spendingCategories.length && categories.every(value => Number.isFinite(value) && value >= 0) && categories.some(value => value > 0);
-  const sum = hasData ? categories.reduce((a, b) => a + b, 0) : 0;
-  const shares = hasData ? categories.map(value => value / sum * 100) : [];
+  const hasTotals = Array.isArray(categories) && categories.length === spendingCategories.length && categories.every(value => Number.isFinite(value) && value >= 0);
+  const sum = hasTotals ? categories.reduce((a, b) => a + b, 0) : 0;
+  const hasData = hasTotals && sum > 0;
+  const shares = hasTotals ? categories.map(value => sum > 0 ? value / sum * 100 : 0) : [];
   return <>
     <div className="ptg-donut" role="img" aria-label={hasData ? `Monthly spending ${formatAmount(total)}` : "Monthly spending data unavailable"}>
       <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -124,7 +125,7 @@ function MonthSummary({ categories, total, reduced }) {
       <div className="ptg-donut-center"><strong>{active !== null && hasData ? money.format(categories[active]) : formatAmount(total)}</strong><span>{active !== null && hasData ? spendingCategories[active].label : "Total Spent"}</span></div>
     </div>
     <div className="ptg-category-list">{spendingCategories.map(({ label, color }, index) => {
-      const row = <><i aria-hidden="true" style={{ "--ptg-category": color }} /><span>{label}</span><strong>{hasData ? `${Number(shares[index].toFixed(1))}%` : "—"}</strong></>;
+      const row = <><i aria-hidden="true" style={{ "--ptg-category": color }} /><span>{label}</span><strong>{hasTotals ? money.format(categories[index]) : "—"}</strong></>;
       return hasData ? <button type="button" key={label} aria-pressed={active === index} onClick={() => setActive(active === index ? null : index)}>{row}</button> : <div key={label}>{row}</div>;
     })}</div>
   </>;
@@ -140,44 +141,49 @@ function KycNotice({ kyc, retryKyc }) {
 
 // Financial view model is deliberately separated from the visual layer so a future
 // authorized read-only API can supply real values without changing the layout.
-export function DashboardContent({ financials = unavailableFinancials, kyc, retryKyc, openAction }) {
+export function DashboardContent({ financials = unavailableFinancials, kyc, retryKyc, openAction, refresh }) {
   const reduced = useReducedMotion();
   const f = financials;
   return <div className="ptg-dashboard" data-kyc-approved={kyc.status === "approved"}>
     <h1 className="ptg-sr">Customer dashboard</h1>
     <KycNotice kyc={kyc} retryKyc={retryKyc} />
+    {refresh && <div className="flex flex-wrap items-center justify-end gap-2 text-xs" role="status">
+      <span>{refresh.failed ? (refresh.updatedAt ? "Refresh failed — showing last confirmed data" : "Dashboard data unavailable") : refresh.updatedAt ? "Updated " + new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date(refresh.updatedAt)) + " IST" : "Loading dashboard data…"}</span>
+      {refresh.failed && <button type="button" className="ptg-pill" onClick={refresh.retry}><RefreshCw aria-hidden="true" /> Retry</button>}
+    </div>}
     <div className="ptg-metrics">
       <Panel reduced={reduced} order={0} className="ptg-wallet" id="wallet" tabIndex={-1}>
-        <div className="ptg-wallet-copy">
-          <div className="ptg-metric-label"><Wallet aria-hidden="true" /><h2>Main Wallet</h2></div>
-          <strong className="ptg-wallet-value"><AnimatedValue value={f.balance} format={formatAmount} reduced={reduced} /></strong>
-          <p className="ptg-wallet-caption">{f.balance == null ? "Balance unavailable" : "Available to spend"}</p>
-          <div className="mt-3 border-t border-white/30 pt-3">
+        <div className="ptg-wallet-copy ptg-wallet-balances">
+          <div className="ptg-wallet-balance ptg-wallet-main">
+            <div className="ptg-metric-label"><Wallet aria-hidden="true" /><h2>Main Wallet</h2></div>
+            <strong className="ptg-wallet-value"><AnimatedValue value={f.balance} format={formatAmount} reduced={reduced} /></strong>
+            <p className="ptg-wallet-caption">{f.balance == null ? "Balance unavailable" : "Available to spend"}</p>
+          </div>
+          <div className="ptg-wallet-balance ptg-wallet-settlement">
             <div className="ptg-metric-label"><Clock aria-hidden="true" /><h2>Settlement Wallet</h2></div>
-            <strong className="ptg-metric-value mt-1">{formatAmount(f.settlementBalance)}</strong>
+            <strong className="ptg-wallet-value">{formatAmount(f.settlementBalance)}</strong>
             <p className="ptg-wallet-caption">{f.settlementBalance == null ? "Balance unavailable" : "T+1 · not yet spendable"}</p>
           </div>
         </div>
-        <div className="flex flex-wrap justify-end gap-2" role="group" aria-label="Wallet transactions">
-          <button type="button" className="ptg-add-money" onClick={() => openAction("addMoney")}><Plus aria-hidden="true" /> Add Money</button>
-          <Link className="ptg-add-money" to="/user/payments/dmt"><ArrowUpRight aria-hidden="true" /> Payout</Link>
-        </div>
       </Panel>
-      <Metric reduced={reduced} order={1} title="Total Transactions" icon={ArrowDownUp} value={f.transactionCount} format={formatCount} caption={f.transactionCount == null ? "Data unavailable" : "All recorded transactions"} />
-      <Metric reduced={reduced} order={2} title="This Month Spent" icon={IndianRupee} value={f.monthSpent} format={formatAmount} caption={f.monthSpent == null ? "Data unavailable" : "This month"} />
-      <Metric reduced={reduced} order={3} title="Total Savings" icon={Gift} savings value={f.savings} format={formatAmount} caption={f.savings == null ? "Data unavailable" : "Recorded savings"} />
+      <Metric reduced={reduced} order={1} title="Total Transactions" icon={ArrowDownUp} value={f.transactionCount} format={formatCount} caption={f.transactionCount == null ? "Data unavailable" : "Add Money and payouts · all statuses"} />
+      <Metric reduced={reduced} order={2} title="This Month Spent" icon={IndianRupee} value={f.monthSpent} format={formatAmount} caption={f.monthSpent == null ? "Data unavailable" : "Completed payouts + verification fees"} />
+      <Metric reduced={reduced} order={3} title="Total Savings" icon={Gift} savings value={f.savings} format={formatAmount} caption={f.savings == null ? "Data unavailable" : "Cashback credited · " + (f.coinsCredited ?? "—") + " coins credited"} />
     </div>
     <div className="ptg-dashboard-grid">
-      <Panel className="ptg-trends-panel" reduced={reduced} order={4}><header className="ptg-panel-head"><div><h2>Transaction Trends</h2><p>Your transaction amount over time</p></div></header><TrendChart series={f.trend} reduced={reduced} /></Panel>
-      <Panel className="ptg-month-panel" reduced={reduced} order={5}><header className="ptg-panel-head"><ChartNoAxesColumnIncreasing className="ptg-summary-icon" aria-hidden="true" /><div><h2>This Month Summary</h2><p>Your spending by service category</p></div></header><MonthSummary categories={f.categories} total={f.monthSpent} reduced={reduced} /></Panel>
-      <Panel className="ptg-services-panel" id="services" tabIndex={-1} reduced={reduced} order={6}><header className="ptg-panel-head"><LayoutGrid aria-hidden="true" /><div><h2>Quick Services</h2><p>Pay, recharge and manage your bills</p></div><button className="ptg-pill" type="button" onClick={() => openAction("services")}>View All Services <ArrowRight aria-hidden="true" /></button></header>
-        <div className="ptg-service-grid">{quickServices.map(({ name, icon: Icon, color }) => <button key={name} id={"service-" + name} type="button" onClick={() => openAction("service", name)} className="ptg-service" aria-label={`${name} — currently unavailable`}><Icon aria-hidden="true" style={{ color: serviceColors[color] }} /><span>{name}</span></button>)}</div>
+      <Panel className="ptg-services-panel" id="services" tabIndex={-1} reduced={reduced} order={4}><header className="ptg-panel-head"><LayoutGrid aria-hidden="true" /><div><h2>Quick Services</h2><p>Pay, recharge and manage your bills</p></div><button className="ptg-pill" type="button" onClick={() => openAction("services")}>View All Services <ArrowRight aria-hidden="true" /></button></header>
+        <div className="ptg-service-grid">
+          <button id="service-Add Money" type="button" className="ptg-service" onClick={() => openAction("addMoney")}><Plus aria-hidden="true" style={{ color: serviceColors.aqua }} /><span>Add Money</span></button>
+          <Link id="service-Payout" className="ptg-service" to="/user/payments/dmt"><ArrowUpRight aria-hidden="true" style={{ color: serviceColors.green }} /><span>Payout</span></Link>
+          {quickServices.map(({ name, icon: Icon, color }) => <button key={name} id={"service-" + name} type="button" onClick={() => openAction("service", name)} className="ptg-service" aria-label={`${name} — currently unavailable`}><Icon aria-hidden="true" style={{ color: serviceColors[color] }} /><span>{name}</span></button>)}</div>
       </Panel>
+      <Panel className="ptg-trends-panel" reduced={reduced} order={5}><header className="ptg-panel-head"><div><h2>Transaction Trends</h2><p>Verified Add Money and payout volume · last 7 days (IST)</p></div></header><TrendChart series={f.trend} reduced={reduced} /></Panel>
+      <Panel className="ptg-month-panel" reduced={reduced} order={6}><header className="ptg-panel-head"><ChartNoAxesColumnIncreasing className="ptg-summary-icon" aria-hidden="true" /><div><h2>This Month Summary</h2><p>Recorded wallet spending by service · this month (IST)</p></div></header><MonthSummary categories={f.categories} total={f.monthSpent} reduced={reduced} /></Panel>
     </div>
     <Panel className="ptg-transactions-panel" id="transactions" tabIndex={-1} reduced={reduced} order={7}>
       <header className="ptg-panel-head"><History aria-hidden="true" /><div><h2>Recent Transactions</h2><p>Your latest payment activities</p></div><button className="ptg-pill" type="button" onClick={() => openAction("transactions")}>View All Transactions <ArrowUpRight aria-hidden="true" /></button></header>
       <div className="ptg-table-scroll"><table><thead><tr><th scope="col">Date &amp; Time</th><th scope="col">Service</th><th scope="col">Description</th><th scope="col">Amount</th><th scope="col">Status</th></tr></thead><tbody>
-        {Array.isArray(f.transactions) && f.transactions.length ? f.transactions.slice(0, 3).map((row, index) => <tr key={row.id ?? index}><td>{row.date}</td><td><span className="ptg-table-service">{quickServices.filter(item => item.name === row.service).map(({ icon: Icon, color }) => <Icon key={row.service} aria-hidden="true" style={{ color: serviceColors[color] }} />)}{row.service}</span></td><td>{row.requestId ? <Link to={`/user/payments/add-money?requestId=${encodeURIComponent(row.requestId)}`}>{row.description}</Link> : row.description}</td><td className="ptg-amount">{formatAmount(row.amount)}</td><td><span className="ptg-status" data-status={row.status}>{row.status === "Successful" && <Check aria-hidden="true" />}{row.status}</span></td></tr>) : <tr><td colSpan={5} className="ptg-table-empty"><History aria-hidden="true" /><strong>{Array.isArray(f.transactions) ? "No transactions yet" : "Transaction history unavailable"}</strong><span>{Array.isArray(f.transactions) ? "Your payments will appear here." : "Transaction reporting is not enabled yet."}</span></td></tr>}
+        {Array.isArray(f.transactions) && f.transactions.length ? f.transactions.slice(0, 3).map((row, index) => <tr key={row.id ?? index}><td>{row.date}</td><td><span className="ptg-table-service">{quickServices.filter(item => item.name === row.service).map(({ icon: Icon, color }) => <Icon key={row.service} aria-hidden="true" style={{ color: serviceColors[color] }} />)}{row.service}</span></td><td>{row.invoiceUrl ? <Link to={row.invoiceUrl}>{row.description}</Link> : row.description}</td><td className="ptg-amount">{formatAmount(row.amount)}</td><td><span className="ptg-status" data-status={row.status}>{row.status === "Successful" && <Check aria-hidden="true" />}{row.status}</span></td></tr>) : <tr><td colSpan={5} className="ptg-table-empty"><History aria-hidden="true" /><strong>{Array.isArray(f.transactions) ? "No transactions yet" : "Transaction history unavailable"}</strong><span>{Array.isArray(f.transactions) ? "Your payments will appear here." : "Confirmed transaction history could not be loaded."}</span></td></tr>}
       </tbody></table></div>
     </Panel>
   </div>;
@@ -188,31 +194,49 @@ export default function UserDashboard() {
   const status = result.failed || result.stale ? "error" : result.loading ? "loading" : result.data?.view === "approved" ? "approved" : result.data?.status || "error";
   const kyc = { status };
   const navigate = useNavigate();
-  const [financials, setFinancials] = useState(unavailableFinancials);
+  const { sessionTag } = useAuth();
+  const [snapshot, setSnapshot] = useState(null);
+  const [refreshRequest, setRefreshRequest] = useState(0);
   const [action, setAction] = useState(null);
+  const currentSnapshot = status === "approved" && sessionTag && snapshot?.sessionTag === sessionTag && snapshot.revision === getSessionRevision() ? snapshot : null;
+  const financials = currentSnapshot?.financials ?? unavailableFinancials;
+  const refresh = status === "approved" ? { failed: currentSnapshot?.failed ?? false, updatedAt: currentSnapshot?.updatedAt, retry: () => setRefreshRequest(v => v + 1) } : null;
   useEffect(() => {
+    if (status !== "approved" || !sessionTag) return;
     const controller = new AbortController();
-    const token = getSessionTag();
-    setFinancials(unavailableFinancials);
-    let timer;
-    const active = () => !controller.signal.aborted && token === localStorage.getItem("accessToken");
+    const revision = getSessionRevision();
+    let timer, inFlight = false;
+    const active = () => !controller.signal.aborted && getSessionTag() === sessionTag && getSessionRevision() === revision;
+    const schedule = () => {
+      clearTimeout(timer);
+      if (active() && !document.hidden) timer = setTimeout(load, 15000);
+    };
     async function load() {
-      if (!active()) return;
+      clearTimeout(timer);
+      if (!active() || document.hidden || inFlight) return;
+      inFlight = true;
       try {
-        if (document.visibilityState === "hidden") return;
-        const data = await getPaymentOverview(controller.signal);
-        if (!active()) return;
-      setFinancials({ ...unavailableFinancials, balance: data.balance, settlementBalance: data.settlementBalance ?? null, transactions: data.transactions.map(row => ({
-        id: row.transactionId, requestId: row.request_id, date: row.createdAt ? new Date(row.createdAt).toLocaleString("en-IN") : "—",
-        service: "Add Money", description: row.request_id, amount: row.amount,
-        status: row.status === "SUCCESS" ? "Successful" : row.status === "FAILED" ? "Failed" : row.status,
-      })) });
-      } catch { /* Keep the last confirmed balances during a transient refresh failure. */ }
-      finally { if (active()) timer = setTimeout(load, 30000); }
+        const data = mapDashboardOverview(await getDashboardOverview(controller.signal));
+        if (active()) setSnapshot({ sessionTag, revision, financials: data, updatedAt: Date.now(), failed: false });
+      } catch {
+        if (active()) setSnapshot(previous => ({ ...(previous?.sessionTag === sessionTag && previous.revision === revision ? previous : {}), sessionTag, revision, failed: true }));
+      } finally {
+        inFlight = false;
+        schedule();
+      }
     }
-    if (status === "approved") void load();
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [status]);
+    const onVisible = () => { clearTimeout(timer); if (!document.hidden) void load(); };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    window.addEventListener("pageshow", onVisible);
+    void load();
+    return () => {
+      controller.abort(); clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+      window.removeEventListener("pageshow", onVisible);
+    };
+  }, [status, sessionTag, refreshRequest]);
   const location = useLocation();
   useEffect(() => {
     // The shared workspace search also contains services outside the six tiles.
@@ -234,7 +258,7 @@ export default function UserDashboard() {
   const addMoney = action?.kind === "addMoney" ? resolveAddMoneyAvailability(status) : null;
   const title = action?.kind === "addMoney" ? "Add Money" : action?.kind === "services" ? "Payment services" : action?.kind === "transactions" ? "Transaction history" : action?.name;
   return <>
-    <DashboardContent financials={financials} kyc={kyc} retryKyc={result.retry} openAction={openAction} />
+    <DashboardContent financials={financials} kyc={kyc} retryKyc={result.retry} openAction={openAction} refresh={refresh} />
     {action && <FormDialog title={title} close={close}>
       <div className="ptg-dialog-inner">
         <header><h2>{title}</h2><button className="gw-round" type="button" aria-label="Close dialog" onClick={close}><X size={18}/></button></header>

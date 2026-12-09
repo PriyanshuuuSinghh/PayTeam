@@ -234,6 +234,10 @@ function PaymentWorkspace({ owner, customer }) {
   const selectedMode = selectedGateway?.modes.find(mode => mode.settlementType === settlementType);
   const [suggestions, setSuggestions] = useState([]);
   const [quote, setQuote] = useState(null);
+  const [previewRetry, setPreviewRetry] = useState(0);
+  const [chargesOpen, setChargesOpen] = useState(false);
+  const [previewState, setPreviewState] = useState({ key: null, status: "idle", message: "" });
+
   const [data, setData] = useState(null);
   const [overview, setOverview] = useState(null);
   const [error, setError] = useState("");
@@ -403,10 +407,6 @@ function PaymentWorkspace({ owner, customer }) {
     if (lock.current || ratesBusy.current || readAttempt(key)) return;
     setQuote(null); setError(""); setChoosingGateway(true);
   }
-  function editAmount() {
-    if (lock.current || ratesBusy.current || readAttempt(key)) return;
-    setQuote(null); setError("");
-  }
   function chooseSettlement(value) { setSettlementType(value); setAmount(""); setSuggestions([]); setQuote(null); setError(""); }
   async function action(work) {
     if (lock.current || ratesBusy.current || !owner) return;
@@ -427,10 +427,6 @@ function PaymentWorkspace({ owner, customer }) {
       if (reloadRates) void refreshRates.current?.();
     }
   }
-  const review = () => action(async session => {
-    const value = await previewPayment(amount, settlementType, undefined, gatewayCode);
-    if (sameSession(session)) { setQuote(value); setRatesNotice(""); }
-  });
   const pay = () => {
     if (lock.current || !owner || (!readAttempt(key) && !quote)) return;
     // Create/recover the order first, then open its validated checkout in this tab.
@@ -439,7 +435,7 @@ function PaymentWorkspace({ owner, customer }) {
       let next = readAttempt(key);
       if (next?.requestId && next.requestId !== requestId) { navigate(invoicePath(next.requestId)); return; }
       if (!next) {
-        if (!quote) return;
+        if (!quoteReady) return;
         next = { amount: quote.amount, settlementType: quote.settlementType, gatewayCode: quote.gatewayCode ?? gatewayCode, pricingFingerprint: quote.pricingFingerprint, key: crypto.randomUUID() };
         // Persist before sending; a timeout must retain the exact same idempotency key.
         remember(next);
@@ -502,8 +498,57 @@ function PaymentWorkspace({ owner, customer }) {
   const title = requestId ? "Payment invoice" : history ? "Transaction history" : "Add Money";
   const matchingInvoice = data?.request_id === requestId ? data : null;
   const showTopup = !invoiceRoute && !requestId && !history && !attempt;
-  const step = paymentFlowStep({ choosingGateway, selectedGateway, selectedMode, quote });
+  // Keep the existing validated pricing phase; expose only two visual steps.
+  const flowStep = paymentFlowStep({ choosingGateway, selectedGateway, selectedMode, quote });
+  const step = flowStep === 1 ? 1 : 2;
+  const sessionTag = getSessionTag();
+  const previewSelectionKey = JSON.stringify([gatewayCode, settlementType, amount, selectedMode ?? null]);
+  const quoteReady = flowStep === 3 && amountAllowed && !isRoundAmount(amount) &&
+    previewState.status === "ready" && previewState.key === previewSelectionKey && previewState.sessionTag === sessionTag &&
+    quote.gatewayCode === gatewayCode && typeof quote.amount === "string" &&
+    withinAmountLimits(quote.amount, selectedMode) && Number(quote.amount) === Number(amount) &&
+    typeof quote.pricingFingerprint === "string" && /^[a-f0-9]{64}$/.test(quote.pricingFingerprint);
   const locked = busy || ratesRefreshing;
+  const previewEligible = Boolean(showTopup && step === 2 && selectedMode && amountAllowed && !isRoundAmount(amount));
+  const previewFailed = previewState.key === previewSelectionKey && previewState.status === "error";
+  const chargesVisible = Boolean(quoteReady && chargesOpen);
+  useEffect(() => { setChargesOpen(false); }, [previewSelectionKey, sessionTag, quoteReady]);
+  const previewMessage = !selectedMode ? "Choose a loading type to continue." : !amountAllowed ? "Enter an amount within the permitted limits." : isRoundAmount(amount) ? "Choose a non-round amount from the suggestions." : previewFailed ? previewState.message : "Calculating the latest charges…";
+  // Only the current selection may publish a server quote. Never create a
+  // payment automatically. Debounce typing and respect the preview cooldown.
+  useEffect(() => {
+    if (!previewEligible || quoteReady || locked || !sessionTag || readAttempt(key)) return;
+    const controller = new AbortController();
+    const session = current.current;
+    const selection = previewSelectionKey;
+    const active = () => {
+      const latest = latestRates.current;
+      const mode = latest.gateways?.find(item => item.gatewayCode === latest.gatewayCode && item.available !== false)?.modes.find(item => item.settlementType === latest.settlementType);
+      return !controller.signal.aborted && sameSession(session) && !lock.current && !ratesBusy.current && !readAttempt(key) &&
+        selection === JSON.stringify([latest.gatewayCode, latest.settlementType, latest.amount, mode ?? null]);
+    };
+    setPreviewState({ key: selection, status: "pending", message: "" });
+    const timer = setTimeout(async () => {
+      if (!active()) return;
+      try {
+        const value = await previewPayment(amount, settlementType, controller.signal, gatewayCode);
+        if (!active()) return;
+        if (value?.gatewayCode !== gatewayCode || value?.settlementType !== settlementType ||
+            typeof value.amount !== "string" || !withinAmountLimits(value.amount, selectedMode) ||
+            Number(value.amount) !== Number(amount) || typeof value.pricingFingerprint !== "string" ||
+            !/^[a-f0-9]{64}$/.test(value.pricingFingerprint) || !Array.isArray(value.methods) || !value.methods.length) {
+          throw new Error("Invalid pricing preview");
+        }
+        setQuote(value); setRatesNotice("");
+        setPreviewState({ key: selection, status: "ready", message: "", sessionTag });
+      } catch (failure) {
+        if (!active()) return;
+        setQuote(null);
+        setPreviewState({ key: selection, status: "error", message: errorText(failure) });
+      }
+    }, 1200);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [previewEligible, quoteReady, locked, sessionTag, previewSelectionKey, previewRetry, key]);
   useEffect(() => {
     if (!showTopup) { previousStep.current = null; return; }
     const changed = previousStep.current !== null && previousStep.current !== step;
@@ -513,11 +558,12 @@ function PaymentWorkspace({ owner, customer }) {
     // and any outer scroll container when entering a new payment step.
     const frame = paymentWorkspace.current?.closest(".gw-main");
     if (frame) frame.scrollTop = 0;
-    paymentWorkspace.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    else paymentWorkspace.current?.scrollIntoView({ block: "start", behavior: "instant" });
     stepHeading.current?.focus({ preventScroll: true });
   }, [showTopup, step]);
   return <div ref={paymentWorkspace} className={`pt-pay-workspace${showTopup ? " pt-pay-wizard" : ""}`} data-step={showTopup ? step : undefined}>
-    <header className="ptg-panel pt-pay-header">
+    {!(invoiceRoute || requestId || history) && <h1 className="ptg-sr">Add Money</h1>}
+    {(invoiceRoute || requestId || history) && <header className="ptg-panel pt-pay-header">
       <div><Link className="pt-pay-back" to="/user/dashboard">← Dashboard</Link>
         <div className="pt-pay-eyebrow">PAYTEAM / WALLET</div><h1>{title}</h1>
         <p>{requestId ? "Track your payment and wallet settlement." : history ? "Review your previous wallet payments across gateways." : "Add funds to your wallet with published charges."}</p></div>
@@ -525,7 +571,7 @@ function PaymentWorkspace({ owner, customer }) {
         {!history && <Link className="ptg-pill" to={route + "?history=1"}>Transaction history</Link>}
         {history && <Link className="ptg-pill" to={route}>Add Money</Link>}
       </nav>
-    </header>
+    </header>}
     {error && <div className="pt-pay-alert" role="alert">{error}</div>}
     {requestId ? <section className="pt-pay-invoice pt-payment-invoice pt-pay-receipt-shell" aria-busy={busy}>
       {matchingInvoice ? <>
@@ -561,7 +607,7 @@ function PaymentWorkspace({ owner, customer }) {
       {attempt.requestId ? <Link className="pt-pay-primary" to={invoicePath(attempt.requestId)}>View existing payment</Link> : <button type="button" className="pt-pay-primary" disabled={busy} onClick={pay}>{busy ? "Checking…" : "Recover existing payment"}</button>}
     </section> : <>
       <nav className="pt-pay-wizard-progress" aria-label="Payment progress">
-        <ol>{["Choose gateway", "Loading type & amount", "Review & pay"].map((label,index) =>
+        <ol>{["Choose gateway", "Amount & pay"].map((label,index) =>
           <li key={label} aria-current={step === index + 1 ? "step" : undefined} data-active={step === index + 1} data-complete={step > index + 1}>
             <span className="pt-pay-wizard-number" aria-hidden="true">{step > index + 1 ? "✓" : index + 1}</span>
             <span>{label}</span>
@@ -595,17 +641,18 @@ function PaymentWorkspace({ owner, customer }) {
           </div>}
         {gateways?.some(gateway => gateway.available !== false && gateway.modes.length) && <p className="pt-pay-muted pt-pay-card-footnote">T+1: service charge only. Instant: service charge + instant charge.</p>}
       </section>
-      ) : step === 2 ? (
-        <section key="amount-step" className="ptg-panel pt-pay-checkout-panel pt-pay-amount-step pt-pay-step-enter" aria-label="Loading type and amount" aria-busy={locked}>
-          <div className="pt-pay-wizard-backline">
-            <button type="button" className="pt-pay-refresh-link" disabled={locked} onClick={editGateway}>← Change gateway</button>
-            <span className="pt-pay-muted">Step 2 of 3</span>
-          </div>
-          <div className="pt-pay-selected-heading"><span className="pt-pay-muted">Selected gateway</span>
-            <h2 ref={stepHeading} tabIndex={-1}>{selectedGateway.name}</h2>
-            <p className="pt-pay-muted">Choose how to load your wallet and enter the amount.</p>
-          </div>
-        <fieldset className="pt-pay-compact-fields" disabled={busy || ratesRefreshing || !selectedGateway}>
+      ) : (
+        <section key="combined-step" className="ptg-panel pt-pay-checkout-panel pt-pay-amount-step pt-pay-refined-step" aria-label="Amount and payment review" aria-busy={locked}>
+          <header className="pt-pay-refined-header">
+            <div className="pt-pay-selected-heading">
+              <span className="pt-pay-muted">Selected gateway</span>
+              <h2 ref={stepHeading} tabIndex={-1}>{selectedGateway.name}</h2>
+            </div>
+            <button type="button" className="ptg-pill pt-pay-refined-change" disabled={locked} onClick={editGateway}>Change gateway</button>
+          </header>
+          <div className="pt-pay-refined-main">
+            <div className="pt-pay-refined-entry">
+              <fieldset className="pt-pay-compact-fields" disabled={busy || ratesRefreshing || !selectedGateway}>
           <div className="pt-pay-compact-field">
             <div className="pt-pay-field-label" id="pg5-loading-label">Loading type</div>
             <div className="pt-pay-compact-modes" role="group" aria-labelledby="pg5-loading-label">
@@ -626,40 +673,31 @@ function PaymentWorkspace({ owner, customer }) {
             </div>}
           </div>
         </fieldset>
-          <div className="pt-pay-compact-total"><span>Final payable</span><strong>{selectedMode && amountAllowed && !isRoundAmount(amount) ? "₹" + amount : "—"}</strong></div>
-          <button type="button" className="pt-pay-primary pt-pay-compact-pay" disabled={locked || !selectedMode || !amountAllowed || isRoundAmount(amount)} onClick={review}>{busy ? "Checking charges…" : "Review charges →"}</button>
-        </section>
-      ) : (
-        <section key="review-step" className="ptg-panel pt-pay-checkout-panel pt-pay-review-step pt-pay-step-enter" aria-label="Review payment" aria-busy={locked}>
-          <div className="pt-pay-wizard-backline">
-            <button type="button" className="pt-pay-refresh-link" disabled={locked} onClick={editAmount}>← Edit amount</button>
-            <span className="pt-pay-muted">Step 3 of 3</span>
-          </div>
-          <div className="pt-pay-selected-heading">
-            <h2 ref={stepHeading} tabIndex={-1}>Review your payment</h2>
-            <p className="pt-pay-muted">Confirm your selection and continue to secure checkout.</p>
-          </div>
-          <div className="pt-pay-review-hero">
-            <div className="pt-pay-review-identity">
-              <span className="pt-pay-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h3"/></svg></span>
-              <div><span className="pt-pay-muted">Selected gateway</span><strong>{selectedGateway.name}</strong>
-                <span className="pt-pay-review-mode">{settlementType === "INSTANT" ? "Instant loading" : "T+1 loading"}</span></div>
             </div>
-            <div className="pt-pay-review-action">
-              <button type="button" className="pt-pay-primary pt-pay-review-pay" aria-describedby={selectedMode.verificationPending ? "pt-pay-review-warning pt-pay-review-disclosure" : "pt-pay-review-disclosure"} disabled={locked || !selectedMode || !quote || !amountAllowed || isRoundAmount(amount)} onClick={pay}>{busy ? "Opening checkout…" : "Pay now · ₹" + quote.amount}<span aria-hidden="true">→</span></button>
-              <span className="pt-pay-secure-inline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m12 3 8 3v6c0 4-4 7-8 9-4-2-8-5-8-9V6l8-3Z"/><path d="m9 12 2 2 4-4"/></svg> Secure checkout</span>
-            </div>
+            <section className="pt-pay-refined-summary" aria-label="Payment summary">
+              <h3>Payment summary</h3>
+              <div className="pt-pay-refined-total"><span>{quoteReady ? "Final payable" : "Requested amount"}</span><strong>{quoteReady ? "₹" + quote.amount : previewEligible ? "₹" + Number(amount).toFixed(2) : "—"}</strong></div>
+              <div className="pt-pay-quote-status-row">
+                <p id="pt-pay-quote-status" className="pt-pay-refined-status" role="status">{quoteReady ? "Latest charges calculated. Review fees before paying." : previewMessage}</p>
+                <button type="button" className="ptg-pill pt-pay-charges-toggle" disabled={!quoteReady} aria-expanded={chargesVisible} aria-controls="pt-pay-review-disclosure" onClick={() => setChargesOpen(open => !open)}>
+                  {chargesVisible ? "Hide charges" : "View charges"}
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+              </div>
+              {(selectedMode?.verificationPending || (quoteReady && quote.verificationPending)) && <p id="pt-pay-review-warning" className="pt-pay-test-disclosure" role="status">Development test only — do not complete a real payment. Payment-method verification is not configured.</p>}
+              {previewEligible && !quoteReady && previewFailed && <button type="button" className="ptg-pill pt-pay-refined-retry" disabled={locked} onClick={() => setPreviewRetry(n => n + 1)}>Retry charges</button>}
+              <button type="button" className="pt-pay-primary pt-pay-review-pay" aria-describedby={(selectedMode?.verificationPending || (quoteReady && quote.verificationPending)) ? "pt-pay-review-warning pt-pay-quote-status" : "pt-pay-quote-status"} disabled={locked || !quoteReady} onClick={pay}>{busy ? "Opening checkout…" : quoteReady ? "Pay ₹" + quote.amount : "Pay now"}<span aria-hidden="true">→</span></button>
+              <span className="pt-pay-secure-inline">Secure checkout</span>
+            </section>
           </div>
-          {selectedMode.verificationPending && <p id="pt-pay-review-warning" className="pt-pay-test-disclosure" role="status">Development test only — do not complete a real payment. Payment-method verification is not configured.</p>}
-          <p id="pt-pay-review-disclosure" className="pt-pay-muted">{quote.uniformPricing ? "The same deductions apply to every checkout method." : "Charges and wallet credit depend on the payment method chosen at checkout."}</p>
-          <details className="pt-pay-review-disclosure" key={quote.pricingFingerprint ?? quote.amount}>
-            <summary>
-              <span className="pt-pay-disclosure-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
-              <span className="pt-pay-disclosure-copy"><strong>View payment charges</strong><small>Service fees, wallet credit and Coins</small></span>
-              <svg className="pt-pay-disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-            </summary>
-            <div className="pt-pay-disclosure-body"><ReviewAmounts data={quote}/></div>
-          </details>
+          <section className="pt-pay-charges-reveal" id="pt-pay-review-disclosure" aria-label="Payment method charges" data-open={chargesVisible} aria-hidden={!chargesVisible} inert={!chargesVisible}>
+            <div className="pt-pay-charges-clip">
+              <div className="pt-pay-refined-charges">
+                <div className="pt-pay-refined-charges-title"><h3>Payment method charges</h3><span className="pt-pay-muted">Latest server quote</span></div>
+                {quoteReady && <ReviewAmounts data={quote}/>}
+              </div>
+            </div>
+          </section>
         </section>
       )}
 

@@ -80,6 +80,10 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   const overview = location.pathname === base + "/dashboard";
   const customerKycPage = !admin && isCustomerKycPath(location.pathname);
   const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
+  // The checkout steps share the existing workspace back navigation.
+  const paymentParams = new URLSearchParams(location.search);
+  const compactAddMoneyNavigation = !admin && normalizedPath === "/user/payments/add-money"
+    && !paymentParams.get("requestId") && paymentParams.get("history") !== "1";
   const backDestination = admin
     ? (normalizedPath.startsWith("/admin/users/") ? "/admin/users"
       : normalizedPath.startsWith("/admin/reports/") ? "/admin/reports"
@@ -302,10 +306,18 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
         <motion.div key={location.pathname} className={overview ? "gw-overview" : "gw-internal"}
           initial={reduced ? false : { opacity: 0, filter: "blur(3px)" }} animate={{ opacity: 1, filter: "none", transition: { duration: .32 } }}
           exit={{ opacity: 0, transition: { duration: reduced ? 0 : .14 } }} style={{ filter: "none" }}
-        >{!customerKycPage && backDestination && <Link className="gw-page-back group" to={backDestination}>
+        >{!customerKycPage && backDestination && (compactAddMoneyNavigation ? (
+            <nav className="gw-payment-toolbar" aria-label="Payment navigation">
+              <Link className="gw-page-back group" to={backDestination}>
+                <span className="gw-page-back__label">Back</span>
+                <span className="gw-page-back__icon" aria-hidden="true"><ArrowLeft size={16}/></span>
+              </Link>
+              <Link className="ptg-pill" to="/user/payments/add-money?history=1">Transaction history</Link>
+            </nav>
+          ) : <Link className="gw-page-back group" to={backDestination}>
             <span className="gw-page-back__label">Back</span>
             <span className="gw-page-back__icon" aria-hidden="true"><ArrowLeft size={16}/></span>
-          </Link>}{children}</motion.div></AnimatePresence>}
+          </Link>)}{children}</motion.div></AnimatePresence>}
       </main>
   </>;
   return <MotionConfig reducedMotion="user"><div className={(admin ? "gw gw-admin-shell" + compactClass : customerKycPage ? "gw gw-kyc-shell" : "gw") + " pt-live-gradient-host"} data-theme={theme}>
