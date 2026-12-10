@@ -17,6 +17,35 @@ function formatRate(rule) {
   const base = rule.type === "slab" ? rule.slabs.map(item => (item.upTo == null ? "Above last slab" : "Up to ₹" + item.upTo) + ": " + amount(item)).join("; ") : amount(rule);
   return base + (rule.minimum != null ? " · min ₹" + rule.minimum : "") + (rule.maximum != null ? " · max ₹" + rule.maximum : "");
 }
+// Decorative placeholders only: no names, rates or actionable payment controls.
+function GatewaySkeletonCards() {
+  return <>
+    <span className="ptg-sr" role="status">Checking payment gateway availability and published charges.</span>
+    <div className="pt-pay-card-grid pt-pay-skeleton-grid" aria-hidden="true">
+      {Array.from({ length: 3 }, (_, index) => (
+        <article key={index} className="pt-pay-gateway-card pt-pay-skeleton-card">
+          <div className="pt-pay-gateway-select">
+            <span className="pt-pay-placeholder pt-pay-skeleton-icon" />
+            <span className="pt-pay-card-name">
+              <span className="pt-pay-placeholder pt-pay-skeleton-title" />
+              <span className="pt-pay-skeleton-chips"><span className="pt-pay-placeholder" /><span className="pt-pay-placeholder" /></span>
+            </span>
+          </div>
+          <div className="pt-pay-card-rates">
+            <span className="pt-pay-placeholder pt-pay-skeleton-subtitle" />
+            <div className="pt-pay-operator-table">
+              <table><thead><tr>{Array.from({ length: 4 }, (_, cell) => <th key={cell}><span className="pt-pay-placeholder" /></th>)}</tr></thead>
+                <tbody>{Array.from({ length: 5 }, (_, row) => <tr key={row}>{Array.from({ length: 4 }, (_, cell) => <td key={cell}><span className="pt-pay-placeholder" /></td>)}</tr>)}</tbody>
+              </table>
+            </div>
+          </div>
+          <div className="pt-pay-placeholder pt-pay-skeleton-cta" />
+        </article>
+      ))}
+    </div>
+  </>;
+}
+
 function GatewayRates({ gateway }) {
   const modes = applicableDisplayModes(gateway);
   if (!modes.length) return <p className="pt-pay-muted">Applicable charges are shown in the payment review.</p>;
@@ -695,7 +724,7 @@ function PaymentWorkspace({ owner, customer }) {
       </nav>
       {ratesNotice && <p className="pt-pay-note" role="status">{ratesNotice}</p>}
       {step === 1 ? (
-      <section key="gateway-step" className="ptg-panel pt-pay-gateway-panel pt-pay-step-enter" aria-label="Payment gateways" aria-busy={ratesRefreshing}>
+      <section key="gateway-step" className="ptg-panel pt-pay-gateway-panel pt-pay-step-enter" aria-label="Payment gateways" aria-busy={gateways === null || ratesRefreshing}>
         <div className="pt-pay-gateway-heading">
           <div><h2 ref={stepHeading} tabIndex={-1}>Choose a payment gateway</h2><p className="pt-pay-muted">Compare published charges and choose a service to continue.</p></div>
           <div className="pt-pay-gateway-tools">
@@ -710,10 +739,10 @@ function PaymentWorkspace({ owner, customer }) {
                 {busy ? "Checking…" : "Recover previous payment"}
               </button>
             ))}
-            <button type="button" className="pt-pay-refresh-link" disabled={busy || ratesRefreshing} onClick={() => refreshRates.current?.()}>{ratesRefreshing ? "Refreshing…" : "Refresh charges"}</button>
+            <button type="button" className="pt-pay-refresh-link" disabled={busy || ratesRefreshing} onClick={() => refreshRates.current?.()}>{gateways === null ? "Checking availability…" : ratesRefreshing ? "Refreshing…" : "Refresh charges"}</button>
           </div>
         </div>
-        {gateways === null ? <p className="pt-pay-muted" role="status">Loading payment gateways…</p> : !gateways.length ? <p className="pt-pay-muted" role="status">{ratesNotice.startsWith("Could not") ? "Could not load gateways. Use Refresh charges to retry." : "No payment gateway is currently available for your scheme."}</p> :
+        {gateways === null ? <GatewaySkeletonCards /> : !gateways.length ? <p className="pt-pay-muted" role="status">{ratesNotice.startsWith("Could not") ? "Could not load gateways. Use Refresh charges to retry." : "No payment gateway is currently available for your scheme."}</p> :
           <div className="pt-pay-card-grid" role="group" aria-label="Select payment gateway">
             {gateways.map(gateway => {
               const available = gateway.available !== false && gateway.modes.length > 0;

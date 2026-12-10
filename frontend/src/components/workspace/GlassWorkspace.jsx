@@ -312,7 +312,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
                 <span className="gw-page-back__label">Back</span>
                 <span className="gw-page-back__icon" aria-hidden="true"><ArrowLeft size={16}/></span>
               </Link>
-              <Link className="ptg-pill" to="/user/payments/add-money?history=1">Transaction history</Link>
+              <Link className="ptg-pill" to="/user/transactions">Transaction history</Link>
             </nav>
           ) : <Link className="gw-page-back group" to={backDestination}>
             <span className="gw-page-back__label">Back</span>
