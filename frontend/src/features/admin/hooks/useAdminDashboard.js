@@ -6,7 +6,8 @@ import {
   fetchBackendUsers,
   fetchBackendDescendantRoles,
   createBackendUser,
-  updateBackendUser
+  updateBackendUser,
+  setBackendUserStatus
 } from '../services/adminApi';
 
 const noRows = [];
@@ -139,6 +140,18 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
     [client]
   );
 
+  const handleToggleUserStatus = useCallback(async (user) => {
+    const nextStatus = user.status === 'active' ? 'inactive' : 'active';
+    try {
+      await setBackendUserStatus(user.id, nextStatus);
+      await refreshAdminQueries(client, { queryKey: ['admin-directory', 'users'] });
+      void refreshAdminQueries(client, { queryKey: ['admin-directory', 'profile', String(user.id)], exact: true });
+      toast.success(`${user.name || 'Customer'} is now ${nextStatus}.`);
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || 'Unable to update customer status.');
+    }
+  }, [client]);
+
   // Export the complete filtered customer directory, not only the currently loaded page.
   const handleExportCSV = useCallback(
     async (filename, dataRows) => {
@@ -214,6 +227,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
     // Actions backed by real Backend APIs
     handleOnboardAgent,
     handleUpdateMemberDetails,
+    handleToggleUserStatus,
     handleExportCSV,
   };
 }

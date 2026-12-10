@@ -11,7 +11,6 @@ import {
   Smartphone,
   FileSignature,
   Loader2,
-  ShieldCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import { parseApiError } from "../../utils/errorHandler";
@@ -1196,25 +1195,8 @@ export function KycVerificationPage() {
 
   return (
     <div className="pk-kyc-page min-h-screen bg-[#f8fafc] text-slate-800 font-sans selection:bg-blue-600 selection:text-white">
-      <header className="pk-page-head">
-        <div className="pk-page-head-copy">
-          <span className="pk-page-head-icon" aria-hidden="true"><ShieldCheck size={28}/></span>
-          <div>
-            <h1>Complete your KYC</h1>
-            <p>Verify your identity to activate payment services on PayTeam.</p>
-            
-          </div>
-        </div>
-        <span className="pk-status-chip">
-          <svg className="pk-status-ring" viewBox="0 0 24 24" fill="none" strokeWidth="3" aria-hidden="true">
-            <circle className="pk-status-ring-track" cx="12" cy="12" r="9"/>
-            <circle className="pk-status-ring-value" cx="12" cy="12" r="9" pathLength="7"
-              strokeDasharray={`${completedSteps.length} 7`} transform="rotate(-90 12 12)"/>
-          </svg>
-          {completedSteps.length} / 7 completed
-        </span>
-      </header>
       <KycStepper
+        title="Complete your KYC"
         steps={steps}
         currentStep={currentStep}
         completedSteps={completedSteps}
@@ -1421,13 +1403,6 @@ export function KycVerificationPage() {
               </div>
             </div>
           )}
-        </div>
-
-        {/* Compliance Footer Note */}
-        <div className="mt-8 text-center text-slate-400 text-xs">
-          <span>
-            Verification progress is confirmed by the server. Payment services remain subject to approval and eligibility.
-          </span>
         </div>
        </div>
       </section>

@@ -30,6 +30,7 @@ const USER_PROJECTION = `
   JOIN roles r ON r.id = u.role_id
   LEFT JOIN companies c ON c.id = u.company_id
   LEFT JOIN users p ON p.id = u.parent_id
+  LEFT JOIN user_wallets w ON w.user_id = u.id
   LEFT JOIN kyc_cases k ON k.user_id = u.id
 `;
 
@@ -249,14 +250,20 @@ async function findAllUsersPaginated(options = {}) {
 }
 
 async function findUserById(userId) {
+  const adminProfileProjection = USER_PROJECTION.replace(
+    "u.updated_at",
+    "u.updated_at, u.last_login_at, w.mainbalance AS main_wallet_balance",
+  );
   const [rows] = await pool.execute(
-    `${USER_PROJECTION}
+    `${adminProfileProjection}
      WHERE u.id = ?
      LIMIT 1`,
     [userId],
   );
 
-  return formatUserRow(rows[0]);
+  const user = formatUserRow(rows[0]);
+  if (user?.kyc && rows[0]?.kyc_case_id) user.kyc.case_id = rows[0].kyc_case_id;
+  return user;
 }
 
 // Get children created by a parent.

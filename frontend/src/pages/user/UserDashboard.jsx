@@ -34,29 +34,8 @@ const enter = (reduced, order) => ({
 function Panel({ className = "", order = 0, reduced, children, ...props }) {
   return <motion.section {...enter(reduced, order)} className={`ptg-panel ${className}`} {...props}>{children}</motion.section>;
 }
-function AnimatedValue({ value, format, reduced }) {
-  const [display, setDisplay] = useState(value);
-  useEffect(() => {
-    const target = Number(value);
-    if (value == null || reduced || !Number.isFinite(target) || Math.abs(target) > Number.MAX_SAFE_INTEGER / 100) {
-      setDisplay(value);
-      return;
-    }
-    let frame;
-    const start = performance.now();
-    const tick = now => {
-      const progress = Math.min(1, (now - start) / 750);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(progress === 1 ? value : target * eased);
-      if (progress < 1) frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [value, reduced]);
-  // The animation is presentation-only; the exact final amount is available
-  // to assistive technology throughout. Unavailable data never counts from zero.
-  if (value == null) return "—";
-  return <><span aria-hidden="true">{format(reduced ? value : display ?? value)}</span><span className="ptg-sr">{format(value)}</span></>;
+function AnimatedValue({ value, format }) {
+  return value == null ? "—" : format(value);
 }
 function Metric({ title, icon: Icon, value, format, caption, savings, order, reduced }) {
   return <Panel reduced={reduced} order={order} className={`ptg-metric${savings ? " ptg-savings" : ""}`}>
@@ -148,7 +127,7 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
     <h1 className="ptg-sr">Customer dashboard</h1>
     <KycNotice kyc={kyc} retryKyc={retryKyc} />
     {refresh && <div className="flex flex-wrap items-center justify-end gap-2 text-xs" role="status">
-      <span>{refresh.failed ? (refresh.updatedAt ? "Refresh failed — showing last confirmed data" : "Dashboard data unavailable") : refresh.updatedAt ? "Updated " + new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date(refresh.updatedAt)) + " IST" : "Loading dashboard data…"}</span>
+      <span>{refresh.failed ? (refresh.updatedAt ? "Refresh failed — showing last confirmed data" : "Dashboard data unavailable") : refresh.updatedAt ? "Last confirmed " + new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date(refresh.updatedAt)) + " IST" : "Loading dashboard data…"}</span>
       {refresh.failed && <button type="button" className="ptg-pill" onClick={refresh.retry}><RefreshCw aria-hidden="true" /> Retry</button>}
     </div>}
     <div className="ptg-metrics">
@@ -189,16 +168,25 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
   </div>;
 }
 
+// PayTeam session-only dashboard snapshot. Display-only; never grants access.
+let lastDashboardSnapshot = null;
+function readDashboardSnapshot(sessionTag) {
+  if (!sessionTag || sessionTag !== getSessionTag() || lastDashboardSnapshot?.sessionTag !== sessionTag ||
+      lastDashboardSnapshot.revision !== getSessionRevision() || Date.now() - lastDashboardSnapshot.updatedAt > 30000) {
+    lastDashboardSnapshot = null;
+  }
+  return lastDashboardSnapshot;
+}
 export default function UserDashboard() {
   const result = useOutletContext();
   const status = result.failed || result.stale ? "error" : result.loading ? "loading" : result.data?.view === "approved" ? "approved" : result.data?.status || "error";
   const kyc = { status };
   const navigate = useNavigate();
   const { sessionTag } = useAuth();
-  const [snapshot, setSnapshot] = useState(null);
+  const [snapshot, setSnapshot] = useState(() => readDashboardSnapshot(sessionTag));
   const [refreshRequest, setRefreshRequest] = useState(0);
   const [action, setAction] = useState(null);
-  const currentSnapshot = status === "approved" && sessionTag && snapshot?.sessionTag === sessionTag && snapshot.revision === getSessionRevision() ? snapshot : null;
+  const currentSnapshot = status === "approved" && sessionTag && sessionTag === getSessionTag() && snapshot?.sessionTag === sessionTag && snapshot.revision === getSessionRevision() ? snapshot : null;
   const financials = currentSnapshot?.financials ?? unavailableFinancials;
   const refresh = status === "approved" ? { failed: currentSnapshot?.failed ?? false, updatedAt: currentSnapshot?.updatedAt, retry: () => setRefreshRequest(v => v + 1) } : null;
   useEffect(() => {
@@ -217,7 +205,11 @@ export default function UserDashboard() {
       inFlight = true;
       try {
         const data = mapDashboardOverview(await getDashboardOverview(controller.signal));
-        if (active()) setSnapshot({ sessionTag, revision, financials: data, updatedAt: Date.now(), failed: false });
+        if (active()) {
+          const next = { sessionTag, revision, financials: data, updatedAt: Date.now(), failed: false };
+          lastDashboardSnapshot = next;
+          setSnapshot(next);
+        }
       } catch {
         if (active()) setSnapshot(previous => ({ ...(previous?.sessionTag === sessionTag && previous.revision === revision ? previous : {}), sessionTag, revision, failed: true }));
       } finally {

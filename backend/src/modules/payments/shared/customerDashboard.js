@@ -45,9 +45,11 @@ export function createCustomerDashboardReader({ db, payinService, gatewayCodes, 
   return async function readDashboard({ userId }) {
     // Existing overview validates active customer ownership and reads main and
     // pending T+1 balances atomically. Never calculate balances from history.
-    const overview = await payinService.overview({ userId });
+    // PayTeam dashboard parallel reads: the repository invokes this only after
+    // validating wallet ownership. No unauthenticated analytics queries.
     const w = dashboardWindows(now());
     const [statsResult, spendingResult, trendResult, payouts] = await Promise.all([
+    const loadAdditional = () => Promise.all([
       db.execute(`SELECT
         CAST((SELECT COUNT(*) FROM payment_transactions p WHERE p.user_id=CAST(? AS UNSIGNED) AND p.gateway_code IN (${placeholders}))
           + (SELECT COUNT(*) FROM payouts p WHERE p.user_id=CAST(? AS UNSIGNED))
@@ -82,6 +84,8 @@ export function createCustomerDashboardReader({ db, payinService, gatewayCodes, 
         [userId,...gatewayCodes,w.trendStart,w.end,userId,w.trendStart,w.end]),
       readRecentPayouts(db, userId),
     ]);
+    const overview = await payinService.overview({ userId, loadAdditional });
+    const [statsResult, spendingResult, trendResult, payoutResult] = overview.additional;
     const [[stats]] = statsResult;
     const [[spending]] = spendingResult;
     const [daily] = trendResult;

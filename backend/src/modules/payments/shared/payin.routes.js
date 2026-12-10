@@ -7,6 +7,7 @@ import ApiError from "../../../utils/ApiError.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import { createPayinService } from "../payin.service.js";
+import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 import { getPayinGateway, gatewayCodes } from "../payinGateways.js";
 import { createCustomerDashboardReader } from "./customerDashboard.js";
 import { SETTLEMENT_TYPES } from "../shared/checkoutPolicy.js";
@@ -41,14 +42,26 @@ function createSilverPg5Router({
   router.use(requireAuth);
 
   router.get("/dashboard/overview", asyncHandler(async (req, res) => {
-    res.status(200).json(new ApiResponse(200, await dashboardReader({ userId: req.user.id })));
+    // PayTeam read timing: measure server work without exposing customer data.
+    const started = performance.now();
+    const data = await dashboardReader({ userId: req.user.id });
+    res.set("Server-Timing", "dashboard;dur=" + (performance.now() - started).toFixed(1));
+    res.status(200).json(new ApiResponse(200, data));
+  }));
+
+  router.get("/customer/activity", asyncHandler(async (req, res) => {
+    const data = await service.activity({ userId: req.user.id, kind: req.query.kind, before: req.query.before });
+    res.status(200).json(new ApiResponse(200, data));
   }));
 
   router.get("/add-money/overview", asyncHandler(async (req, res) => {
     res.status(200).json(new ApiResponse(200, await service.overview({ userId: req.user.id })));
   }));
   router.get("/add-money/gateways", asyncHandler(async (req, res) => {
-    res.status(200).json(new ApiResponse(200, await service.listGateways({ userId: req.user.id })));
+    const started = performance.now();
+    const data = await service.listGateways({ userId: req.user.id });
+    res.set("Server-Timing", "gateways;dur=" + (performance.now() - started).toFixed(1));
+    res.status(200).json(new ApiResponse(200, data));
   }));
   router.post("/add-money/preview", asyncHandler(async (req, res) => {
     if (!req.body || typeof req.body !== "object" || Array.isArray(req.body) ||
@@ -77,7 +90,9 @@ function createSilverPg5Router({
       if (error instanceof ApiError && error.code === "PG5_RECONCILIATION_REQUIRED" &&
           typeof error.paymentRequestId === "string" && /^[A-Za-z0-9._:-]{8,64}$/.test(error.paymentRequestId)) {
         return res.status(503).json({ success: false, code: error.code,
-          message: "Payment outcome is not confirmed. Check the existing order.", requestId: error.paymentRequestId });
+          // PayTeam safe initiation reason: no raw provider response or credentials.
+          message: "Payment outcome is not confirmed. Check the existing order.", requestId: error.paymentRequestId,
+          ...safeProviderDiagnostic({ reason: error.paymentInitiationReason }) });
       }
       throw error;
     }

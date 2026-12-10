@@ -76,9 +76,9 @@ export function invoiceDocument(payment, customer = {}) {
   const reference = usable(payment.request_id) ?? "Unavailable";
   const bankReference = usable(payment.bankReference);
   const mobile = usable(customer.mobile ?? customer.phone);
-  const digits = mobile?.replace(/\D/g, "") ?? "";
+  // PayTeam owner invoice mobile: authenticated customer's own profile only.
   const account = [["Name", usable(customer.name) ?? "PayTeam customer"]];
-  if (digits.length >= 4) account.push(["Mobile", "Ending in " + digits.slice(-4)]);
+  if (mobile) account.push(["Mobile", mobile]);
   const details = [["Service", "Add Money · " + gatewayName(payment.gateway)]];
   if (payment.settlementType) details.push(["Loading type", payment.settlementType === "INSTANT" ? "Instant" : "T+1"]);
   if (payment.paymentMethod) details.push(["Payment method", payment.paymentMethod]);

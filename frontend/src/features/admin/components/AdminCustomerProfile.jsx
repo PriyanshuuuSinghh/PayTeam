@@ -3,15 +3,25 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
-  ArrowLeft, ArrowUpRight, BadgeCheck, CalendarDays, CheckCircle2, Edit3,
-  ChevronRight, CreditCard, FileCheck2, FileText, KeyRound,
-  LockKeyhole, Mail, Phone, ShieldCheck, Wallet,
+  ArrowLeft, BadgeCheck, CalendarDays, Camera, CheckCircle2, Edit3,
+  CreditCard, Eye, FileCheck2, KeyRound, Landmark, LockKeyhole, ShieldCheck, Video, Wallet,
 } from "lucide-react";
 import { fetchBackendUserById, fetchCustomerSchemeResolution, updateBackendUser, setBackendUserStatus } from "../services/adminApi";
-import { getAdminUserSelfie } from "../services/adminKycApi";
+import { getAdminKycDetails, getAdminKycDocument, getAdminUserSelfie } from "../services/adminKycApi";
 import PasswordUpdateForm from "../../auth/components/PasswordUpdateForm";
 import SchemeAssignmentModal from "../modals/SchemeAssignmentModal";
 
+const formatDateTime = (value) => {
+  if (!value) return "Not available";
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime())
+    ? "Not available"
+    : parsed.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+};
+const formatCurrency = (amount) => {
+  if (amount === null || amount === undefined || amount === "" || !Number.isFinite(Number(amount))) return "Unavailable";
+  return Number(amount).toLocaleString("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
 const formatDate = (value) => {
   if (!value) return "Not available";
   const parsed = new Date(value);
@@ -64,7 +74,7 @@ function WalletMetric({ title, amount, icon: Icon, tone }) {
 
 export default function AdminCustomerProfile({ userId }) {
   const [schemeModalOpen, setSchemeModalOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("scheme");
+  const [activeTab, setActiveTab] = useState("overview");
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState("");
@@ -105,6 +115,13 @@ export default function AdminCustomerProfile({ userId }) {
     staleTime: 4 * 60 * 1000,
     retry: false,
   });
+  const kycDetailsQuery = useQuery({
+    queryKey: ["admin-customer-kyc-details", String(profileQuery.data?.kyc?.case_id || "")],
+    queryFn: ({ signal }) => getAdminKycDetails(profileQuery.data.kyc.case_id, signal),
+    enabled: activeTab === "kyc" && Boolean(profileQuery.data?.kyc?.case_id),
+    staleTime: 60 * 1000,
+    retry: false,
+  });
   const profile = profileQuery.data;
   const initials = useMemo(
     () => (profile?.name || "U").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(),
@@ -119,15 +136,26 @@ export default function AdminCustomerProfile({ userId }) {
   </div>;
 
   const kycStatus = profile.kyc?.status || "not_started";
-
+  const openKycDocument = async (asset) => {
+    const tab = window.open("about:blank", "_blank");
+    if (tab) tab.opener = null;
+    try {
+      const result = await getAdminKycDocument(kycDetailsQuery.data.application.case_id, asset.id);
+      if (!result?.documentUrl || !/^https:\/\//i.test(result.documentUrl)) {
+        throw new Error("Secure document link is unavailable.");
+      }
+      if (tab) tab.location.replace(result.documentUrl);
+      else throw new Error("Your browser blocked the document tab. Allow popups and try again.");
+    } catch (error) {
+      tab?.close();
+      window.alert(error?.response?.data?.message || error?.message || "Unable to open this document.");
+    }
+  };
 
   return <main className="relative mx-auto w-full max-w-[1500px] space-y-5 rounded-[28px] bg-gradient-to-br from-[#f8fbff]/85 via-[#edf5ff]/70 to-[#e6f0ff]/80 px-3 py-4 text-slate-900 sm:space-y-6 sm:px-5 sm:py-5">
     {/* Page heading */}
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3">
-        <Link to="/admin/users" aria-label="Back to customers" className={softButton}><ArrowLeft className="size-4" />Customers</Link>
-        <div><p className="text-[10px] font-bold uppercase tracking-[0.13em] text-slate-400">Customer management</p><h1 className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">User profile</h1></div>
-      </div>
+      <div><p className="text-[10px] font-bold uppercase tracking-[0.13em] text-slate-400">Customer management</p><h1 className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">User profile</h1></div>
       <div className="text-right"><p className={label}>Customer ID</p><p className="mt-1 text-sm font-extrabold text-slate-700">#{profile.id}</p></div>
     </div>
 
@@ -150,11 +178,7 @@ export default function AdminCustomerProfile({ userId }) {
               />
             )}
           </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2"><h2 className="truncate text-xl font-extrabold tracking-tight text-slate-950 sm:text-[26px]">{profile.name || "Customer"}</h2><StatusPill status={profile.status} /></div>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600"><span className="inline-flex items-center gap-1.5"><Phone className="size-3.5" />{profile.mobile || "Mobile not provided"}</span><span className="inline-flex items-center gap-1.5"><Mail className="size-3.5" />{profile.email || "Email not provided"}</span></p>
-            <p className="mt-2 text-xs font-semibold text-slate-500">{[profile.address, profile.city, profile.state, profile.pincode].filter(Boolean).join(", ") || "Address not provided"} <span className="px-1.5 text-slate-300">•</span> Customer #{profile.id}</p>
-          </div>
+          <div className="min-w-0"><h2 className="truncate text-xl font-extrabold tracking-tight text-slate-950 sm:text-[26px]">{profile.name || "Customer"}</h2></div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="rounded-2xl border border-white/90 bg-white/70 px-4 py-3 shadow-[0_7px_18px_rgba(45,91,157,0.08)] backdrop-blur-xl"><p className={label}>Account status</p><div className="mt-1.5"><StatusPill status={profile.status} /></div></div>
@@ -168,6 +192,7 @@ export default function AdminCustomerProfile({ userId }) {
     {/* Horizontal tabs: only the selected panel is rendered. */}
     <div className="sticky top-2 z-20 rounded-[22px] border border-white/95 bg-white/75 p-1.5 shadow-[0_12px_28px_rgba(48,95,163,0.10)] backdrop-blur-2xl">
       <nav aria-label="Customer profile sections" role="tablist" className="!flex !flex-row !flex-nowrap items-center gap-1 overflow-x-auto">
+        <SectionLink id="overview" icon={Eye} active={activeTab === "overview"} onSelect={setActiveTab}>Overview</SectionLink>
         <SectionLink id="scheme" icon={BadgeCheck} active={activeTab === "scheme"} onSelect={setActiveTab}>Scheme</SectionLink>
         <SectionLink id="kyc" icon={FileCheck2} active={activeTab === "kyc"} onSelect={setActiveTab}>KYC documents</SectionLink>
         <SectionLink id="security" icon={ShieldCheck} active={activeTab === "security"} onSelect={setActiveTab}>Security</SectionLink>
@@ -177,13 +202,29 @@ export default function AdminCustomerProfile({ userId }) {
     </div>
 
     <div role="tabpanel" id={`profile-panel-${activeTab}`} aria-labelledby={`profile-tab-${activeTab}`} className="min-w-0">
+      {activeTab === "overview" && (<section id="profile-overview" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
+        <div className="mb-5 flex items-center gap-3"><span className="grid size-11 place-items-center rounded-2xl border border-white bg-gradient-to-br from-blue-50 to-blue-100 text-blue-700 shadow-sm"><Eye className="size-5" /></span><div><h2 className="text-lg font-extrabold tracking-tight">Overview</h2><p className="mt-1 text-xs text-slate-500">Complete profile and account information of the customer</p></div></div>
+        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {[
+            ["Full Name", profile.name],
+            ["Mobile Number", profile.mobile],
+            ["Email Address", profile.email],
+            ["Customer ID", `#${profile.id}`],
+            ["Member Since", formatDate(profile.created_at)],
+            ["City", profile.city],
+            ["State", profile.state],
+            ["Main Wallet Balance", formatCurrency(profile.main_wallet_balance)],
+            ["Last Activity", formatDateTime(profile.last_login_at)],
+          ].map(([title, content]) => <div key={title} className="flex min-h-[66px] min-w-0 items-center gap-3 rounded-2xl border border-white/95 bg-white/65 px-4 py-3 shadow-[0_5px_16px_rgba(45,91,157,0.06)] backdrop-blur-lg"><div className="min-w-0"><dt className="text-[10px] font-semibold text-slate-500">{title}</dt><dd className="mt-1 break-words text-[13px] font-extrabold text-slate-900">{content || "Not provided"}</dd></div></div>)}
+        </dl>
+      </section>)}
       {activeTab === "scheme" && (<section id="profile-scheme" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-white bg-gradient-to-br from-emerald-50 to-emerald-100 text-emerald-700 shadow-sm"><BadgeCheck className="size-5" /></span>
               <div><h2 className="text-lg font-extrabold tracking-tight">Scheme</h2><p className="mt-1 text-xs text-slate-500">Assigned schemes and benefits for this customer</p></div>
             </div>
-            <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 px-5 py-2.5 text-xs font-extrabold text-white shadow-[0_8px_20px_rgba(5,150,105,0.22)] transition hover:-translate-y-0.5 hover:from-emerald-700 hover:to-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" onClick={() => setSchemeModalOpen(true)}>
+            <button type="button" className={`${mainButton} min-h-11 px-5`} onClick={() => setSchemeModalOpen(true)}>
               <span aria-hidden="true" className="text-base leading-none">+</span> Assign Scheme
             </button>
           </div>
@@ -218,10 +259,29 @@ export default function AdminCustomerProfile({ userId }) {
             </div>}
         </section>)}
       {activeTab === "kyc" && (<section id="profile-kyc" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
-          <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Identity verification</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">KYC documents</h2><p className="mt-1 text-xs text-slate-500">Verification status and document review.</p></div><span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><FileCheck2 className="size-5" /></span></div>
-          <div className="mt-4 flex items-center justify-between rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg"><div><p className={label}>Current KYC status</p><div className="mt-2"><StatusPill status={kycStatus} /></div></div><div className="text-right"><p className={label}>Steps completed</p><p className="mt-1 text-xl font-extrabold text-slate-800">{profile.kyc?.steps_completed ?? "—"}</p></div></div>
-          <div className="mt-3 rounded-2xl border border-blue-100/90 bg-gradient-to-br from-blue-50/85 to-white/75 p-4 shadow-sm backdrop-blur-lg"><div className="flex items-start gap-3"><FileText className="mt-0.5 size-5 shrink-0 text-blue-700" /><div><p className="text-xs font-extrabold text-slate-800">Secure document review</p><p className="mt-1 text-[11px] leading-5 text-slate-600">The current profile API does not expose the KYC document list. Use the KYC workspace to view and verify uploaded documents.</p><Link to={`/admin/kyc?userId=${encodeURIComponent(profile.id)}`} className="mt-3 inline-flex items-center gap-1 text-xs font-extrabold text-blue-700 hover:underline">Open KYC workspace <ChevronRight className="size-3.5" /></Link></div></div></div>
-        </section>)}
+        <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Identity verification</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">KYC documents</h2><p className="mt-1 text-xs text-slate-500">Uploaded customer evidence and verification details.</p></div><span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><FileCheck2 className="size-5" /></span></div>
+        <div className="mt-4 flex items-center justify-between rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg"><div><p className={label}>Current KYC status</p><div className="mt-2"><StatusPill status={kycStatus} /></div></div><div className="text-right"><p className={label}>Steps completed</p><p className="mt-1 text-xl font-extrabold text-slate-800">{profile.kyc?.steps_completed ?? "—"}</p></div></div>
+        {kycDetailsQuery.isPending && <p role="status" className="mt-5 text-xs text-slate-500">Loading KYC documents…</p>}
+        {kycDetailsQuery.isError && <div role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">KYC document details are currently unavailable. <Link to={`/admin/kyc?userId=${encodeURIComponent(profile.id)}`} className="ml-1 font-extrabold underline">Open KYC workspace</Link></div>}
+        {!profile.kyc?.case_id && !kycDetailsQuery.isPending && <div className="mt-4 rounded-xl border border-dashed border-blue-200 bg-white/55 p-5 text-center text-xs text-slate-600">No KYC case is linked to this customer yet.</div>}
+        {kycDetailsQuery.data && <div className="mt-5 space-y-5">
+          <section><h3 className="mb-3 text-sm font-extrabold text-slate-900">Uploaded media</h3><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {[["selfie", "Selfie", Camera], ["consent_video", "Video", Video]].map(([type, title, Icon]) => {
+              const asset = (kycDetailsQuery.data.media || []).find((item) => item.asset_type === type && ["uploaded", "verified"].includes(item.status));
+              return <article key={type} className="rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-blue-50 text-blue-700"><Icon className="size-5" /></span><div className="min-w-0"><h4 className="text-xs font-extrabold text-slate-900">{title}</h4><p className="mt-1 text-[10px] text-slate-500">{asset ? `${asset.mime_type} · ${asset.status}` : "Not uploaded"}</p></div></div>{asset && <button type="button" className={`${softButton} mt-3 w-full`} onClick={() => openKycDocument(asset)}><Eye className="size-3.5" />View securely</button>}</article>;
+            })}
+          </div></section>
+          <section><h3 className="mb-3 text-sm font-extrabold text-slate-900">Identity documents</h3><div className="grid gap-3 sm:grid-cols-2">
+            {[["aadhaar", "Aadhaar"], ["pan", "PAN"]].map(([type, title]) => {
+              const records = (kycDetailsQuery.data.verifications || []).filter((item) => item.verification_type === type);
+              const item = records.findLast((record) => record.status === "verified") || records.at(-1);
+              return <article key={type} className="rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm"><div className="flex items-center justify-between gap-3"><h4 className="text-xs font-extrabold text-slate-900">{title}</h4>{item?.status ? <StatusPill status={item.status} /> : <span className="text-[10px] text-slate-500">Not verified</span>}</div><p className="mt-2 text-xs font-semibold text-slate-700">{item?.masked_identifier || "No document identifier available"}</p>{item?.verified_name && <p className="mt-1 text-[11px] text-slate-500">Name: {item.verified_name}</p>}{item?.verified_at && <p className="mt-1 text-[10px] text-slate-400">Verified {formatDateTime(item.verified_at)}</p>}</article>;
+            })}
+          </div></section>
+          <section><h3 className="mb-3 text-sm font-extrabold text-slate-900">Bank details</h3>{kycDetailsQuery.data.bankAccount ? <div className="rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><Landmark className="size-5" /></span><div><h4 className="text-xs font-extrabold text-slate-900">{kycDetailsQuery.data.bankAccount.bank_name || "Bank name unavailable"}</h4><p className="mt-1 text-[11px] text-slate-500">Account ending {kycDetailsQuery.data.bankAccount.account_number_last4 || "—"}</p></div></div><StatusPill status={kycDetailsQuery.data.bankAccount.verification_status} /></div><div className="mt-3 grid gap-2 text-xs sm:grid-cols-2"><p><span className="text-slate-500">Account holder: </span><strong>{kycDetailsQuery.data.bankAccount.account_holder_name || "Not available"}</strong></p><p><span className="text-slate-500">IFSC: </span><strong>{kycDetailsQuery.data.bankAccount.ifsc_code || "Not available"}</strong></p></div></div> : <div className="rounded-2xl border border-dashed border-blue-200 bg-white/55 p-4 text-xs text-slate-500">Bank details not submitted.</div>}</section>
+          <p className="text-[10px] leading-5 text-slate-400">Sensitive identity and bank information is limited to masked identifiers and safe account metadata. Uploaded files are opened using temporary secure links.</p>
+        </div>}
+      </section>)}
       {activeTab === "security" && (<section id="profile-security" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
           <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Account protection</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">Security</h2><p className="mt-1 text-xs text-slate-500">Manage customer credentials securely.</p></div><span className="grid size-10 place-items-center rounded-xl bg-violet-50 text-violet-700"><ShieldCheck className="size-5" /></span></div>
           <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg"><div className="min-w-0"><p className="text-xs font-extrabold text-slate-800">Password reset</p><p className="mt-1 text-[11px] text-slate-500">Set a new password for this customer.</p></div><button type="button" className={softButton} onClick={() => setPasswordOpen((open) => !open)}><KeyRound className="size-4" />{passwordOpen ? "Close" : "Reset"}</button></div>

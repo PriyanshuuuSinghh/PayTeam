@@ -1,9 +1,22 @@
-import { Check, Lock, ShieldCheck } from "lucide-react";
+import { Check, Lock } from "lucide-react";
 
-export function KycStepper({ steps, currentStep, completedSteps = [], onSelectStep, lockedBeforeStep = 1, isSubmitted }) {
+export function KycStepper({ title = "Complete your KYC", steps, currentStep, completedSteps = [], onSelectStep, lockedBeforeStep = 1, isSubmitted }) {
+  const completedCount = steps.filter((step) => completedSteps.includes(step.id)).length;
+  const progress = steps.length ? Math.round((completedCount / steps.length) * 100) : 0;
+
   return (
     <aside className="pk-panel pk-stepper" aria-label="KYC verification steps">
-      <h2 className="pk-stepper-title">KYC Verification</h2>
+      <h1 className="pk-stepper-title">{title}</h1>
+      <div className="pk-progress-head">
+        <h2>Verification progress</h2>
+        <div className="pk-progress-summary">
+          <p>{completedCount} of {steps.length} completed</p>
+          <span aria-hidden="true">{progress}%</span>
+        </div>
+        <div className="pk-progress" role="progressbar" aria-label="KYC verification progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-valuetext={`${completedCount} of ${steps.length} completed`}>
+          <span style={{ width: `${progress}%` }} />
+        </div>
+      </div>
       <ol className="pk-step-list">
         {steps.map((step) => {
           const done = completedSteps.includes(step.id);
@@ -21,11 +34,6 @@ export function KycStepper({ steps, currentStep, completedSteps = [], onSelectSt
           );
         })}
       </ol>
-      <div className="pk-stepper-security" aria-label="Information security">
-        <span className="pk-stepper-security-icon"><ShieldCheck size={34} strokeWidth={1.7} aria-hidden="true" /></span>
-        <strong>Your information is protected</strong>
-        <p>Secured with bank-grade encryption and designed to meet applicable RBI guidelines.</p>
-      </div>
     </aside>
   );
 }

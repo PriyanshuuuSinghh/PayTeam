@@ -60,11 +60,11 @@ export const VELARIS_PRESETS = Object.freeze({
   auth: Object.freeze({ intensity: 0.85, speed: 0.65, fps: 30, maxPixels: 520000 }),
   kyc: Object.freeze({ intensity: 0.75, speed: 0.45, fps: 24, maxPixels: 360000 }),
   customer: Object.freeze({ intensity: 0.40, speed: 0.22, fps: 18, maxPixels: 260000 }),
-  admin: Object.freeze({ intensity: 0.34, speed: 0.17, fps: 15, maxPixels: 230000 }),
+  admin: Object.freeze({ intensity: 0.30, speed: 0.16, fps: 15, maxPixels: 230000 }),
   quiet: Object.freeze({ intensity: 0.23, speed: 0.10, fps: 12, maxPixels: 200000 }),
 });
 const PALETTES = {
-  light: { bg: '#f8fbff', colors: ['#4b8cdc', '#75affb', '#e3f0ff', '#bdd1eb'] },
+  light: { bg: '#d8e6f9', colors: ['#a5c7f2', '#a7cbfb', '#6fabef', '#bdd1eb'] },
   dark: { bg: '#13233b', colors: ['#25466c', '#304d77', '#1b3555', '#29466a'] },
 };
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);

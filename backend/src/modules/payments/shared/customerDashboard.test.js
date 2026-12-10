@@ -20,7 +20,7 @@ test('owner-scoped full-history metrics use exact paise, wallet snapshot, and re
       {source:'DMT_WALLET',id:'8',requestId:'payout-ref',amountPaise:'10000',status:'SUCCESS',createdAt:'2026-12-08T08:00:00Z'},
     ]];
   }};
-  const read = createCustomerDashboardReader({db,gatewayCodes:['SILVER_PG_5'],now:()=>new Date('2026-12-08T10:00:00Z'),payinService:{async overview(input){assert.deepEqual(input,{userId});return {balance:'0.00',settlementBalance:'96.53',transactions:[{transactionId:'7',request_id:'payment-ref',gateway:'SILVER_PG_5',amount:'98.00',status:'SUCCESS',createdAt:'2026-12-07T07:00:00Z'}]};}}});
+  const read = createCustomerDashboardReader({db,gatewayCodes:['SILVER_PG_5'],now:()=>new Date('2026-12-08T10:00:00Z'),payinService:{async overview(input){assert.equal(input.userId,userId);assert.equal(typeof input.loadAdditional,'function');assert.equal(calls.length,0);return {additional:await input.loadAdditional(),balance:'0.00',settlementBalance:'96.53',transactions:[{transactionId:'7',request_id:'payment-ref',gateway:'SILVER_PG_5',amount:'98.00',status:'SUCCESS',createdAt:'2026-12-07T07:00:00Z'}]};}}});
   const data = await read({userId});
   assert.equal(data.settlementBalance,'96.53'); assert.equal(data.transactionCount,'125'); assert.equal(data.monthSpent,'97.00');
   assert.equal(data.savings,'1.25'); assert.equal(data.coinsCredited,'2.123456');
@@ -36,6 +36,7 @@ test('owner-scoped full-history metrics use exact paise, wallet snapshot, and re
   assert.deepEqual(calls[3].args,[userId,userId]);
   assert.ok(calls.every(x=>/^SELECT\b/.test(x.sql)));
 });
+// PayTeam dashboard reads run after wallet authorization
 test('denied overview prevents dashboard queries', async () => {
   const read=createCustomerDashboardReader({db:{execute(){throw Error('must not query');}},gatewayCodes:['SILVER_PG_5'],payinService:{async overview(){throw Error('denied');}}});
   await assert.rejects(read({userId:'52'}),/denied/);
