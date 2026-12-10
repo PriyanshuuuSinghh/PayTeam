@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, Copy, Plus, Search } from "lucide-react";
+import { ArrowLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { Link, matchPath, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import ConfirmModal from "../../../components/feedback/ConfirmModal";
@@ -257,30 +257,13 @@ function WorkspaceHeader({ scheme, schemeId, title, subtitle, backTo, schemeServ
 function ServiceAvailability({ published, catalogueStatus, name, onChange, pending, locked }) {
   const active = Number(published) === 1;
   const status = active ? "Active" : "Inactive";
-  const className = `scheme-status scheme-status--${active ? "active" : "inactive"}`;
   return <div className="scheme-availability">
-    <button type="button" className={className} onClick={onChange} disabled={pending || locked || !onChange}
-      aria-label={`${name}: ${status}. Click to ${active ? "deactivate" : "activate"}`}>{pending ? "Updating…" : status}</button>
+    <SkeuomorphicToggle checked={active} onChange={onChange}
+      disabled={pending || locked || !onChange}
+      label={`${name}: ${status}. ${active ? "Deactivate" : "Activate"} service`}
+      title={pending ? `Updating ${name}…` : `${active ? "Deactivate" : "Activate"} ${name}`} />
+    {pending && <small role="status">Updating…</small>}
     {active && catalogueStatus !== 1 && <small>Catalogue inactive</small>}
-  </div>;
-}
-
-function CopyUuid({ uuid }) {
-  const [message, setMessage] = useState("");
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(uuid);
-      setMessage("Copied");
-    } catch {
-      setMessage("Copy unavailable");
-    }
-  }
-  return <div className="scheme-uuid">
-    <code title={uuid}>{`${uuid.slice(0, 8)}…${uuid.slice(-4)}`}</code>
-    <button className="scheme-button scheme-button--secondary" type="button" aria-label={`Copy service UUID ${uuid}`} onClick={copy}>
-      <Copy size={15} aria-hidden="true" />
-    </button>
-    <span role="status">{message}</span>
   </div>;
 }
 
@@ -358,19 +341,18 @@ function ServicesPage({ schemeId }) {
       close={() => setStatusDialog(null)} returnFocusRef={statusTrigger} />}
     {statusError && <p role="alert" className="scheme-feedback scheme-feedback--error">{statusError}</p>}
     <PageState resource={services} empty="No services added. Add an available company service to this scheme.">{({ items, pagination }) =>
-      <section className="scheme-manager__surface">
+      <section className="scheme-manager__surface scheme-manager__surface--services">
         {draft && <div className="flex flex-wrap items-center justify-end gap-2 p-3">
           <span className="scheme-manager__muted text-sm">Pricing draft {draft.versionNumber}</span>
           <button type="button" className="scheme-button scheme-button--primary" aria-haspopup="dialog"
             onClick={event => openStatus(event, { versionId: draft.id })}>Review and Publish Pricing</button>
         </div>}
         <div className="scheme-table-wrap"><table className="scheme-table scheme-table--services">
-          <thead><tr><th>Service UUID</th><th>Service Name</th><th>Status</th><th>Configure</th></tr></thead>
+          <thead><tr><th>Service Name</th><th>Status</th><th>Configure</th></tr></thead>
           <tbody>{items.map(item => {
             const path = `/admin/schemes/${schemeId}/services/${item.uuid}`;
             const navigation = { servicesOffset: offset, fromList: state?.fromList };
             return <tr key={item.uuid}>
-            <td><CopyUuid uuid={item.uuid} /></td>
             <td className="scheme-table__name">{item.name}</td>
             <td><ServiceAvailability published={item.liveStatus}
               catalogueStatus={item.catalogueStatus} name={item.name} pending={pendingStatus === item.uuid}

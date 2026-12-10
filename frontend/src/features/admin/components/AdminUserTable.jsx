@@ -8,12 +8,10 @@ import {
   Filter,
   Phone,
   Mail,
-  Store,
-  MapPin,
-  ArrowLeft,
   RefreshCw,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import SkeuomorphicToggle from "./SkeuomorphicToggle";
 
 const CUSTOMER_STAT_STYLES = [
   {
@@ -276,33 +274,50 @@ export function AdminUserTable({
   customerStats = null,
   directoryPagination = null,
   onPageChange = () => {},
+  onToggleUserStatus = () => {},
 }) {
   const navigate = useNavigate();
+  const [updatingUserIds, setUpdatingUserIds] = useState(() => new Set());
+
+  const handleCustomerStatusToggle = async (user) => {
+    const userId = String(user.id);
+    if (updatingUserIds.has(userId)) return;
+
+    setUpdatingUserIds((current) => new Set(current).add(userId));
+    try {
+      await onToggleUserStatus(user);
+    } finally {
+      setUpdatingUserIds((current) => {
+        const next = new Set(current);
+        next.delete(userId);
+        return next;
+      });
+    }
+  };
+
   return (
-    <div className="admin-glass-workview mx-auto max-w-7xl space-y-4 pb-8">
-      {/* Page heading with compact back navigation */}
-      <div className="flex items-center gap-3 sm:gap-4">
-        <button
-          type="button"
-          onClick={() => {
-            const historyIndex = window.history.state?.idx;
-            if (Number.isInteger(historyIndex) && historyIndex > 0) navigate(-1);
-            else navigate("/admin/dashboard");
-          }}
-          aria-label="Go back"
-          title="Go back"
-          className="admin-glass-control grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-white text-slate-700 transition hover:bg-white/90 focus-visible:outline-2 focus-visible:outline-blue-600"
-        >
-          <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-        </button>
-        <div className="min-w-0 border-l border-slate-300/70 pl-4">
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Customers
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Manage customer profiles, view verification status, and maintain account details.
-          </p>
-        </div>
+    <div className="admin-glass-workview customer-directory mx-auto max-w-7xl space-y-4 pb-8">
+      <style>{`
+        .customer-directory .skeuomorphic-toggle { position: relative; display: block; flex: 0 0 44px; width: 44px; height: 24px; padding: 2px; overflow: hidden; border: 1px solid rgb(148 163 184 / 48%); border-radius: 999px; cursor: pointer; user-select: none; background: linear-gradient(180deg, rgb(203 213 225 / 82%), rgb(148 163 184 / 88%)); box-shadow: inset 0 1px 2px rgb(15 23 42 / 13%), 0 1px 2px rgb(15 23 42 / 7%); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .2s ease, border-color .2s ease, box-shadow .2s ease; }
+        .customer-directory .skeuomorphic-toggle[aria-checked="true"] { border-color: rgb(37 99 235 / 55%); background: linear-gradient(180deg, #4b91f4, #2563eb); box-shadow: inset 0 1px 2px rgb(255 255 255 / 24%), 0 1px 3px rgb(37 99 235 / 18%); }
+        .customer-directory .skeuomorphic-toggle__thumb { position: absolute; top: 2px; left: 2px; display: block; width: 18px; height: 18px; border: 1px solid rgb(255 255 255 / 92%); border-radius: 50%; background: linear-gradient(180deg, #fff 0%, #f1f5f9 100%); box-shadow: 0 1px 3px rgb(15 23 42 / 22%), inset 0 1px 1px #fff; transform: translateX(0); transition: transform .2s cubic-bezier(.2, .8, .2, 1), box-shadow .2s ease; }
+        .customer-directory .skeuomorphic-toggle[aria-checked="true"] .skeuomorphic-toggle__thumb { transform: translateX(20px); }
+        .customer-directory .skeuomorphic-toggle:not(:disabled):hover { filter: brightness(1.025); }
+        .customer-directory .skeuomorphic-toggle:active:not(:disabled) { filter: brightness(.98); }
+        .customer-directory .skeuomorphic-toggle:focus-visible { outline: 3px solid rgb(37 99 235 / 28%); outline-offset: 3px; }
+        .customer-directory .skeuomorphic-toggle:disabled { cursor: not-allowed; opacity: .6; }
+        .gw-admin-shell[data-theme="dark"] .customer-directory .skeuomorphic-toggle { border-color: rgb(100 116 139 / 70%); background: linear-gradient(180deg, #475569, #334155); box-shadow: inset 0 1px 2px rgb(0 0 0 / 24%), 0 1px 2px rgb(0 0 0 / 18%); }
+        .gw-admin-shell[data-theme="dark"] .customer-directory .skeuomorphic-toggle[aria-checked="true"] { border-color: rgb(96 165 250 / 65%); background: linear-gradient(180deg, #3b82f6, #1d4ed8); }
+        @media (prefers-reduced-motion: reduce) { .customer-directory .skeuomorphic-toggle, .customer-directory .skeuomorphic-toggle__thumb { transition: none; } }
+      `}</style>
+      {/* Page heading */}
+      <div className="min-w-0">
+        <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+          Customers
+        </h1>
+        <p className="text-xs text-slate-500 mt-0.5">
+          Manage customer profiles, view verification status, and maintain account details.
+        </p>
       </div>
 
       {customerStats && (
@@ -397,8 +412,10 @@ export function AdminUserTable({
             <thead>
               <tr className="bg-slate-50/70 border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 <th className="py-3 px-5 w-28 text-center">Status</th>
-                <th className="py-3 px-5 min-w-[360px] w-[38%]">Customer & contact</th>
-                <th className="py-3 px-5 min-w-[190px] w-[24%]">Shop & Location</th>
+                <th className="py-3 pl-13 pr-11 min-w-[360px] w-[38%]">Customer & contact</th>
+                <th className="py-3 px-4 min-w-[145px] text-center">Main Wallet</th>
+                <th className="py-3 px-4 min-w-[125px] text-center">PG Wallet</th>
+                <th className="py-3 px-4 min-w-[155px] text-center">Settlement Wallet</th>
                 <th className="py-3 px-5 w-36 text-center">KYC Compliance</th>
                 <th className="py-3 px-5 w-20 text-center">Action</th>
               </tr>
@@ -406,7 +423,7 @@ export function AdminUserTable({
             <tbody className="divide-y divide-slate-100 text-xs">
               {isLoadingUsers ? (
                 <tr>
-                  <td colSpan="5" className="text-center py-12 text-slate-400">
+                  <td colSpan="7" className="text-center py-12 text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                       <span className="text-xs">Loading customer records…</span>
@@ -414,10 +431,10 @@ export function AdminUserTable({
                   </td>
                 </tr>
               ) : loadError ? (
-                <tr><td colSpan="5" className="py-8 text-center text-sm text-rose-700"><p role="alert">{loadError}</p></td></tr>
+                <tr><td colSpan="7" className="py-8 text-center text-sm text-rose-700"><p role="alert">{loadError}</p></td></tr>
               ) : filteredMembers.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="text-center py-12 text-slate-400">
+                  <td colSpan="7" className="text-center py-12 text-slate-400">
                     <div className="max-w-sm mx-auto space-y-1.5">
                       <p className="font-semibold text-slate-700 text-sm">
                         {metricView ? "No matching customers" : selectedRoleId ? `No ${getCurrentRoleTitle()} users found` : "Choose a role directory"}
@@ -444,24 +461,19 @@ export function AdminUserTable({
                     >
                       {/* Status */}
                       <td className="py-4 px-5 text-center align-middle">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            isActive
-                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200/80"
-                              : "bg-slate-100 text-slate-600 border border-slate-200"
-                          }`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isActive ? "bg-emerald-500" : "bg-slate-400"
-                            }`}
+                        <div className="inline-flex items-center justify-center">
+                          <SkeuomorphicToggle
+                            checked={isActive}
+                            onChange={() => handleCustomerStatusToggle(m)}
+                            disabled={updatingUserIds.has(String(m.id))}
+                            label={`${isActive ? "Deactivate" : "Activate"} ${m.name || "customer"}`}
+                            title={updatingUserIds.has(String(m.id)) ? "Updating account status" : `${isActive ? "Deactivate" : "Activate"} customer account`}
                           />
-                          {isActive ? "Active" : "Inactive"}
-                        </span>
+                        </div>
                       </td>
 
                       {/* Customer & contact */}
-                      <td className="py-4 px-5 align-middle">
+                      <td className="py-4 pl-13 pr-11 align-middle">
                         <div className="flex min-w-0 items-center gap-3">
                           <CustomerSelfieAvatar userId={m.id} name={m.name} />
                           <div className="min-w-0">
@@ -489,19 +501,25 @@ export function AdminUserTable({
                         </div>
                       </td>
 
-                      {/* Shop & Location */}
-                      <td className="py-4 px-5 align-middle">
-                        <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-800">
-                          <Store className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-                          <span className="truncate">{m.shopname || "—"}</span>
-                        </div>
-                        <div className="mt-1 flex min-w-0 items-center gap-2 text-xs text-slate-500">
-                          <MapPin className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-                          <span className="truncate">
-                            {[m.city, m.state, m.pincode].filter(Boolean).join(", ") ||
-                              "Address not registered"}
-                          </span>
-                        </div>
+                      {/* Main wallet balance */}
+                      <td className="py-4 px-5 text-center align-middle">
+                        <span className="inline-flex min-w-[120px] justify-center font-semibold tabular-nums text-sm text-slate-900">
+                          {m.main_wallet_balance == null
+                            ? "Unavailable"
+                            : `₹${Number(m.main_wallet_balance).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        </span>
+                      </td>
+
+                      {/* PG and settlement wallet balances are not exposed by the customer-directory API. */}
+                      <td className="py-4 px-4 text-center align-middle">
+                        <span className="inline-flex min-w-[110px] justify-center font-semibold tabular-nums text-sm text-slate-900">
+                          Unavailable
+                        </span>
+                      </td>
+                      <td className="py-4 px-4 text-center align-middle">
+                        <span className="inline-flex min-w-[110px] justify-center font-semibold tabular-nums text-sm text-slate-900">
+                          Unavailable
+                        </span>
                       </td>
 
                       {/* KYC Compliance Status */}

@@ -41,12 +41,25 @@
 .scheme-manager {background:var(--scheme-page);padding:clamp(12px,2vw,24px);border-radius:16px}
 .gw-admin-shell[data-theme="light"] .scheme-manager {background:transparent}
 .gw-admin-shell[data-theme="light"] .scheme-manager__surface {background:var(--payteam-panel);border-color:var(--payteam-panel-rim);box-shadow:var(--payteam-panel-shadow)}
-.scheme-header-actions,.scheme-uuid {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.scheme-uuid [role="status"],.scheme-availability small {font-size:.8125rem;color:var(--scheme-muted)}
-.scheme-uuid code {overflow-wrap:anywhere}
-.scheme-uuid button {min-height:34px;padding:5px 8px}
+.scheme-header-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.scheme-availability small {font-size:.8125rem;color:var(--scheme-muted)}
 .scheme-availability {display:grid;justify-items:start;gap:4px}
-.scheme-table--services {min-width:510px}
+.scheme-manager__surface--services {overflow:hidden;isolation:isolate;border-radius:16px}
+.scheme-manager__surface--services .scheme-table-wrap {overflow-x:auto;border-radius:inherit}
+.scheme-table--services {width:100%;min-width:620px;table-layout:fixed;border-collapse:separate;border-spacing:0}
+.scheme-table--services th:nth-child(1),.scheme-table--services td:nth-child(1) {width:46%;text-align:left}
+.scheme-table--services th:nth-child(2),.scheme-table--services td:nth-child(2) {width:27%;text-align:center}
+.scheme-table--services th:nth-child(3),.scheme-table--services td:nth-child(3) {width:27%;text-align:center}
+.scheme-table--services th {padding:15px 24px;white-space:nowrap}
+.scheme-table--services th:nth-child(1),.scheme-table--services td:nth-child(1) {padding-inline-start:clamp(95px, 10vw, 105px)}
+.scheme-table--services td {padding:16px 24px;vertical-align:middle}
+.scheme-table--services td:nth-child(1) {font-size:.9375rem;font-weight:750;letter-spacing:-.01em;color:var(--scheme-text)}
+.scheme-table--services td:nth-child(2) .scheme-availability {justify-items:center}
+.scheme-table--services td:nth-child(3) .scheme-button {min-width:124px}
+.scheme-table--services tbody tr {height:72px}
+.scheme-table--services tbody tr:last-child td {border-bottom:0}
+.scheme-table--services thead th:first-child {border-top-left-radius:15px}
+.scheme-table--services thead th:last-child {border-top-right-radius:15px}
 .scheme-table :is(th,td) {padding:10px 14px}
 .scheme-table-wrap:focus-visible {outline:2px solid var(--payteam-focus);outline-offset:2px}
 @media(max-width:650px) {
