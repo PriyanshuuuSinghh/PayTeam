@@ -75,3 +75,44 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
   const replay = await (await fetch(base + "/payout-attempts/funding-choice-fixture", { headers })).json();
   assert.equal(replay.data.payoutId, "7");
 });
+
+test("funded payout receipts are readable only by their customer owner without payout execution", async t => {
+  t.mock.method(authService, "getCurrentUser", async subject => ({
+    role_id: subject === "1" ? 1 : 2,
+  }));
+  const lookups = [];
+  const repository = {
+    async findPayoutForUser(input) {
+      lookups.push(input);
+      if (input.userId !== "2" || input.payoutId !== "7") return null;
+      return { id: "7", request_id: "funded-request", amount_paise: "8500",
+        total_debit_paise: "10000", currency: "INR", status: "PENDING", reconciliation_required: 0 };
+    },
+  };
+  const app = express();
+  app.use("/api/dmt", createDmtCustomerRouter({ repository, payoutProvider: null,
+    developmentPayoutService: null }));
+  app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}/api/dmt/payouts/`;
+  const read = (id, subject) => fetch(base + id, subject === undefined ? {} : {
+    headers: { Authorization: `Bearer ${jwt.sign({ ver: 0 }, getAuthConfig().secret, {
+      subject, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m",
+    })}` },
+  });
+
+  assert.equal((await read("7")).status, 401);
+  assert.equal((await read("7", "1")).status, 403);
+  assert.equal((await read("invalid", "2")).status, 400);
+  assert.equal((await read("7", "3")).status, 404);
+  const receipt = await read("7", "2");
+  assert.equal(receipt.status, 200);
+  assert.equal(receipt.headers.get("cache-control"), "no-store");
+  assert.deepEqual((await receipt.json()).data, {
+    payoutId: "7", request_id: "funded-request", amount: "85.00", totalDebit: "100.00",
+    currency: "INR", status: "PENDING", reconciliation_required: false, replayed: false,
+  });
+  assert.deepEqual(lookups, [{ userId: "3", payoutId: "7" }, { userId: "2", payoutId: "7" }]);
+});

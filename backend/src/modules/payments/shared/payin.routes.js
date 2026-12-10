@@ -10,6 +10,7 @@ import { createPayinService } from "../payin.service.js";
 import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 import { getPayinGateway, gatewayCodes } from "../payinGateways.js";
 import { createCustomerDashboardReader } from "./customerDashboard.js";
+import { parseHistoryOffset } from "./transactionHistory.js";
 import { SETTLEMENT_TYPES } from "../shared/checkoutPolicy.js";
 
 // Shared Redis, not an in-memory limiter: multiple app instances must observe
@@ -51,6 +52,11 @@ function createSilverPg5Router({
 
   router.get("/customer/activity", asyncHandler(async (req, res) => {
     const data = await service.activity({ userId: req.user.id, kind: req.query.kind, before: req.query.before });
+    res.status(200).json(new ApiResponse(200, data));
+  }));
+
+  router.get("/customer/activity/payouts", asyncHandler(async (req, res) => {
+    const data = await service.payoutActivity({ userId: req.user.id, offset: parseHistoryOffset(req.query.offset) });
     res.status(200).json(new ApiResponse(200, data));
   }));
 

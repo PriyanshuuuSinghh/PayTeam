@@ -81,6 +81,7 @@ export function createDmtCustomerRouter({
   router.post("/payout-preview/review", send(controller.reviewPayout));
   router.post("/payout-quotes", send(controller.issuePayoutQuote));
   router.post("/payout-pay", send(controller.payPayout));
+  router.get("/payouts/:payoutId", send(controller.readPayout));
   router.get("/dev-payouts/:payoutId", send(controller.readDevelopmentPayout));
   router.get(
     "/payout-attempts/:idempotencyKey",

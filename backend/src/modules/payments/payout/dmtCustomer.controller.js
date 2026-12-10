@@ -45,6 +45,7 @@ export function createDmtCustomerController({
     throw new TypeError("DMT customer controller dependencies are incomplete");
   }
 
+  const payoutService = createPayoutService({ repository });
   const payoutModes = payoutProvider
     ? dmtPreviewModes.filter((mode) => {
         try {
@@ -422,6 +423,10 @@ export function createDmtCustomerController({
       });
     },
 
+    readPayout(req, userId) {
+      return payoutService.getPayout({ userId, payoutId: req.params.payoutId });
+    },
+
     readDevelopmentPayout(req, userId) {
       if (!developmentPayoutService) {
         throw new ApiError(404, "Payout not found", [], "NOT_FOUND");
@@ -459,7 +464,7 @@ export function createDmtCustomerController({
       }
       return previous.developmentUnfunded
         ? previous
-        : createPayoutService({ repository }).getPayout({
+        : payoutService.getPayout({
             userId,
             payoutId: previous.id,
           });

@@ -15,6 +15,7 @@ test("PG5 routes require JWT, accept amount and settlement type, and use owner-s
   const service = {
     async preview(input) { calls.push(["preview", input]); return { pricingFingerprint: fingerprint }; },
     async overview(input) { calls.push(["overview", input]); return { balance: "0.00", transactions: [] }; },
+    async payoutActivity(input) { calls.push(["payout-activity", input]); return { items: [], nextOffset: null }; },
     async initiate(input) { calls.push(["initiate", input]); return { status: "PENDING", replayed: calls.filter(x => x[0] === "initiate").length > 1 }; },
     async getStatus(input) { calls.push(["get", input]); return { status: "PENDING" }; },
     async refresh(input) { calls.push(["refresh", input]); return { status: "SUCCESS" }; },
@@ -39,6 +40,9 @@ test("PG5 routes require JWT, accept amount and settlement type, and use owner-s
     assert.equal((await send("/add-money/preview", { amount: "100.00" })).status, 400);
     assert.equal((await send("/add-money/preview", { amount: "101.00", settlementType: "T_PLUS_1" })).status, 200);
     assert.equal((await fetch(`${base}/add-money/overview`, { headers })).status, 200);
+    assert.equal((await fetch(`${base}/customer/activity/payouts`)).status, 401);
+    assert.equal((await fetch(`${base}/customer/activity/payouts?offset[]=2`, { headers })).status, 400);
+    assert.equal((await fetch(`${base}/customer/activity/payouts?offset=20`, { headers })).status, 200);
     const created = await send("/add-money", { amount: "101.00", settlementType: "T_PLUS_1", pricingFingerprint: fingerprint });
     assert.equal(created.status, 201); assert.equal(created.headers.get("cache-control"), "no-store");
     assert.equal((await created.json()).data.status, "PENDING");
@@ -50,6 +54,7 @@ test("PG5 routes require JWT, accept amount and settlement type, and use owner-s
     assert.deepEqual(calls, [
       ["preview", { userId: "52", amount: "101.00", settlementType: "T_PLUS_1" }],
       ["overview", { userId: "52" }],
+      ["payout-activity", { userId: "52", offset: 20 }],
       ["initiate", { userId: "52", amount: "101.00", settlementType: "T_PLUS_1", idempotencyKey: "test-pg5-key", pricingFingerprint: fingerprint }],
       ["initiate", { userId: "52", amount: "101.00", settlementType: "T_PLUS_1", idempotencyKey: "test-pg5-key", pricingFingerprint: fingerprint }],
       ["get", { userId: "52", requestId: "pg5-order-1" }],
