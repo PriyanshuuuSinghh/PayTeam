@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, ChevronLeft, LogOut, Menu, Moon, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { isCustomerKycPath } from "../../features/kyc/utils/kycAccess";
@@ -15,28 +15,6 @@ import { selectWorkspacePreset } from "../common/velarisRenderer";
 import "@fontsource-variable/manrope";
 import "./workspace.css";
 import "./workspace-pages.css";
-
-function MenuToggleIcon({ open }) {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 32 32"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      className={`size-[18px] shrink-0 transition-transform duration-[600ms] ease-out ${open ? "-rotate-45" : ""}`}
-    >
-      <path
-        d="M27 10 13 10C10.8 10 9 8.2 9 6 9 3.5 10.8 2 13 2 15.2 2 17 3.8 17 6L17 26C17 28.2 18.8 30 21 30 23.2 30 25 28.2 25 26 25 23.8 23.2 22 21 22L7 22"
-        className="transition-all duration-[600ms] ease-out"
-        style={{ strokeDasharray: open ? "20 300" : "12 63", strokeDashoffset: open ? "-32.42px" : "0" }}
-      />
-      <path d="M7 16 27 16" />
-    </svg>
-  );
-}
 
 function WorkspaceDialog({ title, close, drawer, children }) {
   const ref = useRef(null);
@@ -217,7 +195,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
     }
 
     const visibleLinks = customerKycApproved ? links.filter(link => link.to !== "/kyc") : links;
-    return <nav aria-label="Customer navigation">{visibleLinks.map(({ label, to, icon }) => {
+    return <nav id={drawer ? undefined : "customer-sidebar-navigation"} aria-label="Customer navigation">{visibleLinks.map(({ label, to, icon }) => {
       const [path, hash] = to.split("#");
       const active = hash ? overview && (location.hash === "#" + hash || (hash === "services" && location.hash.startsWith("#service-")))
         : location.pathname === path.split("?")[0] && !location.hash || label === "KYC" && location.pathname.startsWith("/user/kyc");
@@ -237,9 +215,17 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   const compactClass = collapsed ? " gw-compact" : "";
   const workspace = <>
       {!customerKycPage && <aside className="gw-sidebar">
-        {nav(false)}
-        {admin ? <div className="gw-admin-sidebar-footer">{adminSignOut}</div> :
-          <button className="gw-collapse" aria-label={collapseLabel} aria-expanded={!collapsed} onClick={event => {
+        {admin && <div className="gw-admin-sidebar-top">
+          {brand}
+          <button type="button" className="gw-chip gw-admin-collapse" aria-label={collapseLabel} title={collapseLabel}
+            aria-expanded={!collapsed} aria-controls="admin-sidebar-navigation" onClick={() => setCollapsed(value => !value)}>
+            {collapsed ? <PanelLeftOpen size={18} aria-hidden="true"/> : <PanelLeftClose size={18} aria-hidden="true"/>}
+          </button>
+        </div>}
+        {!admin && <div className="gw-customer-sidebar-top">
+          {brand}
+          <button type="button" className="gw-chip gw-customer-collapse" aria-label={collapseLabel} title={collapseLabel}
+            aria-expanded={!collapsed} aria-controls="customer-sidebar-navigation" onClick={event => {
             // Snapshot the two affected regions, not the whole viewport. The grid
             // changes width once; the browser animates the captured surfaces.
             const frame = event.currentTarget.closest(".gw-frame");
@@ -264,8 +250,11 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
               toggle();
             }
           }}>
-            {collapsed ? <PanelLeftOpen size={17}/> : <ChevronLeft size={17}/>}<span className="gw-nav-label">Collapse</span>
-          </button>}
+            {collapsed ? <PanelLeftOpen size={18} aria-hidden="true"/> : <PanelLeftClose size={18} aria-hidden="true"/>}
+          </button>
+        </div>}
+        {nav(false)}
+        {admin && <div className="gw-admin-sidebar-footer">{adminSignOut}</div>}
       </aside>}
       {customerKycPage ? <header className="gw-header gw-kyc-branding" aria-label="Verification workspace">
         <div className="gw-brand">{brandContent}</div>
@@ -275,25 +264,24 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
             <LogOut size={18} aria-hidden="true"/><span>Sign Out</span>
           </button>
         </div>
-      </header> : <header className="gw-header">
-        {admin ? <div className="gw-admin-header-brand">
-          {brand}
-          <button type="button" className="gw-chip gw-admin-collapse" aria-label={collapseLabel} title={collapseLabel}
-            aria-expanded={!collapsed} aria-controls="admin-sidebar-navigation" onClick={() => setCollapsed(value => !value)}>
-            <MenuToggleIcon open={!collapsed} />
-          </button>
-        </div> : <>
-          <button className="gw-round gw-menu" aria-label="Open navigation" onClick={() => setDialog("nav")}><Menu/></button>
-          {brand}
-        </>}
-        <button type="button" className="gw-search" aria-label={"Search workspace. " + searchHint} onClick={openSearch}>
-          <i className="gw-orb"/>
-          <span>{searchHint}</span>
-          <Search size={21}/>
+      </header> : admin ? <header className="gw-admin-tools" aria-label="Workspace utilities">
+        <button type="button" className="gw-round gw-menu" aria-label="Open navigation" onClick={() => setDialog("nav")}><Menu/></button>
+        {brand}
+        <button type="button" className="gw-search" aria-label={"Search workspace. " + searchHint} aria-keyshortcuts="Control+K Meta+K" onClick={openSearch}>
+          <Search size={20} aria-hidden="true"/>
+          <span>Search workspace...</span>
+          <kbd aria-hidden="true">Ctrl + K</kbd>
         </button>
-        <div className="gw-actions">{themeToggle}
-        {admin ? <Link className="gw-round" to="/admin/profile" aria-label="My profile" title="My profile"><UserRound/></Link>
-          : <CustomerAccountMenu name={user?.name} theme={theme} onSignOut={logout}/>}</div>
+        <Link className="gw-round gw-admin-profile" to="/admin/profile" aria-label="My profile" title="My profile"><UserRound/></Link>
+      </header> : <header className="gw-customer-tools" aria-label="Workspace utilities">
+        <button type="button" className="gw-round gw-menu" aria-label="Open navigation" onClick={() => setDialog("nav")}><Menu/></button>
+        {brand}
+        <button type="button" className="gw-search" aria-label={"Search workspace. " + searchHint} aria-keyshortcuts="Control+K Meta+K" onClick={openSearch}>
+          <Search size={20} aria-hidden="true"/>
+          <span>Search workspace...</span>
+          <kbd aria-hidden="true">Ctrl + K</kbd>
+        </button>
+        <CustomerAccountMenu name={user?.name} theme={theme} onToggleTheme={toggleTheme} onSignOut={logout}/>
       </header>}
       <main className="gw-main" id="workspace-main" ref={mainRef}>
         {admin ? <div className={overview ? "gw-overview" : "gw-internal"}>
@@ -302,6 +290,12 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
             <span className="gw-page-back__icon" aria-hidden="true"><ArrowLeft size={16}/></span>
           </Link>}
           {children}
+          {adminPath === "/admin/profile" && <section className="gw-panel gw-admin-appearance" aria-label="Appearance">
+            <div><h2>Appearance</h2><p>Current theme: {theme === "dark" ? "Dark" : "Light"}</p></div>
+            <button type="button" className="gw-chip" onClick={toggleTheme}>
+              {theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            </button>
+          </section>}
         </div> :
         <AnimatePresence mode="wait" initial={false}>
         <motion.div key={location.pathname} className={overview ? "gw-overview" : "gw-internal"}
@@ -321,7 +315,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
           </Link>)}{children}</motion.div></AnimatePresence>}
       </main>
   </>;
-  return <MotionConfig reducedMotion="user"><div className={(admin ? "gw gw-admin-shell" + compactClass : customerKycPage ? "gw gw-kyc-shell" : "gw") + " pt-live-gradient-host"} data-theme={theme}>
+  return <MotionConfig reducedMotion="user"><div className={(admin ? "gw gw-admin-shell gw-admin-floating" + compactClass : customerKycPage ? "gw gw-kyc-shell" : "gw gw-customer-floating") + " pt-live-gradient-host"} data-theme={theme}>
     <Velaris preset={selectWorkspacePreset(location.pathname, { admin, kyc: customerKycPage })} theme={theme} />
     {admin ? workspace : <div className={(customerKycPage ? "gw-frame gw-kyc-frame" : "gw-frame" + compactClass)}>{workspace}</div>}
     {!customerKycPage && <AnimatePresence>{dialog === "nav" && <WorkspaceDialog key="nav" title="Navigation" drawer close={() => setDialog("")}>
