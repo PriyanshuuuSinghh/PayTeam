@@ -1,7 +1,7 @@
 import { KeyRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import PasswordUpdateForm from "../../myapp/auth/components/PasswordUpdateForm";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../myapp/auth/useAuth.js";
 
 export default function UserSettings() {
   const { isAdmin } = useAuth();

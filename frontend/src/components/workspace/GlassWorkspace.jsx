@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../myapp/auth/useAuth.js";
 import { useTheme } from "../../context/ThemeContext";
 import { isCustomerKycPath } from "../../myapp/kyc/utils/kycAccess";
 import { adminNavigationGroups } from "../../myapp/admin/adminNavigation";

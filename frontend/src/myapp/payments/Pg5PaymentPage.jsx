@@ -1,7 +1,7 @@
 import { getSessionTag } from "../../api/sessionState";
 import { Component, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../myapp/auth/useAuth.js";
 import { getPaymentOverview, getPaymentGateways, previewPayment, initiatePayment, getPayment, verifyPayment } from "./pg5Api";
 import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./pg5AmountOptions";
 import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceDocument, gatewayName } from "./pg5Invoice";

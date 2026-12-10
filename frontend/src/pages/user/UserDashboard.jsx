@@ -1,5 +1,5 @@
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../myapp/auth/useAuth.js";
 import React, { useEffect, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";

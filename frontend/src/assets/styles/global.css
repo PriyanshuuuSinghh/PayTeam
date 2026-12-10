@@ -195,12 +195,21 @@
   * {
     @apply border-border outline-ring/50;
     }
-  body {
-    @apply text-foreground;
-    background: var(--payteam-canvas);
-    }
   html {
     @apply font-sans;
-    }
+    min-height: 100%;
+    background-color: var(--payteam-page);
+  }
+
+  body {
+    @apply text-foreground;
+    min-height: 100vh;
+    background: var(--payteam-canvas);
+    background-repeat: no-repeat;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
 }
 

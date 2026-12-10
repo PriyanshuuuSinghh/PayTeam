@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../myapp/auth/useAuth.js";
 import RouteSkeleton from "./RouteSkeleton";
 import { canOpenCustomerDashboard, isCustomerKycPath } from "../myapp/kyc/utils/kycAccess";
 

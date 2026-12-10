@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Clock, Gift, Wallet, RefreshCw, ChevronLeft, ChevronRight, IndianRupee, History } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../myapp/auth/useAuth.js";
 import { useDashboardMetric } from "../../hooks/useDashboardMetric";
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
 import { getDashboardOverview, getCustomerActivity } from "./pg5Api";

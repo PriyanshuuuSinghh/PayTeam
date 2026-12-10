@@ -5,7 +5,7 @@ import { User, Mail, Phone, Store, MapPin, ShieldCheck, Building, KeyRound, Penc
 import { getCurrentUser } from "../../myapp/auth/authApi.js";
 import { fetchBackendUserById } from "../../myapp/admin/services/adminApi";
 import { getRoleMeta, isAdminRole } from "../../constants/roles";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../myapp/auth/useAuth.js";
 import PasswordUpdateForm from "../../myapp/auth/components/PasswordUpdateForm";
 import AdminAccountOtpDialog from "../../myapp/admin/components/AdminAccountOtpDialog";
 import { Button } from "../../components/ui/button";

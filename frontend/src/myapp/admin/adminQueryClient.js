@@ -2,7 +2,14 @@ import { QueryClient } from "@tanstack/react-query";
 
 export function createAdminQueryClient({ maxInactive = 75 } = {}) {
   const client = new QueryClient({ defaultOptions: {
-    queries: { staleTime: 30_000, gcTime: 120_000, retry: false, networkMode: "always", refetchOnReconnect: true },
+    queries: {
+      staleTime: 30_000,
+      gcTime: 120_000,
+      retry: false,
+      networkMode: "always",
+      refetchOnReconnect: true,
+      refetchOnWindowFocus: false,
+    },
     mutations: { retry: false },
   } });
   const cache = client.getQueryCache();

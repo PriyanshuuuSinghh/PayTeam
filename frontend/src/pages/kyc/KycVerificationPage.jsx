@@ -15,7 +15,7 @@ import {
 import { toast } from "sonner";
 import { parseApiError } from "../../utils/errorHandler";
 import { isAdminRole } from "../../constants/roles";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../myapp/auth/useAuth.js";
 import { getCurrentUser } from "../../myapp/auth/authApi.js";
 import api from "../../api/axios";
 

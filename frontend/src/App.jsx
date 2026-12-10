@@ -1,5 +1,5 @@
-import { useLayoutEffect, useState } from "react";
-import { AuthProvider } from "./context/AuthContext";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { startSession } from "./myapp/auth/session.js";
 import { ThemeContext } from "./context/ThemeContext";
 import AppRoutes from "./routes/AppRoutes";
 
@@ -15,6 +15,8 @@ function savedTheme() {
 
 function App() {
   const [theme, setTheme] = useState(savedTheme);
+
+  useEffect(startSession, []);
 
   useLayoutEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
@@ -32,9 +34,7 @@ function App() {
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <AppRoutes />
     </ThemeContext.Provider>
   );
 }

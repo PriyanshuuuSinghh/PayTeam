@@ -1,6 +1,6 @@
 import { Outlet, useLocation } from "react-router-dom";
 import GlassWorkspace from "../components/workspace/GlassWorkspace";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../myapp/auth/useAuth.js";
 import { getKycStatus } from "../myapp/kyc/kycApi.js";
 import { interpretKycStatus } from "../myapp/kyc/utils/kycFlow";
 import { isCustomerKycPath } from "../myapp/kyc/utils/kycAccess";

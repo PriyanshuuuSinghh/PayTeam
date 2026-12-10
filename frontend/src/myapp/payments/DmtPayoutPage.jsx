@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../myapp/auth/useAuth.js";
 import { archiveUnknownBank, decideVerification, lookupRecipient, payDmtPayout, previewDmtPayout, quoteDmtPayout, quoteVerificationFee, readDmtPayoutAttempt, readRecipient, readVerifiedBankDestination, recordVerification, registerRecipient, reviewDmtPayout, saveBank } from "./dmtApi";
 import { dmtInvoicePath } from "./dmtInvoice";
 import { bankRowAction, dmtBankRows, dmtBankSaveError, dmtError, dmtReviewCharges, dmtStatusBadge, formatDmtPaise, payoutSubmissionBlock, verificationOffer, verificationStatus } from "./dmtJourney";

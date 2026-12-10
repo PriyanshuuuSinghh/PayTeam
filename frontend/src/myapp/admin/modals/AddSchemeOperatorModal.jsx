@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import FormDialog from "../../../components/workspace/FormDialog";
 import { schemeManagerError, writeSchemeManager } from "../services/schemeManagerApi";
 
@@ -9,16 +8,13 @@ export default function AddSchemeOperatorModal({ path, uuid, onPendingChange, cl
   const [name, setName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const { mutateAsync } = useMutation({
-    networkMode: "always",
-    mutationFn: async operatorName => {
-      const result = await writeSchemeManager("POST", `${path}/operators`, { name: operatorName });
-      if (result?.uuid !== uuid || !result.operatorId || typeof result.added !== "boolean") {
-        throw new Error("The result could not be confirmed.");
-      }
-      return result;
-    },
-  });
+  async function addOperator(operatorName) {
+    const result = await writeSchemeManager("POST", `${path}/operators`, { name: operatorName });
+    if (result?.uuid !== uuid || !result.operatorId || typeof result.added !== "boolean") {
+      throw new Error("The result could not be confirmed.");
+    }
+    return result;
+  }
 
   async function submit(event) {
     event.preventDefault();
@@ -28,7 +24,7 @@ export default function AddSchemeOperatorModal({ path, uuid, onPendingChange, cl
     setBusy(true);
     setError("");
     try {
-      const result = await mutateAsync(name);
+      const result = await addOperator(name);
       await onAdded(result);
     } catch (failure) {
       const status = failure.response?.status;

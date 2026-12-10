@@ -9,7 +9,11 @@ export function useAdminMetric(name, load, intervalMs, { params, refreshVersion 
     queryKey: key,
     queryFn: ({ signal }) => load(signal, params),
     staleTime: intervalMs,
-    refetchInterval: intervalMs,
+    // Health and active review queues need live updates; historical metrics do not.
+    refetchInterval: ["platform-health", "kyc-queue", "kyc-review-summary"].includes(name)
+      ? intervalMs
+      : false,
+    refetchOnWindowFocus: false,
   });
   useEffect(() => {
     if (seen.current === refreshVersion) return;
