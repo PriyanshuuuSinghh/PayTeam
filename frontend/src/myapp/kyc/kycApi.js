@@ -1,4 +1,4 @@
-import api from "./axios";
+import api from "../../api/axios";
 
 // Status
 export const getKycStatus = async (signal, { includeSubmission = false } = {}) => {

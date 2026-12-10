@@ -1,5 +1,5 @@
 import api from "../../../api/axios";
-import { getCurrentUser } from "../../../api/auth.api";
+import { getCurrentUser } from "../../auth/authApi.js";
 import { isAdminRole } from "../../../constants/roles";
 
 /**

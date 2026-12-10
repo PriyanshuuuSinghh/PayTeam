@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import Velaris from "../../components/common/Velaris";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
-import { forgotPassword, resetPassword } from "../../api/auth.api";
+import { forgotPassword, resetPassword } from "../../myapp/auth/authApi.js";
 
 const SLIDES = [
   "/slide-utility-pay.jpg",

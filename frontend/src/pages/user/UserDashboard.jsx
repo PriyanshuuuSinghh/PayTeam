@@ -7,9 +7,9 @@ import { Wallet, Plus, ArrowDownUp, IndianRupee, Gift, ChartNoAxesColumnIncreasi
 import { services } from "../../components/workspace/catalog";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
-import { resolveAddMoneyAvailability } from "../../features/payments/addMoneyAvailability";
-import { getDashboardOverview } from "../../features/payments/pg5Api";
-import { mapDashboardOverview } from "../../features/payments/dashboardOverview";
+import { resolveAddMoneyAvailability } from "../../myapp/payments/addMoneyAvailability";
+import { getDashboardOverview } from "../../myapp/payments/pg5Api";
+import { mapDashboardOverview } from "../../myapp/payments/dashboardOverview";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
 const quickServices = ["Mobile recharge", "DTH", "Electricity", "Water", "Broadband", "BBPS"].map(name => services.find(service => service.name === name));
@@ -128,7 +128,15 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
     <KycNotice kyc={kyc} retryKyc={retryKyc} />
     {refresh && <div className="flex flex-wrap items-center justify-end gap-2 text-xs" role="status">
       <span>{refresh.failed ? (refresh.updatedAt ? "Refresh failed — showing last confirmed data" : "Dashboard data unavailable") : refresh.updatedAt ? "Last confirmed " + new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", second: "2-digit" }).format(new Date(refresh.updatedAt)) + " IST" : "Loading dashboard data…"}</span>
-      {refresh.failed && <button type="button" className="ptg-pill" onClick={refresh.retry}><RefreshCw aria-hidden="true" /> Retry</button>}
+      <button
+        type="button"
+        className="ptg-pill"
+        onClick={refresh.retry}
+        disabled={refresh.loading}
+      >
+        <RefreshCw aria-hidden="true" />
+        {refresh.failed ? "Retry" : "Refresh"}
+      </button>
     </div>}
     <div className="ptg-metrics">
       <Panel reduced={reduced} order={0} className="ptg-wallet" id="wallet" tabIndex={-1}>
@@ -168,67 +176,81 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
   </div>;
 }
 
-// PayTeam session-only dashboard snapshot. Display-only; never grants access.
-let lastDashboardSnapshot = null;
-function readDashboardSnapshot(sessionTag) {
-  if (!sessionTag || sessionTag !== getSessionTag() || lastDashboardSnapshot?.sessionTag !== sessionTag ||
-      lastDashboardSnapshot.revision !== getSessionRevision() || Date.now() - lastDashboardSnapshot.updatedAt > 30000) {
-    lastDashboardSnapshot = null;
-  }
-  return lastDashboardSnapshot;
-}
 export default function UserDashboard() {
   const result = useOutletContext();
   const status = result.failed || result.stale ? "error" : result.loading ? "loading" : result.data?.view === "approved" ? "approved" : result.data?.status || "error";
   const kyc = { status };
   const navigate = useNavigate();
   const { sessionTag } = useAuth();
-  const [snapshot, setSnapshot] = useState(() => readDashboardSnapshot(sessionTag));
+  const [snapshot, setSnapshot] = useState(null);
   const [refreshRequest, setRefreshRequest] = useState(0);
   const [action, setAction] = useState(null);
   const currentSnapshot = status === "approved" && sessionTag && sessionTag === getSessionTag() && snapshot?.sessionTag === sessionTag && snapshot.revision === getSessionRevision() ? snapshot : null;
   const financials = currentSnapshot?.financials ?? unavailableFinancials;
-  const refresh = status === "approved" ? { failed: currentSnapshot?.failed ?? false, updatedAt: currentSnapshot?.updatedAt, retry: () => setRefreshRequest(v => v + 1) } : null;
+  const refresh = status === "approved" ? {
+    failed: currentSnapshot?.failed ?? false,
+    updatedAt: currentSnapshot?.updatedAt,
+    loading: !currentSnapshot || Boolean(currentSnapshot.loading),
+    retry: () => setRefreshRequest((value) => value + 1),
+  } : null;
+
   useEffect(() => {
     if (status !== "approved" || !sessionTag) return;
+
     const controller = new AbortController();
     const revision = getSessionRevision();
-    let timer, inFlight = false;
-    const active = () => !controller.signal.aborted && getSessionTag() === sessionTag && getSessionRevision() === revision;
-    const schedule = () => {
-      clearTimeout(timer);
-      if (active() && !document.hidden) timer = setTimeout(load, 15000);
-    };
-    async function load() {
-      clearTimeout(timer);
-      if (!active() || document.hidden || inFlight) return;
-      inFlight = true;
+    const active = () => (
+      !controller.signal.aborted &&
+      getSessionTag() === sessionTag &&
+      getSessionRevision() === revision
+    );
+
+    const previousForSession = (previous) => (
+      previous?.sessionTag === sessionTag && previous.revision === revision
+        ? previous
+        : {}
+    );
+
+    setSnapshot((previous) => ({
+      ...previousForSession(previous),
+      sessionTag,
+      revision,
+      loading: true,
+      failed: false,
+    }));
+
+    async function loadDashboard() {
       try {
-        const data = mapDashboardOverview(await getDashboardOverview(controller.signal));
+        const response = await getDashboardOverview(controller.signal);
+        const financials = mapDashboardOverview(response);
+
         if (active()) {
-          const next = { sessionTag, revision, financials: data, updatedAt: Date.now(), failed: false };
-          lastDashboardSnapshot = next;
-          setSnapshot(next);
+          setSnapshot({
+            sessionTag,
+            revision,
+            financials,
+            updatedAt: Date.now(),
+            loading: false,
+            failed: false,
+          });
         }
       } catch {
-        if (active()) setSnapshot(previous => ({ ...(previous?.sessionTag === sessionTag && previous.revision === revision ? previous : {}), sessionTag, revision, failed: true }));
-      } finally {
-        inFlight = false;
-        schedule();
+        if (active()) {
+          setSnapshot((previous) => ({
+            ...previousForSession(previous),
+            sessionTag,
+            revision,
+            loading: false,
+            failed: true,
+          }));
+        }
       }
     }
-    const onVisible = () => { clearTimeout(timer); if (!document.hidden) void load(); };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("focus", onVisible);
-    window.addEventListener("pageshow", onVisible);
-    void load();
-    return () => {
-      controller.abort(); clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("focus", onVisible);
-      window.removeEventListener("pageshow", onVisible);
-    };
+
+    void loadDashboard();
+    return () => controller.abort();
   }, [status, sessionTag, refreshRequest]);
+
   const location = useLocation();
   useEffect(() => {
     // The shared workspace search also contains services outside the six tiles.

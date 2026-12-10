@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ShieldCheck, ArrowUpRight, RefreshCw, CheckCircle2 } from "lucide-react";
 import { KycDisclosure, KycUnavailable } from "./KycDisclosure";
-import { getVerifiedAadhaarDetails } from "../../../api/kyc.api";
+import { getVerifiedAadhaarDetails } from "../kycApi.js";
 
 // Mounted only after backend-confirmed verification. DOB and address stay in
 // component memory and are discarded when leaving this step.

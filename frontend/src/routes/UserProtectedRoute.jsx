@@ -1,7 +1,7 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import RouteSkeleton from "./RouteSkeleton";
-import { canOpenCustomerDashboard, isCustomerKycPath } from "../features/kyc/utils/kycAccess";
+import { canOpenCustomerDashboard, isCustomerKycPath } from "../myapp/kyc/utils/kycAccess";
 
 export function UserProtectedRoute({ requireKyc = true }) {
   const location = useLocation();

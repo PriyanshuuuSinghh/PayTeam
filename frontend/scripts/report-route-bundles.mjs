@@ -56,11 +56,11 @@ const routes = {
   "/login": ["src/pages/auth/LoginPage.jsx"],
   "/register": ["src/pages/auth/RegisterPage.jsx"],
   "/forgot-password": ["src/pages/auth/ForgotPasswordPage.jsx"],
-  "/user/dashboard": ["src/layouts/UserLayout.jsx", "src/pages/user/UserDashboard.jsx"],
-  "/kyc": ["src/layouts/UserLayout.jsx", "src/pages/user/UserKyc.jsx"],
-  "/user/profile": ["src/layouts/UserLayout.jsx", "src/pages/user/UserProfile.jsx"],
-  "/user/settings": ["src/layouts/UserLayout.jsx", "src/pages/user/UserSettings.jsx"],
-  "/admin/dashboard": ["src/layouts/AdminLayout.jsx"],
+  "/user/dashboard": ["src/layout/UserLayout.jsx", "src/pages/user/UserDashboard.jsx"],
+  "/kyc": ["src/layout/UserLayout.jsx", "src/pages/user/UserKyc.jsx"],
+  "/user/profile": ["src/layout/UserLayout.jsx", "src/pages/user/UserProfile.jsx"],
+  "/user/settings": ["src/layout/UserLayout.jsx", "src/pages/user/UserSettings.jsx"],
+  "/admin/dashboard": ["src/layout/AdminLayout.jsx"],
 };
 
 function report() {

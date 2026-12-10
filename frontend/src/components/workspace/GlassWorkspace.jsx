@@ -5,11 +5,11 @@ import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/
 import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, UserRound, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
-import { isCustomerKycPath } from "../../features/kyc/utils/kycAccess";
-import { adminNavigationGroups } from "../../features/admin/adminNavigation";
-import { preloadAdminPage } from "../../features/admin/adminPageLoaders";
+import { isCustomerKycPath } from "../../myapp/kyc/utils/kycAccess";
+import { adminNavigationGroups } from "../../myapp/admin/adminNavigation";
+import { preloadAdminPage } from "../../myapp/admin/adminPageLoaders";
 import { services, workspaceLinks } from "./catalog";
-import { customerReportPages } from "../../features/reports/reportPages";
+import { customerReportPages } from "../../myapp/reports/reportPages";
 import CustomerAccountMenu from "./CustomerAccountMenu";
 import Velaris from "../common/Velaris";
 import { selectWorkspacePreset } from "../common/velarisRenderer";

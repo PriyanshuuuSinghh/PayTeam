@@ -5,7 +5,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { UserRound, Mail, Smartphone, LockKeyhole, ShieldCheck } from "lucide-react";
-import { registerCustomer } from "../../api/auth.api";
+import { registerCustomer } from "../../myapp/auth/authApi.js";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
 import { AuthShell, AuthHeading, AuthField, AuthButton } from "./AuthShell";

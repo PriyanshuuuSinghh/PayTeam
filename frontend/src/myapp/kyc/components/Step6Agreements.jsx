@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getAgreementDetails } from "../../../api/kyc.api";
+import { getAgreementDetails } from "../kycApi.js";
 import { parseApiError } from "../../../utils/errorHandler";
 import { KycUnavailable } from "./KycDisclosure";
 export function Step6Agreements({ enabled, isStepCompleted, formData, onChange, onNext, isSavingStep }) {

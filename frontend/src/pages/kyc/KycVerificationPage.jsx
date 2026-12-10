@@ -16,21 +16,21 @@ import { toast } from "sonner";
 import { parseApiError } from "../../utils/errorHandler";
 import { isAdminRole } from "../../constants/roles";
 import { useAuth } from "../../context/AuthContext";
-import { getCurrentUser } from "../../api/auth.api";
+import { getCurrentUser } from "../../myapp/auth/authApi.js";
 import api from "../../api/axios";
 
 // Reusable White-Theme Components
-import KycStepper from "../../features/kyc/components/KycStepper";
-import Step1BasicDetails from "../../features/kyc/components/Step1BasicDetails";
-import Step2AadhaarAuth from "../../features/kyc/components/Step2AadhaarAuth";
-import Step1OtpVerification from "../../features/kyc/components/Step1OtpVerification";
-import Step3PanVerification from "../../features/kyc/components/Step3PanVerification";
-import Step4BankDetails from "../../features/kyc/components/Step4BankDetails";
-import Step7ReviewSubmit from "../../features/kyc/components/Step7ReviewSubmit";
-import KycSuccessView from "../../features/kyc/components/KycSuccessView";
-import KycRejectedView from "../../features/kyc/components/KycRejectedView";
-import { interpretKycStatus, currentMediaState } from "../../features/kyc/utils/kycFlow";
-import { createAadhaarPollingPolicy } from "../../features/kyc/utils/aadhaarPolling";
+import KycStepper from "../../myapp/kyc/components/KycStepper";
+import Step1BasicDetails from "../../myapp/kyc/components/Step1BasicDetails";
+import Step2AadhaarAuth from "../../myapp/kyc/components/Step2AadhaarAuth";
+import Step1OtpVerification from "../../myapp/kyc/components/Step1OtpVerification";
+import Step3PanVerification from "../../myapp/kyc/components/Step3PanVerification";
+import Step4BankDetails from "../../myapp/kyc/components/Step4BankDetails";
+import Step7ReviewSubmit from "../../myapp/kyc/components/Step7ReviewSubmit";
+import KycSuccessView from "../../myapp/kyc/components/KycSuccessView";
+import KycRejectedView from "../../myapp/kyc/components/KycRejectedView";
+import { interpretKycStatus, currentMediaState } from "../../myapp/kyc/utils/kycFlow";
+import { createAadhaarPollingPolicy } from "../../myapp/kyc/utils/aadhaarPolling";
 
 // KYC Backend API Services
 import {
@@ -50,11 +50,11 @@ import {
   uploadKycMedia,
   acceptAgreement,
   submitKycApplication,
-} from "../../api/kyc.api";
+} from "../../myapp/kyc/kycApi.js";
 
 // Defer the media and agreement forms until their server-confirmed step is opened.
-const Step5MediaUploads = lazy(() => import("../../features/kyc/components/Step5MediaUploads"));
-const Step6Agreements = lazy(() => import("../../features/kyc/components/Step6Agreements"));
+const Step5MediaUploads = lazy(() => import("../../myapp/kyc/components/Step5MediaUploads"));
+const Step6Agreements = lazy(() => import("../../myapp/kyc/components/Step6Agreements"));
 
 function KycStepLoading() {
   return (

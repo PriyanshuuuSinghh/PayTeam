@@ -4,12 +4,14 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { Toaster } from "sonner";
 
 import App from "./App";
-import "./index.css";
+import "./assets/styles/global.css";
 
-const router = createBrowserRouter([{
-  path: "*",
-  element: <App />,
-}]);
+const router = createBrowserRouter([
+  {
+    path: "*",
+    element: <App />,
+  },
+]);
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

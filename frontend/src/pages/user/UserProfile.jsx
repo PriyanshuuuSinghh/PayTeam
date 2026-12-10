@@ -2,12 +2,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { User, Mail, Phone, Store, MapPin, ShieldCheck, Building, KeyRound, Pencil } from "lucide-react";
-import { getCurrentUser } from "../../api/auth.api";
-import { fetchBackendUserById } from "../../features/admin/services/adminApi";
+import { getCurrentUser } from "../../myapp/auth/authApi.js";
+import { fetchBackendUserById } from "../../myapp/admin/services/adminApi";
 import { getRoleMeta, isAdminRole } from "../../constants/roles";
 import { useAuth } from "../../context/AuthContext";
-import PasswordUpdateForm from "../../features/auth/components/PasswordUpdateForm";
-import AdminAccountOtpDialog from "../../features/admin/components/AdminAccountOtpDialog";
+import PasswordUpdateForm from "../../myapp/auth/components/PasswordUpdateForm";
+import AdminAccountOtpDialog from "../../myapp/admin/components/AdminAccountOtpDialog";
 import { Button } from "../../components/ui/button";
 import {
   Dialog,

@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
-import { getCurrentUser, logoutBrowser } from "../api/auth.api";
+import { getCurrentUser, logoutBrowser } from "../myapp/auth/authApi.js";
 import { clearLegacyBrowserData, getSessionRevision, getSessionTag, SESSION_SIGNAL, setSessionTag } from "../api/sessionState";
 import { isAdminRole, isNormalUserRole } from "../constants/roles";
 
@@ -20,6 +20,7 @@ export function AuthProvider({ children }) {
   const [state, setState] = useState({ status: "checking" });
   const verifying = useRef(null);
   const loggingOut = useRef(false);
+  const lastVerificationAt = useRef(0);
   const clearSession = useCallback((status = "anonymous") => {
     verifying.current = null;
     setSessionTag(null);
@@ -30,6 +31,7 @@ export function AuthProvider({ children }) {
     if (loggingOut.current) return Promise.resolve(null);
     if (verifying.current) return verifying.current;
     const revision = getSessionRevision();
+    lastVerificationAt.current = Date.now();
     const request = (async () => {
       try {
         const { data, session } = await getCurrentUser({ restoreSession: true });
@@ -89,33 +91,63 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     for (const storageName of ["localStorage", "sessionStorage"]) {
-      try { clearLegacyBrowserData(window[storageName]); } catch { /* Storage may be disabled. */ }
+      try {
+        clearLegacyBrowserData(window[storageName]);
+      } catch {
+        // Browser storage may be disabled.
+      }
     }
-    const recheck = () => { if (!document.hidden) void verifySession(); };
+    void verifySession();
+  }, [verifySession]);
+
+  useEffect(() => {
+    const recheck = () => {
+      if (document.hidden) return;
+      if (Date.now() - lastVerificationAt.current >= 60_000) {
+        void verifySession();
+      }
+    };
+
     const invalidate = () => {
       if (loggingOut.current) return;
       clearSession("checking");
       void verifySession();
     };
-    const storage = event => { if (event.key === SESSION_SIGNAL) invalidate(); };
-    void verifySession();
-    const timer = setInterval(recheck, 60_000);
+
+    const storage = (event) => {
+      if (event.key === SESSION_SIGNAL) invalidate();
+    };
+
+    const onPageShow = (event) => {
+      if (event.persisted) void verifySession();
+    };
+
+    const onOnline = () => {
+      if (state.status === "unavailable") void verifySession();
+    };
+
+    const onSecurityCheck = () => {
+      void verifySession();
+    };
+
     window.addEventListener("focus", recheck);
-    window.addEventListener("pageshow", recheck);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("online", onOnline);
     window.addEventListener("storage", storage);
-    window.addEventListener("payteam:session-check", recheck);
+    window.addEventListener("payteam:session-check", onSecurityCheck);
     window.addEventListener("payteam:session-invalidated", invalidate);
     document.addEventListener("visibilitychange", recheck);
+
     return () => {
-      clearInterval(timer);
       window.removeEventListener("focus", recheck);
-      window.removeEventListener("pageshow", recheck);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("online", onOnline);
       window.removeEventListener("storage", storage);
-      window.removeEventListener("payteam:session-check", recheck);
+      window.removeEventListener("payteam:session-check", onSecurityCheck);
       window.removeEventListener("payteam:session-invalidated", invalidate);
       document.removeEventListener("visibilitychange", recheck);
     };
-  }, [clearSession, verifySession]);
+  }, [state.status, clearSession, verifySession]);
 
   useEffect(() => {
     if (!state.session) return;
@@ -127,12 +159,24 @@ export function AuthProvider({ children }) {
   }, [state.session, clearSession, verifySession]);
 
   const { user, status, session } = state;
-  return <AuthContext.Provider value={{
-    user, status, sessionTag: session?.tag, isLoading: status === "checking",
-    isAuthenticated: status === "authenticated", isAdmin: isAdminRole(user),
-    isNormalUser: isNormalUserRole(user), verifySession, acceptLogin, updateUser,
-    logout, adminLogout: logout,
-  }}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={{
+      user,
+      status,
+      sessionTag: session?.tag,
+      isLoading: status === "checking",
+      isAuthenticated: status === "authenticated",
+      isAdmin: isAdminRole(user),
+      isNormalUser: isNormalUserRole(user),
+      verifySession,
+      acceptLogin,
+      updateUser,
+      logout,
+      adminLogout: logout,
+    }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {

@@ -1,10 +1,10 @@
 import { Outlet, useLocation } from "react-router-dom";
 import GlassWorkspace from "../components/workspace/GlassWorkspace";
 import { useAuth } from "../context/AuthContext";
-import { getKycStatus } from "../api/kyc.api";
-import { interpretKycStatus } from "../features/kyc/utils/kycFlow";
-import { isCustomerKycPath } from "../features/kyc/utils/kycAccess";
-import { useDashboardMetric } from "../features/admin/hooks/useDashboardMetric";
+import { getKycStatus } from "../myapp/kyc/kycApi.js";
+import { interpretKycStatus } from "../myapp/kyc/utils/kycFlow";
+import { isCustomerKycPath } from "../myapp/kyc/utils/kycAccess";
+import { useDashboardMetric } from "../hooks/useDashboardMetric";
 import "../components/workspace/customer-dashboard.css";
 
 async function loadKyc(signal, customerId) {
@@ -26,11 +26,15 @@ export function UserLayout() {
   // This is navigation visibility only; payment and KYC guards are unchanged.
   const customerKycApproved = kycResult.data
     ? kycResult.data.view === "approved"
-    : ["approved", "completed", "verified"].includes(String(user?.kyc?.status || "").toLowerCase());
+    : ["approved", "completed", "verified"].includes(
+        String(user?.kyc?.status || "").toLowerCase()
+      );
 
-  return <GlassWorkspace customerKycApproved={customerKycApproved}>
-    <Outlet context={kycResult}/>
-  </GlassWorkspace>;
+  return (
+    <GlassWorkspace customerKycApproved={customerKycApproved}>
+      <Outlet context={kycResult} />
+    </GlassWorkspace>
+  );
 }
 
 export default UserLayout;

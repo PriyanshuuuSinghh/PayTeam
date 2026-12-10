@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import GlassWorkspace from "../components/workspace/GlassWorkspace";
-import AdminPageBoundary from "../features/admin/AdminPageBoundary";
-import { createAdminQueryClient } from "../features/admin/adminQueryClient";
-import "../features/admin/components/adminDashboardGlass.css";
-import "../features/admin/components/adminDashboardPremium.css";
+import AdminPageBoundary from "../myapp/admin/AdminPageBoundary";
+import { createAdminQueryClient } from "../myapp/admin/adminQueryClient";
+import "../myapp/admin/components/adminDashboardGlass.css";
+import "../myapp/admin/components/adminDashboardPremium.css";
 
 /**
  * Admin Layout component
@@ -19,7 +19,9 @@ export function AdminLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <GlassWorkspace admin permittedRoles={permittedRoles}>
-        <AdminPageBoundary><Outlet context={outletContext} /></AdminPageBoundary>
+        <AdminPageBoundary>
+          <Outlet context={outletContext} />
+        </AdminPageBoundary>
       </GlassWorkspace>
     </QueryClientProvider>
   );

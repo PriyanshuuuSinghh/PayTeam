@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { Button } from "../../../components/ui/button";
-import { changePassword } from "../../../api/auth.api";
+import { changePassword } from "../authApi.js";
 import { resetBackendUserPassword } from "../../admin/services/adminApi";
 
 export function PasswordUpdateForm({ targetUserId, onSuccess, compact = false }) {

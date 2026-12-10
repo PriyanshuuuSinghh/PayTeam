@@ -7,10 +7,10 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
-import { authenticateWithMe, verifyLoginOtp, resendLoginOtp } from "../../api/auth.api";
+import { authenticateWithMe, verifyLoginOtp, resendLoginOtp } from "../../myapp/auth/authApi.js";
 import { useAuth } from "../../context/AuthContext";
 import { isAdminRole, isNormalUserRole } from "../../constants/roles";
-import { canOpenCustomerDashboard } from "../../features/kyc/utils/kycAccess";
+import { canOpenCustomerDashboard } from "../../myapp/kyc/utils/kycAccess";
 import { AuthShell, AuthHeading, AuthField, AuthButton, AuthSuccess } from "./AuthShell";
 
 const schema = z.object({

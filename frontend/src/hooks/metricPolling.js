@@ -9,7 +9,14 @@ export function createMetricPoller({
 
   async function refresh(force = false) {
     if (disposed) return;
-    if (lastSuccess !== undefined && now() - lastSuccess >= intervalMs * 2) onStale();
+    if (
+      Number.isFinite(intervalMs) &&
+      intervalMs > 0 &&
+      lastSuccess !== undefined &&
+      now() - lastSuccess >= intervalMs * 2
+    ) {
+      onStale();
+    }
     if (isHidden() || controller) {
       if (force) pending = true;
       return;

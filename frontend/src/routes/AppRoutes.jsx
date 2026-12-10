@@ -1,8 +1,8 @@
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Link, useParams, useSearchParams } from "react-router-dom";
-import { loadAdminAnalytics, loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager, loadAdminWallet } from "../features/admin/adminPageLoaders";
-import { adminNavigationGroups } from "../features/admin/adminNavigation";
-import { customerReportPages } from "../features/reports/reportPages";
+import { loadAdminAnalytics, loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager, loadAdminWallet } from "../myapp/admin/adminPageLoaders";
+import { adminNavigationGroups } from "../myapp/admin/adminNavigation";
+import { customerReportPages } from "../myapp/reports/reportPages";
 
 // Route Guards
 import AdminProtectedRoute from "./AdminProtectedRoute";
@@ -10,8 +10,8 @@ import UserProtectedRoute from "./UserProtectedRoute";
 
 // Layouts
 import RouteSkeleton from "./RouteSkeleton";
-const AdminLayout = lazy(() => import("../layouts/AdminLayout"));
-const UserLayout = lazy(() => import("../layouts/UserLayout"));
+const AdminLayout = lazy(() => import("../layout/AdminLayout"));
+const UserLayout = lazy(() => import("../layout/UserLayout"));
 
 const AdminOverview = lazy(loadAdminOverview);
 const AdminDirectory = lazy(loadAdminDirectory);
@@ -19,19 +19,19 @@ const AdminKycReview = lazy(loadAdminKycReview);
 const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const Analytics = lazy(loadAdminAnalytics);
 const AdminWallet = lazy(loadAdminWallet);
-const AdminReportsPage = lazy(() => import("../features/admin/components/AdminReportsPage"));
-const DmtPayoutReconciliationPage = lazy(() => import("../features/admin/components/DmtPayoutReconciliationPage"));
+const AdminReportsPage = lazy(() => import("../myapp/admin/components/AdminReportsPage"));
+const DmtPayoutReconciliationPage = lazy(() => import("../myapp/admin/components/DmtPayoutReconciliationPage"));
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
-const AdminCustomerProfile = lazy(() => import("../features/admin/components/AdminCustomerProfile"));
+const AdminCustomerProfile = lazy(() => import("../myapp/admin/components/AdminCustomerProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
-const CustomerReportsPage = lazy(() => import("../features/reports/CustomerReportsPage"));
+const CustomerReportsPage = lazy(() => import("../myapp/reports/CustomerReportsPage"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
-const Pg5PaymentPage = lazy(() => import("../features/payments/Pg5PaymentPage"));
-const CustomerFinancePage = lazy(() => import("../features/payments/CustomerFinancePage"));
-const DmtPayoutPage = lazy(() => import("../features/payments/DmtPayoutPage"));
-const DmtPayoutInvoicePage = lazy(() => import("../features/payments/DmtPayoutInvoicePage"));
-const TransactionHistoryPage = lazy(() => import("../features/payments/TransactionHistoryPage"));
+const Pg5PaymentPage = lazy(() => import("../myapp/payments/Pg5PaymentPage"));
+const CustomerFinancePage = lazy(() => import("../myapp/payments/CustomerFinancePage"));
+const DmtPayoutPage = lazy(() => import("../myapp/payments/DmtPayoutPage"));
+const DmtPayoutInvoicePage = lazy(() => import("../myapp/payments/DmtPayoutInvoicePage"));
+const TransactionHistoryPage = lazy(() => import("../myapp/payments/TransactionHistoryPage"));
 const UserKyc = lazy(() => import("../pages/user/UserKyc"));
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));

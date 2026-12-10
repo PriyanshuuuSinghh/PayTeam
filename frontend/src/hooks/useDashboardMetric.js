@@ -8,10 +8,12 @@ export function useDashboardMetric(load, intervalMs, { params, refreshVersion, o
   const requestVersion = useRef(refreshVersion);
 
   useEffect(() => {
+    let started = false;
     const { refresh, dispose } = createMetricPoller({
       intervalMs,
       isHidden: () => document.hidden,
       load: (signal) => {
+        started = true;
         requestVersion.current = seenVersion.current;
         return load(signal, params);
       },
@@ -30,17 +32,20 @@ export function useDashboardMetric(load, intervalMs, { params, refreshVersion, o
       },
     });
 
-    const onVisible = () => { if (!document.hidden) refresh(); };
+    const polling = Number.isFinite(intervalMs) && intervalMs > 0;
+    const onVisible = () => {
+      if (!document.hidden && (polling || !started)) refresh();
+    };
     const invalidate = () => refresh(true);
     refreshRef.current = invalidate;
-    const timer = window.setInterval(refresh, intervalMs);
+    const timer = polling ? window.setInterval(refresh, intervalMs) : null;
     document.addEventListener("visibilitychange", onVisible);
     if (invalidateOn) window.addEventListener(invalidateOn, invalidate);
     refresh();
     return () => {
       dispose();
       refreshRef.current = null;
-      window.clearInterval(timer);
+      if (timer !== null) window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
       if (invalidateOn) window.removeEventListener(invalidateOn, invalidate);
     };

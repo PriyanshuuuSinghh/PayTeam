@@ -6,8 +6,11 @@ import AppRoutes from "./routes/AppRoutes";
 const themeKey = "payteam.workspace.theme";
 
 function savedTheme() {
-  try { return localStorage.getItem(themeKey) === "dark" ? "dark" : "light"; }
-  catch { return "light"; }
+  try {
+    return localStorage.getItem(themeKey) === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
 }
 
 function App() {
@@ -20,7 +23,11 @@ function App() {
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
-    try { localStorage.setItem(themeKey, next); } catch { /* Keep the selection for this tab. */ }
+    try {
+      localStorage.setItem(themeKey, next);
+    } catch {
+      // Keep the selection for this tab.
+    }
   }
 
   return (

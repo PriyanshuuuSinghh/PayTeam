@@ -52,3 +52,24 @@ test("freshness is based on the last successful timestamp and a failed refresh s
   await poller.refresh();
   assert.deepEqual(events, [[0, 1], "stale", "error"]);
 });
+
+test("on-demand reads never become stale due to a polling interval", async () => {
+  let clock = 0;
+  let stale = 0;
+  let reads = 0;
+  const poller = createMetricPoller({
+    intervalMs: null,
+    now: () => clock,
+    isHidden: () => false,
+    load: async () => ++reads,
+    onSuccess: () => {},
+    onError: () => {},
+    onStale: () => { stale += 1; },
+  });
+  await poller.refresh();
+  clock = 120_000;
+  await poller.refresh();
+  assert.equal(reads, 2);
+  assert.equal(stale, 0);
+  poller.dispose();
+});

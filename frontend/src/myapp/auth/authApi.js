@@ -1,4 +1,4 @@
-import api from "./axios";
+import api from "../../api/axios";
 
 /**
  * Shared Backend Authentication API Service

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Clock, Gift, Wallet, RefreshCw, ChevronLeft, ChevronRight, IndianRupee, History } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { useDashboardMetric } from "../admin/hooks/useDashboardMetric";
+import { useDashboardMetric } from "../../hooks/useDashboardMetric";
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
 import { getDashboardOverview, getCustomerActivity } from "./pg5Api";
 import { mapDashboardOverview } from "./dashboardOverview";
@@ -61,7 +61,7 @@ function HistoryPanel({ wallet, session }) {
   const [cursors,setCursors] = useState([undefined]);
   const before = cursors.at(-1);
   const params = useMemo(()=>({kind,before,session}),[kind,before,session]);
-  const result = useDashboardMetric(loadActivity, 30000, {params});
+  const result = useDashboardMetric(loadActivity, null, { params });
   const page = result.data;
   const changeKind = next => { if (kind !== next) { setKind(next); setCursors([undefined]); } };
   return <section className="ptg-panel pt-fin-history" aria-busy={result.loading}>
@@ -73,10 +73,19 @@ function HistoryPanel({ wallet, session }) {
   </section>;
 }
 function FinanceContent({ wallet, session }) {
-  const summary = useDashboardMetric(loadSummary, 30000, {params:session});
+  const summary = useDashboardMetric(loadSummary, null, { params: session });
   const f=summary.data;
   return <div className="pt-fin-page">
-    <header className="pt-fin-page-head"><div><h1>{wallet ? "Wallet" : "Transactions"}</h1><p>{wallet ? "Manage your balances and review recorded wallet movements." : "Track your payments, transfers and financial activity."}</p></div><div className="pt-fin-actions"><Link className="ptg-pill" to={payout}><ArrowUpRight aria-hidden="true"/>Payout</Link><Link className="ptg-pill pt-fin-primary" to={addMoney}><ArrowDownLeft aria-hidden="true"/>Add Money</Link></div></header>
+    <header className="pt-fin-page-head"><div><h1>{wallet ? "Wallet" : "Transactions"}</h1><p>{wallet ? "Manage your balances and review recorded wallet movements." : "Track your payments, transfers and financial activity."}</p></div><div className="pt-fin-actions">
+      <button
+        type="button"
+        className="ptg-pill"
+        onClick={summary.retry}
+        disabled={summary.loading}
+      >
+        <RefreshCw aria-hidden="true" /> Refresh summary
+      </button>
+      <Link className="ptg-pill" to={payout}><ArrowUpRight aria-hidden="true"/>Payout</Link><Link className="ptg-pill pt-fin-primary" to={addMoney}><ArrowDownLeft aria-hidden="true"/>Add Money</Link></div></header>
     {(summary.failed || summary.stale) && <div className="pt-fin-note" role="status">{f ? (summary.failed ? "Summary refresh failed. Showing last confirmed figures." : "Refreshing last confirmed figures.") : "Summary data unavailable."} <button type="button" className="ptg-pill" onClick={summary.retry}>Retry summary</button></div>}
     <div className={`pt-fin-metrics${wallet?" pt-fin-wallet-metrics":""}`}>
       {wallet ? <><Metric icon={Wallet} title="Main wallet" value={money(f?.balance)} note="Recorded main-wallet balance" loading={summary.loading} wallet/><Metric icon={Clock} title="Settlement wallet" value={money(f?.settlementBalance)} note="Verified T+1 funds awaiting release · not spendable" loading={summary.loading}/><Metric icon={Gift} title="Cashback credited" value={money(f?.savings)} note={`${f?.coinsCredited ?? "—"} Coins credited · lifetime`} loading={summary.loading}/></> : <><Metric icon={ArrowLeftRight} title="Total transactions" value={f ? numberFormat.format(f.transactionCount) : "—"} note="Add Money and payouts · all statuses" loading={summary.loading}/><Metric icon={IndianRupee} title="This month spent" value={money(f?.monthSpent)} note="Completed payouts and verification fees" loading={summary.loading}/><Metric icon={Gift} title="Total savings" value={money(f?.savings)} note={`${f?.coinsCredited ?? "—"} Coins credited · lifetime`} loading={summary.loading}/></>}

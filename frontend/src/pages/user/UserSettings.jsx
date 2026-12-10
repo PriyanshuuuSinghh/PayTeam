@@ -1,6 +1,6 @@
 import { KeyRound } from "lucide-react";
 import { Link } from "react-router-dom";
-import PasswordUpdateForm from "../../features/auth/components/PasswordUpdateForm";
+import PasswordUpdateForm from "../../myapp/auth/components/PasswordUpdateForm";
 import { useAuth } from "../../context/AuthContext";
 
 export default function UserSettings() {

@@ -1,11 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams } from 'react-router-dom';
-import { useAdminDashboard } from '../../features/admin/hooks/useAdminDashboard';
-import { loadAdminUserTable } from '../../features/admin/adminPageLoaders';
-import { schemeQueryId } from '../../features/admin/services/schemeManagerApi';
+import { useAdminDashboard } from '../../myapp/admin/hooks/useAdminDashboard';
+import { loadAdminUserTable } from '../../myapp/admin/adminPageLoaders';
+import { schemeQueryId } from '../../myapp/admin/services/schemeManagerApi';
 
 const AdminUserTable = lazy(loadAdminUserTable);
-const AddAgentModal = lazy(() => import('../../features/admin/modals/AddAgentModal').then(module => ({ default: module.AddAgentModal })));
+const AddAgentModal = lazy(() => import('../../myapp/admin/modals/AddAgentModal').then(module => ({ default: module.AddAgentModal })));
 
 export default function AdminDashboardPage() {
   const { setPermittedRoles } = useOutletContext();
