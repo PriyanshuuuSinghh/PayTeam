@@ -237,4 +237,4 @@ function project(row, replayed = false, includeCheckout = false) {
     createdAt: row.created_at ?? null,
     reconciliation_required: Boolean(Number(row.reconciliation_required)), replayed };
 }
-export { createSilverPg5Service };
+export { createSilverPg5Service, project as projectPayment };

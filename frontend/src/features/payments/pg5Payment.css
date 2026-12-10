@@ -461,3 +461,32 @@
 .pt-pay-recovery-link:disabled { opacity:.55; cursor:default; }
 @media(max-width:620px) { .pt-pay-gateway-tools { justify-content:flex-start; flex:0 1 auto; } }
 @media(prefers-reduced-motion:reduce) { .pt-pay-recovery-link { transition:none; } }
+
+/* PayTeam gateway loading skeleton */
+.pt-pay-skeleton-card { position:relative; isolation:isolate; pointer-events:none; user-select:none; }
+.pt-pay-skeleton-card .pt-pay-gateway-select { cursor:default; }
+.pt-pay-placeholder { display:block; border-radius:6px; background:color-mix(in srgb, var(--ptg-ink,#142b50) 12%, transparent); }
+.pt-pay-skeleton-icon { width:39px; height:39px; flex:none; border-radius:11px; }
+.pt-pay-skeleton-title { width:58%; max-width:154px; height:18px; }
+.pt-pay-skeleton-chips { display:flex; gap:5px; }
+.pt-pay-skeleton-chips .pt-pay-placeholder { width:42px; height:22px; border-radius:999px; }
+.pt-pay-skeleton-chips .pt-pay-placeholder:last-child { width:53px; }
+.pt-pay-skeleton-subtitle { width:44%; height:17px; margin:2px 4px 1px; }
+.pt-pay-skeleton-card .pt-pay-operator-table .pt-pay-placeholder { height:13px; width:72%; }
+.pt-pay-skeleton-card .pt-pay-operator-table thead th { height:48px; vertical-align:middle; }
+.pt-pay-skeleton-card .pt-pay-operator-table tbody td { height:40px; vertical-align:middle; }
+.pt-pay-skeleton-card .pt-pay-operator-table td:first-child .pt-pay-placeholder { width:85%; }
+.pt-pay-skeleton-card .pt-pay-operator-table :is(th,td):last-child .pt-pay-placeholder { width:55%; margin-left:auto; }
+.pt-pay-skeleton-card .pt-pay-operator-table tbody tr:nth-child(even) td:first-child .pt-pay-placeholder { width:64%; }
+.pt-pay-skeleton-cta { height:43px; margin:8px 14px 14px; border-radius:13px; }
+/* A single composited sweep per card, not an animation on every placeholder. */
+@media (prefers-reduced-motion:no-preference) {
+  .pt-pay-skeleton-card::after {
+    content:""; position:absolute; z-index:1; inset:0; pointer-events:none;
+    background:linear-gradient(105deg,transparent 30%,color-mix(in srgb,var(--ptg-ink,#142b50) 7%,transparent) 50%,transparent 70%);
+    transform:translateX(-100%); animation:pt-pay-gateway-sweep 1.6s ease-in-out infinite;
+  }
+  .pt-pay-skeleton-card:nth-child(2)::after { animation-delay:.12s; }
+  .pt-pay-skeleton-card:nth-child(3)::after { animation-delay:.24s; }
+  @keyframes pt-pay-gateway-sweep { to { transform:translateX(100%); } }
+}

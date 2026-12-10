@@ -49,6 +49,11 @@ function createSilverPg5Router({
     res.status(200).json(new ApiResponse(200, data));
   }));
 
+  router.get("/customer/activity", asyncHandler(async (req, res) => {
+    const data = await service.activity({ userId: req.user.id, kind: req.query.kind, before: req.query.before });
+    res.status(200).json(new ApiResponse(200, data));
+  }));
+
   router.get("/add-money/overview", asyncHandler(async (req, res) => {
     res.status(200).json(new ApiResponse(200, await service.overview({ userId: req.user.id })));
   }));

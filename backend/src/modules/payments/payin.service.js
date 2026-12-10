@@ -1,8 +1,9 @@
 import ApiError from "../../utils/ApiError.js";
 import { isDeepStrictEqual } from "node:util";
 import { gatewayCodes, getPayinGateway, gatewayReady, withPayinMinimum } from "./payinGateways.js";
-import { createSilverPg5Repository } from "./shared/payin.repository.js";
-import { createSilverPg5Service } from "./shared/payinLifecycle.service.js";
+import { createSilverPg5Repository, paymentProjectionFields } from "./shared/payin.repository.js";
+import { createSilverPg5Service, projectPayment } from "./shared/payinLifecycle.service.js";
+import { createCustomerActivityReader } from "./shared/customerActivity.js";
 import { createPg5SettlementWorker } from "./shared/settlementWorker.js";
 
 // The existing PG5 factory is a gateway-scoped shared lifecycle, not a second engine.
@@ -54,7 +55,9 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
     if (!selected) throw notFound();
     return selected;
   }
+  const readActivity = createCustomerActivityReader({ db, gatewayCodes, paymentFields: paymentProjectionFields, projectPayment, authorize: userId => context().repository.customerFor(userId) });
   return Object.freeze({
+    activity: readActivity,
     async listGateways({ userId }) {
       validateOwner(userId);
       // Explicitly enforce customer eligibility even if all gateways are disabled.

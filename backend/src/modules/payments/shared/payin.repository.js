@@ -670,4 +670,4 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
   }
   return Object.freeze({ customerFor, calculate, listOffers, listPublishedStandardRates, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, getInstantFunding, releaseT1, listProviderSettlementJobs, releaseProviderT1 });
 }
-export { createSilverPg5Repository, formatPaise, buildPg5Calculation };
+export { createSilverPg5Repository, formatPaise, buildPg5Calculation, fields as paymentProjectionFields };

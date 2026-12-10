@@ -17,9 +17,8 @@ export function workspaceLinks(admin, customerDirectory) {
   const dashboard = base + "/dashboard";
   if (!admin) return [
     { label: "Dashboard", to: dashboard, icon: House },
-    { label: "Payments", to: dashboard + "#services", icon: Zap },
-    { label: "Transactions", to: dashboard + "#transactions", icon: ArrowLeftRight },
-    { label: "Wallet", to: dashboard + "#wallet", icon: Wallet },
+    { label: "Transactions", to: base + "/transactions", icon: ArrowLeftRight },
+    { label: "Wallet", to: base + "/wallet", icon: Wallet },
     { label: "Profile", to: base + "/profile", icon: UserRound },
     { label: "Settings", to: base + "/settings", icon: Settings },
     { label: "KYC", to: "/kyc", icon: IdCard },
