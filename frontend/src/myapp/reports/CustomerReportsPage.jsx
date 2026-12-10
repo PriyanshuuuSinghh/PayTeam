@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { Link } from "react-router-dom";
 import { ArrowLeftRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, Download, FileText, ListFilter, RefreshCw, Search, Wallet, XCircle } from "lucide-react";
 import api from "../../api/axios";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../auth/useAuth.js";
 import { customerReportPages } from "./reportPages";
 import { invoiceMoney, invoicePath } from "../payments/pg5Invoice";
 import { initialReportFilters, reportDate, reportStatus, transactionDetail, walletDisplay, reportCsv } from "./reportFormatting";
