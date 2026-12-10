@@ -11,6 +11,8 @@ let pool;
 let redisConnection;
 let settlementWorker;
 let dmtPayoutWorker;
+let developmentPayoutTimer;
+let developmentPayoutWork;
 
 async function start() {
   try {
@@ -19,6 +21,8 @@ async function start() {
     getRedisConfig();
     getOtpConfig();
     validateProductionIntegrations();
+    const { developmentPayoutSettings } = await import("./modules/payments/payout/dmtDevelopmentPayout.js");
+    developmentPayoutSettings(process.env);
 
     // Import connection modules only after env.js has loaded backend/.env and
     // non-secret configuration validation has completed. Their top-level
@@ -70,16 +74,30 @@ async function start() {
       }
       const { createDmtPayoutWorker } = await import("./modules/payments/payout/dmtPayoutWorker.js");
       dmtPayoutWorker = createDmtPayoutWorker({ db: pool });
+      if (developmentPayoutSettings(process.env)) {
+        const { createDevelopmentPayoutService } = await import("./modules/payments/payout/dmtDevelopmentPayout.js");
+        const { configuredDmtPayoutProvider } = await import("./modules/payments/payout/dmtPayoutExecution.js");
+        const devPayout = createDevelopmentPayoutService({ db: pool, provider: configuredDmtPayoutProvider(),
+          policyForMode: mode => configuredDmtPayoutPolicy(process.env, mode) });
+        const sweep = () => {
+          if (!developmentPayoutWork) developmentPayoutWork = devPayout.sweep()
+            .catch(error => console.error("DMT development payout recovery failed", error?.code || "RECOVERY_ERROR"))
+            .finally(() => { developmentPayoutWork = null; });
+        };
+        developmentPayoutTimer = { start() { sweep(); const timer = setInterval(sweep, 30000); timer.unref?.(); this.timer = timer; },
+          async stop() { clearInterval(this.timer); await developmentPayoutWork; } };
+      }
     }
     const server = app.listen(port, () => {
       settlementWorker?.start();
       dmtPayoutWorker?.start();
+      developmentPayoutTimer?.start();
       console.log(
         `${appConfig.name} API listening on port ${port}; database connection verified`,
       );
     });
 
-    server.once("close", () => { void settlementWorker?.stop(); void dmtPayoutWorker?.stop(); });
+    server.once("close", () => { void settlementWorker?.stop(); void dmtPayoutWorker?.stop(); void developmentPayoutTimer?.stop(); });
     return server;
   } catch (error) {
     console.error(`${process.env.APP_NAME || "PayTeam"} startup failed:`, error.message);
@@ -98,8 +116,9 @@ function installGracefulShutdown(server) {
     console.info(`${process.env.APP_NAME || "PayTeam"} received ${signal}; shutting down`);
     const stoppedWorker = settlementWorker?.stop();
     const stoppedDmtWorker = dmtPayoutWorker?.stop();
+    const stoppedDevPayoutWorker = developmentPayoutTimer?.stop();
     server.close(async (serverError) => {
-      await Promise.allSettled([stoppedWorker, stoppedDmtWorker]);
+      await Promise.allSettled([stoppedWorker, stoppedDmtWorker, stoppedDevPayoutWorker]);
       const results = await Promise.allSettled([
         pool?.end(),
         redisConnection?.closeRedisConnection(),

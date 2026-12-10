@@ -24,6 +24,19 @@ function payoutPaise(value) {
   return BigInt(value);
 }
 
+function dmtNetAmount(enteredAmount, charges, minimumTransfer = 0n) {
+  if (charges >= enteredAmount) throw conflict("Amount must exceed payout charges", "PAYOUT_AMOUNT_BELOW_CHARGES");
+  const transferAmount = enteredAmount - charges;
+  if (transferAmount < minimumTransfer) {
+    throw new ApiError(409, "Bank transfer is below the configured provider minimum", [{
+      transferAmountPaise: transferAmount.toString(),
+      minimumTransferPaise: minimumTransfer.toString(),
+      minimumEnteredPaise: (minimumTransfer + charges).toString(),
+    }], "DMT_TRANSFER_BELOW_MINIMUM");
+  }
+  return transferAmount;
+}
+
 function quoteCredentials(id, fingerprint) {
   if (typeof id !== "string" || id.length !== 36 || !quotePattern.test(id) || typeof fingerprint !== "string" || fingerprint.length !== 64 || !digestPattern.test(fingerprint)) {
     throw invalid("Invalid payout quote confirmation");
@@ -51,7 +64,7 @@ function approvedPolicy(policy) {
   if (!policy || typeof policy.revision !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(policy.revision) ||
       !["Payout", "UPIPAYOUT", DMT].includes(policy.serviceCode) || !size(policy.quoteTtlSeconds) ||
       typeof policy.assessEligibility !== "function" || typeof policy.calculateFees !== "function" ||
-      !Array.isArray(policy.windows) || !policy.windows.length) throw blocked();
+      !Array.isArray(policy.windows) || (!policy.windows.length && policy.serviceCode !== DMT)) throw blocked();
   try {
     if (policy.serviceCode !== DMT || policy.serviceId !== DMT) payoutId(policy.serviceId);
     if (policy.serviceCode === DMT) {
@@ -113,32 +126,44 @@ async function currentPayoutTerms(connection, { userId, beneficiaryId, principal
   try { eligible = policy.assessEligibility({ customer, beneficiary }); }
   catch { throw blocked(); }
   if (eligible !== true) throw denied();
-  const principal = payoutPaise(principalPaise);
-  if (principal < payoutPaise(policy.minPrincipalPaise) || principal > payoutPaise(policy.maxPrincipalPaise)) {
-    throw conflict("Payout principal exceeds approved transaction limits", "PAYOUT_LIMIT_EXCEEDED");
+  const enteredAmount = payoutPaise(principalPaise);
+  if (enteredAmount < payoutPaise(policy.minPrincipalPaise) || enteredAmount > payoutPaise(policy.maxPrincipalPaise)) {
+    throw conflict("Payout amount exceeds approved transaction limits", "PAYOUT_LIMIT_EXCEEDED");
   }
   const { effectiveScheme } = await resolveCustomerScheme(userId, connection, { activeOnly: true, lock: true });
-  const pricing = await publishedPayoutPricing(connection, effectiveScheme.id, policy, principal);
+  const pricing = await publishedPayoutPricing(connection, effectiveScheme.id, policy, enteredAmount);
   let fees;
   let total;
+  let transferAmount;
   try {
     fees = policy.calculateFees({ principalPaise, pricing });
     const fee = payoutPaise(fees?.feePaise);
     const tax = payoutPaise(fees?.taxPaise);
     const discount = payoutPaise(fees?.discountPaise);
-    // A subsidy of principal would need a separately funded posting. The
-    // current reservation secures only what is debited from this wallet.
     if (discount > fee + tax) throw blocked();
-    total = principal + fee + tax - discount;
+    const charges = fee + tax - discount;
+    if (policy.serviceCode === DMT) {
+      // The entered amount is the complete debit; published charges come out of it.
+      transferAmount = dmtNetAmount(enteredAmount, charges, payoutPaise(policy.minTransferPaise ?? "0"));
+      total = enteredAmount;
+    } else {
+      transferAmount = enteredAmount;
+      total = enteredAmount + charges;
+    }
     if (total > MAX_PAISE) throw blocked();
-  } catch { throw blocked(); }
+  } catch (error) {
+    if (["PAYOUT_AMOUNT_BELOW_CHARGES", "DMT_TRANSFER_BELOW_MINIMUM"].includes(error?.code)) throw error;
+    throw blocked();
+  }
   return {
     userId, beneficiaryId, ...(recipientId ? { recipientId, verificationEvidenceId: evidenceId } : {}),
     beneficiaryFingerprint: hashIdempotencyPayload({ ...beneficiaryRecord, created_at: String(beneficiary.created_at) }),
     kycFingerprint: hashIdempotencyPayload({ id: customer.kycId, reviewedAt: String(customer.kycReviewedAt) }),
     schemeId: effectiveScheme.id, schemeVersionId: pricing.versionId, serviceId: policy.serviceId,
     operatorId: pricing.operatorId ?? policy.operatorId, ...(policy.serviceCode === DMT ? { pricing } : {}),
-    policyRevision: policy.revision, ...(policy.mode ? { transferMode: policy.mode } : {}), currency: "INR", principalPaise, feePaise: fees.feePaise, taxPaise: fees.taxPaise,
+    policyRevision: policy.revision, ...(policy.mode ? { transferMode: policy.mode } : {}), currency: "INR",
+    ...(policy.serviceCode === DMT ? { enteredAmountPaise: enteredAmount.toString() } : {}),
+    principalPaise: transferAmount.toString(), feePaise: fees.feePaise, taxPaise: fees.taxPaise,
     discountPaise: fees.discountPaise, totalDebitPaise: total.toString(),
   };
 }
@@ -147,7 +172,7 @@ async function checkPayoutVelocity(connection, userId, principal, policy) {
   // Caller holds the same owner's MAIN wallet lock as every payout writer.
   for (const window of policy.windows) {
     const [[used]] = await connection.execute(`SELECT CAST(COUNT(*) AS CHAR) AS attempts,
-      CAST(COALESCE(SUM(amount_paise), 0) AS CHAR) AS principal FROM payouts
+      CAST(COALESCE(SUM(${policy.serviceCode === DMT ? "COALESCE(total_debit_paise, amount_paise)" : "amount_paise"}), 0) AS CHAR) AS principal FROM payouts
       WHERE user_id = CAST(? AS UNSIGNED) AND created_at > TIMESTAMPADD(SECOND, ?, CURRENT_TIMESTAMP(3))
       AND status IN (${window.statuses.map(() => "?").join(", ")})`, [userId, -window.seconds, ...window.statuses]);
     if (BigInt(used.attempts) >= BigInt(window.maxCount) || BigInt(used.principal) + principal > payoutPaise(window.maxPrincipalPaise)) {
@@ -156,4 +181,4 @@ async function checkPayoutVelocity(connection, userId, principal, policy) {
   }
 }
 
-export { payoutId, payoutPaise, quoteCredentials, payoutQuoteFingerprint, safeBeneficiary, currentPayoutTerms, checkPayoutVelocity };
+export { payoutId, payoutPaise, dmtNetAmount, quoteCredentials, payoutQuoteFingerprint, safeBeneficiary, currentPayoutTerms, checkPayoutVelocity };
