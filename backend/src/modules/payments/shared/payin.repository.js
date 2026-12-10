@@ -23,6 +23,8 @@ const MAX_WALLET_PAISE = 999999999999999999n;
 const TERMINAL = new Set(["SUCCESS", "FAILED", "REVERSED"]);
 const fields = `CAST(id AS CHAR) AS id, CAST(user_id AS CHAR) AS user_id,
   request_id, idempotency_payload_hash, gateway_code, status, provider_order_id, payment_link,
+  EXISTS(SELECT 1 FROM payment_state_events e WHERE e.payment_id=payment_transactions.id
+    AND e.new_state='PENDING' AND e.reason='PG5_INITIATION_RESPONSE') AS checkout_issued,
   CAST(requested_amount_paise AS CHAR) AS requested_amount_paise,
   CAST(payable_amount_paise AS CHAR) AS payable_amount_paise,
   CAST(wallet_credit_paise AS CHAR) AS wallet_credit_paise,
@@ -246,9 +248,20 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
   async function listOffers(userId, { preparationOnly = false } = {}) {
     return transaction(async connection => {
       const customer = await customerFor(userId, connection, true);
+      // PayTeam transaction-local offer reads: reuse identical locked SELECTs
+      // across settlement types only. Never cache across transactions or payments.
+      const reads = new Map();
+      const offerConnection = { async execute(sql, params) {
+        if (!/^\s*SELECT\b/i.test(sql) || !/FOR SHARE\s*$/i.test(sql)) {
+          return connection.execute(sql, params);
+        }
+        const key = JSON.stringify([sql, params]);
+        if (!reads.has(key)) reads.set(key, await connection.execute(sql, params));
+        return reads.get(key);
+      } };
       const modes = [];
       for (const settlementType of ["T_PLUS_1", "INSTANT"]) {
-        try { modes.push(await resolveHostedPricing(connection, customer.schemeId, null, settlementType, { ratesOnly: true, preparationOnly })); }
+        try { modes.push(await resolveHostedPricing(offerConnection, customer.schemeId, null, settlementType, { ratesOnly: true, preparationOnly })); }
         catch (error) {
           // Unpublished/incomplete pricing is not a customer option. Database
           // connectivity or other unexpected failures must still propagate.
@@ -302,7 +315,7 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
       }));
     });
   }
-  async function overview(userId) {
+  async function overview(userId, { loadAdditional } = {}) {
     // Read access to an owner's wallet and recent PG5 orders does not initiate
     // payments. Active customer/role validation is independent of gateway readiness.
     // Pending T+1 is a read model of verified, unreleased payments. Read both
@@ -320,10 +333,17 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
       FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
       WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`, [...overviewCodes, HOSTED_POLICY, userId]);
     if (!wallet) throw denied();
-    const [payments] = await db.execute(`SELECT ${fields} FROM payment_transactions
-      WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND gateway_code${overviewAcrossGateways ? ` IN (${overviewPlaceholders})` : "=?"}
-      ORDER BY id DESC LIMIT 20`, [userId, ...overviewCodes]);
-    return { balance: wallet.balance, settlementBalance: formatPaise(wallet.settlementPaise), payments };
+    // Dashboard analytics and recent history can run together after owner validation.
+    // The ordinary history API retains its original twenty-row contract.
+    const dashboard = typeof loadAdditional === "function";
+    const [[payments], additional] = await Promise.all([
+      db.execute(`SELECT ${fields} FROM payment_transactions
+        WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND gateway_code${overviewAcrossGateways ? ` IN (${overviewPlaceholders})` : "=?"}
+        ORDER BY ${dashboard ? "created_at DESC,id DESC LIMIT 3" : "id DESC LIMIT 20"}`, [userId, ...overviewCodes]),
+      dashboard ? Promise.resolve().then(loadAdditional) : undefined,
+    ]);
+    return { balance: wallet.balance, settlementBalance: formatPaise(wallet.settlementPaise), payments,
+      ...(dashboard ? { additional } : {}) };
   }
   async function findByKey(userId, key) {
     // Do not filter gateway here: the DB's unique user/key constraint covers all gateways.
@@ -650,4 +670,4 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
   }
   return Object.freeze({ customerFor, calculate, listOffers, listPublishedStandardRates, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, getInstantFunding, releaseT1, listProviderSettlementJobs, releaseProviderT1 });
 }
-export { createSilverPg5Repository, formatPaise, buildPg5Calculation };
+export { createSilverPg5Repository, formatPaise, buildPg5Calculation, fields as paymentProjectionFields };

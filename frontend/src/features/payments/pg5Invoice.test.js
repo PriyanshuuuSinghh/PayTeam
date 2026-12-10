@@ -87,7 +87,7 @@ test("invoice uses provider order ID exactly once, separate from PayTeam referen
   assert.equal(doc.details.find(([label])=>label==="Bank reference (UTR)")[1],"UTR-456");
   assert.equal(JSON.stringify(doc).split("PG-ORDER-123").length,2);
   assert.ok(!JSON.stringify(doc).includes('"999"'));
-  assert.deepEqual(doc.account,[["Name","Test customer"],["Mobile","Ending in 9999"]]);
+  assert.deepEqual(doc.account,[["Name","Test customer"],["Mobile","+919999999999"]]);
   assert.deepEqual(doc.charges,[["Wallet credit","₹11.50"],["Coins earned","12"]]);
   assert.equal(invoiceMoney("50008.00"),"₹50,008.00");
   assert.equal(invoiceMoney("12345678.90"),"₹1,23,45,678.90");

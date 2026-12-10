@@ -1,8 +1,9 @@
 import ApiError from "../../utils/ApiError.js";
 import { isDeepStrictEqual } from "node:util";
 import { gatewayCodes, getPayinGateway, gatewayReady, withPayinMinimum } from "./payinGateways.js";
-import { createSilverPg5Repository } from "./shared/payin.repository.js";
-import { createSilverPg5Service } from "./shared/payinLifecycle.service.js";
+import { createSilverPg5Repository, paymentProjectionFields } from "./shared/payin.repository.js";
+import { createSilverPg5Service, projectPayment } from "./shared/payinLifecycle.service.js";
+import { createCustomerActivityReader } from "./shared/customerActivity.js";
 import { createPg5SettlementWorker } from "./shared/settlementWorker.js";
 
 // The existing PG5 factory is a gateway-scoped shared lifecycle, not a second engine.
@@ -54,28 +55,38 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
     if (!selected) throw notFound();
     return selected;
   }
+  const readActivity = createCustomerActivityReader({ db, gatewayCodes, paymentFields: paymentProjectionFields, projectPayment, authorize: userId => context().repository.customerFor(userId) });
   return Object.freeze({
+    activity: readActivity,
     async listGateways({ userId }) {
       validateOwner(userId);
       // Explicitly enforce customer eligibility even if all gateways are disabled.
       await context().repository.customerFor(userId);
-      const offers = [];
-      for (const code of gatewayCodes) {
-        if (!gatewayReady(code, env)) continue;
+      // PayTeam bounded offer reads: only two gateways at once on the shared pool.
+      const ready = gatewayCodes.filter(code => gatewayReady(code, env));
+      const readOffer = async code => {
         const selected = context(code);
         const modes = await selected.repository.listOffers(userId);
         if (modes.length) {
           const live = modes;
           const standard = live.every(mode => mode.methods.length === 5) ? live : await selected.repository.listPublishedStandardRates(userId);
           const applicable = applicableStandardRates(standard, live);
-          offers.push({
+          return {
             gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service,
             modes: live, available: true,
             // Keep the quote and actual payment policy untouched. A five-row
             // display is permitted only if every listed rule is truly applicable.
             displayModes: applicable.length === live.length ? applicable : [],
-          });
+          };
         }
+        return null;
+      };
+      const offers = [];
+      for (let i = 0; i < ready.length; i += 2) {
+        const batch = await Promise.allSettled(ready.slice(i, i + 2).map(readOffer));
+        const failure = batch.find(result => result.status === "rejected");
+        if (failure) throw failure.reason;
+        offers.push(...batch.map(result => result.value).filter(Boolean));
       }
       return offers;
     },
