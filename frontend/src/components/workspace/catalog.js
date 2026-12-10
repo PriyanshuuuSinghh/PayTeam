@@ -1,5 +1,7 @@
 import { ArrowLeftRight, ChartNoAxesCombined, CreditCard, Droplet, House, IdCard, Layers3, LayoutGrid, Radio, Settings, Smartphone, Tv, UserRound, Users, Wallet, Wifi, Zap } from "lucide-react";
 
+import { CUSTOMER_TRANSACTIONS_PATH } from "../../features/payments/paymentPaths";
+
 export const services = [
   { name: "BBPS", icon: Layers3, color: "violet" },
   { name: "Mobile recharge", icon: Smartphone, color: "green" },
@@ -18,8 +20,8 @@ export function workspaceLinks(admin, customerDirectory) {
   if (!admin) return [
     { label: "Dashboard", to: dashboard, icon: House },
     { label: "Payments", to: dashboard + "#services", icon: Zap },
-    { label: "Transactions", to: base + "/payments/transactions", icon: ArrowLeftRight },
-    { label: "Wallet", to: dashboard + "#wallet", icon: Wallet },
+    { label: "Transactions", to: CUSTOMER_TRANSACTIONS_PATH, icon: ArrowLeftRight },
+    { label: "Wallet", to: base + "/wallet", icon: Wallet },
     { label: "Profile", to: base + "/profile", icon: UserRound },
     { label: "Settings", to: base + "/settings", icon: Settings },
     { label: "KYC", to: "/kyc", icon: IdCard },

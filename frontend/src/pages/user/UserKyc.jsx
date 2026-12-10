@@ -1,4 +1,4 @@
-import KycVerificationPage from "../kyc/KycVerificationPage";
+import KycVerificationPage from "../../features/kyc/KycVerificationPage";
 import "../../features/kyc/kycGlass.css";
 
 export function UserKyc() {

@@ -10,7 +10,7 @@
     "prebuild": "npm run setup:selfie",
     "build": "vite build",
     "lint": "oxlint",
-    "test": "node --test",
+    "test": "node --test \"tests/**/*.test.*\"",
     "preview": "vite preview"
   },
   "dependencies": {

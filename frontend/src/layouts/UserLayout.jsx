@@ -1,10 +1,10 @@
 import { Outlet, useLocation } from "react-router-dom";
 import GlassWorkspace from "../components/workspace/GlassWorkspace";
 import { useAuth } from "../context/AuthContext";
-import { getKycStatus } from "../api/kyc.api";
+import { getKycStatus } from "../features/kyc/kycApi";
 import { interpretKycStatus } from "../features/kyc/utils/kycFlow";
 import { isCustomerKycPath } from "../features/kyc/utils/kycAccess";
-import { useDashboardMetric } from "../features/admin/hooks/useDashboardMetric";
+import { useDashboardMetric } from "../hooks/useDashboardMetric";
 import "../components/workspace/customer-dashboard.css";
 
 async function loadKyc(signal, customerId) {

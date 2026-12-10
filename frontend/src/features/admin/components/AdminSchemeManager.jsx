@@ -5,7 +5,6 @@ import { Link, matchPath, Navigate, useLocation, useNavigate, useSearchParams } 
 import { toast } from "sonner";
 import ConfirmModal from "../../../components/feedback/ConfirmModal";
 import FormDialog from "../../../components/workspace/FormDialog";
-import { loadAddSchemeServiceModal } from "../adminPageLoaders";
 import { refreshAdminQueries } from "../adminQueryClient";
 import CreateSchemeModal from "../modals/CreateSchemeModal";
 import { readSchemeManager, schemeManagerError, schemeQueryId, writeSchemeManager } from "../services/schemeManagerApi";
@@ -16,6 +15,7 @@ import SkeuomorphicToggle from "./SkeuomorphicToggle";
 import "./schemeManager.css";
 
 const PAGE_SIZE = 10;
+const loadAddSchemeServiceModal = () => import("../modals/AddSchemeServiceModal");
 const ServicePricingWorkspace = lazy(() => import("./ServicePricingWorkspace"));
 
 function useSchemePrefetch() {

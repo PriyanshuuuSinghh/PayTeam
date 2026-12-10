@@ -6,8 +6,6 @@ import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, LogOut, Menu, Moon, Panel
 import { useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { isCustomerKycPath } from "../../features/kyc/utils/kycAccess";
-import { adminNavigationGroups } from "../../features/admin/adminNavigation";
-import { preloadAdminPage } from "../../features/admin/adminPageLoaders";
 import { services, workspaceLinks } from "./catalog";
 import CustomerAccountMenu from "./CustomerAccountMenu";
 import Velaris from "../common/Velaris";
@@ -36,7 +34,14 @@ function WorkspaceDialog({ title, close, drawer, children }) {
   </motion.dialog>;
 }
 
-export default function GlassWorkspace({ admin = false, permittedRoles = [], customerKycApproved = false, children }) {
+export default function GlassWorkspace({
+  admin = false,
+  permittedRoles = [],
+  customerKycApproved = false,
+  adminNavigationGroups = [],
+  preloadAdminPage,
+  children,
+}) {
   const { user, logout, adminLogout } = useAuth();
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -145,7 +150,7 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
   }, [admin, location.key, location.pathname, location.hash, navigationType]);
   function nav(drawer) {
     function renderLink({ label, to, icon: Icon, active, selectionId }) {
-      const preload = admin ? () => preloadAdminPage(to) : undefined;
+      const preload = admin && preloadAdminPage ? () => preloadAdminPage(to) : undefined;
       return <Link key={to} to={to} title={label} aria-label={label} aria-current={active ? "page" : undefined}
         onPointerEnter={preload} onFocus={preload} onClick={() => setDialog("")}>
         {active && <motion.span

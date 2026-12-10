@@ -7,9 +7,10 @@ import { Wallet, Plus, ArrowDownUp, IndianRupee, Gift, ChartNoAxesColumnIncreasi
 import { services } from "../../components/workspace/catalog";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
-import { resolveAddMoneyAvailability } from "../../features/payments/addMoneyAvailability";
-import { getDashboardOverview } from "../../features/payments/pg5Api";
-import { mapDashboardOverview } from "../../features/payments/dashboardOverview";
+import { resolveAddMoneyAvailability } from "../../features/payments/add-money/addMoneyAvailability";
+import { CUSTOMER_TRANSACTIONS_PATH } from "../../features/payments/paymentPaths";
+import { getDashboardOverview } from "../../features/payments/transactions/customerFinanceApi";
+import { mapDashboardOverview } from "../../features/payments/transactions/dashboardOverview";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
 const quickServices = ["Mobile recharge", "DTH", "Electricity", "Water", "Broadband", "BBPS"].map(name => services.find(service => service.name === name));
@@ -243,7 +244,7 @@ export default function UserDashboard() {
   }, [location.pathname, location.hash]);
   const openAction = (kind, name) => {
     if (kind === "addMoney" && status === "approved") return navigate("/user/payments/add-money");
-    if (kind === "transactions" && status === "approved") return navigate("/user/payments/transactions");
+    if (kind === "transactions" && status === "approved") return navigate(CUSTOMER_TRANSACTIONS_PATH);
     setAction({ kind, name });
   };
   const close = () => setAction(null);
