@@ -9,6 +9,7 @@ import { isCustomerKycPath } from "../../features/kyc/utils/kycAccess";
 import { adminNavigationGroups } from "../../features/admin/adminNavigation";
 import { preloadAdminPage } from "../../features/admin/adminPageLoaders";
 import { services, workspaceLinks } from "./catalog";
+import { customerReportPages } from "../../features/reports/reportPages";
 import CustomerAccountMenu from "./CustomerAccountMenu";
 import Velaris from "../common/Velaris";
 import { selectWorkspacePreset } from "../common/velarisRenderer";
@@ -67,14 +68,15 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
       : normalizedPath.startsWith("/admin/reports/") ? "/admin/reports"
       : ["/admin/dashboard", "/admin/schemes", "/admin"].includes(normalizedPath) || normalizedPath.startsWith("/admin/schemes/") ? null
       : normalizedPath.startsWith("/admin/") ? "/admin/dashboard" : null)
-    : (["/user/dashboard", "/dashboard"].includes(normalizedPath) ? null : "/user/dashboard");
+    : (["/user/dashboard", "/dashboard"].includes(normalizedPath) || normalizedPath === "/user/reports" || normalizedPath.startsWith("/user/reports/") ? null : "/user/dashboard");
   const searchItems = customerKycPage || dialog !== "search" ? [] : admin ? [
     ...adminNavigationGroups.flatMap(({ items }) => items.map(({ label, path, icon, unavailable }) =>
       ({ label, to: path, icon, locked: unavailable }))),
     { label: "Reports", to: "/admin/reports", icon: ChartNoAxesCombined },
     { label: "My profile", to: "/admin/profile", icon: UserRound },
   ] : [
-    ...links,
+    ...links.filter(link => link.to !== "/user/reports"),
+    ...customerReportPages.map(page => ({ ...page, icon: ChartNoAxesCombined })),
     ...services.filter(({ name }) => name !== "Wallet").map(({ name, icon }) =>
       ({ label: name, to: base + "/dashboard#service-" + encodeURIComponent(name), icon, locked: true })),
   ];
@@ -196,6 +198,15 @@ export default function GlassWorkspace({ admin = false, permittedRoles = [], cus
 
     const visibleLinks = customerKycApproved ? links.filter(link => link.to !== "/kyc") : links;
     return <nav id={drawer ? undefined : "customer-sidebar-navigation"} aria-label="Customer navigation">{visibleLinks.map(({ label, to, icon }) => {
+      if (to === "/user/reports") {
+        const inReports = normalizedPath === to || normalizedPath.startsWith(to + "/");
+        return <div className="gw-customer-report-group" key={to} data-active={inReports}>
+          {renderLink({ label, to, icon, active: inReports && collapsed && !drawer })}
+          {inReports && (drawer || !collapsed) && <div className="gw-customer-report-subnav" role="group" aria-label="Report pages">
+            {customerReportPages.map(page => renderLink({ label: page.label, to: page.to, active: normalizedPath === page.to }))}
+          </div>}
+        </div>;
+      }
       const [path, hash] = to.split("#");
       const active = hash ? overview && (location.hash === "#" + hash || (hash === "services" && location.hash.startsWith("#service-")))
         : location.pathname === path.split("?")[0] && !location.hash || label === "KYC" && location.pathname.startsWith("/user/kyc");

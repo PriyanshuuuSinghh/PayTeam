@@ -2,6 +2,7 @@ import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Link, useParams, useSearchParams } from "react-router-dom";
 import { loadAdminAnalytics, loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager, loadAdminWallet } from "../features/admin/adminPageLoaders";
 import { adminNavigationGroups } from "../features/admin/adminNavigation";
+import { customerReportPages } from "../features/reports/reportPages";
 
 // Route Guards
 import AdminProtectedRoute from "./AdminProtectedRoute";
@@ -23,6 +24,7 @@ const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminCustomerProfile = lazy(() => import("../features/admin/components/AdminCustomerProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
+const CustomerReportsPage = lazy(() => import("../features/reports/CustomerReportsPage"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
 const Pg5PaymentPage = lazy(() => import("../features/payments/Pg5PaymentPage"));
 const CustomerFinancePage = lazy(() => import("../features/payments/CustomerFinancePage"));
@@ -82,6 +84,7 @@ export function AppRoutes() {
           <Route path="/user/dashboard" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><UserDashboard /></Suspense>} />
           <Route path="/user/transactions" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><CustomerFinancePage /></Suspense>} />
           <Route path="/user/wallet" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><CustomerFinancePage wallet /></Suspense>} />
+          {customerReportPages.map(({ key, to }) => <Route key={key} path={to} element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><CustomerReportsPage key={key} report={key} /></Suspense>} />)}
           <Route path="/user/payments/add-money" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><PaymentRoute /></Suspense>} />
           <Route path="/user/payments/dmt" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutPage /></Suspense>} />
           <Route path="/user/payments/dmt/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutInvoicePage /></Suspense>} />

@@ -127,7 +127,7 @@
   backdrop-filter: blur(18px) saturate(1.15);
 }
 
-/* KYC and report workspaces retain their own layouts, but use the shared palette. */
+/* KYC retains its own layout, but uses the shared palette. */
 .gw:not([data-theme="dark"]) .pk-kyc {
   --pk-ink: #10203d;
   --pk-muted: #526783;
@@ -136,12 +136,6 @@
   --pk-panel: var(--pt-theme-glass);
   --pk-raised: var(--pt-theme-raised);
   --pk-shadow: var(--pt-theme-shadow);
-}
-.gw:not([data-theme="dark"]) .pt-reports {
-  background:
-    radial-gradient(ellipse at 78% 0%,rgba(95,157,255,.24),transparent 43%),
-    radial-gradient(ellipse at 8% 88%,rgba(139,185,255,.18),transparent 42%),
-    linear-gradient(135deg,rgba(255,255,255,.92),rgba(231,241,255,.82) 52%,rgba(248,251,255,.92));
 }
 
 /* Respect motion preferences and avoid forcing glass effects on unsupported browsers. */

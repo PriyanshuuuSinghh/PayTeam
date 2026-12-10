@@ -19,6 +19,7 @@ export function workspaceLinks(admin, customerDirectory) {
     { label: "Dashboard", to: dashboard, icon: House },
     { label: "Transactions", to: base + "/transactions", icon: ArrowLeftRight },
     { label: "Wallet", to: base + "/wallet", icon: Wallet },
+    { label: "Reports", to: base + "/reports", icon: ChartNoAxesCombined },
     { label: "Profile", to: base + "/profile", icon: UserRound },
     { label: "Settings", to: base + "/settings", icon: Settings },
     { label: "KYC", to: "/kyc", icon: IdCard },
