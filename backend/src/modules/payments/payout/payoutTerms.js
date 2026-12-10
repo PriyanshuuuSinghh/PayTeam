@@ -24,9 +24,17 @@ function payoutPaise(value) {
   return BigInt(value);
 }
 
-function dmtNetAmount(enteredAmount, charges) {
+function dmtNetAmount(enteredAmount, charges, minimumTransfer = 0n) {
   if (charges >= enteredAmount) throw conflict("Amount must exceed payout charges", "PAYOUT_AMOUNT_BELOW_CHARGES");
-  return enteredAmount - charges;
+  const transferAmount = enteredAmount - charges;
+  if (transferAmount < minimumTransfer) {
+    throw new ApiError(409, "Bank transfer is below the configured provider minimum", [{
+      transferAmountPaise: transferAmount.toString(),
+      minimumTransferPaise: minimumTransfer.toString(),
+      minimumEnteredPaise: (minimumTransfer + charges).toString(),
+    }], "DMT_TRANSFER_BELOW_MINIMUM");
+  }
+  return transferAmount;
 }
 
 function quoteCredentials(id, fingerprint) {
@@ -56,7 +64,7 @@ function approvedPolicy(policy) {
   if (!policy || typeof policy.revision !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(policy.revision) ||
       !["Payout", "UPIPAYOUT", DMT].includes(policy.serviceCode) || !size(policy.quoteTtlSeconds) ||
       typeof policy.assessEligibility !== "function" || typeof policy.calculateFees !== "function" ||
-      !Array.isArray(policy.windows) || !policy.windows.length) throw blocked();
+      !Array.isArray(policy.windows) || (!policy.windows.length && policy.serviceCode !== DMT)) throw blocked();
   try {
     if (policy.serviceCode !== DMT || policy.serviceId !== DMT) payoutId(policy.serviceId);
     if (policy.serviceCode === DMT) {
@@ -136,7 +144,7 @@ async function currentPayoutTerms(connection, { userId, beneficiaryId, principal
     const charges = fee + tax - discount;
     if (policy.serviceCode === DMT) {
       // The entered amount is the complete debit; published charges come out of it.
-      transferAmount = dmtNetAmount(enteredAmount, charges);
+      transferAmount = dmtNetAmount(enteredAmount, charges, payoutPaise(policy.minTransferPaise ?? "0"));
       total = enteredAmount;
     } else {
       transferAmount = enteredAmount;
@@ -144,7 +152,7 @@ async function currentPayoutTerms(connection, { userId, beneficiaryId, principal
     }
     if (total > MAX_PAISE) throw blocked();
   } catch (error) {
-    if (error?.code === "PAYOUT_AMOUNT_BELOW_CHARGES") throw error;
+    if (["PAYOUT_AMOUNT_BELOW_CHARGES", "DMT_TRANSFER_BELOW_MINIMUM"].includes(error?.code)) throw error;
     throw blocked();
   }
   return {

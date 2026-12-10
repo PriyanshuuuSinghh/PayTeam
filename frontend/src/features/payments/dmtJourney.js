@@ -128,6 +128,14 @@ export function dmtError(error) {
     case "PAYOUT_ELIGIBILITY_INCOMPLETE": return "Payout funding evidence is incomplete. Contact support.";
     case "PAYOUT_LIMIT_EXCEEDED": return "This payout exceeds an approved transaction or daily limit.";
     case "PAYOUT_AMOUNT_BELOW_CHARGES": return "Enter an amount greater than the published payout charges.";
+    case "DMT_TRANSFER_BELOW_MINIMUM": {
+      const { transferAmountPaise, minimumTransferPaise, minimumEnteredPaise } = error.response.data.errors?.[0] ?? {};
+      if ([transferAmountPaise, minimumTransferPaise, minimumEnteredPaise]
+        .every(value => typeof value === "string" && /^\d{1,19}$/.test(value))) {
+        return `The bank would receive ${formatDmtPaise(transferAmountPaise)}. The provider minimum is ${formatDmtPaise(minimumTransferPaise)}. Enter at least ${formatDmtPaise(minimumEnteredPaise)} with the current fee.`;
+      }
+      return "The transfer after fees is below the provider minimum. Increase the total amount and review the new quote.";
+    }
     case "DMT_BANK_CATALOGUE_UNAVAILABLE": return "The bank catalogue is temporarily unavailable.";
     case "DMT_BANK_UNAVAILABLE": return "Choose an available bank from the catalogue.";
     case "DMT_BANK_ACCOUNT_INVALID": return "Enter a bank account number with 9 to 18 digits.";

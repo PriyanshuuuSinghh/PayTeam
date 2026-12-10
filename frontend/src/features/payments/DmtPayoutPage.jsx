@@ -229,6 +229,7 @@ export default function DmtPayoutPage() {
       }
       if (["DMT_PREVIEW_CHANGED", "DMT_PREVIEW_EXPIRED", "PAYOUT_QUOTE_CHANGED", "PAYOUT_QUOTE_EXPIRED",
         "PAYOUT_INSUFFICIENT_FUNDS", "PAYOUT_ELIGIBILITY_INSUFFICIENT", "PAYOUT_LIMIT_EXCEEDED", "PAYOUT_POLICY_BLOCKED",
+        "DMT_TRANSFER_BELOW_MINIMUM",
         "DMT_BANK_UNVERIFIED"].includes(code) && user?.id) {
         sessionStorage.removeItem(attemptStorageKey(user.id));
         setPriorAttempt(null);
@@ -591,12 +592,12 @@ export default function DmtPayoutPage() {
           </div>
           <div className="space-y-3 rounded-2xl border border-current/15 p-4">
           {data?.capabilities?.developmentUnfunded && <details className="rounded-xl border border-current/15 p-3 text-sm" open={fundingMode === "DEVELOPMENT_TEST"}>
-            <summary className="cursor-pointer font-semibold">Office test settings</summary>
+            <summary className="cursor-pointer font-semibold">Development payout settings</summary>
             <label className="mt-2 flex items-start gap-3">
             <input type="checkbox" className="mt-1" checked={fundingMode === "DEVELOPMENT_TEST"} disabled={busy}
               onChange={event => { setFundingMode(event.target.checked ? "DEVELOPMENT_TEST" : "WALLET");
                 payoutAttempt.current = null; setActiveAttemptKey(null); setError(""); }} />
-            <span>Use provider test funds <small className="block">No PayTeam wallet debit. This can send real money from the merchant account.</small></span>
+            <span>Use development payout <small className="block">No PayTeam wallet debit. This calls the configured NixaSoft payout endpoint and may send real merchant funds; it does not select a provider sandbox.</small></span>
             </label>
           </details>}
           {fundingMode === "DEVELOPMENT_TEST" && !data?.capabilities?.developmentUnfunded && <p role="alert">Provider test is unavailable. Select wallet payout to continue.</p>}

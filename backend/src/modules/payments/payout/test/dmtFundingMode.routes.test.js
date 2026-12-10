@@ -3,10 +3,10 @@ import { once } from "node:events";
 import test from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
-import authService from "../../auth/auth.service.js";
-import { getAuthConfig, JWT_AUDIENCE, JWT_ISSUER } from "../../../config/auth.js";
-import { errorHandler } from "../../../middlewares/error.middleware.js";
-import { createDmtCustomerRouter } from "./dmtCustomer.routes.js";
+import authService from "../../../auth/auth.service.js";
+import { getAuthConfig, JWT_AUDIENCE, JWT_ISSUER } from "../../../../config/auth.js";
+import { errorHandler } from "../../../../middlewares/error.middleware.js";
+import { createDmtCustomerRouter } from "../dmtCustomer.routes.js";
 
 test("reviewed funding mode chooses only its quoted payout path and keeps wallet replays visible", async t => {
   t.mock.method(authService, "getCurrentUser", async () => ({ role_id: 2 }));

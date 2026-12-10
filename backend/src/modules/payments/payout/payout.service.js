@@ -1,16 +1,29 @@
 import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
 import { invalid, unavailable } from "../payment.errors.js";
-import { assertIdempotencyPayloadMatches, createIdempotencyScope, hashIdempotencyPayload, validateIdempotencyKey } from "../paymentIdempotency.js";
+import {
+  assertIdempotencyPayloadMatches,
+  createIdempotencyScope,
+  hashIdempotencyPayload,
+  validateIdempotencyKey,
+} from "../paymentIdempotency.js";
 import { payoutId, quoteCredentials, safeBeneficiary } from "./payoutTerms.js";
 
 const PAYOUT_OPERATION = "PAYOUT";
-const PAYOUT_STATES = Object.freeze(["PENDING", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED"]);
+const PAYOUT_STATES = Object.freeze([
+  "PENDING",
+  "SUCCESS",
+  "FAILED",
+  "UNKNOWN",
+  "CANCELLED",
+]);
 
 function createPayoutService({ repository }) {
   async function listBeneficiaries(userId) {
     requireUser(userId);
-    return (await repository.listBeneficiaries({ userId })).map(safeBeneficiary);
+    return (await repository.listBeneficiaries({ userId })).map(
+      safeBeneficiary,
+    );
   }
 
   async function listRecipientBankChoices({ userId, recipientNumber }) {
@@ -22,13 +35,21 @@ function createPayoutService({ repository }) {
     requireUser(userId);
     requireFields(details, ["recipientNumber", "accountNumber", "ifscCode"]);
     const { recipientNumber, accountNumber, ifscCode } = details;
-    return repository.addBankDestination({ userId, recipientNumber, details: { accountNumber, ifscCode } });
+    return repository.addBankDestination({
+      userId,
+      recipientNumber,
+      details: { accountNumber, ifscCode },
+    });
   }
 
   async function verifyBeneficiary({ userId, beneficiaryId }) {
     requireUser(userId);
-    const beneficiary = await repository.findBeneficiaryForUser({ userId, beneficiaryId: payoutId(beneficiaryId) });
-    if (!beneficiary) throw new ApiError(404, "Beneficiary not found", [], "NOT_FOUND");
+    const beneficiary = await repository.findBeneficiaryForUser({
+      userId,
+      beneficiaryId: payoutId(beneficiaryId),
+    });
+    if (!beneficiary)
+      throw new ApiError(404, "Beneficiary not found", [], "NOT_FOUND");
     throw payoutDisabled();
   }
 
@@ -40,7 +61,12 @@ function createPayoutService({ repository }) {
 
   async function confirmAccountVerification(input) {
     requireUser(input?.userId);
-    requireFields(input, ["userId", "quoteId", "fingerprint", "idempotencyKey"]);
+    requireFields(input, [
+      "userId",
+      "quoteId",
+      "fingerprint",
+      "idempotencyKey",
+    ]);
     return repository.confirmAccountVerificationQuote(input);
   }
 
@@ -50,13 +76,26 @@ function createPayoutService({ repository }) {
     return repository.findAccountVerificationAttempt(input);
   }
 
-  async function createPayout({ userId, beneficiaryId, amount, idempotencyKey }) {
+  async function createPayout({
+    userId,
+    beneficiaryId,
+    amount,
+    idempotencyKey,
+  }) {
     requireUser(userId);
     validateIdempotencyKey(idempotencyKey);
     const amountPaise = parsePaise(amount);
     const beneficiaryReference = payoutId(beneficiaryId);
-    const payloadHash = hashIdempotencyPayload({ operation: PAYOUT_OPERATION, beneficiaryId: beneficiaryReference, amountPaise: amountPaise.toString() });
-    const scope = createIdempotencyScope(userId, PAYOUT_OPERATION, idempotencyKey);
+    const payloadHash = hashIdempotencyPayload({
+      operation: PAYOUT_OPERATION,
+      beneficiaryId: beneficiaryReference,
+      amountPaise: amountPaise.toString(),
+    });
+    const scope = createIdempotencyScope(
+      userId,
+      PAYOUT_OPERATION,
+      idempotencyKey,
+    );
     const existing = await repository.findIdempotentPayout(scope);
     if (existing) return replay(existing, payloadHash);
 
@@ -66,12 +105,21 @@ function createPayoutService({ repository }) {
   async function quotePayout(input) {
     requireUser(input?.userId);
     requireFields(input, ["userId", "beneficiaryId", "amount"]);
-    return repository.issuePayoutQuote({ userId: input.userId, beneficiaryId: payoutId(input.beneficiaryId), principalPaise: parsePaise(input.amount).toString() });
+    return repository.issuePayoutQuote({
+      userId: input.userId,
+      beneficiaryId: payoutId(input.beneficiaryId),
+      principalPaise: parsePaise(input.amount).toString(),
+    });
   }
 
   async function confirmPayout(input) {
     requireUser(input?.userId);
-    requireFields(input, ["userId", "quoteId", "fingerprint", "idempotencyKey"]);
+    requireFields(input, [
+      "userId",
+      "quoteId",
+      "fingerprint",
+      "idempotencyKey",
+    ]);
     quoteCredentials(input.quoteId, input.fingerprint);
     validateIdempotencyKey(input.idempotencyKey);
     const result = await repository.confirmPayoutQuote(input);
@@ -80,14 +128,27 @@ function createPayoutService({ repository }) {
 
   async function getPayout({ userId, payoutId: id }) {
     requireUser(userId);
-    const payout = await repository.findPayoutForUser({ userId, payoutId: payoutId(id) });
+    const payout = await repository.findPayoutForUser({
+      userId,
+      payoutId: payoutId(id),
+    });
     if (!payout) throw new ApiError(404, "Payout not found", [], "NOT_FOUND");
     return safePayout(payout);
   }
 
-  return Object.freeze({ listBeneficiaries, listRecipientBankChoices, createBeneficiary, verifyBeneficiary,
-    quoteAccountVerification, confirmAccountVerification, getAccountVerificationAttempt,
-    createPayout, quotePayout, confirmPayout, getPayout });
+  return Object.freeze({
+    listBeneficiaries,
+    listRecipientBankChoices,
+    createBeneficiary,
+    verifyBeneficiary,
+    quoteAccountVerification,
+    confirmAccountVerification,
+    getAccountVerificationAttempt,
+    createPayout,
+    quotePayout,
+    confirmPayout,
+    getPayout,
+  });
 }
 
 // Keep payout writes disabled until eligibility, quotes and the provider
@@ -102,34 +163,49 @@ function replay(transaction, expectedHash) {
 }
 
 function safePayout(transaction, replayed = false) {
-  if (!transaction || !PAYOUT_STATES.includes(transaction.status)) throw unavailable("Payout record is incomplete or invalid");
+  if (!transaction || !PAYOUT_STATES.includes(transaction.status))
+    throw unavailable("Payout record is incomplete or invalid");
   return {
     payoutId: transaction.id,
     request_id: transaction.request_id,
     amount: formatRupees(transaction.amount_paise),
-    ...(transaction.total_debit_paise == null ? {} : { totalDebit: formatRupees(transaction.total_debit_paise) }),
+    ...(transaction.total_debit_paise == null
+      ? {}
+      : { totalDebit: formatRupees(transaction.total_debit_paise) }),
     currency: transaction.currency,
     status: transaction.status,
-    reconciliation_required: Boolean(transaction.reconciliation_required || transaction.status === "UNKNOWN"),
-    ...(transaction.provider_reference ? { providerReference: transaction.provider_reference } : {}),
+    reconciliation_required: Boolean(
+      transaction.reconciliation_required || transaction.status === "UNKNOWN",
+    ),
+    ...(transaction.provider_reference
+      ? { providerReference: transaction.provider_reference }
+      : {}),
     ...(transaction.provider_utr ? { utr: transaction.provider_utr } : {}),
     replayed,
   };
 }
 
 function formatRupees(value) {
-  if (!/^\d+$/.test(String(value))) throw unavailable("Payout amount record is invalid");
+  if (!/^\d+$/.test(String(value)))
+    throw unavailable("Payout amount record is invalid");
   const paise = BigInt(value);
   return `${paise / 100n}.${String(paise % 100n).padStart(2, "0")}`;
 }
 
 function requireFields(value, fields) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== fields.length ||
-      !fields.every(field => Object.hasOwn(value, field))) throw invalid("Unexpected payout input fields");
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).length !== fields.length ||
+    !fields.every((field) => Object.hasOwn(value, field))
+  )
+    throw invalid("Unexpected payout input fields");
 }
 
 function requireUser(userId) {
-  if (!userId) throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
+  if (!userId)
+    throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
   payoutId(userId);
 }
 

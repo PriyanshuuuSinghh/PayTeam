@@ -10,17 +10,12 @@ NIXASOFT_DMT_PAYOUT_ENABLED=true
 NIXASOFT_DMT_PAYOUT_API_TOKEN=<merchant payout token>
 DMT_PAYOUT_ALLOWED_MODES=IMPS,NEFT,RTGS
 DMT_PAYOUT_POLICY_REVISION=office-test-1
-DMT_PAYOUT_MIN_PAISE=100
-DMT_PAYOUT_MAX_PAISE=10000
-DMT_PAYOUT_DAILY_MAX_PAISE=30000
-DMT_PAYOUT_DAILY_MAX_COUNT=3
 DMT_DEV_UNFUNDED_PAYOUT_ENABLED=true
-DMT_DEV_UNFUNDED_PAYOUT_MAX_PAISE=10000
-DMT_DEV_UNFUNDED_PAYOUT_DAILY_MAX_PAISE=30000
-DMT_DEV_UNFUNDED_PAYOUT_DAILY_MAX_COUNT=3
 ```
 
-The application rejects the unfunded switch outside explicit development mode. On the payout review, leave **Provider test** off to use the funded wallet flow; turn it on to use merchant funds without a PayTeam wallet check or entry. The choice is saved in the signed payout quote and cannot be changed at Pay. The payer ID comes from the authenticated session; there is no ID list to maintain. A shared database lock enforces the development daily count and entered-amount budget across all test payers. The signed-in account must still have an approved KYC case, active published DMT pricing for its effective scheme, a currently accepted saved bank, and the selected mode and amount within policy. The browser obtains the customer's location with permission; the provider request uses the saved recipient's number and the bank's accepted holder name. The entered amount is the complete wallet debit in the funded flow; the bank receives that amount minus the published slab and instant charges. For example, ₹500 entered with a ₹15 charge sends ₹485 to the bank. An amount no greater than its charges is rejected. The provider test **does not deduct, hold, credit, or refund the PayTeam wallet**. NixaSoft may still debit PayTeam's merchant balance for a real payout.
+Development payouts have no PayTeam transaction or daily amount/count budgets. The mode still requires valid published DMT pricing and valid provider request terms.
+
+The application rejects the unfunded switch outside explicit development mode. On payout review, leave **Development payout** off to use the funded wallet flow; turn it on to skip PayTeam's wallet debit. The choice is saved in the signed payout quote and cannot be changed at Pay. The payer ID comes from the authenticated session. This mode has no PayTeam transaction or daily amount/count budget. The signed-in account must still have an approved KYC case, active published DMT pricing for its effective scheme, a currently accepted saved bank, and a valid selected mode and amount. Amounts outside published DMT pricing slabs remain unavailable. The browser obtains the customer's location with permission; the provider request uses the saved recipient's number and the bank's accepted holder name. The entered amount is the complete wallet debit in the funded flow; the bank receives that amount minus the published slab and instant charges. For example, ₹500 entered with a ₹15 charge sends ₹485 to the bank. An amount no greater than its charges is rejected. Development payout **does not deduct, hold, credit, or refund the PayTeam wallet**. The request uses the configured NixaSoft payout endpoint; this code does not select a provider sandbox, so NixaSoft may debit PayTeam's merchant balance for a real payout.
 
 Pay creates a durable request ID before dispatch. The adapter sends the provider request once. Immediate `TXN` or `TXF` updates the development record when its response matches; `TXP` remains pending. A network timeout or uncertain response needs manual reconciliation and is never retried automatically. A server restart retries only records still marked `READY`, meaning submission never started. The invoice reads the stored result and never starts a transfer. A persisted client request key lets the customer find an unresolved attempt without submitting another payout.
 

@@ -1,24 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDevelopmentPayoutService, developmentPayoutSettings } from "./dmtDevelopmentPayout.js";
-import { encryptAccountNumber } from "../../kyc/bank-details/bankAccountEncryption.js";
-import { recipientNumberFingerprint } from "./recipientAccess.js";
-import { payoutQuoteFingerprint } from "./payoutTerms.js";
-import { hashIdempotencyPayload } from "../paymentIdempotency.js";
+import { createDevelopmentPayoutService, developmentPayoutSettings } from "../dmtDevelopmentPayout.js";
+import { encryptAccountNumber } from "../../../kyc/bank-details/bankAccountEncryption.js";
+import { recipientNumberFingerprint } from "../recipientAccess.js";
+import { payoutQuoteFingerprint } from "../payoutTerms.js";
+import { hashIdempotencyPayload } from "../../paymentIdempotency.js";
 
 const env = { APP_ENV: "development", NIXASOFT_DMT_PAYOUT_ENABLED: "true",
-  DMT_DEV_UNFUNDED_PAYOUT_ENABLED: "true",
-  DMT_DEV_UNFUNDED_PAYOUT_MAX_PAISE: "10000", DMT_DEV_UNFUNDED_PAYOUT_DAILY_MAX_PAISE: "20000",
-  DMT_DEV_UNFUNDED_PAYOUT_DAILY_MAX_COUNT: "2" };
+  DMT_DEV_UNFUNDED_PAYOUT_ENABLED: "true" };
 
-test("unfunded real-provider tests require explicit development and a shared bounded budget", () => {
+test("unfunded provider payouts require explicit development configuration and have no app budgets", () => {
   assert.equal(developmentPayoutSettings({ ...env, DMT_DEV_UNFUNDED_PAYOUT_ENABLED: "false" }), null);
-  assert.equal(developmentPayoutSettings(env).dailyCount, 2);
+  assert.deepEqual(developmentPayoutSettings(env), { enabled: true });
   assert.deepEqual(developmentPayoutSettings({ ...env, DMT_DEV_UNFUNDED_PAYOUT_USER_IDS: "" }), developmentPayoutSettings(env));
   for (const bad of [
     { APP_ENV: "production" }, { APP_ENV: "test" }, { NODE_ENV: "production" },
-    { DMT_DEV_UNFUNDED_PAYOUT_MAX_PAISE: "10001" },
-    { DMT_DEV_UNFUNDED_PAYOUT_DAILY_MAX_PAISE: "30001" }, { DMT_DEV_UNFUNDED_PAYOUT_DAILY_MAX_COUNT: "4" },
     { NIXASOFT_DMT_PAYOUT_ENABLED: "false" },
   ]) assert.throws(() => developmentPayoutSettings({ ...env, ...bad }));
 });
@@ -51,7 +47,6 @@ test("development confirmation rejects a wallet quote before provider submission
   const statements = [];
   const connection = { async execute(sql) {
     statements.push(sql);
-    if (/FROM dmt_dev_unfunded_budget/.test(sql)) return [[{ id: 1 }]];
     if (/FROM users/.test(sql)) return [[{ id: "18" }]];
     if (/FROM dmt_dev_unfunded_payouts/.test(sql)) return [[]];
     if (/FROM payouts/.test(sql)) return [[]];
@@ -70,7 +65,6 @@ test("a funded DMT request key cannot be reused for a development payout", async
   const statements = [];
   const connection = { async execute(sql) {
     statements.push(sql);
-    if (/FROM dmt_dev_unfunded_budget/.test(sql)) return [[{ id: 1 }]];
     if (/FROM users/.test(sql)) return [[{ id: "18" }]];
     if (/FROM dmt_dev_unfunded_payouts/.test(sql)) return [[]];
     if (/FROM payouts/.test(sql)) return [[{ 1: 1 }]];
@@ -89,7 +83,7 @@ test("one real-provider development submission uses the accepted bank and replay
   process.env.BANK_ACCOUNT_ENCRYPTION_KEY = Buffer.alloc(32, 13).toString("base64");
   try {
     const terms = { recipientId: "4", verificationEvidenceId: "8", transferMode: "IMPS",
-      enteredAmountPaise: "10000", principalPaise: "8500", feePaise: "1500", totalDebitPaise: "10000", schemeId: "1", schemeVersionId: "2" };
+      enteredAmountPaise: "13500", principalPaise: "12000", feePaise: "1500", totalDebitPaise: "13500", schemeId: "1", schemeVersionId: "2" };
     const snapshot = { ...terms, fundingMode: "DEVELOPMENT_TEST" };
     const quoteId = "00000000-0000-4000-a000-000000000000";
     const fingerprint = payoutQuoteFingerprint(quoteId, snapshot);
@@ -99,7 +93,6 @@ test("one real-provider development submission uses the accepted bank and replay
     let row;
     const execute = async (sql, args) => {
       queries.push(sql);
-      if (/SELECT id FROM dmt_dev_unfunded_budget/.test(sql)) return [[{ id: 1 }]];
       if (/SELECT id FROM users/.test(sql)) { assert.deepEqual(args, ["18"]); return [[{ id: "18" }]]; }
       if (/FROM payouts\s+WHERE user_id/.test(sql)) return [[]];
       if (/FROM payout_quotes/.test(sql)) return [[{ beneficiaryId: "7", schemeId: "1", schemeVersionId: "2",
@@ -150,10 +143,10 @@ test("one real-provider development submission uses the accepted bank and replay
     assert.equal(calls[0].accountNumber, "7211000100211350");
     assert.equal(calls[0].beneficiaryName, "Priyanshu Kumar Singh");
     assert.equal(calls[0].ifscCode, "PUNB0244200");
-    assert.equal(calls[0].amount, "85.00");
-    assert.equal(first.totalDebit, "100.00");
+    assert.equal(calls[0].amount, "120.00");
+    assert.equal(first.totalDebit, "135.00");
     assert.ok(row.commandCiphertext);
-    assert.ok(queries.some(query => /dmt_dev_unfunded_budget WHERE id=1 FOR UPDATE/.test(query)));
+    assert.ok(queries.every(query => !/dmt_dev_unfunded_budget|INTERVAL 1 DAY/.test(query)));
     assert.ok(queries.every(query => !/wallet|ledger|reservation/i.test(query)));
   } finally {
     if (previousKey === undefined) delete process.env.BANK_ACCOUNT_ENCRYPTION_KEY;

@@ -3,11 +3,11 @@ import { once } from "node:events";
 import test from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
-import authService from "../../auth/auth.service.js";
-import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../../config/auth.js";
-import { errorHandler } from "../../../middlewares/error.middleware.js";
-import { createDmtCustomerRouter } from "./dmtCustomer.routes.js";
-import { createBankCatalogue, importBankCatalogue } from "./bankCatalogue.js";
+import authService from "../../../auth/auth.service.js";
+import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../../../config/auth.js";
+import { errorHandler } from "../../../../middlewares/error.middleware.js";
+import { createDmtCustomerRouter } from "../dmtCustomer.routes.js";
+import { createBankCatalogue, importBankCatalogue } from "../bankCatalogue.js";
 
 test("customer DMT routes use the authenticated payer and expose only safe operations", async t => {
   t.mock.method(authService, "getCurrentUser", async id => ({ role_id: id === "1" ? 1 : 2 }));

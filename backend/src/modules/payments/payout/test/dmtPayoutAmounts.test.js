@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dmtNetAmount, payoutQuoteFingerprint } from "./payoutTerms.js";
+import { dmtNetAmount, payoutQuoteFingerprint } from "../payoutTerms.js";
 
 test("DMT transfers the entered amount after published fees without increasing the wallet debit", () => {
   for (const [gross, slab, instant, net] of [
@@ -22,4 +22,14 @@ test("a quote fingerprint binds the entered debit and provider transfer independ
   const digest = payoutQuoteFingerprint(id, terms);
   assert.notEqual(digest, payoutQuoteFingerprint(id, { ...terms, principalPaise: "50000" }));
   assert.notEqual(digest, payoutQuoteFingerprint(id, { ...terms, enteredAmountPaise: "51500" }));
+});
+
+test("the configured provider minimum applies to the bank transfer after fees", () => {
+  assert.throws(() => dmtNetAmount(10000n, 1500n, 10000n), {
+    code: "DMT_TRANSFER_BELOW_MINIMUM",
+    errors: [{ transferAmountPaise: "8500", minimumTransferPaise: "10000", minimumEnteredPaise: "11500" }],
+  });
+  assert.throws(() => dmtNetAmount(11499n, 1500n, 10000n), { code: "DMT_TRANSFER_BELOW_MINIMUM" });
+  assert.equal(dmtNetAmount(11500n, 1500n, 10000n), 10000n);
+  assert.equal(dmtNetAmount(13500n, 1500n, 10000n), 12000n);
 });

@@ -71,6 +71,14 @@ test("pricing and refresh errors show allowlisted text without echoing bank deta
   assert.match(dmtBankSaveError(error("PAYMENT_CAPABILITY_UNAVAILABLE")), /Retry with the same details/);
 });
 
+test("a below-minimum payout shows the bank transfer and the exact total required", () => {
+  const data = { code: "DMT_TRANSFER_BELOW_MINIMUM",
+    errors: [{ transferAmountPaise: "8500", minimumTransferPaise: "10000", minimumEnteredPaise: "11500" }] };
+  assert.equal(dmtError({ response: { data } }),
+    "The bank would receive ₹85.00. The provider minimum is ₹100.00. Enter at least ₹115.00 with the current fee.");
+  assert.match(dmtError({ response: { data: { ...data, errors: [] } } }), /Increase the total amount/);
+});
+
 test("saved-bank data controls every action and status badge through confirmation", () => {
   const bank = { id: "7", ifsc: "TEST0000123", maskedAccount: "ending in 1234", status: "NOT_VERIFIED" };
   const afterSave = dmtBankRows({ verifiedBanks: [], otherBanks: [bank] })[0];

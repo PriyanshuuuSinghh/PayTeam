@@ -12,7 +12,7 @@ import mysql from "mysql2/promise";
 
 const executable = process.env.PAYOUT_TEST_MYSQLD;
 const fixtureRoot = process.env.PAYOUT_TEST_FIXTURE_ROOT;
-const backend = fileURLToPath(new URL("../../../../", import.meta.url));
+const backend = fileURLToPath(new URL("../../../../../", import.meta.url));
 const payoutMigration = "020_payout_wallet_debits.sql";
 const safetyMigration = "021_payout_reservations_and_dispatch.sql";
 const eligibilityMigration = "022_payout_eligibility_journal.sql";
@@ -69,7 +69,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   skip: !executable || !fixtureRoot ? "set PAYOUT_TEST_MYSQLD and PAYOUT_TEST_FIXTURE_ROOT" : false,
   timeout: 180_000,
 }, async t => {
-  await import("../../auth/setupEnv.js");
+  await import("../../../auth/setupEnv.js");
   const dataDir = await mkdtemp(join(fixtureRoot, "payout-mysql-"));
   const initialized = spawnSync(executable, [
     "--no-defaults", "--initialize-insecure", "--innodb-buffer-pool-size=32M",
@@ -116,7 +116,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   });
   assert.equal(migrated.status, 0, migrated.error?.message || migrated.stderr);
   db = mysql.createPool({ ...options, database: "payteam_kyc", connectionLimit: 4 });
-  const { createMysqlPaymentRepository } = await import("../mysqlPayment.repository.js");
+  const { createMysqlPaymentRepository } = await import("../../mysqlPayment.repository.js");
   const unconfiguredRepository = createMysqlPaymentRepository(db);
   const fixtureProofs = new Map();
   await seedWallets(db);
@@ -550,7 +550,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   });
 
   await t.test("PG5 instant and both T+1 paths keep their timing and credit amount, with no automatic grant", async () => {
-    const { createSilverPg5Repository } = await import("../shared/payin.repository.js");
+    const { createSilverPg5Repository } = await import("../../shared/payin.repository.js");
     const pg5 = createSilverPg5Repository(db);
     const userId = "9";
     const owner = await newWallet(userId);
@@ -592,7 +592,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     assert.equal(await pg5.releaseProviderT1({ requestId: providerT1.requestId }), false);
     assert.equal(await balance(userId), "200.00");
     await db.execute("UPDATE payment_transactions SET completed_at = UTC_TIMESTAMP(3) - INTERVAL 25 HOUR WHERE request_id = ?", [providerT1.requestId]);
-    const { pg5WorkerDiagnostic } = await import("../shared/pg5Diagnostics.js");
+    const { pg5WorkerDiagnostic } = await import("../../shared/pg5Diagnostics.js");
     const readRelease = async () => {
       const [[row]] = await db.execute(`SELECT p.provider_response ->> '$.settlementStatus' AS status,
         (SELECT COUNT(*) FROM wallet_ledger_entries l WHERE l.payment_id = p.id) AS postings
@@ -634,7 +634,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   });
 
   await t.test("PG5 credits contend with payout release and leave room to restore held funds at the storage ceiling", async () => {
-    const { createSilverPg5Repository } = await import("../shared/payin.repository.js");
+    const { createSilverPg5Repository } = await import("../../shared/payin.repository.js");
     const pg5 = createSilverPg5Repository(db);
     async function topUp(requestId, paise, userId = "2") {
       await db.execute(`INSERT INTO payment_transactions (request_id, idempotency_key, idempotency_payload_hash, user_id,
@@ -692,7 +692,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   }
 
   await t.test("Phase 2 authenticates quote and beneficiary ownership, exposes only safe fields, and blocks absent policy or pricing", async () => {
-    const { createPayoutService } = await import("./payout.service.js");
+    const { createPayoutService } = await import("../payout.service.js");
     const service = createPayoutService({ repository: repo });
     const owner = await fundFixturePayout("12");
     const input = { userId: "12", beneficiaryId: owner.id, principalPaise: "10000" };
@@ -797,9 +797,9 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   });
 
   await t.test("DMT uses one assignment with four operators, published rates and scheme isolation", async dmt => {
-    const transfer = await import("../../scheme-management/transferPricing.service.js");
-    const manager = await import("../../scheme-management/schemeManagement.service.js");
-    const { default: applicationPool } = await import("../../../config/db.js");
+    const transfer = await import("../../../scheme-management/transferPricing.service.js");
+    const manager = await import("../../../scheme-management/schemeManagement.service.js");
+    const { default: applicationPool } = await import("../../../../config/db.js");
     const request = { service: "DMT", principal: "100.00", instant: false };
     async function publish(schemeId, versionId) {
       const review = await manager.getPublicationReview(schemeId, versionId);
@@ -886,8 +886,8 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         assert.deepEqual(events.map(event => event.action), ["LIVE_SERVICE_STATUS_CHANGED", "LIVE_SERVICE_STATUS_CHANGED", "LIVE_SERVICE_STATUS_CHANGED"]);
       });
 
-      const { createPayoutService } = await import("./payout.service.js");
-      const { recipientNumberFingerprint, verificationDestinationFingerprint } = await import("./recipientAccess.js");
+      const { createPayoutService } = await import("../payout.service.js");
+      const { recipientNumberFingerprint, verificationDestinationFingerprint } = await import("../recipientAccess.js");
       const savedBankKey = process.env.BANK_ACCOUNT_ENCRYPTION_KEY;
       process.env.BANK_ACCOUNT_ENCRYPTION_KEY = Buffer.alloc(32, 21).toString("base64");
       dmt.after(() => {
@@ -1367,8 +1367,8 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         const [[{ kept }]] = await db.execute(`SELECT COUNT(*) AS kept FROM dmt_account_verification_attempts
           WHERE beneficiary_id=?`, [retryBank.id]);
         assert.equal(kept, "2");
-        const { createDmtIdtoExecution } = await import("./dmtIdtoAdapter.js");
-        const { requestIdtoBankVerification } = await import("../../kyc/bank-details/idtoBankClient.js");
+        const { createDmtIdtoExecution } = await import("../dmtIdtoAdapter.js");
+        const { requestIdtoBankVerification } = await import("../../../kyc/bank-details/idtoBankClient.js");
         const submittedAccounts = new Map();
         let scenario = "valid";
         const execution = createDmtIdtoExecution({ verifiedAccountStatus: "fixture-valid", evidenceTtlSeconds: 300,
@@ -1632,7 +1632,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         assert.equal(await balance("23"), "92.00");
         const payoutCredit = await postLegacyCredit("23", "fixture-dmt-execution-credit", "40000");
         await repo.grantPayoutEligibility(proof("23", payoutCredit, "40000"));
-        const { configuredDmtPayoutPolicy } = await import("./dmtPayoutPolicy.js");
+        const { configuredDmtPayoutPolicy } = await import("../dmtPayoutPolicy.js");
         const executionPolicy = configuredDmtPayoutPolicy({ NIXASOFT_DMT_PAYOUT_ENABLED: "true",
           DMT_PAYOUT_ALLOWED_MODES: "IMPS,NEFT,RTGS", DMT_PAYOUT_POLICY_REVISION: "fixture-v1",
           DMT_PAYOUT_MIN_PAISE: "10000", DMT_PAYOUT_MAX_PAISE: "10000000",
@@ -2147,8 +2147,8 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
           [file, createHash("sha256").update(sql).digest("hex")]);
       }
       await seedWallets(connection);
-      const { encryptAccountNumber, fingerprintPayoutBankDestination } = await import("../../kyc/bank-details/bankAccountEncryption.js");
-      const { verificationDestinationFingerprint } = await import("./recipientAccess.js");
+      const { encryptAccountNumber, fingerprintPayoutBankDestination } = await import("../../../kyc/bank-details/bankAccountEncryption.js");
+      const { verificationDestinationFingerprint } = await import("../recipientAccess.js");
       const accountNumber = "000123451350";
       const ifscCode = "PUNB0244200";
       const catalogue = { id: "725", name: "Punjab National Bank" };

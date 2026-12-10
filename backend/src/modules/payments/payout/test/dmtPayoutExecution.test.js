@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dispatchDmtPayout } from "./dmtPayoutExecution.js";
+import { dispatchDmtPayout } from "../dmtPayoutExecution.js";
 
 function fixture(outcome) {
   const calls = [];
