@@ -3,6 +3,7 @@ import { createMetricPoller } from "./metricPolling";
 
 export function useDashboardMetric(load, intervalMs, { params, refreshVersion, onComplete, invalidateOn } = {}) {
   const [result, setResult] = useState(null);
+  const [request, setRequest] = useState(null);
   const refreshRef = useRef(null);
   const seenVersion = useRef(refreshVersion);
   const requestVersion = useRef(refreshVersion);
@@ -14,16 +15,19 @@ export function useDashboardMetric(load, intervalMs, { params, refreshVersion, o
       isHidden: () => document.hidden,
       load: (signal) => {
         started = true;
+        setRequest({ params });
         requestVersion.current = seenVersion.current;
         return load(signal, params);
       },
       onStale: () => setResult((previous) =>
         previous?.params === params && !previous?.stale ? { ...previous, stale: true } : previous),
       onSuccess: (data, at) => {
+        setRequest(null);
         setResult({ params, data, at, failed: false, stale: false });
         onComplete?.(at, requestVersion.current);
       },
       onError: () => {
+        setRequest(null);
         setResult((previous) => {
           const last = previous?.params === params ? previous : null;
           return { ...last, params, failed: true, stale: Boolean(last?.at) };
@@ -58,5 +62,10 @@ export function useDashboardMetric(load, intervalMs, { params, refreshVersion, o
   }, [refreshVersion]);
 
   const current = result?.params === params ? result : null;
-  return { ...current, loading: !current, retry: () => refreshRef.current?.() };
+  return {
+    ...current,
+    loading: !current,
+    fetching: !current || (request !== null && request.params === params),
+    retry: () => refreshRef.current?.(),
+  };
 }

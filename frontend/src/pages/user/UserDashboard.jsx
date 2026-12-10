@@ -8,7 +8,7 @@ import { services } from "../../components/workspace/catalog";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import { resolveAddMoneyAvailability } from "../../myapp/services/add-money/addMoneyAvailability";
-import { getDashboardOverview } from "../../myapp/services/add-money/payinApi";
+import { getDashboardOverview } from "../../myapp/dashboard/dashboardApi.js";
 import { mapDashboardOverview } from "../../myapp/dashboard/dashboardOverview";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };

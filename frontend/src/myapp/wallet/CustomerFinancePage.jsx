@@ -4,7 +4,8 @@ import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Clock, Gift, Wallet, Refre
 import { useAuth } from "../auth/useAuth.js";
 import { useDashboardMetric } from "../../hooks/useDashboardMetric";
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
-import { getDashboardOverview, getCustomerActivity } from "../services/add-money/payinApi";
+import { getDashboardOverview } from "../dashboard/dashboardApi.js";
+import { getCustomerActivity } from "./walletApi.js";
 import { mapDashboardOverview } from "../dashboard/dashboardOverview";
 import { gatewayName, invoiceStatus, invoiceSettlement, invoicePath, invoiceMoney } from "../services/add-money/payinInvoice";
 import { dmtInvoicePath } from "../services/payout/dmtInvoice";

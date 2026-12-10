@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useDashboardMetric } from "../../../hooks/useDashboardMetric.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../../../components/ui/dialog";
 import { fetchAnalyticsUnresolved } from "../services/adminApi";
 import { analyticsToday, formatAnalyticsPeriod, formatAnalyticsTime, unresolvedFilters } from "./analyticsDateRange";
@@ -7,15 +7,19 @@ import { analyticsToday, formatAnalyticsPeriod, formatAnalyticsTime, unresolvedF
 const pageSize = 20;
 const statusLabel = { INITIATED: "Initiated", PENDING: "Pending" };
 
+function loadUnresolved(signal, params) {
+  if (!params) return null;
+  return fetchAnalyticsUnresolved(signal, params);
+}
+
 export function AnalyticsUnresolved({ figures, sample }) {
   const [snapshot, setSnapshot] = useState(null);
   const [page, setPage] = useState(1);
-  const params = snapshot && unresolvedFilters(snapshot, page);
-  const query = useQuery({
-    queryKey: ["admin-metric", "analytics-unresolved", params],
-    queryFn: ({ signal }) => fetchAnalyticsUnresolved(signal, params),
-    enabled: Boolean(snapshot) && !sample,
-  });
+  const params = useMemo(
+    () => snapshot && !sample ? unresolvedFilters(snapshot, page) : null,
+    [snapshot, page, sample],
+  );
+  const query = useDashboardMetric(loadUnresolved, null, { params });
   const result = sample && snapshot ? {
     requests: snapshot.sampleRequests.slice((page - 1) * pageSize, page * pageSize),
     hasMore: snapshot.sampleRequests.length > page * pageSize,
@@ -29,7 +33,7 @@ export function AnalyticsUnresolved({ figures, sample }) {
         <DialogDescription>
           Silver PG 5 · {formatAnalyticsPeriod(snapshot.window)} · IST{sample && " · Sample data"}
         </DialogDescription>
-        {!sample && query.isError ? <p role="alert">Unable to load unresolved requests. <button type="button" className="analytics-review" onClick={() => query.refetch()}>Retry</button></p>
+        {!sample && query.failed ? <p role="alert">Unable to load unresolved requests. <button type="button" className="analytics-review" onClick={() => query.retry()}>Retry</button></p>
           : !result ? <p role="status">Loading unresolved requests…</p>
           : result.requests.length === 0 ? <p>No unresolved requests on this page.</p>
           : <div className="analytics-review-scroll" tabIndex={0} role="region" aria-label="Unresolved request results">
@@ -43,9 +47,9 @@ export function AnalyticsUnresolved({ figures, sample }) {
             </table>
           </div>}
         <div className="flex items-center justify-between gap-3">
-          <button className="analytics-action" type="button" disabled={page === 1 || query.isFetching} onClick={() => setPage(page - 1)}>Previous</button>
+          <button className="analytics-action" type="button" disabled={page === 1 || query.fetching} onClick={() => setPage(page - 1)}>Previous</button>
           <span>Page {page}</span>
-          <button className="analytics-action" type="button" disabled={!result?.hasMore || query.isFetching || query.isError} onClick={() => setPage(page + 1)}>Next</button>
+          <button className="analytics-action" type="button" disabled={!result?.hasMore || query.fetching || query.failed} onClick={() => setPage(page + 1)}>Next</button>
         </div>
       </DialogContent>}
     </Dialog>
