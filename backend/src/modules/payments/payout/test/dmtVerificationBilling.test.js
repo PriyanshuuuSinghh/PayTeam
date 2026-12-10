@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canAffordVerificationFee, developmentVerificationFeeWaiver } from "./dmtVerificationBilling.js";
+import { canAffordVerificationFee, developmentVerificationFeeWaiver } from "../dmtVerificationBilling.js";
 
 test("the fee waiver is explicitly development-only and never allowed in production", () => {
   assert.equal(developmentVerificationFeeWaiver({ APP_ENV: "development", DMT_DEV_VERIFICATION_FEE_WAIVER: "true" }), true);

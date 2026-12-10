@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { decideVerification, lookupRecipient, previewDmtPayout, quoteVerificationFee, readRecipient, readVerifiedBankDestination, recordVerification, registerRecipient, reviewDmtPayout, saveBank } from "./dmtApi";
-import { bankRowAction, dmtBankRows, dmtBankSaveError, dmtError, dmtReviewCharges, dmtStatusBadge, formatDmtPaise, verificationOffer, verificationStatus } from "./dmtJourney";
+import { archiveUnknownBank, decideVerification, lookupRecipient, payDmtPayout, previewDmtPayout, quoteDmtPayout, quoteVerificationFee, readDmtPayoutAttempt, readRecipient, readVerifiedBankDestination, recordVerification, registerRecipient, reviewDmtPayout, saveBank } from "./dmtApi";
+import { dmtInvoicePath } from "./dmtInvoice";
+import { bankRowAction, dmtBankRows, dmtBankSaveError, dmtError, dmtReviewCharges, dmtStatusBadge, formatDmtPaise, payoutSubmissionBlock, verificationOffer, verificationStatus } from "./dmtJourney";
 import DmtBankForm from "./DmtBankForm";
 import DmtVerificationOffer from "./DmtVerificationOffer";
 import DmtRecipientForm from "./DmtRecipientForm";
@@ -26,6 +27,12 @@ function rememberRecipientNumber(id, number) {
   try { sessionStorage.setItem(`payteam.dmt.recipient.${id}`, number); } catch { /* The saved record remains usable without this display hint. */ }
 }
 
+const attemptStorageKey = userId => `payteam.dmt.payout-attempt.${userId}`;
+function storedPayoutAttempt(userId) {
+  try { return userId ? JSON.parse(sessionStorage.getItem(attemptStorageKey(userId))) : null; }
+  catch { return null; }
+}
+
 function BankDetails({ bank }) {
   return <div>
     <p className="font-medium">{bank.bankName || "Saved bank"} · {bank.maskedAccount}</p>
@@ -35,7 +42,8 @@ function BankDetails({ bank }) {
 }
 
 export default function DmtPayoutPage() {
-  const { sessionTag } = useAuth();
+  const { sessionTag, user } = useAuth();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const recipientId = params.get("recipient");
   const [loaded, setLoaded] = useState(null);
@@ -65,16 +73,28 @@ export default function DmtPayoutPage() {
   }, [recipientId, sessionTag, revision]);
   const [bankId, selectBank] = useState(() => params.get("bank") ?? "");
   const [bankPanel, setBankPanel] = useState(null);
+  const [removingBankId, setRemovingBankId] = useState(null);
   const [registering, setRegistering] = useState(false);
   const [registrationError, setRegistrationError] = useState("");
   const [registrationFieldErrors, setRegistrationFieldErrors] = useState({});
   const [registrationValues, setRegistrationValues] = useState({ fullName: "", city: "", dateOfBirth: "" });
   const [mobile, setMobile] = useState("");
   const [mobileError, setMobileError] = useState("");
+  const [fundingMode, setFundingMode] = useState("WALLET");
   const [editingRecipient, setEditingRecipient] = useState(false);
   const [focusRequest, setFocusRequest] = useState(null);
   const [bankError, setBankError] = useState("");
   const [payout, setPayout] = useState(null);
+  const [payoutProgress, setPayoutProgress] = useState("");
+  const [payoutEmail, setPayoutEmail] = useState("");
+  const emailValue = payoutEmail;
+  const [payoutLocation, setPayoutLocation] = useState(null);
+  const [locationError, setLocationError] = useState("");
+  const [locating, setLocating] = useState(false);
+  const payoutAttempt = useRef(null);
+  const [activeAttemptKey, setActiveAttemptKey] = useState(null);
+  const [priorAttempt, setPriorAttempt] = useState(() => storedPayoutAttempt(user?.id));
+  useEffect(() => { setPriorAttempt(storedPayoutAttempt(user?.id)); }, [user?.id]);
   const [destination, setDestination] = useState(null);
   const [verificationFee, setVerificationFee] = useState(null);
   const [feeRevision, setFeeRevision] = useState(0);
@@ -98,13 +118,24 @@ export default function DmtPayoutPage() {
   const searched = snapshot?.recipientNumber;
   const rows = dmtBankRows(data);
   const previewModes = data?.capabilities?.previewModes ?? [];
+  const payoutModes = data?.capabilities?.payoutModes ?? [];
   const submissionEnabled = data?.capabilities?.verificationRequests === "SUBMISSION";
   const verificationAvailable = data?.capabilities?.verificationAvailable === true;
   const selected = !loading && data?.verifiedBanks.find(bank => bank.id === bankId);
+  const relevantAttempt = priorAttempt?.recipientId === recipientId && String(priorAttempt?.bankId) === String(selected?.id)
+    ? priorAttempt : null;
+  const previousAttemptBlocksPay = Boolean(relevantAttempt && relevantAttempt.key !== activeAttemptKey);
+  const payoutBlock = payout && selected ? payoutSubmissionBlock({
+    modeAvailable: payoutModes.includes(payout.terms.mode), previousAttempt: previousAttemptBlocksPay,
+    fundingMode, developmentAvailable: Boolean(data?.capabilities?.developmentUnfunded),
+    email: payoutEmail, location: payoutLocation, recipientNumber: searched,
+    verifiedDestination: destination?.bankId === selected.id && Boolean(destination.details),
+  }) : "";
   const panel = bankPanel?.context === context ? bankPanel : null;
   const addingBank = panel?.step === "add";
   const offer = panel?.step === "acceptance" && panel.revision === revision ? panel : null;
   const verifying = panel?.step === "verification" && !loading && data?.otherBanks.find(bank => bank.id === panel.bankId);
+  const removingBank = !loading && data?.otherBanks.find(bank => bank.id === removingBankId && bank.attempt?.status === "UNKNOWN");
   const verifiedDetails = offer && !loading && data?.otherBanks.find(bank => bank.id === offer.bankId &&
     verificationOffer(bank)?.id === offer.attemptId);
   const verificationError = verificationFeedback?.context === context ? verificationFeedback.error : "";
@@ -133,6 +164,8 @@ export default function DmtPayoutPage() {
   const step = selected ? "Review" : recipientStep ? "Recipient" : "Bank";
   const requestFocus = target => setFocusRequest({ target });
   function selectBankForReview(id) {
+    payoutAttempt.current = null;
+    setActiveAttemptKey(null);
     selectBank(id);
     setParams(current => {
       const next = new URLSearchParams(current);
@@ -140,6 +173,93 @@ export default function DmtPayoutPage() {
       else next.delete("bank");
       return next;
     }, { replace: !id });
+  }
+
+  function locatePayout() {
+    if (!navigator.geolocation) { setLocationError("Location is unavailable in this browser."); return; }
+    setLocating(true);
+    setLocationError("");
+    navigator.geolocation.getCurrentPosition(position => {
+      setPayoutLocation({ latitude: position.coords.latitude.toFixed(8), longitude: position.coords.longitude.toFixed(8) });
+      setLocating(false);
+    }, () => { setLocationError("Location permission is required to initiate this payout."); setLocating(false); },
+    { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
+  }
+
+  function submitPayout() {
+    if (!payout || !selected) return;
+    if (payoutBlock) { setError(payoutBlock); return; }
+    void run(async () => {
+      setPayoutProgress("Rechecking the bank, amount and charges…");
+      let attempt = payoutAttempt.current;
+      if (!attempt || attempt.previewId !== payout.review.id) {
+        const reviewed = await reviewDmtPayout(payout.terms, payout.review);
+        setPayoutProgress("Preparing the payout request…");
+        const quote = await quoteDmtPayout(payout.terms, reviewed, fundingMode);
+        if (quote.fundingMode !== fundingMode) throw new Error("Payout funding choice changed. Review again.");
+        attempt = { previewId: payout.review.id, quote, key: activeAttemptKey || crypto.randomUUID() };
+        try {
+          sessionStorage.setItem(attemptStorageKey(user.id), JSON.stringify({ key: attempt.key, recipientId, bankId: selected.id }));
+        } catch {
+          throw new Error("Payout request could not be saved in this browser. Enable session storage and try again.");
+        }
+        payoutAttempt.current = attempt;
+        setActiveAttemptKey(attempt.key);
+        const remembered = { key: attempt.key, recipientId, bankId: selected.id };
+        setPriorAttempt(remembered);
+      }
+      setPayoutProgress("Sending the payout request. Keep this page open while PayTeam checks its status…");
+      const result = await payDmtPayout({ quoteId: attempt.quote.id, fingerprint: attempt.quote.fingerprint,
+        mode: payout.terms.mode, recipientNumber: searched.slice(3), emailId: emailValue.trim(),
+        ...payoutLocation }, attempt.key);
+      if (!result?.payoutId) throw new Error("Payout reference missing");
+      if (["SUCCESS", "FAILED", "CANCELLED"].includes(result.status)) {
+        sessionStorage.removeItem(attemptStorageKey(user.id));
+        setPriorAttempt(null);
+      }
+      setPayoutProgress("Payout recorded. Opening its status…");
+      navigate(dmtInvoicePath(result.payoutId, result.developmentUnfunded));
+    }, failure => {
+      setPayoutProgress("");
+      const code = failure?.response?.data?.code;
+      if (["DMT_PREVIEW_CHANGED", "DMT_PREVIEW_EXPIRED", "PAYOUT_QUOTE_CHANGED", "PAYOUT_QUOTE_EXPIRED"].includes(code)) {
+        payoutAttempt.current = null;
+        setActiveAttemptKey(null);
+        setPayout(null);
+      }
+      if (["DMT_PREVIEW_CHANGED", "DMT_PREVIEW_EXPIRED", "PAYOUT_QUOTE_CHANGED", "PAYOUT_QUOTE_EXPIRED",
+        "PAYOUT_INSUFFICIENT_FUNDS", "PAYOUT_ELIGIBILITY_INSUFFICIENT", "PAYOUT_LIMIT_EXCEEDED", "PAYOUT_POLICY_BLOCKED",
+        "DMT_TRANSFER_BELOW_MINIMUM",
+        "DMT_BANK_UNVERIFIED"].includes(code) && user?.id) {
+        sessionStorage.removeItem(attemptStorageKey(user.id));
+        setPriorAttempt(null);
+      }
+      setError(failure?.message === "Payout request could not be saved in this browser. Enable session storage and try again."
+        ? failure.message : !failure?.response && payoutAttempt.current
+          ? "PayTeam could not confirm the payout result. Check the previous attempt before sending another transfer."
+          : dmtError(failure));
+    });
+  }
+
+  function checkPreviousPayout() {
+    if (!priorAttempt) return;
+    void run(async () => {
+      const previous = await readDmtPayoutAttempt(priorAttempt.key);
+      if (!previous?.payoutId) throw new Error("Payout reference unavailable");
+      if (["SUCCESS", "FAILED", "CANCELLED"].includes(previous.status)) {
+        sessionStorage.removeItem(attemptStorageKey(user.id));
+        setPriorAttempt(null);
+      }
+      navigate(dmtInvoicePath(previous.payoutId, previous.developmentUnfunded));
+    }, failure => {
+      if (failure?.response?.status === 404 && failure?.response?.data?.code === "NOT_FOUND" &&
+          priorAttempt.recipientId === recipientId && priorAttempt.bankId === selected?.id) {
+        setActiveAttemptKey(priorAttempt.key);
+        setError("No payout was recorded for this request key. You can retry Pay for this bank; PayTeam will reuse the same key.");
+      } else {
+        setError("PayTeam could not confirm the earlier payout. Open its original bank or contact support before starting another transfer.");
+      }
+    });
   }
 
   useEffect(() => {
@@ -258,7 +378,7 @@ export default function DmtPayoutPage() {
     const id = verifying.id;
     setVerificationError("");
     void run(async () => {
-      const { attemptId } = await recordVerification(id, verificationFee.fee);
+      const { attemptId } = await recordVerification(id, verificationFee.fee, verifying.attempt?.status === "UNKNOWN");
       if (bankContext.current === context) refreshVerification(id, { bankId: id, attemptId });
     }, failure => {
       if (bankContext.current !== context) return;
@@ -271,6 +391,19 @@ export default function DmtPayoutPage() {
       }
       refreshVerification(id);
       setVerificationError(dmtError(failure));
+    });
+  }
+
+  function removeUnknownBank() {
+    if (!removingBank) return;
+    const id = removingBank.id;
+    void run(async () => {
+      const recipient = await archiveUnknownBank(recipientId, id);
+      if (bankContext.current !== context) return;
+      setRemovingBankId(null);
+      showRecipient(recipient, searched);
+      requestFocus("banks");
+      setNotice("Bank removed from your saved list. The earlier verification record remains on file.");
     });
   }
 
@@ -350,7 +483,7 @@ export default function DmtPayoutPage() {
         {rows.map(bank => {
           const proposedAction = bankRowAction(bank);
           const canVerify = verificationAvailable && submissionEnabled;
-          const action = proposedAction === "Verify bank" && !canVerify ? null : proposedAction;
+          const action = ["Verify bank", "Verify again"].includes(proposedAction) && !canVerify ? null : proposedAction;
           const { label, tone } = dmtStatusBadge(bank);
           const holder = bank.accountHolderName
             ? bank.status === "VERIFIED" ? bank.accountHolderName : `Provisional: ${bank.accountHolderName}`
@@ -367,27 +500,37 @@ export default function DmtPayoutPage() {
             <td data-label="IFSC">{bank.ifsc || "Unavailable"}</td>
             <td data-label="Status"><span className="ptg-status" data-status={tone}>{label}</span>
               {explanation && <span className="dmt-bank-secondary">{explanation}</span>}</td>
-            <td data-label="Action">{action ? <button ref={bank.id === focusRequest?.target ? savedAction : undefined}
+            <td data-label="Action"><div className="flex flex-wrap gap-2">{action ? <button ref={bank.id === focusRequest?.target ? savedAction : undefined}
               className={action === "Pay now" ? "rounded-xl bg-[var(--payteam-success-action)] px-3 py-2 font-semibold text-white disabled:opacity-60"
-                : action === "Verify bank" ? primary : "ptg-pill"} type="button" disabled={busy || loading}
+                : ["Verify bank", "Verify again"].includes(action) ? primary : "ptg-pill"} type="button" disabled={busy || loading}
               onClick={event => {
                 setError(""); setNotice(""); setVerificationError(""); rowTrigger.current = event.currentTarget;
                 if (action === "Pay now") { selectBankForReview(bank.id); setPayout(null); }
                 else if (action === "Review verified details") setBankPanel({ context, step: "acceptance", revision, bankId: bank.id, attemptId: bank.attempt.id });
                 else if (action === "Check status") refreshVerification(bank.id);
                 else { setVerificationFee(null); setBankPanel({ context, step: "verification", bankId: bank.id }); }
-              }}>{action}</button> : <span aria-label="No action available">—</span>}</td>
+              }}>{action}</button> : bank.attempt?.status !== "UNKNOWN" && <span aria-label="No action available">—</span>}
+              {bank.status === "NOT_VERIFIED" && bank.attempt?.status === "UNKNOWN" &&
+                <button className="ptg-pill" type="button" disabled={busy || loading} onClick={() => setRemovingBankId(bank.id)}>
+                  Remove bank
+                </button>}</div></td>
           </tr>;
         })}
           </tbody>
         </table>
       </div> : <p className="rounded-xl border border-dashed border-current/25 p-5 text-sm" role="status">No banks saved yet. Add a bank account to continue.</p>}
     </section>}
-    {selected && <FormDialog title="Prepare payout" returnFocusRef={rowTrigger}
+    {selected && <FormDialog title="Prepare payout" wide returnFocusRef={rowTrigger}
       close={() => { if (!busy) { selectBankForReview(""); setPayout(null); setError(""); } }}>
-      <div className="ptg-dialog-inner space-y-3">
-      <h2 className="text-lg font-semibold">Prepare payout</h2>
-      <BankDetails bank={selected} />
+      <div className="ptg-dialog-inner space-y-4">
+      <header className="!mb-0 flex flex-wrap items-center justify-between gap-2 border-b border-current/15 pb-3">
+        <div>
+          <h2>{payout ? "Confirm transfer" : "Prepare payout"}</h2>
+          <p className="!mb-0 text-sm">{selected.bankName || "Saved bank"} · ending in {selected.maskedAccount?.slice(-4)}{payout ? ` · ${payout.review.mode}` : ""}</p>
+        </div>
+        {payout && <button className="ptg-pill" type="button" disabled={busy} onClick={() => { setPayout(null); setActiveAttemptKey(null); setNotice(""); }}>Edit amount or mode</button>}
+      </header>
+      {!payout && <BankDetails bank={selected} />}
       {destination?.bankId !== selected.id || !destination.details
         ? <p role={destination?.error ? "alert" : "status"}>{destination?.error || "Loading verified destination…"}</p>
         : !payout && <p className="text-sm">Verified holder and full account details will appear in the payout review.</p>}
@@ -399,34 +542,44 @@ export default function DmtPayoutPage() {
         void run(async () => setPayout({ terms, review: await previewDmtPayout(terms) }));
       }}>
         <label className="block">Payment mode
-          <select className={field} name="mode" defaultValue="" required disabled={busy} onChange={() => setPayout(null)}>
+          <select className={field} name="mode" defaultValue="" required disabled={busy} onChange={() => { setPayout(null); setActiveAttemptKey(null); }}>
             <option value="" disabled>Choose a mode for the preview</option>
             {previewModes.map(mode => <option key={mode} value={mode}>{mode}</option>)}
           </select>
         </label>
-        <label className="block">Payout amount (INR)
+        <label className="block">Total amount to debit (INR)
           <input className={field} name="amount" inputMode="decimal" required maxLength={13} disabled={busy}
             pattern="(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?" title="Enter an INR amount with up to two decimal places"
-            onChange={() => setPayout(null)} />
+            onChange={() => { setPayout(null); setActiveAttemptKey(null); }} />
         </label>
         {!previewModes.length && <p role="status">The server has no preview modes available.</p>}
         <button className="ptg-pill" type="submit" disabled={busy || !previewModes.length || destination?.bankId !== selected.id || !destination.details}>{busy ? "Checking…" : "Preview payout charges"}</button>
       </form>
-      {payout && <div className="space-y-1">
-        <h3 className="font-semibold">Review payout preview</h3>
-        <p>Preview mode {payout.review.mode}</p>
-        <dl className="divide-y divide-current/15">
-          {dmtReviewCharges(payout.review).map(({ label, amount }) =>
-            <div key={label} className="flex flex-wrap justify-between gap-x-4 py-2"><dt>{label}</dt><dd>{amount}</dd></div>)}
-        </dl>
-        {destination?.bankId === selected.id && destination.details && <dl className="rounded-xl border border-current/15 p-3">
-          <dt>Verified account holder</dt><dd className="font-semibold">{destination.details.accountHolderName}</dd>
-          <dt>Full account number</dt><dd className="font-semibold break-all">{destination.details.accountNumber}</dd>
-          <dt>IFSC</dt><dd>{destination.details.ifsc}</dd>
-        </dl>}
-        <p className="text-sm">This is a review preview based on the published DMT charges. It does not send a transfer.</p>
-        <p>Expires at {new Date(payout.review.expiresAt).toLocaleTimeString()}</p>
-        <button className="ptg-pill" type="button" disabled={busy} onClick={() => void run(async () => {
+      {payout && <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)]">
+        <div className="space-y-4">
+          <section className="rounded-2xl border border-current/15 bg-white/30 p-4" aria-label="Transfer amounts">
+            <p className="!mb-2 text-sm font-semibold">Transfer summary</p>
+            <dl className="divide-y divide-current/15">
+              {dmtReviewCharges(payout.review, fundingMode === "DEVELOPMENT_TEST").map(({ label, amount }, index) =>
+                <div key={label} className={`flex justify-between gap-4 py-2 ${index === 0 || label === "Bank receives" ? "font-semibold" : "text-sm"}`}>
+                  <dt>{index === 0 ? "Total amount" : label === "DMT slab charge" ? "Service charge" : label}</dt><dd className="whitespace-nowrap">{amount}</dd>
+                </div>)}
+            </dl>
+          </section>
+          {destination?.bankId === selected.id && destination.details && <section className="rounded-2xl border border-current/15 p-4" aria-label="Verified bank details">
+            <p className="!mb-2 text-sm font-semibold">Receiving account</p>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+              <dt>Account holder</dt><dd className="font-semibold">{destination.details.accountHolderName}</dd>
+              <dt>Account number</dt><dd className="break-all font-semibold">{destination.details.accountNumber}</dd>
+              <dt>IFSC</dt><dd>{destination.details.ifsc}</dd>
+            </dl>
+          </section>}
+          <p className="!mb-0 text-xs">Review the receiving account before paying. A submitted transfer cannot be edited.</p>
+        </div>
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span>Quote expires at {new Date(payout.review.expiresAt).toLocaleTimeString()}</span>
+            <button className="ptg-pill" type="button" disabled={busy} onClick={() => void run(async () => {
           try {
             const review = await reviewDmtPayout(payout.terms, payout.review);
             setPayout({ terms: payout.terms, review });
@@ -435,25 +588,67 @@ export default function DmtPayoutPage() {
             setPayout(null);
             throw failure;
           }
-        })}>{busy ? "Rechecking…" : "Recheck preview"}</button>
-        <button className="ptg-pill" type="button" disabled={busy} onClick={() => { setPayout(null); setNotice(""); }}>Edit mode or amount</button>
-        <div className="space-y-2 rounded-xl border border-current/15 p-3">
-          <button className={primary} type="button" disabled aria-describedby="dmt-payout-disabled">Pay</button>
-          <p id="dmt-payout-disabled" className="text-sm" role="status">
-            Payout initiation not enabled yet. This preview cannot send a transfer.
-          </p>
+        })}>{busy ? "Rechecking…" : "Refresh quote"}</button>
+          </div>
+          <div className="space-y-3 rounded-2xl border border-current/15 p-4">
+          {data?.capabilities?.developmentUnfunded && <details className="rounded-xl border border-current/15 p-3 text-sm" open={fundingMode === "DEVELOPMENT_TEST"}>
+            <summary className="cursor-pointer font-semibold">Development payout settings</summary>
+            <label className="mt-2 flex items-start gap-3">
+            <input type="checkbox" className="mt-1" checked={fundingMode === "DEVELOPMENT_TEST"} disabled={busy}
+              onChange={event => { setFundingMode(event.target.checked ? "DEVELOPMENT_TEST" : "WALLET");
+                payoutAttempt.current = null; setActiveAttemptKey(null); setError(""); }} />
+            <span>Use development payout <small className="block">No PayTeam wallet debit. This calls the configured NixaSoft payout endpoint and may send real merchant funds; it does not select a provider sandbox.</small></span>
+            </label>
+          </details>}
+          {fundingMode === "DEVELOPMENT_TEST" && !data?.capabilities?.developmentUnfunded && <p role="alert">Provider test is unavailable. Select wallet payout to continue.</p>}
+          {payoutModes.includes(payout.terms.mode) ? <>
+            <label className="block">Recipient email address
+              <input className={field} type="email" autoComplete="off" maxLength={254} value={emailValue}
+                onChange={event => { setPayoutEmail(event.target.value); setError(""); }} disabled={busy} />
+            </label>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <button className="ptg-pill" type="button" disabled={busy || locating} onClick={locatePayout}>
+                {locating ? "Getting location…" : payoutLocation ? "Location ready · update" : "Confirm location"}
+              </button>
+            </div>
+            {locationError && <p role="alert" className="text-sm">{locationError}</p>}
+            {payoutBlock && <p className="text-sm" role="status">{payoutBlock}</p>}
+            {previousAttemptBlocksPay && <button className="ptg-pill" type="button" disabled={busy} onClick={checkPreviousPayout}>View earlier payout</button>}
+          </> : <p role="status">Payout initiation is unavailable for this mode. The preview does not send money.</p>}
+          </div>
         </div>
+        <footer className="sticky bottom-[-20px] z-10 -mx-5 flex flex-wrap items-center justify-between gap-3 border-t border-current/15 bg-[var(--payteam-field)] px-5 py-3 shadow-[0_-8px_22px_#17294514] lg:col-span-2">
+          <button className="ptg-pill" type="button" disabled={busy} onClick={() => { selectBankForReview(""); setPayout(null); setError(""); }}>Back to banks</button>
+          {payoutModes.includes(payout.terms.mode) && <button className={primary} type="button" disabled={busy || locating || previousAttemptBlocksPay}
+            onClick={submitPayout}>{busy ? "Submitting payout…" : `Pay ${formatDmtPaise(payout.review.previewTotalPaise)}`}</button>}
+          {payoutProgress && <p className="basis-full text-sm font-medium" role="status" aria-live="polite">{payoutProgress}</p>}
+        </footer>
       </div>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <button className="ptg-pill" type="button" disabled={busy} onClick={() => { selectBankForReview(""); setPayout(null); setError(""); }}>Back to saved banks</button>
+      {!payout && <button className="ptg-pill" type="button" disabled={busy} onClick={() => { selectBankForReview(""); setPayout(null); setError(""); }}>Back to saved banks</button>}
+      </div>
+    </FormDialog>}
+    {removingBank && <FormDialog title="Remove saved bank" returnFocusRef={rowTrigger}
+      close={() => { if (!busy) setRemovingBankId(null); }}>
+      <div className="ptg-dialog-inner space-y-3">
+        <h2>Remove saved bank?</h2>
+        <BankDetails bank={removingBank} />
+        <p>This hides the bank from your saved list and keeps the earlier verification record. Choose Verify again instead if you want to use this same account; removing it does not reset verification.</p>
+        <div className="flex flex-wrap gap-2">
+          <button className={primary} type="button" disabled={busy} onClick={removeUnknownBank}>{busy ? "Removing…" : "Remove bank"}</button>
+          <button className="ptg-pill" type="button" disabled={busy} onClick={() => setRemovingBankId(null)}>Keep bank</button>
+        </div>
+        {error && <p role="alert">{error}</p>}
       </div>
     </FormDialog>}
     {verifying && <FormDialog title="Verify bank" drawer returnFocusRef={rowTrigger} close={closeBankPanel}>
       <div className="ptg-dialog-inner space-y-3">
         <h2 className="text-lg font-semibold">Verify bank</h2>
         <BankDetails bank={verifying} />
-        <p>Saving a bank is free. Your wallet is charged once only if verification succeeds and you accept the returned name.</p>
+        <p>{verifying.attempt?.status === "UNKNOWN"
+          ? "The earlier result could not be confirmed. This sends a new verification request. Your PayTeam wallet is charged only if you accept a verified result."
+          : "Saving a bank is free. Your wallet is charged once only if verification succeeds and you accept the returned name."}</p>
         {submissionEnabled && verificationAvailable && <p role={verificationFee?.error ? "alert" : "status"}>
           {verificationFee?.bankId === verifying.id && verificationFee.fee
             ? verificationFee.fee.feeWaived
@@ -468,7 +663,7 @@ export default function DmtPayoutPage() {
         <div className="flex flex-wrap gap-2">
           <button type="button" className={primary} disabled={busy || !verificationAvailable || !submissionEnabled ||
             verificationFee?.bankId !== verifying.id || !verificationFee.fee?.sufficientFunds}
-          onClick={submitVerification}>{busy ? "Verifying…" : "Submit bank verification"}</button>
+          onClick={submitVerification}>{busy ? "Verifying…" : verifying.attempt?.status === "UNKNOWN" ? "Verify again" : "Submit bank verification"}</button>
           {(verificationError || verificationFee?.error || verificationFee?.fee?.sufficientFunds === false) &&
             <button type="button" className="ptg-pill" disabled={busy} onClick={() => {
               setVerificationError(""); setVerificationFee(null); setFeeRevision(value => value + 1);

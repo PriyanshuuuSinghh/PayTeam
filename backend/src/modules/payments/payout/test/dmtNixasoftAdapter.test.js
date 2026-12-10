@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createAccountVerificationProvider } from "./accountVerificationProvider.js";
-import { createDmtNixasoftAdapter, configuredDmtNixasoftExecution } from "./dmtNixasoftAdapter.js";
+import { createAccountVerificationProvider } from "../accountVerificationProvider.js";
+import { createDmtNixasoftAdapter, configuredDmtNixasoftExecution } from "../dmtNixasoftAdapter.js";
 
 const command = { requestId: "db460b10-5c87-4f30-b492-e176f2b2c462", destinationFingerprint: "b".repeat(64),
   accountNumber: "000123456789", ifscCode: "TEST0000123" };

@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bankRowAction, dmtBankFieldErrors, dmtBankRows, dmtBankSaveError, dmtError, dmtReviewCharges, dmtStatusBadge, formatDmtPaise, validateDmtBankDetails, verificationOffer, verificationStatus } from "./dmtJourney.js";
+import { bankRowAction, dmtBankFieldErrors, dmtBankRows, dmtBankSaveError, dmtError, dmtReviewCharges, dmtStatusBadge, formatDmtPaise, payoutSubmissionBlock, validateDmtBankDetails, verificationOffer, verificationStatus } from "./dmtJourney.js";
+
+test("Pay explains each missing requirement and a stored previous attempt before submission", () => {
+  const ready = { modeAvailable: true, previousAttempt: false, email: "recipient@example.com",
+    location: { latitude: "22.307159", longitude: "73.181221" }, recipientNumber: "+917005081183", verifiedDestination: true };
+  assert.equal(payoutSubmissionBlock(ready), "");
+  assert.match(payoutSubmissionBlock({ ...ready, previousAttempt: true }), /earlier payout/);
+  assert.match(payoutSubmissionBlock({ ...ready, fundingMode: "DEVELOPMENT_TEST", developmentAvailable: false }), /Development provider testing is unavailable/);
+  assert.equal(payoutSubmissionBlock({ ...ready, fundingMode: "WALLET", developmentAvailable: false }), "");
+  assert.match(payoutSubmissionBlock({ ...ready, email: "" }), /email address/);
+  assert.match(payoutSubmissionBlock({ ...ready, location: null }), /Use my location/);
+  assert.match(payoutSubmissionBlock({ ...ready, verifiedDestination: false }), /bank details/);
+  assert.match(payoutSubmissionBlock({ ...ready, recipientNumber: "" }), /mobile number/);
+  assert.match(payoutSubmissionBlock({ ...ready, modeAvailable: false }), /transfer mode/);
+});
 
 test("verification and payout charges display exact paise independently", () => {
   assert.equal(formatDmtPaise("400"), "₹4.00");
@@ -21,7 +35,7 @@ test("the bank form requires a selection and preserves leading zeroes when confi
 
 test("blocked and uncertain verification do not imply a completed request", () => {
   assert.match(verificationStatus({ attempt: { status: "BLOCKED" } }), /without contacting the provider/);
-  assert.match(verificationStatus({ attempt: { status: "UNKNOWN" } }), /cannot receive a payout/);
+  assert.match(verificationStatus({ attempt: { status: "UNKNOWN" } }), /try again or remove/);
   assert.match(verificationStatus({ status: "NOT_VERIFIED" }), /Verification is required/);
   assert.match(verificationStatus({ status: "EVIDENCE_UNAVAILABLE", attempt: { status: "VERIFIED" } }), /unavailable/);
 });
@@ -33,7 +47,8 @@ test("only a currently verified bank exposes payout preparation", () => {
   for (const status of ["QUEUED", "PENDING", "SUBMITTED"]) {
     assert.equal(bankRowAction({ status: "NOT_VERIFIED", attempt: { status } }), "Check status");
   }
-  for (const status of ["UNKNOWN", "FAILED", "VERIFIED", "EVIDENCE_UNAVAILABLE"]) {
+  assert.equal(bankRowAction({ status: "NOT_VERIFIED", attempt: { status: "UNKNOWN" } }), "Verify again");
+  for (const status of ["FAILED", "VERIFIED", "EVIDENCE_UNAVAILABLE"]) {
     const bank = { status: "NOT_VERIFIED", attempt: { status } };
     assert.equal(bankRowAction(bank), null);
     assert.doesNotMatch(verificationStatus(bank), /^Verified$/);
@@ -56,6 +71,14 @@ test("pricing and refresh errors show allowlisted text without echoing bank deta
   assert.match(dmtBankSaveError(error("PAYMENT_CAPABILITY_UNAVAILABLE")), /Retry with the same details/);
 });
 
+test("a below-minimum payout shows the bank transfer and the exact total required", () => {
+  const data = { code: "DMT_TRANSFER_BELOW_MINIMUM",
+    errors: [{ transferAmountPaise: "8500", minimumTransferPaise: "10000", minimumEnteredPaise: "11500" }] };
+  assert.equal(dmtError({ response: { data } }),
+    "The bank would receive ₹85.00. The provider minimum is ₹100.00. Enter at least ₹115.00 with the current fee.");
+  assert.match(dmtError({ response: { data: { ...data, errors: [] } } }), /Increase the total amount/);
+});
+
 test("saved-bank data controls every action and status badge through confirmation", () => {
   const bank = { id: "7", ifsc: "TEST0000123", maskedAccount: "ending in 1234", status: "NOT_VERIFIED" };
   const afterSave = dmtBankRows({ verifiedBanks: [], otherBanks: [bank] })[0];
@@ -63,7 +86,7 @@ test("saved-bank data controls every action and status badge through confirmatio
   assert.equal(dmtStatusBadge(afterSave).label, "Unverified");
   const row = status => dmtBankRows({ otherBanks: [{ ...bank, attempt: { id: "91", status, verifiedAccountHolderName: "Provider Name" } }] })[0];
   assert.equal(dmtStatusBadge(row("SUBMITTED")).tone, "Pending");
-  assert.equal(bankRowAction(row("UNKNOWN")), null);
+  assert.equal(bankRowAction(row("UNKNOWN")), "Verify again");
   assert.equal(dmtStatusBadge(row("AWAITING_ACCEPTANCE")).label, "Awaiting confirmation");
   assert.equal(bankRowAction(row("DECLINED")), null);
   assert.equal(dmtStatusBadge(row("FAILED")).tone, "Failed");
@@ -92,13 +115,15 @@ test("saved-bank rows keep distinct backend IDs even when masked account endings
   assert.equal(rows.some(bank => Object.hasOwn(bank, "accountNumber")), false);
 });
 
-test("the payout review shows the principal, published charges and exact preview total only", () => {
-  const review = { principalPaise: "10000", slabChargePaise: "2100", accountVerificationChargePaise: "400" };
+test("the payout review shows the gross debit, published charges and net bank transfer", () => {
+  const review = { enteredAmountPaise: "10000", transferAmountPaise: "7900", slabChargePaise: "2100", accountVerificationChargePaise: "400" };
   assert.equal(dmtReviewCharges(review).length, 3);
   const first = dmtReviewCharges({ ...review, firstPayout: true });
   assert.equal(first.length, 3);
-  assert.deepEqual(dmtReviewCharges({ ...review, instantChargePaise: "200", previewTotalPaise: "12300" }).map(row => row.label),
-    ["Principal", "DMT slab charge", "Instant charge", "Review total (principal + published charges)"]);
-  assert.equal(dmtReviewCharges({ principalPaise: "10000" })[1].amount, "Unavailable");
-  assert.equal(dmtReviewCharges({ ...review, previewTotalPaise: undefined }).at(-1).amount, "Unavailable");
+  assert.deepEqual(dmtReviewCharges({ ...review, instantChargePaise: "200", transferAmountPaise: "7700" }).map(row => row.label),
+    ["Wallet debit (entered amount)", "DMT slab charge", "Instant charge", "Bank receives"]);
+  assert.equal(dmtReviewCharges({ enteredAmountPaise: "10000" })[1].amount, "Unavailable");
+  assert.equal(dmtReviewCharges({ ...review, transferAmountPaise: undefined }).at(-1).amount, "Unavailable");
+  assert.equal(dmtReviewCharges({ enteredAmountPaise: "50000", slabChargePaise: "1500", transferAmountPaise: "48500" }).at(-1).amount, "₹485.00");
+  assert.equal(dmtReviewCharges(review, true)[0].label, "Entered amount (unfunded test)");
 });

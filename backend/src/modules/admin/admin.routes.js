@@ -11,8 +11,18 @@ import { getBusinessPerformance } from "./businessPerformance/businessPerformanc
 import { getBusinessInsights } from "./businessPerformance/businessInsights.js";
 import { getAccountSummary } from "./businessPerformance/accountSummary.js";
 import { getAddMoneySummary, getUnresolvedAddMoneyRequests } from "./analytics/analytics.service.js";
+import { createDevelopmentPayoutService } from "../payments/payout/dmtDevelopmentPayout.js";
+import { configuredDmtPayoutProvider } from "../payments/payout/dmtPayoutExecution.js";
+import { configuredDmtPayoutPolicy } from "../payments/payout/dmtPayoutPolicy.js";
+import { invalid } from "../payments/payment.errors.js";
+import { createMysqlPaymentRepository } from "../payments/mysqlPayment.repository.js";
+import { createPayoutService } from "../payments/payout/payout.service.js";
+import { createDmtReconciliationQueue } from "../payments/payout/dmtReconciliationQueue.js";
 
 const router = Router();
+const developmentPayout = createDevelopmentPayoutService({ provider: configuredDmtPayoutProvider(),
+  policyForMode: mode => configuredDmtPayoutPolicy(process.env, mode) });
+const listDmtReconciliation = createDmtReconciliationQueue();
 router.use((_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
@@ -65,6 +75,52 @@ router.get("/analytics-summary/unresolved", requireActiveAdmin, async (req, res,
   } catch (error) {
     next(error);
   }
+});
+
+// An admin records an outcome observed in NixaSoft's dashboard. No public
+// callback can finalize a payout without an authenticated provider contract.
+if (developmentPayout) router.post("/dmt-development-payouts/:requestId/reconcile", requireActiveAdmin,
+  async (req, res, next) => {
+    try {
+      const fields = req.body;
+      if (!fields || typeof fields !== "object" || Array.isArray(fields) ||
+          Object.keys(fields).some(key => !["amount", "status", "evidenceReference", "utr"].includes(key))) {
+        throw invalid("Unexpected reconciliation fields");
+      }
+      const data = await developmentPayout.reconcile({ ...fields, adminId: req.user.id, requestId: req.params.requestId });
+      res.json(new ApiResponse(200, data));
+    } catch (error) { next(error); }
+  });
+
+// An admin confirms the definitive result against NixaSoft's dashboard.
+// Only this authenticated operation may settle an unresolved funded DMT hold.
+router.post("/dmt-funded-payouts/:requestId/reconcile", requireActiveAdmin, async (req, res, next) => {
+  try {
+    const fields = req.body;
+    if (!fields || typeof fields !== "object" || Array.isArray(fields) ||
+        Object.keys(fields).length < 3 || Object.keys(fields).length > 4 ||
+        !["amount", "status", "evidenceReference"].every(key => Object.hasOwn(fields, key)) ||
+        Object.keys(fields).some(key => !["amount", "status", "evidenceReference", "utr"].includes(key))) {
+      throw invalid("Unexpected payout reconciliation fields");
+    }
+    const repository = createMysqlPaymentRepository();
+    const result = await repository.reconcileDmtPayout({ ...fields, adminId: req.user.id,
+      requestId: req.params.requestId });
+    const receipt = await createPayoutService({ repository }).getPayout({ userId: result.user_id, payoutId: result.id });
+    res.json(new ApiResponse(200, receipt));
+  } catch (error) { next(error); }
+});
+
+router.get("/dmt-payouts/reconciliation-queue", requireActiveAdmin, async (req, res, next) => {
+  try {
+    const raw = req.query.offset;
+    if (Array.isArray(raw) || (raw !== undefined && !/^(0|[1-9]\d{0,6})$/.test(raw))) {
+      throw invalid("Invalid reconciliation offset");
+    }
+    const data = await listDmtReconciliation({ offset: raw === undefined ? 0 : Number(raw),
+      developmentAvailable: Boolean(developmentPayout) });
+    res.json(new ApiResponse(200, data));
+  } catch (error) { next(error); }
 });
 
 // Admin KYC routes

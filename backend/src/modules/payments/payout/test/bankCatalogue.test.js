@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createBankCatalogue, importBankCatalogue } from "./bankCatalogue.js";
+import { createBankCatalogue, importBankCatalogue } from "../bankCatalogue.js";
 
 const source = [
   { id: "004", name: "Alpha Bank", ifsc: "TEST0000123", status: 1, created_at: "invalid" },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDmtNixasoftPayout, parseAuthenticatedPayoutCallback } from "./dmtNixasoftPayout.js";
+import { createDmtNixasoftPayout, parseAuthenticatedPayoutCallback } from "../dmtNixasoftPayout.js";
 
 const command = { amount: "100.00", mobileNumber: "7005081183", requestId: "payout_1234",
   accountNumber: "7211000100211350", ifscCode: "PUNB0244200", beneficiaryName: "Actual Holder",

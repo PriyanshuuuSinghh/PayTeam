@@ -20,6 +20,7 @@ const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const Analytics = lazy(loadAdminAnalytics);
 const AdminWallet = lazy(loadAdminWallet);
 const AdminReportsPage = lazy(() => import("../features/admin/components/AdminReportsPage"));
+const DmtPayoutReconciliationPage = lazy(() => import("../features/admin/components/DmtPayoutReconciliationPage"));
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminCustomerProfile = lazy(() => import("../features/admin/components/AdminCustomerProfile"));
 const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
@@ -30,6 +31,7 @@ const Pg5PaymentPage = lazy(() => import("../features/payments/Pg5PaymentPage"))
 const CustomerFinancePage = lazy(() => import("../features/payments/CustomerFinancePage"));
 const DmtPayoutPage = lazy(() => import("../features/payments/DmtPayoutPage"));
 const DmtPayoutInvoicePage = lazy(() => import("../features/payments/DmtPayoutInvoicePage"));
+const TransactionHistoryPage = lazy(() => import("../features/payments/TransactionHistoryPage"));
 const UserKyc = lazy(() => import("../pages/user/UserKyc"));
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
@@ -88,6 +90,8 @@ export function AppRoutes() {
           <Route path="/user/payments/add-money" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><PaymentRoute /></Suspense>} />
           <Route path="/user/payments/dmt" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutPage /></Suspense>} />
           <Route path="/user/payments/dmt/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutInvoicePage /></Suspense>} />
+          <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
+          <Route path="/user/payments/transactions" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><TransactionHistoryPage /></Suspense>} />
           <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><PaymentRoute /></Suspense>} />
           <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
         </Route>
@@ -113,6 +117,7 @@ export function AppRoutes() {
           <Route path="schemes/*" element={<AdminSchemeManager />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="wallet" element={<AdminWallet />} />
+          <Route path="reconciliation" element={<DmtPayoutReconciliationPage />} />
           {adminNavigationGroups.flatMap(group => group.items.filter(item => item.unavailable).map(item =>
             <Route key={item.path} path={item.path} element={<AdminUnavailable label={item.label} />} />))}
           <Route path="*" element={<AdminUnavailable />} />
