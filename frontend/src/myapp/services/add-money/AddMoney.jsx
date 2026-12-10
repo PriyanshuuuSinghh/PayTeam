@@ -1,12 +1,12 @@
-import { getSessionTag } from "../../api/sessionState";
+import { getSessionTag } from "../../../api/sessionState";
 import { Component, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "../../myapp/auth/useAuth.js";
-import { getPaymentOverview, getPaymentGateways, previewPayment, initiatePayment, getPayment, verifyPayment } from "./pg5Api";
-import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./pg5AmountOptions";
-import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceDocument, gatewayName } from "./pg5Invoice";
+import { useAuth } from "../../auth/useAuth.js";
+import { getPaymentOverview, getPaymentGateways, previewPayment, initiatePayment, getPayment, verifyPayment } from "./payinApi";
+import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./amountOptions";
+import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceDocument, gatewayName } from "./payinInvoice";
 import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates, paymentFlowStep } from "./publishedRates.js";
-import "./pg5Payment.css";
+import "./addMoney.css";
 
 const route = "/user/payments/add-money";
 
@@ -283,7 +283,7 @@ class PaymentViewBoundary extends Component {
     return this.props.children;
   }
 }
-export default function Pg5PaymentPage() {
+export default function AddMoney() {
   const { user } = useAuth();
   const owner = user?.id == null ? null : String(user.id);
   const location = useLocation();

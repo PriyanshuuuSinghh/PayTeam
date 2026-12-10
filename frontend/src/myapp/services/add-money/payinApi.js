@@ -1,4 +1,4 @@
-import api from "../../api/axios";
+import api from "../../../api/axios";
 const base = "/payments";
 const unwrap = response => response.data.data;
 export const getPaymentOverview = signal => api.get(base + "/add-money/overview", { signal }).then(unwrap);

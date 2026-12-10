@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useAuth } from "../../myapp/auth/useAuth.js";
+import { useAuth } from "../../auth/useAuth.js";
 import { archiveUnknownBank, decideVerification, lookupRecipient, payDmtPayout, previewDmtPayout, quoteDmtPayout, quoteVerificationFee, readDmtPayoutAttempt, readRecipient, readVerifiedBankDestination, recordVerification, registerRecipient, reviewDmtPayout, saveBank } from "./dmtApi";
 import { dmtInvoicePath } from "./dmtInvoice";
 import { bankRowAction, dmtBankRows, dmtBankSaveError, dmtError, dmtReviewCharges, dmtStatusBadge, formatDmtPaise, payoutSubmissionBlock, verificationOffer, verificationStatus } from "./dmtJourney";
 import DmtBankForm from "./DmtBankForm";
 import DmtVerificationOffer from "./DmtVerificationOffer";
 import DmtRecipientForm from "./DmtRecipientForm";
-import FormDialog from "../../components/workspace/FormDialog";
+import FormDialog from "../../../components/workspace/FormDialog";
 
 const field = "w-full rounded-xl border border-current/20 bg-[var(--payteam-field)] px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--payteam-focus)]";
 const primary = "rounded-xl bg-[var(--payteam-action)] px-4 py-2.5 font-semibold text-white hover:bg-[var(--payteam-action-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60";

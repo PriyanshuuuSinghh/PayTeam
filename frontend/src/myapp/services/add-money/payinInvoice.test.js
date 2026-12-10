@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, invoiceNotice, invoiceDocument, invoiceMoney } from "./pg5Invoice.js";
+import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, invoiceLines, invoiceNotice, invoiceDocument, invoiceMoney } from "./payinInvoice.js";
 const base = { request_id: "PG5-invoice-123", amount: "12.00", settlementType: "T_PLUS_1" };
 
 test("TXN/unknown/cancelled checkout without verified terminal status stays pending", () => {

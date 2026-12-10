@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import FormDialog from "../../components/workspace/FormDialog";
+import FormDialog from "../../../components/workspace/FormDialog";
 
 export default function DmtRecipientForm({ mobile, values, fieldErrors = {}, onChange, onClose, onSave, error, busy, field, primary, returnFocusRef }) {
   const nameRef = useRef(null);

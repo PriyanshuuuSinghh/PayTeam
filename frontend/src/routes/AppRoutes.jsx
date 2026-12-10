@@ -27,11 +27,11 @@ const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module 
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
 const CustomerReportsPage = lazy(() => import("../myapp/reports/CustomerReportsPage"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
-const Pg5PaymentPage = lazy(() => import("../myapp/payments/Pg5PaymentPage"));
-const CustomerFinancePage = lazy(() => import("../myapp/payments/CustomerFinancePage"));
-const DmtPayoutPage = lazy(() => import("../myapp/payments/DmtPayoutPage"));
-const DmtPayoutInvoicePage = lazy(() => import("../myapp/payments/DmtPayoutInvoicePage"));
-const TransactionHistoryPage = lazy(() => import("../myapp/payments/TransactionHistoryPage"));
+const AddMoney = lazy(() => import("../myapp/services/add-money/AddMoney"));
+const CustomerFinancePage = lazy(() => import("../myapp/wallet/CustomerFinancePage"));
+const DmtPayoutPage = lazy(() => import("../myapp/services/payout/DmtPayoutPage"));
+const DmtPayoutInvoicePage = lazy(() => import("../myapp/services/payout/DmtPayoutInvoicePage"));
+const TransactionHistoryPage = lazy(() => import("../myapp/transactions/TransactionHistoryPage"));
 const UserKyc = lazy(() => import("../pages/user/UserKyc"));
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
@@ -41,7 +41,7 @@ const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage")
 function PaymentRoute() {
   const [params] = useSearchParams();
   if (!params.get("requestId") && params.get("history") === "1") return <Navigate to="/user/transactions" replace />;
-  return <Pg5PaymentPage />;
+  return <AddMoney />;
 }
 
 function AdminKycPage() {
@@ -90,7 +90,7 @@ export function AppRoutes() {
           <Route path="/user/payments/add-money" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><PaymentRoute /></Suspense>} />
           <Route path="/user/payments/dmt" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutPage /></Suspense>} />
           <Route path="/user/payments/dmt/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutInvoicePage /></Suspense>} />
-          <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><Pg5PaymentPage /></Suspense>} />
+          <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><AddMoney /></Suspense>} />
           <Route path="/user/payments/transactions" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><TransactionHistoryPage /></Suspense>} />
           <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><PaymentRoute /></Suspense>} />
           <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />

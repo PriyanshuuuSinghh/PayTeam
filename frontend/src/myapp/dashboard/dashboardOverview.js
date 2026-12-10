@@ -1,4 +1,4 @@
-import { mapTransactionRow } from './transactionHistory.js';
+import { mapTransactionRow } from '../transactions/transactionHistory.js';
 const moneyPattern = /^\d+\.\d{2}$/;
 const dayFormat = new Intl.DateTimeFormat('en-IN',{timeZone:'UTC',day:'numeric',month:'short'});
 function money(value) {

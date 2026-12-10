@@ -1,5 +1,5 @@
-import { dmtInvoicePath } from "./dmtInvoice.js";
-import { gatewayName, invoicePath, invoiceStatus } from "./pg5Invoice.js";
+import { dmtInvoicePath } from "../services/payout/dmtInvoice.js";
+import { gatewayName, invoicePath, invoiceStatus } from "../services/add-money/payinInvoice.js";
 
 const dateFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short",

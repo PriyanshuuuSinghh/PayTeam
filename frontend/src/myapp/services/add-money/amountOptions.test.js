@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./pg5AmountOptions.js";
+import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./amountOptions.js";
 test("round amounts yield five unique nearby positive non-round alternatives",()=>{
   for(const amount of ["100","1000","1000.00","9999999990"]){
     const options=nearbyAmounts(amount,()=>0.5);

@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Clock, Gift, Wallet, RefreshCw, ChevronLeft, ChevronRight, IndianRupee, History } from "lucide-react";
-import { useAuth } from "../../myapp/auth/useAuth.js";
+import { useAuth } from "../auth/useAuth.js";
 import { useDashboardMetric } from "../../hooks/useDashboardMetric";
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
-import { getDashboardOverview, getCustomerActivity } from "./pg5Api";
-import { mapDashboardOverview } from "./dashboardOverview";
-import { gatewayName, invoiceStatus, invoiceSettlement, invoicePath, invoiceMoney } from "./pg5Invoice";
-import { dmtInvoicePath } from "./dmtInvoice";
+import { getDashboardOverview, getCustomerActivity } from "../services/add-money/payinApi";
+import { mapDashboardOverview } from "../dashboard/dashboardOverview";
+import { gatewayName, invoiceStatus, invoiceSettlement, invoicePath, invoiceMoney } from "../services/add-money/payinInvoice";
+import { dmtInvoicePath } from "../services/payout/dmtInvoice";
 import "./customerFinance.css";
 
 const addMoney = "/user/payments/add-money";

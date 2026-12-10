@@ -1,4 +1,4 @@
-import api from "../../api/axios";
+import api from "../../../api/axios";
 
 const post = (path, data) => api.post("/dmt" + path, data).then(response => response.data.data);
 export const lookupRecipient = recipientNumber => post("/recipients/lookup", { recipientNumber });

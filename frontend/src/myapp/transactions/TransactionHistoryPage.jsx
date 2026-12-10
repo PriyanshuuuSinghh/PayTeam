@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../../api/axios";
-import { useAuth } from "../../myapp/auth/useAuth.js";
-import { formatDmtPaise } from "./dmtJourney";
+import { useAuth } from "../auth/useAuth.js";
+import { formatDmtPaise } from "../services/payout/dmtJourney";
 import { mapTransactionRow } from "./transactionHistory";
 
 const firstPage = { offset: 0, previous: null };

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mapDashboardOverview } from './dashboardOverview.js';
-import { mapTransactionRow } from './transactionHistory.js';
+import { mapTransactionRow } from '../transactions/transactionHistory.js';
 const overview = () => ({ balance:'0.00',settlementBalance:'96.53',transactionCount:'25',monthSpent:'0.00',savings:'0.00',coinsCredited:'0.000000',categories:['0.00','0.00'],trend:Array.from({length:7},(_,i)=>({day:`2026-12-0${i+2}`,amount:'0.00'})),transactions:[
   {kind:'payin',id:'7',requestId:'ABC-12345',gateway:'SILVER_PG_5',amount:'98.00',status:'SUCCESS',settlementType:'T_PLUS_1',settlementStatus:'AWAITING_FUNDS',createdAt:'2026-12-07T18:30:00Z'},
   {kind:'payout',id:'7',requestId:'PAYOUT-12',amount:'10.00',status:'FAILED',createdAt:'2026-12-08T01:00:00Z'}] });
