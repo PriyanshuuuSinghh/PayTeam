@@ -1,3 +1,5 @@
+import { readRecentPayouts } from "./transactionHistory.js";
+
 // Owner-scoped, read-only dashboard projection. Amounts remain decimal strings.
 const IST = 330 * 60_000;
 const DAY = 86_400_000;
@@ -34,7 +36,7 @@ function recentPayin(row) {
     walletCredited: row.walletCredited, createdAt: row.createdAt };
 }
 function recentPayout(row) {
-  return { kind: 'payout', id: row.id, requestId: row.requestId,
+  return { kind: 'payout', source: row.source, id: row.id, requestId: row.requestId,
     amount: rupees(unsigned(row.amountPaise)), status: row.status, createdAt: row.createdAt };
 }
 export function createCustomerDashboardReader({ db, payinService, gatewayCodes, now = () => new Date() }) {
@@ -45,10 +47,11 @@ export function createCustomerDashboardReader({ db, payinService, gatewayCodes, 
     // pending T+1 balances atomically. Never calculate balances from history.
     const overview = await payinService.overview({ userId });
     const w = dashboardWindows(now());
-    const [statsResult, spendingResult, trendResult, payoutResult] = await Promise.all([
+    const [statsResult, spendingResult, trendResult, payouts] = await Promise.all([
       db.execute(`SELECT
         CAST((SELECT COUNT(*) FROM payment_transactions p WHERE p.user_id=CAST(? AS UNSIGNED) AND p.gateway_code IN (${placeholders}))
-          + (SELECT COUNT(*) FROM payouts p WHERE p.user_id=CAST(? AS UNSIGNED)) AS CHAR) AS transactionCount,
+          + (SELECT COUNT(*) FROM payouts p WHERE p.user_id=CAST(? AS UNSIGNED))
+          + (SELECT COUNT(*) FROM dmt_dev_unfunded_payouts p WHERE p.user_id=CAST(? AS UNSIGNED)) AS CHAR) AS transactionCount,
         CAST(COALESCE((SELECT SUM(l.amount) FROM wallet_ledger_entries l
           JOIN payment_transactions p ON p.id=l.payment_id AND p.user_id=l.user_id
           WHERE l.user_id=CAST(? AS UNSIGNED) AND l.entry_type='CASHBACK' AND p.status='SUCCESS'
@@ -57,7 +60,7 @@ export function createCustomerDashboardReader({ db, payinService, gatewayCodes, 
           JOIN payment_transactions p ON p.id=c.payment_id AND p.user_id=c.user_id
           WHERE c.user_id=CAST(? AS UNSIGNED) AND c.entry_type='CREDIT' AND p.status='SUCCESS'
             AND p.gateway_code IN (${placeholders})),0) AS CHAR) AS coinsCredited`,
-        [userId, ...gatewayCodes, userId, userId, ...gatewayCodes, userId, ...gatewayCodes]),
+        [userId, ...gatewayCodes, userId, userId, userId, ...gatewayCodes, userId, ...gatewayCodes]),
       db.execute(`SELECT
         CAST(COALESCE(SUM(CASE WHEN l.payout_id IS NOT NULL AND p.status='SUCCESS' AND p.reconciliation_required=0
           AND r.state='CONSUMED' AND r.debit_entry_id=l.id THEN l.amount ELSE 0 END),0) AS CHAR) AS payoutSpend,
@@ -77,13 +80,11 @@ export function createCustomerDashboardReader({ db, payinService, gatewayCodes, 
           WHERE user_id=CAST(? AS UNSIGNED) AND status='SUCCESS' AND reconciliation_required=0 AND created_at>=? AND created_at<?
         ) AS activity GROUP BY day_key ORDER BY day_key`,
         [userId,...gatewayCodes,w.trendStart,w.end,userId,w.trendStart,w.end]),
-      db.execute(`SELECT CAST(id AS CHAR) AS id,request_id AS requestId,CAST(amount_paise AS CHAR) AS amountPaise,status,created_at AS createdAt
-        FROM payouts WHERE user_id=CAST(? AS UNSIGNED) ORDER BY created_at DESC,id DESC LIMIT 3`,[userId]),
+      readRecentPayouts(db, userId),
     ]);
     const [[stats]] = statsResult;
     const [[spending]] = spendingResult;
     const [daily] = trendResult;
-    const [payouts] = payoutResult;
     const payoutSpend = decimalPaise(spending.payoutSpend);
     const verificationSpend = decimalPaise(spending.verificationSpend);
     const trend = new Map(daily.map(row => [row.day_key, unsigned(row.amountPaise)]));

@@ -251,7 +251,7 @@ export default function UserDashboard() {
   }, [location.pathname, location.hash]);
   const openAction = (kind, name) => {
     if (kind === "addMoney" && status === "approved") return navigate("/user/payments/add-money");
-    if (kind === "transactions" && status === "approved") return navigate("/user/payments/add-money?history=1");
+    if (kind === "transactions" && status === "approved") return navigate("/user/payments/transactions");
     setAction({ kind, name });
   };
   const close = () => setAction(null);
