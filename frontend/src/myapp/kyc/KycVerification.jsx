@@ -23,6 +23,7 @@ import Step7ReviewSubmit from "./components/Step7ReviewSubmit";
 import KycSuccessView from "./components/KycSuccessView";
 import KycRejectedView from "./components/KycRejectedView";
 import { interpretKycStatus, currentMediaState } from "./utils/kycFlow";
+import { useBasicDetailsOtp } from "./hooks/useBasicDetailsOtp.js";
 import { useKycCapabilities } from "./hooks/useKycCapabilities.js";
 import { useAadhaarVerification } from "./hooks/useAadhaarVerification.js";
 import { kycSteps as steps, initialKycForm } from "./kycConfig.js";
@@ -34,8 +35,6 @@ import {
   restartRejectedKyc,
   getMediaUploadStatus,
   saveBasicDetails,
-  requestBasicDetailsOtp,
-  verifyBasicDetailsOtp,
   verifyPanDetails,
   verifyBankDetails,
   confirmBankDetails,
@@ -68,9 +67,7 @@ export function KycVerificationPage() {
   const { capabilities, capabilitiesState, capabilitiesError, retryCapabilities } = useKycCapabilities();
   const { user: storedUser, updateUser, logout } = useAuth();
 
-  const [currentStep, setCurrentStep] = useState(
-    1
-  );
+  const [currentStep, setCurrentStep] = useState(1);
   const [completedSteps, setCompletedSteps] = useState([]);
   const [kycStatus, setKycStatus] = useState(null);
   const [rejectionReason, setRejectionReason] = useState(null);
@@ -89,21 +86,22 @@ export function KycVerificationPage() {
   const [step1Errors, setStep1Errors] = useState({});
   const [isSavingStep, setIsSavingStep] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSubmitted, setIsSubmitted] = useState(
-    false
-  );
-  const [referenceId, setReferenceId] = useState(
-    storedUser?.kyc?.caseId || ""
-  );
+  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [referenceId, setReferenceId] = useState(storedUser?.kyc?.caseId || "");
 
-  // Step 1 OTP sub-phase states
-  const [step1OtpPhase, setStep1OtpPhase] = useState(false);
-  const [step1OtpMode, setStep1OtpMode] = useState(null);
-  const [step1OtpValue, setStep1OtpValue] = useState(["", "", "", "", "", ""]);
-  const [step1OtpTimer, setStep1OtpTimer] = useState(0);
-  const [isRequestingStep1Otp, setIsRequestingStep1Otp] = useState(false);
-  const [isVerifyingStep1Otp, setIsVerifyingStep1Otp] = useState(false);
-  const [step1OtpError, setStep1OtpError] = useState("");
+  const {
+    step1OtpPhase,
+    step1OtpMode,
+    step1OtpValue,
+    setStep1OtpValue,
+    step1OtpTimer,
+    isRequestingStep1Otp,
+    isVerifyingStep1Otp,
+    step1OtpError,
+    handleRequestStep1Otp,
+    handleVerifyStep1Otp,
+    startStep1Otp,
+  } = useBasicDetailsOtp({ setCompletedSteps, setCurrentStep });
 
   // Step 3 (PAN) states
   const [panVerified, setPanVerified] = useState(false);
@@ -115,11 +113,7 @@ export function KycVerificationPage() {
 
   // Step 5 (Media Uploads) granular tracking
   const mediaRequestRef = useRef(false);
-  const [uploadStates, setUploadStates] = useState({
-    selfie: { status: "idle", name: "", error: null },
-    video: { status: "idle", name: "", error: null },
-    shop: { status: "idle", name: "", error: null },
-  });
+  const [uploadStates, setUploadStates] = useState(() => currentMediaState());
 
 
   const [formData, setFormData] = useState(() => initialKycForm(storedUser));
@@ -309,11 +303,7 @@ export function KycVerificationPage() {
       setRejectionReason(null);
       setCurrentStep(5);
       setCompletedSteps([1, 2, 3, 4]);
-      setUploadStates({
-        selfie: { status: "idle", name: "", error: null },
-        video: { status: "idle", name: "", error: null },
-        shop: { status: "idle", name: "", error: null },
-      });
+      setUploadStates(currentMediaState());
       setFormData((prev) => ({
         ...prev,
         selfieFile: null,
@@ -338,63 +328,6 @@ export function KycVerificationPage() {
       handleRefreshStatus();
     } finally {
       setIsRestarting(false);
-    }
-  };
-
-  // Step 1 OTP countdown
-  useEffect(() => {
-    let interval = null;
-    if (step1OtpPhase && step1OtpTimer > 0) {
-      interval = setInterval(() => setStep1OtpTimer((t) => t - 1), 1000);
-    }
-    return () => clearInterval(interval);
-  }, [step1OtpPhase, step1OtpTimer]);
-
-  // Step 1: Request OTP
-  const handleRequestStep1Otp = async () => {
-    setIsRequestingStep1Otp(true);
-    setStep1OtpError("");
-    try {
-      const response = await requestBasicDetailsOtp();
-      setStep1OtpMode(response.data?.deliveryMode ?? null);
-      setStep1OtpTimer(60);
-      setStep1OtpValue(["", "", "", "", "", ""]);
-      toast.info(response.message || "Verification code requested.");
-    } catch (err) {
-      const parsed = parseApiError(err);
-      if (parsed.type === "RATE_LIMIT") {
-        setStep1OtpError("Please wait before requesting another OTP.");
-        toast.error("Please wait before requesting another OTP.");
-      } else {
-        toast.error(parsed.message || "Failed to request OTP. Please try again.");
-      }
-    } finally {
-      setIsRequestingStep1Otp(false);
-    }
-  };
-
-  // Step 1: Verify OTP
-  const handleVerifyStep1Otp = async () => {
-    const otp = step1OtpValue.join("");
-    if (otp.length !== 6) {
-      setStep1OtpError("Please enter all 6 digits of the OTP.");
-      return;
-    }
-    setStep1OtpError("");
-    setIsVerifyingStep1Otp(true);
-    try {
-      await verifyBasicDetailsOtp(otp);
-      setCompletedSteps((prev) => Array.from(new Set([...prev, 1])));
-      setStep1OtpPhase(false);
-      toast.success("Step 1 verified successfully! Proceeding to Aadhaar verification.");
-      setCurrentStep(2);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (err) {
-      const parsed = parseApiError(err);
-      setStep1OtpError(parsed.message || "Invalid or expired OTP. Please try again.");
-      toast.error(parsed.message || "Invalid or expired OTP. Please try again.");
-    } finally {
-      setIsVerifyingStep1Otp(false);
     }
   };
 
@@ -557,24 +490,7 @@ export function KycVerificationPage() {
         });
 
         toast.success("Basic details saved.");
-        setStep1OtpPhase(true);
-        setStep1OtpMode(null);
-        setStep1OtpTimer(0);
-        setStep1OtpValue(["", "", "", "", "", ""]);
-        setStep1OtpError("");
-        window.scrollTo({ top: 0, behavior: "smooth" });
-
-        try {
-          const response = await requestBasicDetailsOtp();
-          setStep1OtpMode(response.data?.deliveryMode ?? null);
-          setStep1OtpTimer(60);
-          toast.info(response.message || "Verification code requested.");
-        } catch (otpErr) {
-          const parsedOtp = parseApiError(otpErr);
-          if (parsedOtp.type !== "RATE_LIMIT") {
-            toast.error(parsedOtp.message || "Failed to auto-request OTP.");
-          }
-        }
+        await startStep1Otp();
       } catch (err) {
         const parsed = parseApiError(err);
         if (parsed.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
