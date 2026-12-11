@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useReadApi } from "../../hooks/useReadApi.js";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { User, Mail, Phone, Store, MapPin, ShieldCheck, Building, KeyRound, Pencil } from "lucide-react";
 import { getCurrentUser } from "../../myapp/auth/authApi.js";
@@ -22,11 +22,12 @@ function responseData(response) {
 }
 
 export function AdminProfile({ targetUserId }) {
-  const resource = useQuery({
-    queryKey: ["admin-directory", "profile", targetUserId ?? "me"],
-    queryFn: async ({ signal }) => responseData(targetUserId
+  const resource = useReadApi({
+    key: ["profile", targetUserId ?? "me"],
+    load: async ({ signal }) => responseData(targetUserId
       ? await fetchBackendUserById(targetUserId, { signal })
       : await getCurrentUser()),
+    group: "customers",
   });
   return <UserProfile targetUserId={targetUserId} resource={resource} />;
 }
@@ -42,7 +43,7 @@ export default function UserProfile({ targetUserId, resource }) {
   const [localError, setError] = useState("");
   const usingCache = Boolean(resource);
   const profile = usingCache ? resource.data : localProfile;
-  const loading = usingCache ? resource.isPending : localLoading;
+  const loading = usingCache ? resource.loading : localLoading;
   const error = usingCache ? resource.error && (resource.error.response?.data?.message || "Could not load this profile.") : localError;
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [adminAction, setAdminAction] = useState(null);
@@ -75,7 +76,7 @@ export default function UserProfile({ targetUserId, resource }) {
       window.dispatchEvent(new Event("payteam:session-invalidated"));
       return;
     }
-    if (resource) void resource.refetch();
+    if (resource) void resource.refresh();
     else void loadProfile();
     void verifySession();
   }

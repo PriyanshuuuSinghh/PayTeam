@@ -1,6 +1,5 @@
 import { useState, useMemo, useCallback } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { refreshAdminQueries } from '../adminQueryClient';
+import { useReadApi } from "../../../hooks/useReadApi.js";
 import { toast } from 'sonner';
 import {
   fetchBackendUsers,
@@ -13,10 +12,9 @@ import {
 const noRows = [];
 
 export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: memberSearch, status: statusFilter, page = 1 }) {
-  const client = useQueryClient();
-  const roles = useQuery({
-    queryKey: ['admin-directory', 'roles'],
-    queryFn: async ({ signal }) => {
+  const roles = useReadApi({
+    key: ['admin-directory', 'roles'],
+    load: async ({ signal }) => {
       const response = await fetchBackendDescendantRoles({ signal });
       return Array.isArray(response?.data) ? response.data : [];
     },
@@ -37,12 +35,13 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
         ...(memberSearch.trim() ? { search: memberSearch.trim() } : {}),
         ...(normalizedStatus ? { status: normalizedStatus } : {}),
       });
-  const directory = useQuery({
-    queryKey: ['admin-directory', 'users', key, isCustomerDirectory ? page : null,
+  const directory = useReadApi({
+    key: ['admin-directory', 'users', key, isCustomerDirectory ? page : null,
       isCustomerDirectory ? 20 : null, isCustomerDirectory ? memberSearch.trim() : null,
       isCustomerDirectory ? normalizedStatus : null],
     enabled: !requestedRoleId || Boolean(selectedRoleId || metricParams),
-    queryFn: async ({ signal }) => {
+    group: "customers",
+    load: async ({ signal }) => {
       const response = await fetchBackendUsers(directoryParams, { signal });
       if (Array.isArray(response?.data)) return { items: response.data, pagination: null };
       if (!Array.isArray(response?.data?.items) || !response.data.pagination) {
@@ -105,7 +104,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
 
         const res = await createBackendUser(payload);
         if (res && res.data) {
-          await refreshAdminQueries(client, { queryKey: ['admin-directory', 'users'] });
+          await directory.refresh();
           toast.success("User created successfully.");
           return res.data;
         }
@@ -116,7 +115,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
         toast.error(errMsg);
       }
     },
-    [client]
+    [directory.refresh]
   );
 
   // Real backend user details update
@@ -125,8 +124,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
       try {
         const res = await updateBackendUser(userId, updatedFields);
         if (res && res.data) {
-          await refreshAdminQueries(client, { queryKey: ['admin-directory', 'users'] });
-          void refreshAdminQueries(client, { queryKey: ['admin-directory', 'profile', String(userId)], exact: true });
+          await directory.refresh();
           toast.success("User profile updated successfully.");
           setActionModalUser(null);
         }
@@ -137,20 +135,19 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
         throw new Error(errMsg);
       }
     },
-    [client]
+    [directory.refresh]
   );
 
   const handleToggleUserStatus = useCallback(async (user) => {
     const nextStatus = user.status === 'active' ? 'inactive' : 'active';
     try {
       await setBackendUserStatus(user.id, nextStatus);
-      await refreshAdminQueries(client, { queryKey: ['admin-directory', 'users'] });
-      void refreshAdminQueries(client, { queryKey: ['admin-directory', 'profile', String(user.id)], exact: true });
+      await directory.refresh();
       toast.success(`${user.name || 'Customer'} is now ${nextStatus}.`);
     } catch (error) {
       toast.error(error.response?.data?.message || error.message || 'Unable to update customer status.');
     }
-  }, [client]);
+  }, [directory.refresh]);
 
   // Export the complete filtered customer directory, not only the currently loaded page.
   const handleExportCSV = useCallback(
@@ -202,7 +199,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
     // Navigation
     permittedRoles,
     selectedRoleId,
-    rolesUnavailable: roles.isError,
+    rolesUnavailable: roles.failed,
     getCurrentRoleTitle,
 
     // Real Data & Stats
@@ -210,13 +207,13 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
     directoryUsers: users,
     directoryPagination: directory.data?.pagination ?? null,
     directorySummary: directory.data?.summary ?? null,
-    isLoadingUsers: directory.isLoading,
-    isRefreshingUsers: directory.isFetching,
+    isLoadingUsers: directory.loading,
+    isRefreshingUsers: directory.fetching,
     lastUserLoad: directory.data ? { roleId: key } : null,
     userLoadError: directory.error ? {
       roleId: key, message: directory.error.response?.data?.message || 'Unable to load users. Please try again.',
     } : null,
-    loadUsers: directory.refetch,
+    loadUsers: directory.refresh,
 
     // Modals
     actionModalUser,

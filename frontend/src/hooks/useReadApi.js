@@ -54,11 +54,14 @@ export function useReadApi({
         });
       },
       { replace },
-    );
+    ).then((next) => revision === getSessionRevision() ? next : { aborted: true });
   }, [enabled, identity, reader]);
 
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!enabled) {
+      setResult(null);
+      return undefined;
+    }
     void refresh();
 
     function onChange(event) {
@@ -77,6 +80,7 @@ export function useReadApi({
     };
   }, [enabled, refresh, reader, group, intervalMs]);
 
+  const retry = useCallback(() => refresh(), [refresh]);
   const current = enabled && result?.identity === identity ? result : null;
   const data = current?.data;
   const error = current?.error;
@@ -89,6 +93,6 @@ export function useReadApi({
     fetching,
     failed: Boolean(error),
     updatedAt: current?.updatedAt,
-    refresh: () => refresh(),
+    refresh: retry,
   };
 }

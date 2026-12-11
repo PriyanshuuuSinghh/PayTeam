@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useReadApi } from "../../../hooks/useReadApi.js";
 import { getAdminUserSelfie } from "../services/adminKycApi";
 import {
   Search,
@@ -35,12 +35,10 @@ const CUSTOMER_STAT_STYLES = [
 function CustomerSelfieAvatar({ userId, name }) {
   const initials = (name || "?").trim().split(/\s+/).filter(Boolean)
     .slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-  const selfie = useQuery({
-    queryKey: ["admin-customer-selfie", String(userId)],
-    queryFn: ({ signal }) => getAdminUserSelfie(userId, signal),
+  const selfie = useReadApi({
+    key: ["selfie", String(userId)],
+    load: ({ signal }) => getAdminUserSelfie(userId, signal),
     enabled: userId != null,
-    staleTime: 4 * 60 * 1000,
-    retry: false,
   });
   const [imageFailed, setImageFailed] = useState(false);
   const photoUrl = selfie.data?.documentUrl;

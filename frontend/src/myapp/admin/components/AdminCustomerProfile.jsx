@@ -1,6 +1,5 @@
-import { useMemo, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useRef, useState } from "react";
+import { useReadApi } from "../../../hooks/useReadApi.js";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft, BadgeCheck, CalendarDays, Camera, CheckCircle2, Edit3,
@@ -79,48 +78,70 @@ export default function AdminCustomerProfile({ userId }) {
   const [editing, setEditing] = useState(false);
   const [editError, setEditError] = useState("");
   const [editForm, setEditForm] = useState({});
-  const queryClient = useQueryClient();
-  const accountStatusMutation = useMutation({
-    mutationFn: (status) => setBackendUserStatus(userId, status),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["admin-directory", "profile", userId] });
-      await queryClient.invalidateQueries({ queryKey: ["admin-directory"] });
-    },
-  });
-  const updateProfile = useMutation({
-    mutationFn: (fields) => updateBackendUser(userId, fields),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["admin-directory", "profile", userId] });
-      await queryClient.invalidateQueries({ queryKey: ["admin-directory"] });
+  const statusPending = useRef(false);
+  const editPending = useRef(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [statusError, setStatusError] = useState(null);
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  async function changeAccountStatus(status) {
+    if (statusPending.current) return;
+    statusPending.current = true;
+    setUpdatingStatus(true);
+    setStatusError(null);
+
+    try {
+      await setBackendUserStatus(userId, status);
+      await profileQuery.refresh();
+    } catch (error) {
+      setStatusError(error);
+    } finally {
+      statusPending.current = false;
+      setUpdatingStatus(false);
+    }
+  }
+
+  async function saveProfile(fields) {
+    if (editPending.current) return;
+    editPending.current = true;
+    setSavingProfile(true);
+
+    try {
+      await updateBackendUser(userId, fields);
+      await profileQuery.refresh();
       setEditing(false);
       setEditError("");
-    },
-    onError: (error) => setEditError(error?.response?.data?.message || "Unable to update customer details."),
-  });
-  const profileQuery = useQuery({
-    queryKey: ["admin-directory", "profile", userId],
-    queryFn: async ({ signal }) => (await fetchBackendUserById(userId, { signal })).data,
+    } catch (error) {
+      setEditError(error?.response?.data?.message || "Unable to update customer details.");
+    } finally {
+      editPending.current = false;
+      setSavingProfile(false);
+    }
+  }
+  const profileQuery = useReadApi({
+    key: ["admin-directory", "profile", userId],
+    load: async ({ signal }) => (await fetchBackendUserById(userId, { signal })).data,
     enabled: Boolean(userId),
   });
-  const schemeQuery = useQuery({
-    queryKey: ["scheme-assignment-resolution", String(userId)],
-    queryFn: ({ signal }) => fetchCustomerSchemeResolution(userId, signal),
+  const schemeQuery = useReadApi({
+    key: ["scheme-assignment-resolution", String(userId)],
+    load: ({ signal }) => fetchCustomerSchemeResolution(userId, signal),
     enabled: Boolean(userId),
-    retry: false,
+
   });
-  const selfieQuery = useQuery({
-    queryKey: ["admin-customer-selfie", String(userId)],
-    queryFn: ({ signal }) => getAdminUserSelfie(userId, signal),
+  const selfieQuery = useReadApi({
+    key: ["admin-customer-selfie", String(userId)],
+    load: ({ signal }) => getAdminUserSelfie(userId, signal),
     enabled: Boolean(userId),
-    staleTime: 4 * 60 * 1000,
-    retry: false,
+
+
   });
-  const kycDetailsQuery = useQuery({
-    queryKey: ["admin-customer-kyc-details", String(profileQuery.data?.kyc?.case_id || "")],
-    queryFn: ({ signal }) => getAdminKycDetails(profileQuery.data.kyc.case_id, signal),
+  const kycDetailsQuery = useReadApi({
+    key: ["admin-customer-kyc-details", String(profileQuery.data?.kyc?.case_id || "")],
+    load: ({ signal }) => getAdminKycDetails(profileQuery.data.kyc.case_id, signal),
     enabled: activeTab === "kyc" && Boolean(profileQuery.data?.kyc?.case_id),
-    staleTime: 60 * 1000,
-    retry: false,
+
+
   });
   const profile = profileQuery.data;
   const initials = useMemo(
@@ -128,8 +149,8 @@ export default function AdminCustomerProfile({ userId }) {
     [profile?.name],
   );
 
-  if (profileQuery.isPending) return <div role="status" className="mx-auto max-w-6xl rounded-2xl border border-white bg-white/75 p-8 text-sm text-slate-600 shadow-sm">Loading customer profile…</div>;
-  if (profileQuery.isError || !profile) return <div className="mx-auto max-w-4xl rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800" role="alert">
+  if (profileQuery.loading) return <div role="status" className="mx-auto max-w-6xl rounded-2xl border border-white bg-white/75 p-8 text-sm text-slate-600 shadow-sm">Loading customer profile…</div>;
+  if (profileQuery.failed || !profile) return <div className="mx-auto max-w-4xl rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-800" role="alert">
     <h1 className="font-bold">Unable to load customer profile</h1>
     <p className="mt-1">{profileQuery.error?.response?.data?.message || "The customer record could not be loaded."}</p>
     <Link to="/admin/users" className="mt-4 inline-flex items-center gap-2 font-semibold underline"><ArrowLeft className="size-4" />Back to customers</Link>
@@ -228,8 +249,8 @@ export default function AdminCustomerProfile({ userId }) {
               <span aria-hidden="true" className="text-base leading-none">+</span> Assign Scheme
             </button>
           </div>
-          {schemeQuery.isPending ? <p role="status" className="mt-6 text-xs text-slate-500">Loading scheme information…</p>
-            : schemeQuery.isError ? <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">Scheme assignment information is currently unavailable.</div>
+          {schemeQuery.loading ? <p role="status" className="mt-6 text-xs text-slate-500">Loading scheme information…</p>
+            : schemeQuery.failed ? <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">Scheme assignment information is currently unavailable.</div>
             : <div className="mt-6 overflow-x-auto rounded-2xl border border-blue-100/80 bg-white/55">
               <table className="w-full min-w-[850px] border-collapse text-left">
                 <thead className="bg-blue-50/85 text-[11px] font-extrabold text-slate-700">
@@ -261,9 +282,9 @@ export default function AdminCustomerProfile({ userId }) {
       {activeTab === "kyc" && (<section id="profile-kyc" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
         <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Identity verification</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">KYC documents</h2><p className="mt-1 text-xs text-slate-500">Uploaded customer evidence and verification details.</p></div><span className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><FileCheck2 className="size-5" /></span></div>
         <div className="mt-4 flex items-center justify-between rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg"><div><p className={label}>Current KYC status</p><div className="mt-2"><StatusPill status={kycStatus} /></div></div><div className="text-right"><p className={label}>Steps completed</p><p className="mt-1 text-xl font-extrabold text-slate-800">{profile.kyc?.steps_completed ?? "—"}</p></div></div>
-        {kycDetailsQuery.isPending && <p role="status" className="mt-5 text-xs text-slate-500">Loading KYC documents…</p>}
-        {kycDetailsQuery.isError && <div role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">KYC document details are currently unavailable. <Link to={`/admin/kyc?userId=${encodeURIComponent(profile.id)}`} className="ml-1 font-extrabold underline">Open KYC workspace</Link></div>}
-        {!profile.kyc?.case_id && !kycDetailsQuery.isPending && <div className="mt-4 rounded-xl border border-dashed border-blue-200 bg-white/55 p-5 text-center text-xs text-slate-600">No KYC case is linked to this customer yet.</div>}
+        {kycDetailsQuery.loading && <p role="status" className="mt-5 text-xs text-slate-500">Loading KYC documents…</p>}
+        {kycDetailsQuery.failed && <div role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">KYC document details are currently unavailable. <Link to={`/admin/kyc?userId=${encodeURIComponent(profile.id)}`} className="ml-1 font-extrabold underline">Open KYC workspace</Link></div>}
+        {!profile.kyc?.case_id && !kycDetailsQuery.loading && <div className="mt-4 rounded-xl border border-dashed border-blue-200 bg-white/55 p-5 text-center text-xs text-slate-600">No KYC case is linked to this customer yet.</div>}
         {kycDetailsQuery.data && <div className="mt-5 space-y-5">
           <section><h3 className="mb-3 text-sm font-extrabold text-slate-900">Uploaded media</h3><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {[["selfie", "Selfie", Camera], ["consent_video", "Video", Video]].map(([type, title, Icon]) => {
@@ -292,9 +313,9 @@ export default function AdminCustomerProfile({ userId }) {
               <span className={`grid size-10 shrink-0 place-items-center rounded-xl border border-white/90 bg-white/75 shadow-sm ${profile.status === "active" ? "text-rose-600" : "text-emerald-700"}`}><LockKeyhole className="size-5" /></span>
               <div className="min-w-0"><p className="text-sm font-extrabold text-slate-900">Account actions</p><p className="mt-1 max-w-3xl text-[11px] leading-5 text-slate-600">Manage this customer’s account status. Deactivation blocks sign-in; customer, KYC, wallet and transaction records are retained.</p></div>
             </div>
-            <button type="button" className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white/80 px-4 py-2.5 text-xs font-extrabold shadow-[0_6px_18px_rgba(45,91,157,0.10)] backdrop-blur-xl transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${profile.status === "active" ? "border-rose-300 text-rose-700 hover:border-rose-400 hover:bg-rose-50 focus-visible:outline-rose-600" : "border-emerald-300 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50 focus-visible:outline-emerald-600"}`} disabled={accountStatusMutation.isPending || profile.status === "blocked"} onClick={() => { const nextStatus = profile.status === "active" ? "inactive" : "active"; const action = nextStatus === "inactive" ? "deactivate" : "reactivate"; if (window.confirm(`Are you sure you want to ${action} ${profile.name || "this customer"}? ${nextStatus === "inactive" ? "They will be signed out and unable to sign in until reactivated." : "They will be able to sign in again."}`)) accountStatusMutation.mutate(nextStatus); }}>{accountStatusMutation.isPending ? "Updating…" : profile.status === "active" ? "Deactivate account" : profile.status === "inactive" ? "Reactivate account" : "Account blocked"}</button>
+            <button type="button" className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white/80 px-4 py-2.5 text-xs font-extrabold shadow-[0_6px_18px_rgba(45,91,157,0.10)] backdrop-blur-xl transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${profile.status === "active" ? "border-rose-300 text-rose-700 hover:border-rose-400 hover:bg-rose-50 focus-visible:outline-rose-600" : "border-emerald-300 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50 focus-visible:outline-emerald-600"}`} disabled={updatingStatus || profile.status === "blocked"} onClick={() => { const nextStatus = profile.status === "active" ? "inactive" : "active"; const action = nextStatus === "inactive" ? "deactivate" : "reactivate"; if (window.confirm(`Are you sure you want to ${action} ${profile.name || "this customer"}? ${nextStatus === "inactive" ? "They will be signed out and unable to sign in until reactivated." : "They will be able to sign in again."}`)) changeAccountStatus(nextStatus); }}>{updatingStatus ? "Updating…" : profile.status === "active" ? "Deactivate account" : profile.status === "inactive" ? "Reactivate account" : "Account blocked"}</button>
           </div>
-          {accountStatusMutation.isError && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{accountStatusMutation.error?.response?.data?.message || "Unable to update account status."}</p>}
+          {Boolean(statusError) && <p role="alert" className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{statusError?.response?.data?.message || "Unable to update account status."}</p>}
         </section>)}
       {activeTab === "wallet" && (<section id="profile-wallet" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
       <div className="flex flex-wrap items-start justify-between gap-3"><div><p className={eyebrow}>Funds and controls</p><h2 className="mt-1 text-lg font-extrabold tracking-tight">Wallet management</h2><p className="mt-1 text-xs text-slate-500">Review wallet funds and apply controlled restrictions.</p></div><span className="grid size-10 place-items-center rounded-xl bg-cyan-50 text-cyan-700"><Wallet className="size-5" /></span></div>
@@ -307,16 +328,16 @@ export default function AdminCustomerProfile({ userId }) {
     </section>)}
     </div>
 
-    {editing && <div className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !updateProfile.isPending) setEditing(false); }}>
+    {editing && <div className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !savingProfile) setEditing(false); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="edit-customer-title" className="my-6 w-full max-w-2xl rounded-3xl border border-white/80 bg-gradient-to-br from-white/98 to-blue-50/95 p-5 shadow-2xl backdrop-blur-2xl sm:p-7">
-        <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Customer management</p><h2 id="edit-customer-title" className="mt-1 text-xl font-extrabold">Edit customer details</h2><p className="mt-1 text-xs text-slate-500">Changes are saved to the customer record.</p></div><button type="button" className={softButton} onClick={() => setEditing(false)} disabled={updateProfile.isPending}>Close</button></div>
-        <form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); const editableFields = ["mobile", "email", "shopname", "address", "city", "state", "pincode"]; const fields = Object.fromEntries(editableFields.filter((key) => typeof editForm[key] === "string" && editForm[key] !== (profile[key] ?? "")).map((key) => [key, editForm[key].trim()])); if (!Object.keys(fields).length) { setEditing(false); return; } updateProfile.mutate(fields); }}>
+        <div className="flex items-start justify-between gap-3"><div><p className={eyebrow}>Customer management</p><h2 id="edit-customer-title" className="mt-1 text-xl font-extrabold">Edit customer details</h2><p className="mt-1 text-xs text-slate-500">Changes are saved to the customer record.</p></div><button type="button" className={softButton} onClick={() => setEditing(false)} disabled={savingProfile}>Close</button></div>
+        <form className="mt-5 grid gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); const editableFields = ["mobile", "email", "shopname", "address", "city", "state", "pincode"]; const fields = Object.fromEntries(editableFields.filter((key) => typeof editForm[key] === "string" && editForm[key] !== (profile[key] ?? "")).map((key) => [key, editForm[key].trim()])); if (!Object.keys(fields).length) { setEditing(false); return; } saveProfile(fields); }}>
           {Object.entries({mobile:"Mobile number",email:"Email address",shopname:"Shop / outlet",address:"Address",city:"City",state:"State",pincode:"Pincode"}).map(([key,title]) => <label key={key} className="grid gap-1.5 text-xs font-bold text-slate-600">{title}<input value={editForm[key] ?? ""} onChange={(event) => setEditForm((prev) => ({...prev,[key]:event.target.value}))} maxLength={key==="address"?255:key==="shopname"?150:254} className="min-h-11 rounded-xl border border-blue-100 bg-white/75 px-3 text-sm font-medium text-slate-800 shadow-inner outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-200" /></label>)}
           {editError && <p role="alert" className="sm:col-span-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{editError}</p>}
-          <div className="mt-2 flex justify-end gap-2 sm:col-span-2"><button type="button" className={softButton} onClick={() => setEditing(false)} disabled={updateProfile.isPending}>Cancel</button><button type="submit" className={mainButton} disabled={updateProfile.isPending}>{updateProfile.isPending ? "Saving…" : "Save changes"}</button></div>
+          <div className="mt-2 flex justify-end gap-2 sm:col-span-2"><button type="button" className={softButton} onClick={() => setEditing(false)} disabled={savingProfile}>Cancel</button><button type="submit" className={mainButton} disabled={savingProfile}>{savingProfile ? "Saving…" : "Save changes"}</button></div>
         </form>
       </section>
     </div>}
-    {schemeModalOpen && <SchemeAssignmentModal customers={[{ id: profile.id, name: profile.name }]} onClose={() => setSchemeModalOpen(false)} onAssigned={() => { setSchemeModalOpen(false); void schemeQuery.refetch(); }} />}
+    {schemeModalOpen && <SchemeAssignmentModal customers={[{ id: profile.id, name: profile.name }]} onClose={() => setSchemeModalOpen(false)} onAssigned={() => { setSchemeModalOpen(false); void schemeQuery.refresh(); }} />}
   </main>;
 }
