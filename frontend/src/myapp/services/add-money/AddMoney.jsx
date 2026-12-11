@@ -303,7 +303,12 @@ function PaymentWorkspace({ owner, customer }) {
     });
   };
   const refresh = () => action(async session => {
-    const value = await verifyPayment(requestId);
+    const value = invoiceCanVerify(data)
+      ? await verifyPayment(requestId)
+      : await getPayment(requestId);
+    if (!value || value.request_id !== requestId || typeof value.status !== "string") {
+      throw new Error("Invalid payment status response");
+    }
     if (!sameSession(session)) return;
     setData(value);
     if (invoiceIsFinal(value) && readAttempt(key, requestId)?.requestId === requestId) remember(null);
@@ -438,7 +443,7 @@ function PaymentWorkspace({ owner, customer }) {
           <p className="pt-pay-muted">{invoiceSettlement(data)}. If money was debited, verify this attempt before paying again.</p>
         </section>}
         <div className="pt-pay-actions">
-          {invoiceCanVerify(data) && <button type="button" className="pt-pay-primary" disabled={busy} onClick={refresh}>{busy ? "Checking…" : "Verify payment"}</button>}
+          {(invoiceCanVerify(data) || invoiceStatus(data) === "PENDING" || ["AWAITING_RELEASE", "AWAITING_FUNDS"].includes(data.settlementStatus)) && <button type="button" className="pt-pay-primary" disabled={busy} onClick={refresh}>{busy ? "Checking…" : invoiceCanVerify(data) ? "Verify payment" : "Refresh status"}</button>}
           {invoiceCanVerify(data) && attempt?.requestId === requestId && data.canResumeCheckout === true && !data.reconciliation_required && <button type="button" className="ptg-pill" disabled={busy} onClick={recover}>Resume checkout</button>}
           {data.checkoutIssued === true && <><button type="button" className="ptg-pill" disabled={busy} onClick={() => action(() => downloadReceipt(data, customer))}>Download invoice</button>
           <button type="button" className="ptg-pill" onClick={() => window.print()}>Print invoice</button></>}

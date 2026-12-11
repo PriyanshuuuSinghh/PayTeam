@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates, paymentFlowStep } from "./publishedRates.js";
+import { applicableDisplayModes, publishedSelectionChange, paymentFlowStep } from "./publishedRates.js";
 
 const gateway = (code, rate, available = true) => ({
   gatewayCode: code, available,
@@ -25,27 +25,6 @@ test("withdrawn gateways and loading modes invalidate the appropriate selection"
   assert.equal(publishedSelectionChange(initial, [{ ...initial[0], modes: [] }], "A", "INSTANT"), "mode");
   assert.equal(publishedSelectionChange(initial, [], "", ""), null);
 });
-test("rate watcher refreshes on visible returns and removes all listeners", () => {
-  const win = new EventTarget();
-  const doc = Object.assign(new EventTarget(), { visibilityState: "visible" });
-  let calls = 0;
-  const stop = watchPublishedRates(win, doc, () => calls++);
-  win.dispatchEvent(new Event("focus"));
-  doc.visibilityState = "hidden";
-  doc.dispatchEvent(new Event("visibilitychange"));
-  win.dispatchEvent(new Event("focus"));
-  assert.equal(calls, 1);
-  doc.visibilityState = "visible";
-  doc.dispatchEvent(new Event("visibilitychange"));
-  win.dispatchEvent(new Event("pageshow"));
-  assert.equal(calls, 3);
-  stop();
-  win.dispatchEvent(new Event("focus"));
-  doc.dispatchEvent(new Event("visibilitychange"));
-  win.dispatchEvent(new Event("pageshow"));
-  assert.equal(calls, 3);
-});
-
 test("legacy methods are not collapsed or relabeled as standard rates", () => {
   const legacy = gateway("A", "1.5000");
   legacy.modes[0].methods[0].operator.code = "CFG_credit";

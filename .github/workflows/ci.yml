@@ -73,40 +73,42 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Temporary frontend usage audit
-        working-directory: .
-        run: |
-          node --input-type=module <<'NODE'
-          import { execFileSync } from "node:child_process";
-          import { readFileSync } from "node:fs";
-          import path from "node:path";
-          const files = execFileSync("git", ["ls-files", "-z"], {encoding:"utf8"}).split("\0").filter(Boolean);
-          const all = new Set(files);
-          const incoming = new Map();
-          const front = files.filter(p => p.startsWith("frontend/") && /\.(jsx?|mjs|css|html|json|md)$/.test(p) && !p.endsWith("package-lock.json"));
-          for (const file of front) {
-            const source = readFileSync(file, "utf8");
-            for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|@import\s*)["'](\.[^"'\n]+|@\/[^"'\n]+)["']/g)) {
-              const target = match[1].startsWith("@/") ? "frontend/src/" + match[1].slice(2) : path.posix.normalize(path.posix.join(path.posix.dirname(file), match[1]));
-              const found = ["", ".js", ".jsx", ".mjs", ".css", ".json", "/index.js", "/index.jsx"].map(s=>target+s).find(p=>all.has(p));
-              if (!found) { console.log("UNRESOLVED", file, match[1]); continue; }
-              if (!incoming.has(found)) incoming.set(found, new Set());
-              incoming.get(found).add(file);
-            }
-            for (const [i,line] of source.split("\n").entries()) {
-              if (/setInterval\(|setTimeout\(|useDashboardMetric\(|useAdminMetric\(|intervalMs:|watchPublishedRates\(/.test(line) && !/\.test\.|scripts\//.test(file)) console.log("TIMER/READ", file+":"+(i+1),line.trim().slice(0,210));
-            }
-          }
-          for (const file of front.filter(p=>p.startsWith("frontend/src/") && /\.(jsx?|css)$/.test(p) && !p.includes(".test."))) {
-            if (!incoming.has(file)) console.log("NO IMPORTERS", file);
-            if (/useDashboardMetric|metricPolling|DashboardPanels|analyticsSample|AdminOverviewPage|AdminLoginPage|LightAnimatedBackground/.test(file)) console.log("IMPORTERS",file,[...(incoming.get(file)||[])].join(" "));
-          }
-          for (const file of files.filter(p=>p.startsWith("frontend/public/") && !p.endsWith(".gitignore"))) {
-            try {
-              const uses=execFileSync("git", ["grep", "-Il", "-F", path.posix.basename(file), "--", ".", ":!"+file],{encoding:"utf8"}).trim().split("\n").filter(Boolean);
-              console.log("ASSET",file,uses.join(" "));
-            } catch(error) { if(error.status===1) console.log("ASSET NO REFERENCES", file); else throw error; }
-          }
-          NODE
       - name: Frontend lint audit
         run: npm run lint
+
+  # One-time format job; removed after this branch is formatted.
+  format_frontend_once:
+    name: Format frontend source once
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 36 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feature/frontend-consolidated-refactor'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Format tracked frontend source without changing dependencies
+        working-directory: frontend
+        run: |
+          npm exec --yes --package=prettier@3.6.2 -- prettier --write "src/**/*.{js,jsx,css}" "scripts/*.mjs" "*.js" "*.json" "*.html" "README.md" --ignore-path .gitignore --ignore-path <(printf 'package-lock.json\n') --print-width 100 --tab-width 2 --semi --single-quote=false
+          git diff --check
+      - name: Verify formatted source
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run lint
+          npm run build
+      - name: Commit formatting to feature branch only
+        run: |
+          git add -u -- frontend
+          if git diff --cached --quiet; then
+            echo "No formatting changes"
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Format frontend source consistently'
+          git push origin HEAD:refs/heads/feature/frontend-consolidated-refactor
+          git rev-parse HEAD

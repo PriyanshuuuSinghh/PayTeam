@@ -61,7 +61,7 @@ The frontend never independently credits a wallet or decides that a payment succ
 
 ### Reads and writes
 
-Use Axios directly through a feature API. Keep form state local. useReadApi cancels replaced reads and prevents late responses from overwriting current data; adminRefresh notifies only mounted readers after relevant confirmed writes. Keep bounded polling only for active verification, payment or live operational status.
+Use Axios directly through a feature API. Keep form state local. useReadApi cancels replaced reads and prevents late responses from overwriting current data; adminRefresh notifies only mounted readers after relevant confirmed writes. Dashboard, wallet, reports, admin metrics and KYC lists load on entry, filter changes, manual refresh or confirmed writes. No recurring API timer belongs in the shared read hook. Only active DigiLocker and pending payment status checks are bounded. Checkout pricing is read on entry, explicit refresh or server-reported changes. Local OTP/camera timers are not network polling.
 
 ## Before merging a frontend change
 
@@ -75,3 +75,22 @@ Use Axios directly through a feature API. Keep form state local. useReadApi canc
 - Do not make real financial transactions or modify production data just to test a refactor.
 
 Availability of providers, routes and payments is determined by the running backend and its configuration. A successful frontend build is not an end-to-end payment or identity verification test.
+
+## Debugging map
+
+Start in the browser DevTools Network tab. Inspect the failed method, URL, HTTP status and safe error code; do not copy credentials, cookies, OTPs or identity data.
+
+| Symptom | First file to inspect |
+| --- | --- |
+| Frontend fails to start or API proxy fails | vite.config.js; check that the backend is running |
+| Login or session issue | src/myapp/auth/authApi.js and session.js |
+| Wrong redirect or denied page | src/routes/AppRoutes.jsx and the protected route |
+| KYC verification or provider issue | src/myapp/kyc/kycApi.js, then the matching step or hook |
+| Missing gateway or quote | src/myapp/services/add-money/payinApi.js and AddMoney.jsx |
+| Pending or uncertain checkout | src/myapp/services/add-money/paymentAttempts.js and payinInvoice.js |
+| Wrong wallet/report values | Feature API under myapp/wallet, dashboard or reports |
+| Read refresh or stale response | src/hooks/useReadApi.js and latestRead.js |
+| Admin KYC or scheme error | src/myapp/admin/services/, then the corresponding admin component |
+| CSS/layout issue | src/assets/styles/, src/layout/workspace/ and the feature stylesheet |
+
+HTTP 401 usually means the session must be checked; 403 means the server denied access; 409 may require reconciling an existing operation; 5xx/network errors require inspecting backend logs. Never retry a financial write with a new reference merely because a request timed out.

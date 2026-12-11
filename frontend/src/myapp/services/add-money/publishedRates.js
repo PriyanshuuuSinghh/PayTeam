@@ -11,21 +11,6 @@ export function publishedSelectionChange(previous, next, gatewayCode, settlement
   return JSON.stringify(beforeMode) === JSON.stringify(afterMode) ? null : "rates";
 }
 
-// No polling: refresh when the customer returns to the page.
-export function watchPublishedRates(windowTarget, documentTarget, refresh) {
-  function onReturn() {
-    if (documentTarget.visibilityState !== "hidden") refresh();
-  }
-  windowTarget.addEventListener("focus", onReturn);
-  documentTarget.addEventListener("visibilitychange", onReturn);
-  windowTarget.addEventListener("pageshow", onReturn);
-  return () => {
-    windowTarget.removeEventListener("focus", onReturn);
-    documentTarget.removeEventListener("visibilitychange", onReturn);
-    windowTarget.removeEventListener("pageshow", onReturn);
-  };
-}
-
 // Only display the five standard operator rows when the API has established
 // that their published pricing matches the actual checkout. Never synthesize rows.
 const standardOperatorCodes = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
