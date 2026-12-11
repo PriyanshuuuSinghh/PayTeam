@@ -1,5 +1,5 @@
 import React, { useRef } from "react";
-import { ShieldCheck, RefreshCw, AlertCircle, Loader2 } from "lucide-react";
+import { ShieldCheck, AlertCircle, Loader2 } from "lucide-react";
 
 /**
  * Step 1 OTP Verification Card
@@ -11,15 +11,15 @@ import { ShieldCheck, RefreshCw, AlertCircle, Loader2 } from "lucide-react";
  * Delivery guidance reflects the mode returned by the backend.
  */
 export function Step1OtpVerification({
-  otpValue,          
+  otpValue,
   deliveryMode,
-  onOtpChange,       
-  otpTimer,         
-  onRequestOtp,      
-  isRequesting,     
-  onVerify,         
-  isVerifying,      
-  error,            
+  onOtpChange,
+  otpTimer,
+  onRequestOtp,
+  isRequesting,
+  onVerify,
+  isVerifying,
+  error,
 }) {
   const inputRefs = useRef([]);
 
@@ -55,7 +55,7 @@ export function Step1OtpVerification({
 
   return (
     <div className="space-y-6 max-w-md mx-auto text-center">
-      
+
       <div className="w-14 h-14 bg-blue-50 border border-blue-100 rounded-2xl mx-auto flex items-center justify-center">
         <ShieldCheck className="w-7 h-7 text-blue-600" />
       </div>
@@ -70,7 +70,7 @@ export function Step1OtpVerification({
         </p>
       </div>
 
-      
+
       <div className="flex justify-center gap-2.5 pt-2">
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <input
@@ -91,7 +91,7 @@ export function Step1OtpVerification({
         ))}
       </div>
 
-     
+
       {error && (
         <p className="text-xs text-rose-500 flex items-center justify-center gap-1 font-medium">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -99,7 +99,7 @@ export function Step1OtpVerification({
         </p>
       )}
 
-      
+
       <div className="text-xs text-slate-500">
         {otpTimer > 0 ? (
           <span>
@@ -120,7 +120,7 @@ export function Step1OtpVerification({
         )}
       </div>
 
-     
+
       <button
         type="button"
         onClick={onVerify}
@@ -140,7 +140,7 @@ export function Step1OtpVerification({
         )}
       </button>
 
-      
+
 
     </div>
   );

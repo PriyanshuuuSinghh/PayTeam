@@ -24,8 +24,7 @@ export function useAadhaarVerification({
   const aadhaarRequestRef = useRef(null);
   const aadhaarStartRef = useRef(null);
   const aadhaarFlowRef = useRef(0);
-  const aadhaarPollingPolicy = useRef(null);
-  if (!aadhaarPollingPolicy.current) aadhaarPollingPolicy.current = createAadhaarPollingPolicy();
+  const [aadhaarPollingPolicy] = useState(createAadhaarPollingPolicy);
 
   const closeAadhaarPopup = useCallback(() => {
     const popup = aadhaarPopupRef.current;
@@ -94,7 +93,7 @@ export function useAadhaarVerification({
     });
 
     return finalName;
-  }, [updateUser]);
+  }, [setFormData, updateUser]);
 
   // Polling cleanup helper
   const stopAadhaarPolling = useCallback(() => {
@@ -118,12 +117,12 @@ export function useAadhaarVerification({
     setAadhaarVerified(true);
     setCompletedSteps(prev => Array.from(new Set([...prev, 2])));
     toast.success("Aadhaar verification completed. Continue to PAN when ready.");
-  }, [stopAadhaarPolling, closeAadhaarPopup, syncAadhaarVerifiedName]);
+  }, [stopAadhaarPolling, closeAadhaarPopup, syncAadhaarVerifiedName, setCompletedSteps]);
 
   const handleCheckAadhaarStatus = useCallback(async (quiet = false) => {
     if (!capabilities.aadhaar || aadhaarRequestRef.current || aadhaarStartRef.current || aadhaarVerified || sessionStatus === "verified") return;
     if (quiet) {
-      const decision = aadhaarPollingPolicy.current.check();
+      const decision = aadhaarPollingPolicy.check();
       if (decision === "timeout") {
         setAadhaarErrorMessage("Automatic status checking has paused. Finish DigiLocker and click Check verification status to resume.");
       }
@@ -140,7 +139,7 @@ export function useAadhaarVerification({
       if (!["VERIFIED", "FAILED", "EXPIRED", "PENDING", "PROCESSING"].includes(status)) {
         throw new Error("Unexpected verification status response");
       }
-      if (aadhaarPollingPolicy.current.success(!quiet)) setAadhaarErrorMessage("");
+      if (aadhaarPollingPolicy.success(!quiet)) setAadhaarErrorMessage("");
       if (status === "VERIFIED") {
         await confirmAadhaar(data, flow);
       } else if (status === "FAILED" || status === "EXPIRED" || data?.stage === "expired") {
@@ -159,7 +158,7 @@ export function useAadhaarVerification({
       }
     } catch (error) {
       if (flow === aadhaarFlowRef.current) {
-        const paused = aadhaarPollingPolicy.current.failure();
+        const paused = aadhaarPollingPolicy.failure();
         setAadhaarErrorMessage(paused
           ? "Status checking is temporarily unavailable. Automatic checks are paused. Click Check verification status to retry."
           : "Unable to check verification status right now. PayTeam will retry shortly.");
@@ -171,7 +170,7 @@ export function useAadhaarVerification({
         if (flow === aadhaarFlowRef.current) setIsCheckingAadhaarStatus(false);
       }
     }
-  }, [digilockerSessionId, capabilities.aadhaar, aadhaarVerified, sessionStatus, confirmAadhaar, stopAadhaarPolling, closeAadhaarPopup]);
+  }, [digilockerSessionId, capabilities.aadhaar, aadhaarVerified, sessionStatus, confirmAadhaar, stopAadhaarPolling, closeAadhaarPopup, aadhaarPollingPolicy]);
 
   useEffect(() => () => {
     aadhaarFlowRef.current += 1;
@@ -246,7 +245,7 @@ export function useAadhaarVerification({
       return;
     }
     const flow = ++aadhaarFlowRef.current;
-    aadhaarPollingPolicy.current.reset();
+    aadhaarPollingPolicy.reset();
     const request = {};
     aadhaarStartRef.current = request;
     aadhaarRequestRef.current = null;
@@ -305,6 +304,7 @@ export function useAadhaarVerification({
   };
 
   const restoreVerifiedAadhaar = useCallback(async (data, isCurrent) => {
+    if (!isCurrent()) return;
     setAadhaarVerified(true);
     setSessionStatus("verified");
     await syncAadhaarVerifiedName(

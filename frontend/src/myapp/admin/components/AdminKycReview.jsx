@@ -207,11 +207,11 @@ export default function AdminKycReview() {
     enabled: selectedId != null,
     load: ({ signal }) => getAdminKycDetails(selectedId, signal),
   });
-  const applications = Array.isArray(list.data?.applications) ? list.data.applications : [];
+  const applications = Array.isArray(list.data?.applications) ? list.data.applications : null;
   const listReady = list.data !== undefined && !list.failed;
   useEffect(() => {
     if (!userId || !listReady || selectedId != null) return;
-    const matching = applications.find((item) => String(item.user_id) === String(userId));
+    const matching = applications?.find((item) => String(item.user_id) === String(userId));
     if (matching) setSelectedId(matching.case_id);
   }, [userId, listReady, applications, selectedId]);
   const pagination = list.data?.pagination ?? {};
@@ -482,18 +482,18 @@ export default function AdminKycReview() {
             <tbody className="divide-y divide-slate-100 text-xs">
               {loading ? (
                 <tr><td colSpan={5} className="px-5 py-12 text-center text-slate-400"><Loader2 className="mx-auto mb-2 h-5 w-5 text-blue-600 motion-safe:animate-spin" />Loading KYC applications...</td></tr>
-              ) : listError && !applications.length ? (
+              ) : listError && !(applications?.length ?? 0) ? (
                 <tr><td colSpan={5} className="px-5 py-12 text-center">
                   <p className="text-sm font-semibold text-slate-700">KYC applications are unavailable</p>
                   <button type="button" className={`${secondaryButton} mt-3`} onClick={refresh}>Retry loading applications</button>
                 </td></tr>
-              ) : !applications.length ? (
+              ) : !(applications?.length ?? 0) ? (
                 <tr><td colSpan={5} className="px-5 py-12 text-center">
                   <FileCheck2 className="mx-auto mb-2 h-8 w-8 text-slate-300" />
                   <p className="text-sm font-semibold text-slate-700">No KYC applications match {activeLabel}</p>
                   <p className="mt-1 text-xs text-slate-400">Choose another view or refresh the list.</p>
                 </td></tr>
-              ) : applications.map((item) => (
+              ) : (applications ?? []).map((item) => (
                 <tr key={item.case_id} className="transition-colors hover:bg-slate-50/80">
                   <td className="px-5 py-4 font-bold text-slate-700">#{item.case_id}</td>
                   <td className="px-5 py-4">

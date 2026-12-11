@@ -1,27 +1,68 @@
-// PayTeam independent checkout recovery: do not overwrite a prior order's idempotency key.
-export function readAttempts(key) {
-  if (!key) return [];
-  const attempts = new Map();
-  const add = raw => {
-    try { const value = JSON.parse(raw || "null"); if (value && typeof value.key === "string" && value.key) attempts.set(value.key, value); } catch { /* ignore malformed legacy record */ }
-  };
-  add(localStorage.getItem(key));
-  for (let i = 0; i < localStorage.length; i++) {
-    const name = localStorage.key(i);
-    if (name?.startsWith(key + ":saved:")) add(localStorage.getItem(name));
+// One saved idempotency key per checkout attempt, scoped to the customer.
+// Never overwrite another order when recovering an uncertain payment.
+
+function parseAttempt(raw) {
+  try {
+    const value = JSON.parse(raw || "null");
+    return value && typeof value.key === "string" && value.key ? value : null;
+  } catch {
+    // Ignore malformed legacy data, not storage access failures.
+    return null;
   }
-  return [...attempts.values()].sort((a,b) => (b.savedAt || 0) - (a.savedAt || 0));
 }
-export function readAttempt(key, reference = null) {
-  const attempts = readAttempts(key);
-  return reference ? attempts.find(item => item.requestId === reference) ?? null : attempts.find(item => !item.requestId) ?? attempts[0] ?? null;
+
+function savedAttemptKey(ownerKey, attemptKey) {
+  return ownerKey + ":saved:" + attemptKey;
 }
-export function rememberAttempt(key, next, target) {
+
+export function readAttempts(key, storage) {
+  if (!key) return [];
+  storage ??= localStorage;
+  const attempts = new Map();
+
+  function add(raw) {
+    const attempt = parseAttempt(raw);
+    if (attempt) attempts.set(attempt.key, attempt);
+  }
+
+  add(storage.getItem(key));
+  for (let index = 0; index < storage.length; index++) {
+    const name = storage.key(index);
+    if (name?.startsWith(key + ":saved:")) {
+      add(storage.getItem(name));
+    }
+  }
+
+  return [...attempts.values()].sort(
+    (a, b) => (b.savedAt || 0) - (a.savedAt || 0),
+  );
+}
+
+export function readAttempt(key, reference = null, storage) {
+  const attempts = readAttempts(key, storage);
+  if (reference) {
+    return attempts.find((item) => item.requestId === reference) ?? null;
+  }
+
+  return attempts.find((item) => !item.requestId) ?? attempts[0] ?? null;
+}
+
+export function rememberAttempt(key, next, target, storage) {
   if (!key) throw new Error("Customer unavailable");
-  if (next) localStorage.setItem(key + ":saved:" + next.key, JSON.stringify({ ...next, savedAt: Date.now() }));
-  else if (target) localStorage.removeItem(key + ":saved:" + target.key);
-  // Migrate/remove the legacy pointer only for the same attempt; unrelated attempts remain recoverable.
-  let legacy;
-  try { legacy = JSON.parse(localStorage.getItem(key) || "null"); } catch { /* malformed legacy record */ }
-  if (legacy?.key && legacy.key === (next || target)?.key) localStorage.removeItem(key);
+  storage ??= localStorage;
+
+  if (next) {
+    storage.setItem(
+      savedAttemptKey(key, next.key),
+      JSON.stringify({ ...next, savedAt: Date.now() }),
+    );
+  } else if (target) {
+    storage.removeItem(savedAttemptKey(key, target.key));
+  }
+
+  // Remove the legacy pointer only if it describes this same attempt.
+  const legacy = parseAttempt(storage.getItem(key));
+  if (legacy?.key && legacy.key === (next || target)?.key) {
+    storage.removeItem(key);
+  }
 }

@@ -51,6 +51,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
     },
   });
   const users = directory.data?.items ?? noRows;
+  const refreshDirectory = directory.refresh;
   const [actionModalUser, setActionModalUser] = useState(null);
   const [addAgentModalOpen, setAddAgentModalOpen] = useState(false);
 
@@ -83,7 +84,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
 
       return searchMatch && statusMatch;
     });
-  }, [users, memberSearch, statusFilter, requestedRoleId, metricParams, isCustomerDirectory]);
+  }, [users, memberSearch, statusFilter, isCustomerDirectory]);
 
   // Real backend user creation
   const handleOnboardAgent = useCallback(
@@ -104,7 +105,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
 
         const res = await createBackendUser(payload);
         if (res && res.data) {
-          await directory.refresh();
+          await refreshDirectory();
           toast.success("User created successfully.");
           return res.data;
         }
@@ -115,7 +116,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
         toast.error(errMsg);
       }
     },
-    [directory.refresh]
+    [refreshDirectory]
   );
 
   // Real backend user details update
@@ -124,7 +125,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
       try {
         const res = await updateBackendUser(userId, updatedFields);
         if (res && res.data) {
-          await directory.refresh();
+          await refreshDirectory();
           toast.success("User profile updated successfully.");
           setActionModalUser(null);
         }
@@ -135,19 +136,19 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
         throw new Error(errMsg);
       }
     },
-    [directory.refresh]
+    [refreshDirectory]
   );
 
   const handleToggleUserStatus = useCallback(async (user) => {
     const nextStatus = user.status === 'active' ? 'inactive' : 'active';
     try {
       await setBackendUserStatus(user.id, nextStatus);
-      await directory.refresh();
+      await refreshDirectory();
       toast.success(`${user.name || 'Customer'} is now ${nextStatus}.`);
     } catch (error) {
       toast.error(error.response?.data?.message || error.message || 'Unable to update customer status.');
     }
-  }, [directory.refresh]);
+  }, [refreshDirectory]);
 
   // Export the complete filtered customer directory, not only the currently loaded page.
   const handleExportCSV = useCallback(

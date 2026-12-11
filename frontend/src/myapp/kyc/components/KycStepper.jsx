@@ -22,7 +22,6 @@ export function KycStepper({ title = "Complete your KYC", steps, currentStep, co
           const done = completedSteps.includes(step.id);
           const current = !isSubmitted && step.id === currentStep;
           const allowed = !isSubmitted && step.id >= lockedBeforeStep && steps.filter((item) => item.id < step.id).every((item) => completedSteps.includes(item.id));
-          const Icon = done ? Check : allowed ? step.icon : Lock;
           return (
             <li key={step.id} className="pk-step-list-item">
               <button type="button" className={`pk-step-nav${current ? " pk-current" : ""}${done ? " pk-done" : ""}`} disabled={!allowed} aria-current={current ? "step" : undefined} aria-label={`${step.name}, ${done ? "completed" : current ? "current step" : allowed ? "available" : "locked"}`} onClick={() => onSelectStep(step.id)}>

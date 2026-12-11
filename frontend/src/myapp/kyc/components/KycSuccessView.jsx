@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckCircle2, Clock, ShieldCheck, ArrowRight } from "lucide-react";
+import { CheckCircle2, Clock, ArrowRight } from "lucide-react";
 
 export function KycSuccessView({ referenceId, onProceedDashboard, onCheckStatus, isCheckingStatus }) {
   return (

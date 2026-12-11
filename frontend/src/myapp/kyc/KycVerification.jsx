@@ -66,6 +66,7 @@ export function KycVerificationPage() {
   const navigate = useNavigate();
   const { capabilities, capabilitiesState, capabilitiesError, retryCapabilities } = useKycCapabilities();
   const { user: storedUser, updateUser, logout } = useAuth();
+  const isAdmin = isAdminRole(storedUser);
 
   const [currentStep, setCurrentStep] = useState(1);
   const [completedSteps, setCompletedSteps] = useState([]);
@@ -140,7 +141,7 @@ export function KycVerificationPage() {
   // Check authoritative KYC case + submission status on load and on explicit refresh.
   // Fail closed on conflicting backend responses rather than showing an editable Step 1.
   useEffect(() => {
-    if (storedUser && isAdminRole(storedUser)) {
+    if (isAdmin) {
       navigate("/admin/dashboard", { replace: true });
       return;
     }
@@ -285,7 +286,7 @@ export function KycVerificationPage() {
     }
     fetchStatus();
     return () => { cancelled = true; };
-  }, [navigate, restoreVerifiedAadhaar, refreshStatusKey]);
+  }, [navigate, restoreVerifiedAadhaar, refreshStatusKey, isAdmin, restartFlagKey]);
 
   const handleRefreshStatus = () => setRefreshStatusKey(value => value + 1);
 

@@ -75,4 +75,3 @@ jobs:
       - run: npm run build
       - name: Frontend lint audit
         run: npm run lint
-        continue-on-error: true
