@@ -5,7 +5,7 @@ import { ArrowLeftRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronLeft, Che
 import api from "../../api/axios";
 import { useAuth } from "../auth/useAuth.js";
 import { customerReportPages } from "./reportPages";
-import { invoiceMoney, invoicePath } from "../payments/pg5Invoice";
+import { invoiceMoney, invoicePath } from "../services/add-money/payinInvoice";
 import { initialReportFilters, reportDate, reportStatus, transactionDetail, walletDisplay, reportCsv } from "./reportFormatting";
 import "./customerReports.css";
 
