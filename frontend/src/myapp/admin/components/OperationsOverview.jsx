@@ -121,10 +121,10 @@ export function OperationsOverview() {
   const today = analyticsToday(new Date(dayStart));
   const dayFilter = { startDate: today, endDate: today };
 
-  const analytics = useAdminMetric("analytics-summary", fetchAnalyticsSummary, 60_000, { params: dayFilter });
-  const performance = useAdminMetric("performance", loadPerformance, 60_000, { params: { period: "custom", ...dayFilter } });
-  const health = useAdminMetric("platform-health", fetchPlatformHealth, 15_000);
-  const queue = useAdminMetric("kyc-queue", getKycQueueSummary, 30_000);
+  const analytics = useAdminMetric("analytics-summary", fetchAnalyticsSummary, { params: dayFilter });
+  const performance = useAdminMetric("performance", loadPerformance, { params: { period: "custom", ...dayFilter } });
+  const health = useAdminMetric("platform-health", fetchPlatformHealth);
+  const queue = useAdminMetric("kyc-queue", getKycQueueSummary);
 
   const totals = analytics.data?.totals;
   const rate = totals?.topUpRequests > 0

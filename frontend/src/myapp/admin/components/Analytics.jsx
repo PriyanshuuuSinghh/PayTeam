@@ -14,7 +14,6 @@ import { analyticsRangeError, analyticsToday, formatAnalyticsPeriod, formatAnaly
 import { buildAnalyticsSample } from "./analyticsSample";
 import "./analytics.css";
 
-const refreshInterval = 60_000;
 const formatSuccessRate = (rate) => rate == null ? "—" : `${rate.toFixed(1)}%`;
 const metrics = [
   { title: "Successful volume", Icon: IndianRupee, tone: "teal", value: (t) => formatInrPaise(t.successfulVolumePaise),
@@ -186,7 +185,7 @@ export default function Analytics() {
   const applied = readAnalyticsRange(search, today);
   const periodKey = applied ? `${applied.startDate}:${applied.endDate}` : today;
   const { data, loading, failed, stale, retry } = useAdminMetric(
-    applied ? "analytics-summary" : `analytics-summary-today-${today}`, fetchAnalyticsSummary, refreshInterval,
+    applied ? "analytics-summary" : `analytics-summary-today-${today}`, fetchAnalyticsSummary,
     { params: applied ? { period: "custom", ...applied } : { period: "today" } },
   );
   const figures = sample ? buildAnalyticsSample(applied, today) : data;

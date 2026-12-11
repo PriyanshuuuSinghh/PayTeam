@@ -1,6 +1,6 @@
 import { useReadApi } from "../../../hooks/useReadApi.js";
 
-export function useAdminMetric(name, load, _intervalMs, { params, refreshVersion } = {}) {
+export function useAdminMetric(name, load, { params, refreshVersion } = {}) {
   const result = useReadApi({
     key: [name, params ?? null, refreshVersion ?? null],
     load: ({ signal }) => load(signal, params),

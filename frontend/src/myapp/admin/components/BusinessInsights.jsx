@@ -102,7 +102,7 @@ function Insight({ icon: Icon, color, title, value, detail, to, freshness }) {
 }
 
 export const BusinessInsights = memo(function BusinessInsights({ filter, refreshVersion }) {
-  const current = useAdminMetric("insights", loadInsights, 60_000, {
+  const current = useAdminMetric("insights", loadInsights, {
     params: filter, refreshVersion,
   });
   const status = current?.failed ? "Could not load" : "Loading…";

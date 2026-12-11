@@ -191,7 +191,7 @@ export default function AdminKycReview() {
   const statusControl = useRef(null);
   const reviewDay = useKycReviewDay();
   const isReviewedToday = view === "reviewed-today";
-  const summary = useAdminMetric("kyc-review-summary", getKycReviewSummary, 30_000, { params: reviewDay });
+  const summary = useAdminMetric("kyc-review-summary", getKycReviewSummary, { params: reviewDay });
 
   const list = useReadApi({
     key: ["admin-kyc", "list", view, status, from, to, step, userId, page, isReviewedToday ? reviewDay : null],

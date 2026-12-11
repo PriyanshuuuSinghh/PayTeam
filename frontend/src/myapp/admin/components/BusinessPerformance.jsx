@@ -74,7 +74,7 @@ export function BusinessPerformance() {
       return nextParams;
     });
   }
-  const currentResult = useAdminMetric("performance", loadPerformance, 60_000, { params: filter, refreshVersion });
+  const currentResult = useAdminMetric("performance", loadPerformance, { params: filter, refreshVersion });
   const signups = currentResult?.data?.signups;
   const window = currentResult.data?.window;
   const status = currentResult.failed ? "Could not load" : currentResult.loading ? "Loading…" : "Unavailable";
