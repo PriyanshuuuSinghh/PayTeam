@@ -5,12 +5,12 @@ import { uploadKycMedia, getMediaUploadStatus } from "../kycApi.js";
 import { currentMediaState } from "../utils/kycFlow.js";
 
 // Step 5: track each upload and recover uncertain responses from the server.
-export function useMediaUploads({ capabilities, formData, setFormData }) {
+export function useMediaUploads({ consentVersion, formData, setFormData }) {
   const mediaRequestRef = useRef(false);
   const [uploadStates, setUploadStates] = useState(() => currentMediaState());
 
   const handleFileUpload = async (file, assetType, fieldName) => {
-    if (!capabilities.media || !formData.mediaConsent || mediaRequestRef.current) return;
+    if (!consentVersion || !formData.mediaConsent || mediaRequestRef.current) return;
     const stateKey = { selfie: "selfie", consent_video: "video", shop_image: "shop" }[assetType];
     if (!stateKey || uploadStates[stateKey]?.status === "uploaded") return;
     mediaRequestRef.current = true;
@@ -61,7 +61,7 @@ export function useMediaUploads({ capabilities, formData, setFormData }) {
         }
       }
       postAttempted = true;
-      await uploadKycMedia(file, assetType, capabilities.consentVersion);
+      await uploadKycMedia(file, assetType, consentVersion);
       markUploaded();
     } catch (err) {
       const status = err?.response?.status;

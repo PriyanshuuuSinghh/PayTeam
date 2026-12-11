@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 import { getAgreementDetails } from "../kycApi.js";
 import { parseApiError } from "../../../utils/errorHandler";
-import { KycUnavailable } from "../components/KycDisclosure";
 export function Step6Agreements({
-  enabled,
   isStepCompleted,
   formData,
   onChange,
@@ -13,7 +11,6 @@ export function Step6Agreements({
   const [document, setDocument] = useState(null);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!enabled) return;
     let cancelled = false;
     getAgreementDetails()
       .then((r) => {
@@ -33,9 +30,8 @@ export function Step6Agreements({
     return () => {
       cancelled = true;
     };
-  }, [enabled, isStepCompleted]);
+  }, [isStepCompleted]);
   const confirmed = Boolean(isStepCompleted && document?.isAccepted);
-  if (!enabled) return <KycUnavailable title="Customer agreement" />;
   return (
     <section className="space-y-4">
       <header className="pk-section-head">

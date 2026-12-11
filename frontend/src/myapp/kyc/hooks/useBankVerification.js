@@ -5,7 +5,7 @@ import { verifyBankDetails, confirmBankDetails } from "../kycApi.js";
 
 // Step 4: verify first, let the customer review, then confirm.
 export function useBankVerification({
-  capabilities, formData, setFormData, completedSteps, setCompletedSteps,
+  consentVersion, formData, setFormData, completedSteps, setCompletedSteps,
   setCurrentStep, setIsSavingStep,
 }) {
   const [bankPreview, setBankPreview] = useState(null);
@@ -19,7 +19,7 @@ export function useBankVerification({
 
   const handleVerifyBank = async () => {
     if (
-      !capabilities.bank ||
+      !consentVersion ||
       !formData.bankConsent ||
       bankRequestRef.current ||
       completedSteps.includes(4)
@@ -44,7 +44,7 @@ export function useBankVerification({
     try {
       const { data } = await verifyBankDetails(
         { accountNumber, ifscCode },
-        capabilities.consentVersion,
+        consentVersion,
       );
       if (
         data?.verificationStatus !== "verified" ||
@@ -71,7 +71,7 @@ export function useBankVerification({
 
   const handleConfirmBank = async () => {
     if (
-      !capabilities.bank ||
+      !consentVersion ||
       !formData.bankConsent ||
       !bankPreview?.previewToken ||
       bankRequestRef.current
@@ -83,7 +83,7 @@ export function useBankVerification({
     try {
       const { data } = await confirmBankDetails(
         bankPreview.previewToken,
-        capabilities.consentVersion,
+        consentVersion,
       );
       if (data?.verificationStatus !== "verified" || data.stepNumber !== 4)
         throw new Error("Bank confirmation was not received");

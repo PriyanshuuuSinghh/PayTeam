@@ -66,11 +66,21 @@ export function readLiveKycConfig(env = process.env, read = readFileSync, checkC
   const expectedAgreementCode = documentPath ? "PAYTEAM_CUSTOMER_AGREEMENT" : DEVELOPMENT_AGREEMENT_CODE;
   const agreement = a?.code === expectedAgreementCode && validVersion(a.version) && typeof a.title === "string" && a.title.trim() && a.title.length <= 200 && validText(a.content)
     ? Object.freeze({ code: a.code, version: a.version, title: a.title.trim(), content: a.content.trim() }) : null;
-  return Object.freeze({ version: doc.version, disclosures, aadhaarTrustMode, aadhaar: true, pan: Boolean(disclosures.pan), bank: Boolean(disclosures.bank), media: mediaReady, mediaRetention: mediaReady ? doc.mediaRetention.trim() : null, videoConsentScript: mediaReady ? doc.videoConsentScript.trim() : null, agreement });
+  return Object.freeze({ version: doc.version, disclosures, aadhaarTrustMode, aadhaar: true, pan: Boolean(disclosures.pan), bank: Boolean(disclosures.bank), media: mediaReady, mediaRetention: validText(doc.mediaRetention) ? doc.mediaRetention.trim() : null, videoConsentScript: validText(doc.videoConsentScript) ? doc.videoConsentScript.trim() : null, agreement });
 }
 
 let runtimeConfig;
 export function getLiveKycConfig() {
   if (runtimeConfig === undefined) runtimeConfig = readLiveKycConfig();
   return runtimeConfig;
+}
+
+// Only public, approved consent information; never expose provider settings.
+export function getKycConsent(config = getLiveKycConfig()) {
+  return {
+    consentVersion: config?.version ?? null,
+    disclosures: config?.disclosures ?? null,
+    mediaRetention: config?.mediaRetention ?? null,
+    videoConsentScript: config?.videoConsentScript ?? null,
+  };
 }

@@ -35,16 +35,16 @@ async function checkRoutes(router, requests) {
   }
 }
 
-test("Live provider and mock routes are not exposed when live KYC is disabled", async () => {
+test("Disabled integrations require authentication; provider callback and mock routes stay unmounted", async () => {
   await checkRoutes(kycRoutes, [
-    ["GET", "/api/kyc/capabilities", 401],
+    ["GET", "/api/kyc/capabilities", 404],
     ["GET", "/api/kyc/digilocker/mock-authorize?state=state&document=ADHAR", 404],
-    ["POST", "/api/kyc/digilocker/aadhaar/initiate", 404],
-    ["GET", "/api/kyc/digilocker/aadhaar/status/", 404],
+    ["POST", "/api/kyc/digilocker/aadhaar/initiate", 401],
+    ["GET", "/api/kyc/digilocker/aadhaar/status/", 401],
     ["GET", "/api/kyc/digilocker/callback", 404],
-    ["POST", "/api/kyc/pan/verify", 404],
-    ["PUT", "/api/kyc/bank-details", 404],
-    ["POST", "/api/kyc/media/restart", 404],
+    ["POST", "/api/kyc/pan/verify", 401],
+    ["PUT", "/api/kyc/bank-details", 401],
+    ["POST", "/api/kyc/media/restart", 401],
   ]);
 });
 

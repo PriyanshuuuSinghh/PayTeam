@@ -1,16 +1,15 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { parseApiError } from "../../../utils/errorHandler";
-import { verifyPanDetails, getKycStatus } from "../kycApi.js";
+import { verifyPanDetails } from "../kycApi.js";
 
 // Owns Step 3 verification and its loading/error state.
-export function usePanVerification({ capabilities, formData, setFormData, setCompletedSteps }) {
-  const [panVerified, setPanVerified] = useState(false);
+export function usePanVerification({ consentVersion, formData, setFormData, setCompletedSteps }) {
   const [panLoading, setPanLoading] = useState(false);
   const [panError, setPanError] = useState("");
 
   const handleVerifyPan = async () => {
-    if (!capabilities.pan || panLoading) return;
+    if (!consentVersion || panLoading) return;
     const panNumber = String(formData.panNumber || "")
       .trim()
       .toUpperCase();
@@ -31,14 +30,14 @@ export function usePanVerification({ capabilities, formData, setFormData, setCom
         name: panHolderName,
         dob: panDob,
         consent: true,
-        consentVersion: capabilities.consentVersion,
+        consentVersion,
       });
-      if (data?.status !== "verified" || data.developmentOnly === true)
-        throw new Error("Real PAN verification was not confirmed");
-      const status = await getKycStatus();
-      if (!status?.data?.completedSteps?.includes(3))
+      // The backend returns this result only after committing Step 3.
+      if (data?.status !== "verified" || data.developmentOnly === true ||
+          data.stepNumber !== 3 || !Number.isInteger(data.steps_completed) ||
+          data.steps_completed < 3) {
         throw new Error("PAN completion was not confirmed by the backend");
-      setPanVerified(true);
+      }
       setCompletedSteps((prev) => Array.from(new Set([...prev, 3])));
       setFormData((prev) => ({
         ...prev,
@@ -56,5 +55,5 @@ export function usePanVerification({ capabilities, formData, setFormData, setCom
     }
   };
 
-  return { panVerified, setPanVerified, panLoading, panError, handleVerifyPan };
+  return { panLoading, panError, handleVerifyPan };
 }

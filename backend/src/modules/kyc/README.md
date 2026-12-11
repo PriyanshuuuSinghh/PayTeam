@@ -6,7 +6,7 @@ browser storage, popup closure, a provider URL, or a local success flag.
 
 ## Where to read the code
 
-- `backend/src/modules/kyc/kyc.routes.js`: mounts step routes, exposes capabilities,
+- `backend/src/modules/kyc/kyc.routes.js`: mounts step routes, returns explicit unavailable-integration errors,
   applies one authentication guard and customer/consent checks to each enabled live
   customer route. The DigiLocker callback remains separate and state-bound.
 - `basic-details/`: personal/business details and Step 1 OTP; Redis challenge state,
@@ -34,7 +34,7 @@ The frontend lives in `frontend/src/myapp/kyc/`:
   `usePanVerification.js`, `useBankVerification.js`, `useMediaUploads.js`:
   step-specific request/state logic.
 - `kycApi.js`: Axios calls including `getKycOverview`, which requests the combined
-  case/submission snapshot and conditionally loads media and bank status.
+  case/submission/consent snapshot and conditionally loads media and bank status.
 - `utils/kycFlow.js`: pure interpretation of authoritative progress; inconsistent
   submission state fails closed.
 
@@ -46,8 +46,7 @@ where applicable. No credential or full identity data should be included in logs
 
 | Step | Endpoint | Responsibility |
 | --- | --- | --- |
-| Shared | GET /capabilities | Enabled integrations and consent version |
-| Shared | GET /status?includeSubmission=true | Progress and submission snapshot |
+| Shared | GET /status?includeSubmission=true | Progress, submission and consent snapshot |
 | 1 | PUT /basic-details | Save basic details |
 | 1 | POST /basic-details/request-otp | Request challenge |
 | 1 | POST /basic-details/verify-otp | Verify challenge and complete Step 1 |

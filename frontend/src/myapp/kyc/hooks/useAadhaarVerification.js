@@ -11,7 +11,7 @@ import {
 // Owns the DigiLocker popup, provider session, and bounded status checking.
 // The server, not the popup, confirms identity verification.
 export function useAadhaarVerification({
-  capabilities,
+  consentVersion,
   currentStep,
   setFormData,
   setCompletedSteps,
@@ -136,7 +136,6 @@ export function useAadhaarVerification({
   const handleCheckAadhaarStatus = useCallback(
     async (quiet = false) => {
       if (
-        !capabilities.aadhaar ||
         aadhaarRequestRef.current ||
         aadhaarStartRef.current ||
         aadhaarVerified ||
@@ -204,7 +203,6 @@ export function useAadhaarVerification({
     },
     [
       digilockerSessionId,
-      capabilities.aadhaar,
       aadhaarVerified,
       sessionStatus,
       confirmAadhaar,
@@ -228,7 +226,6 @@ export function useAadhaarVerification({
   // Poll only during Step 2, with a bounded retry policy. The server owns session expiry.
   useEffect(() => {
     if (
-      !capabilities.aadhaar ||
       currentStep !== 2 ||
       !digilockerSessionId ||
       !["pending", "processing"].includes(sessionStatus)
@@ -252,7 +249,6 @@ export function useAadhaarVerification({
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [
-    capabilities.aadhaar,
     currentStep,
     digilockerSessionId,
     sessionStatus,
@@ -263,7 +259,7 @@ export function useAadhaarVerification({
   // Step 2: Open a real browser popup during the user's click, before awaiting IDTO.
   const handleTriggerOtp = async () => {
     if (
-      !capabilities.aadhaar ||
+      !consentVersion ||
       aadhaarStartRef.current ||
       aadhaarVerified ||
       sessionStatus === "verified"
@@ -342,7 +338,7 @@ export function useAadhaarVerification({
     setOtpSent(false);
     setSessionStatus("idle");
     try {
-      const res = await initiateAadhaarVerification(true, capabilities.consentVersion);
+      const res = await initiateAadhaarVerification(true, consentVersion);
       if (flow !== aadhaarFlowRef.current) return;
       const url = new URL(res?.data?.authorizationUrl);
       if (

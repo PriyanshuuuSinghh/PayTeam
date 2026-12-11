@@ -19,7 +19,6 @@ import KycSuccessView from "./components/KycSuccessView";
 import KycRejectedView from "./components/KycRejectedView";
 import { currentMediaState } from "./utils/kycFlow";
 import { useBasicDetailsOtp } from "./hooks/useBasicDetailsOtp.js";
-import { useKycCapabilities } from "./hooks/useKycCapabilities.js";
 import { useAadhaarVerification } from "./hooks/useAadhaarVerification.js";
 import { usePanVerification } from "./hooks/usePanVerification.js";
 import { useBankVerification } from "./hooks/useBankVerification.js";
@@ -56,8 +55,11 @@ function KycStepLoading() {
 
 export function KycVerificationPage() {
   const navigate = useNavigate();
-  const { capabilities, capabilitiesState, capabilitiesError, retryCapabilities } =
-    useKycCapabilities();
+  const [consent, setConsent] = useState(null);
+  const consentVersion = consent?.consentVersion;
+  // Missing approved text is different from provider availability: never
+  // request consent for a notice we cannot display.
+  const hasDisclosure = (step) => Boolean(consentVersion && consent?.disclosures?.[step]);
   const { user: storedUser, updateUser, logout } = useAuth();
   const isAdmin = isAdminRole(storedUser);
 
@@ -98,17 +100,18 @@ export function KycVerificationPage() {
   } = useBasicDetailsOtp({ setCompletedSteps, setCurrentStep });
 
   const [formData, setFormData] = useState(() => initialKycForm(storedUser));
-  const { panVerified, setPanVerified, panLoading, panError, handleVerifyPan } =
-    usePanVerification({ capabilities, formData, setFormData, setCompletedSteps });
+  const { panLoading, panError, handleVerifyPan } =
+    usePanVerification({ consentVersion, formData, setFormData, setCompletedSteps });
+  const panVerified = completedSteps.includes(3);
   const {
     bankPreview, bankError, bankRequestRef, resetBankPreview,
     handleVerifyBank, handleConfirmBank,
   } = useBankVerification({
-    capabilities, formData, setFormData, completedSteps, setCompletedSteps,
+    consentVersion, formData, setFormData, completedSteps, setCompletedSteps,
     setCurrentStep, setIsSavingStep,
   });
   const { uploadStates, setUploadStates, handleFileUpload } =
-    useMediaUploads({ capabilities, formData, setFormData });
+    useMediaUploads({ consentVersion, formData, setFormData });
   const {
     authorizationUrl,
     otpSent,
@@ -122,7 +125,7 @@ export function KycVerificationPage() {
     handleCheckAadhaarStatus,
     restoreVerifiedAadhaar,
   } = useAadhaarVerification({
-    capabilities,
+    consentVersion,
     currentStep,
     setFormData,
     setCompletedSteps,
@@ -145,6 +148,7 @@ export function KycVerificationPage() {
         const { data, state, submission, loadMedia, media, bank } =
           await getKycOverview(controller.signal);
         if (cancelled) return;
+        setConsent(data.consent ?? null);
         setKycStatus(state.status);
         setCompletedSteps(state.completedSteps);
         setCurrentStep(state.currentStep || 1);
@@ -224,7 +228,6 @@ export function KycVerificationPage() {
           if (cancelled) return;
         }
         if (state.completedSteps.includes(3)) {
-          setPanVerified(true);
           // Rehydrate only verified PAN display data from this merchant's
           // authenticated KYC status. The PAN verification API is unchanged.
           const verifiedPan = data.pan;
@@ -368,7 +371,6 @@ export function KycVerificationPage() {
 
     // STEP 2 VALIDATION (Aadhaar)
     if (currentStep === 2) {
-      if (!capabilities.aadhaar && !completedSteps.includes(2)) return;
       if (!aadhaarVerified) {
         if (otpSent) {
           toast.error("Complete DigiLocker authorization and check verification status.");
@@ -444,7 +446,6 @@ export function KycVerificationPage() {
         return;
       }
       if (
-        !capabilities.agreement ||
         !formData.agreedTerms ||
         !formData.agreementCode ||
         !formData.agreementVersion
@@ -676,49 +677,12 @@ export function KycVerificationPage() {
                 />
               )}
 
-              {currentStep >= 2 && currentStep <= 6 && capabilitiesState !== "ready" && (
-                <section className="pk-verification" role="status">
-                  <span className="pk-verification-icon">
-                    {capabilitiesState === "loading" ? (
-                      <Loader2 className="animate-spin" />
-                    ) : (
-                      <RefreshCw />
-                    )}
-                  </span>
-                  <h3>
-                    {capabilitiesState === "loading"
-                      ? "Checking verification availability…"
-                      : "Could not load verification settings"}
-                  </h3>
-                  <p>
-                    {capabilitiesState === "loading"
-                      ? "Connecting to PayTeam. Please wait."
-                      : capabilitiesError}
-                  </p>
-                  {capabilitiesState === "error" && (
-                    <button type="button" className="pk-primary" onClick={retryCapabilities}>
-                      Retry connection
-                    </button>
-                  )}
-                </section>
-              )}
-
-              {currentStep === 2 &&
-                capabilitiesState === "ready" &&
-                capabilities.aadhaar !== true &&
-                !aadhaarVerified && (
-                  <div className="flex justify-center mb-3">
-                    <button type="button" className="pk-secondary" onClick={retryCapabilities}>
-                      Refresh provider availability
-                    </button>
-                  </div>
-                )}
-              {currentStep === 2 && capabilitiesState === "ready" && (
+              {currentStep === 2 && (
                 <Step2AadhaarAuth
                   formData={formData}
                   onChange={handleChange}
-                  enabled={capabilities.aadhaar === true}
-                  disclosure={capabilities.disclosures?.aadhaar}
+                  enabled={hasDisclosure("aadhaar")}
+                  disclosure={consent?.disclosures?.aadhaar}
                   authorizationUrl={authorizationUrl}
                   onTriggerOtp={handleTriggerOtp}
                   isInitiating={isInitiatingDigilocker}
@@ -732,12 +696,12 @@ export function KycVerificationPage() {
                 />
               )}
 
-              {currentStep === 3 && capabilitiesState === "ready" && (
+              {currentStep === 3 && (
                 <Step3PanVerification
                   formData={formData}
                   onChange={handleChange}
-                  enabled={capabilities.pan === true}
-                  disclosure={capabilities.disclosures?.pan}
+                  enabled={hasDisclosure("pan")}
+                  disclosure={consent?.disclosures?.pan}
                   panVerified={panVerified}
                   panLoading={panLoading}
                   onVerifyPan={handleVerifyPan}
@@ -745,10 +709,10 @@ export function KycVerificationPage() {
                 />
               )}
 
-              {currentStep === 4 && capabilitiesState === "ready" && (
+              {currentStep === 4 && (
                 <Step4BankDetails
-                  enabled={capabilities.bank === true}
-                  disclosure={capabilities.disclosures?.bank}
+                  enabled={hasDisclosure("bank")}
+                  disclosure={consent?.disclosures?.bank}
                   busy={isSavingStep}
                   formData={formData}
                   onChange={handleChange}
@@ -760,13 +724,13 @@ export function KycVerificationPage() {
                 />
               )}
 
-              {currentStep === 5 && capabilitiesState === "ready" && (
+              {currentStep === 5 && (
                 <Suspense fallback={<KycStepLoading />}>
                   <Step5MediaUploads
-                    enabled={capabilities.media === true}
-                    disclosure={capabilities.disclosures?.media}
-                    retention={capabilities.mediaRetention}
-                    videoConsentScript={capabilities.videoConsentScript}
+                    enabled={hasDisclosure("media") && Boolean(consent?.mediaRetention && consent?.videoConsentScript)}
+                    disclosure={consent?.disclosures?.media}
+                    retention={consent?.mediaRetention}
+                    videoConsentScript={consent?.videoConsentScript}
                     onChange={handleChange}
                     formData={formData}
                     onFileUpload={handleFileUpload}
@@ -777,10 +741,9 @@ export function KycVerificationPage() {
                 </Suspense>
               )}
 
-              {currentStep === 6 && capabilitiesState === "ready" && (
+              {currentStep === 6 && (
                 <Suspense fallback={<KycStepLoading />}>
                   <Step6Agreements
-                    enabled={capabilities.agreement === true}
                     isStepCompleted={completedSteps.includes(6)}
                     formData={formData}
                     onChange={handleChange}
@@ -811,13 +774,11 @@ export function KycVerificationPage() {
                       onClick={handleNextStep}
                       disabled={
                         isSavingStep ||
-                        (currentStep >= 2 && currentStep <= 6 && capabilitiesState !== "ready") ||
                         (currentStep === 2 && !aadhaarVerified) ||
                         (currentStep === 3 && !panVerified) ||
                         (currentStep === 4 &&
                           !completedSteps.includes(4) &&
-                          (!capabilities.bank ||
-                            !formData.bankConsent ||
+                          (!formData.bankConsent ||
                             !bankPreview?.previewToken))
                       }
                       className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] disabled:opacity-60 text-white text-xs font-medium px-6 py-2.5 rounded-xl shadow-xs transition cursor-pointer"

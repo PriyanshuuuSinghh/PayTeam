@@ -24,12 +24,11 @@ Unset the flag or set it to false to keep provider routes disabled. Restart the 
 
 ## Requests (Postman)
 
-Set `baseUrl` to the existing backend API base, `accessToken` to a newly verified customer JWT, and `consentVersion` to the value returned by `GET /kyc/capabilities`. Use bearer authentication for all calls except the DigiLocker authorization and callback. For provider write requests, add header `X-KYC-Consent-Version: {{consentVersion}}` only after the authorized test customer has reviewed the returned disclosure and consented. Do not share tokens or actual identity values.
+Set `baseUrl` to the existing backend API base, `accessToken` to a newly verified customer JWT, and `consentVersion` to the `data.consent.consentVersion` value returned by `GET /kyc/status?includeSubmission=true`. Use bearer authentication for all calls except the DigiLocker authorization and callback. For provider write requests, add header `X-KYC-Consent-Version: {{consentVersion}}` only after the authorized test customer has reviewed the returned disclosure and consented. Do not share tokens or actual identity values.
 
 | Method | Path | Body / action |
 |---|---|---|
-| GET | `/kyc/capabilities` | Read versioned notices and capability flags. |
-| GET | `/kyc/status` | Check current step. |
+| GET | `/kyc/status?includeSubmission=true` | Read current step, submission and versioned consent notices. |
 | PUT | `/kyc/basic-details` | `{"businessType":"Sole Proprietorship","shopAddress":"<authorized test address>"}` |
 | POST | `/kyc/basic-details/request-otp` | `{}` |
 | POST | `/kyc/basic-details/verify-otp` | `{"otp":"<terminal KYC OTP>"}` |

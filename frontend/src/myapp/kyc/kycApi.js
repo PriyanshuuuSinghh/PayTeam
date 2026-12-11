@@ -1,11 +1,6 @@
 import api from "../../api/axios";
 import { interpretKycOverview } from "./utils/kycFlow.js";
 
-export const getKycCapabilities = async (signal) => {
-  const response = await api.get("/kyc/capabilities", { signal });
-  return response.data;
-};
-
 // Status
 export const getKycStatus = async (signal, { includeSubmission = false } = {}) => {
   const response = await api.get("/kyc/status", {
@@ -166,7 +161,7 @@ export async function getKycOverview(signal) {
         return data;
       })
       .catch((error) => {
-        if (error?.response?.status === 404) return null;
+        if (error?.response?.status === 404 || error?.response?.data?.code === "KYC_INTEGRATION_UNAVAILABLE") return null;
         throw error;
       }),
     getBankDetails(signal).then((res) => res?.data || null).catch(() => null),
