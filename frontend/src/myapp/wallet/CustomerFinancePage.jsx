@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Clock, Gift, Wallet, RefreshCw, ChevronLeft, ChevronRight, IndianRupee, History } from "lucide-react";
 import { useAuth } from "../auth/useAuth.js";
-import { useDashboardMetric } from "../../hooks/useDashboardMetric";
+import { useReadApi } from "../../hooks/useReadApi.js";
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
 import { getDashboardOverview } from "../dashboard/dashboardApi.js";
 import { getCustomerActivity } from "./walletApi.js";
@@ -62,32 +62,38 @@ function HistoryPanel({ wallet, session }) {
   const [cursors,setCursors] = useState([undefined]);
   const before = cursors.at(-1);
   const params = useMemo(()=>({kind,before,session}),[kind,before,session]);
-  const result = useDashboardMetric(loadActivity, null, { params });
+  const result = useReadApi({
+    key: ["wallet-activity", params],
+    load: ({ signal }) => loadActivity(signal, params),
+  });
   const page = result.data;
   const changeKind = next => { if (kind !== next) { setKind(next); setCursors([undefined]); } };
   return <section className="ptg-panel pt-fin-history" aria-busy={result.loading}>
-    <div className="pt-fin-section-head"><div><h2>{wallet ? "Wallet activity" : "Transaction history"}</h2><p>{wallet ? "Posted main-wallet ledger entries · newest first" : "Browse Add Money and payout records · newest first"}</p></div><button type="button" className="ptg-pill" onClick={result.retry} disabled={result.loading}><RefreshCw size={16} aria-hidden="true"/>Refresh</button></div>
+    <div className="pt-fin-section-head"><div><h2>{wallet ? "Wallet activity" : "Transaction history"}</h2><p>{wallet ? "Posted main-wallet ledger entries · newest first" : "Browse Add Money and payout records · newest first"}</p></div><button type="button" className="ptg-pill" onClick={result.refresh} disabled={result.loading}><RefreshCw size={16} aria-hidden="true"/>Refresh</button></div>
     {!wallet && <div className="pt-fin-tabs" role="group" aria-label="Transaction type">{[["payin","Add Money"],["payout","Payouts"]].map(([value,label])=><button type="button" key={value} aria-pressed={kind===value} onClick={()=>changeKind(value)}>{label}</button>)}</div>}
-    {(result.failed || result.stale) && <p className="pt-fin-note" role="status">{page ? (result.failed ? "Refresh failed. Showing the last confirmed page." : "Refreshing the last confirmed page.") : "Could not load activity. Use Refresh to retry."}</p>}
+    {(result.failed) && <p className="pt-fin-note" role="status">{page ? (result.failed ? "Refresh failed. Showing the last confirmed page." : "Refreshing the last confirmed page.") : "Could not load activity. Use Refresh to retry."}</p>}
     {page ? <Rows kind={kind} page={page}/> : result.loading ? <div className="pt-fin-table-skeleton" role="status"><span className="ptg-sr">Loading activity</span>{Array.from({length:5},(_,i)=><div key={i} className="pt-fin-skeleton" aria-hidden="true"/>)}</div> : null}
     <div className="pt-fin-pagination"><span>Page {cursors.length}{page ? ` · ${page.items.length} records` : ""}</span><div><button className="ptg-pill" type="button" disabled={cursors.length===1 || result.loading} onClick={()=>setCursors(old=>old.slice(0,-1))}><ChevronLeft size={16} aria-hidden="true"/>Previous</button><button className="ptg-pill" type="button" disabled={!page?.nextCursor || result.loading || result.failed} onClick={()=>setCursors(old=>[...old,page.nextCursor])}>Next<ChevronRight size={16} aria-hidden="true"/></button></div></div>
   </section>;
 }
 function FinanceContent({ wallet, session }) {
-  const summary = useDashboardMetric(loadSummary, null, { params: session });
+  const summary = useReadApi({
+    key: ["wallet-summary", session],
+    load: ({ signal }) => loadSummary(signal),
+  });
   const f=summary.data;
   return <div className="pt-fin-page">
     <header className="pt-fin-page-head"><div><h1>{wallet ? "Wallet" : "Transactions"}</h1><p>{wallet ? "Manage your balances and review recorded wallet movements." : "Track your payments, transfers and financial activity."}</p></div><div className="pt-fin-actions">
       <button
         type="button"
         className="ptg-pill"
-        onClick={summary.retry}
+        onClick={summary.refresh}
         disabled={summary.loading}
       >
         <RefreshCw aria-hidden="true" /> Refresh summary
       </button>
       <Link className="ptg-pill" to={payout}><ArrowUpRight aria-hidden="true"/>Payout</Link><Link className="ptg-pill pt-fin-primary" to={addMoney}><ArrowDownLeft aria-hidden="true"/>Add Money</Link></div></header>
-    {(summary.failed || summary.stale) && <div className="pt-fin-note" role="status">{f ? (summary.failed ? "Summary refresh failed. Showing last confirmed figures." : "Refreshing last confirmed figures.") : "Summary data unavailable."} <button type="button" className="ptg-pill" onClick={summary.retry}>Retry summary</button></div>}
+    {(summary.failed) && <div className="pt-fin-note" role="status">{f ? (summary.failed ? "Summary refresh failed. Showing last confirmed figures." : "Refreshing last confirmed figures.") : "Summary data unavailable."} <button type="button" className="ptg-pill" onClick={summary.refresh}>Retry summary</button></div>}
     <div className={`pt-fin-metrics${wallet?" pt-fin-wallet-metrics":""}`}>
       {wallet ? <><Metric icon={Wallet} title="Main wallet" value={money(f?.balance)} note="Recorded main-wallet balance" loading={summary.loading} wallet/><Metric icon={Clock} title="Settlement wallet" value={money(f?.settlementBalance)} note="Verified T+1 funds awaiting release · not spendable" loading={summary.loading}/><Metric icon={Gift} title="Cashback credited" value={money(f?.savings)} note={`${f?.coinsCredited ?? "—"} Coins credited · lifetime`} loading={summary.loading}/></> : <><Metric icon={ArrowLeftRight} title="Total transactions" value={f ? numberFormat.format(f.transactionCount) : "—"} note="Add Money and payouts · all statuses" loading={summary.loading}/><Metric icon={IndianRupee} title="This month spent" value={money(f?.monthSpent)} note="Completed payouts and verification fees" loading={summary.loading}/><Metric icon={Gift} title="Total savings" value={money(f?.savings)} note={`${f?.coinsCredited ?? "—"} Coins credited · lifetime`} loading={summary.loading}/></>}
     </div>
@@ -98,9 +104,9 @@ function FinanceContent({ wallet, session }) {
 export default function CustomerFinancePage({ wallet = false }) {
   const kyc = useOutletContext();
   const {sessionTag}=useAuth();
-  const approved = !kyc?.failed && !kyc?.stale && kyc?.data?.view === "approved";
+  const approved = !kyc?.failed && kyc?.data?.view === "approved";
   if (kyc?.loading) return <section className="ptg-panel" role="status">Verifying account access…</section>;
-  if (!approved || !sessionTag || getSessionTag() !== sessionTag) return <section className="ptg-panel pt-fin-history"><h1>{wallet?"Wallet":"Transactions"}</h1><p>{kyc?.failed || kyc?.stale ? "Could not confirm verification status." : "An approved customer account is required to view financial activity."}</p>{kyc?.failed || kyc?.stale ? <button type="button" className="ptg-pill" onClick={kyc.retry}>Retry</button> : <Link className="ptg-pill" to="/kyc">View KYC</Link>}</section>;
+  if (!approved || !sessionTag || getSessionTag() !== sessionTag) return <section className="ptg-panel pt-fin-history"><h1>{wallet?"Wallet":"Transactions"}</h1><p>{kyc?.failed ? "Could not confirm verification status." : "An approved customer account is required to view financial activity."}</p>{kyc?.failed ? <button type="button" className="ptg-pill" onClick={kyc.refresh}>Retry</button> : <Link className="ptg-pill" to="/kyc">View KYC</Link>}</section>;
   const session = `${sessionTag}:${getSessionRevision()}`;
   return <FinanceContent key={`${session}:${wallet}`} wallet={wallet} session={session}/>;
 }

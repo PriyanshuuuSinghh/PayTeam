@@ -111,7 +111,7 @@ export function DashboardContent({ financials = unavailableFinancials, kyc, retr
 
 export default function UserDashboard() {
   const result = useOutletContext();
-  const status = result.failed || result.stale ? "error" : result.loading ? "loading" : result.data?.view === "approved" ? "approved" : result.data?.status || "error";
+  const status = result.failed ? "error" : result.loading ? "loading" : result.data?.view === "approved" ? "approved" : result.data?.status || "error";
   const kyc = { status };
   const navigate = useNavigate();
   const { sessionTag } = useAuth();
@@ -205,7 +205,7 @@ export default function UserDashboard() {
   const addMoney = action?.kind === "addMoney" ? resolveAddMoneyAvailability(status) : null;
   const title = action?.kind === "addMoney" ? "Add Money" : action?.kind === "services" ? "Payment services" : action?.kind === "transactions" ? "Transaction history" : action?.name;
   return <>
-    <DashboardContent financials={financials} kyc={kyc} retryKyc={result.retry} openAction={openAction} refresh={refresh} />
+    <DashboardContent financials={financials} kyc={kyc} retryKyc={result.refresh} openAction={openAction} refresh={refresh} />
     {action && <FormDialog title={title} close={close}>
       <div className="ptg-dialog-inner">
         <header><h2>{title}</h2><button className="gw-round" type="button" aria-label="Close dialog" onClick={close}><X size={18}/></button></header>

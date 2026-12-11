@@ -4,7 +4,7 @@ import { useAuth } from "../myapp/auth/useAuth.js";
 import { getKycStatus } from "../myapp/kyc/kycApi.js";
 import { interpretKycStatus } from "../myapp/kyc/utils/kycFlow";
 import { isCustomerKycPath } from "../myapp/kyc/utils/kycAccess";
-import { useDashboardMetric } from "../hooks/useDashboardMetric";
+import { useReadApi } from "../hooks/useReadApi.js";
 import "../components/workspace/customer-dashboard.css";
 
 async function loadKyc(signal, customerId) {
@@ -18,9 +18,10 @@ export function UserLayout() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   // Read once on entry; recheck when navigating or explicitly refreshing.
-  const kycResult = useDashboardMetric(loadKyc, null, {
-    params: isCustomerKycPath(pathname) ? null : user?.id,
-    refreshVersion: pathname,
+  const kycResult = useReadApi({
+    key: ["customer-kyc", user?.id, pathname],
+    enabled: Boolean(user?.id) && !isCustomerKycPath(pathname),
+    load: ({ signal }) => loadKyc(signal, user.id),
   });
   // Preserve the last confirmed status during a refresh or transient error.
   // This is navigation visibility only; payment and KYC guards are unchanged.

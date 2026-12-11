@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useDashboardMetric } from "../../../hooks/useDashboardMetric.js";
+import { useReadApi } from "../../../hooks/useReadApi.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../../../components/ui/dialog";
 import { fetchAnalyticsUnresolved } from "../services/adminApi";
 import { analyticsToday, formatAnalyticsPeriod, formatAnalyticsTime, unresolvedFilters } from "./analyticsDateRange";
@@ -19,7 +19,11 @@ export function AnalyticsUnresolved({ figures, sample }) {
     () => snapshot && !sample ? unresolvedFilters(snapshot, page) : null,
     [snapshot, page, sample],
   );
-  const query = useDashboardMetric(loadUnresolved, null, { params });
+  const query = useReadApi({
+    key: ["unresolved-requests", params],
+    enabled: Boolean(params),
+    load: ({ signal }) => loadUnresolved(signal, params),
+  });
   const result = sample && snapshot ? {
     requests: snapshot.sampleRequests.slice((page - 1) * pageSize, page * pageSize),
     hasMore: snapshot.sampleRequests.length > page * pageSize,
@@ -33,7 +37,7 @@ export function AnalyticsUnresolved({ figures, sample }) {
         <DialogDescription>
           Silver PG 5 · {formatAnalyticsPeriod(snapshot.window)} · IST{sample && " · Sample data"}
         </DialogDescription>
-        {!sample && query.failed ? <p role="alert">Unable to load unresolved requests. <button type="button" className="analytics-review" onClick={() => query.retry()}>Retry</button></p>
+        {!sample && query.failed ? <p role="alert">Unable to load unresolved requests. <button type="button" className="analytics-review" onClick={() => query.refresh()}>Retry</button></p>
           : !result ? <p role="status">Loading unresolved requests…</p>
           : result.requests.length === 0 ? <p>No unresolved requests on this page.</p>
           : <div className="analytics-review-scroll" tabIndex={0} role="region" aria-label="Unresolved request results">

@@ -9,7 +9,6 @@ export function useReadApi({
   key,
   load,
   enabled = true,
-  intervalMs = 0,
   group,
 }) {
   const identity = JSON.stringify(key);
@@ -22,7 +21,7 @@ export function useReadApi({
     loadRef.current = load;
   }, [load]);
 
-  const refresh = useCallback((replace = true) => {
+  const refresh = useCallback(() => {
     if (!enabled || activeIdentity.current !== identity) {
       return Promise.resolve({ aborted: true });
     }
@@ -52,7 +51,6 @@ export function useReadApi({
           };
         });
       },
-      { replace },
     ).then((next) => revision === getSessionRevision() ? next : { aborted: true });
   }, [enabled, identity, reader]);
 
@@ -65,17 +63,13 @@ export function useReadApi({
     void refresh();
 
     const unsubscribe = subscribeAdminRead(group, () => refresh());
-    const timer = intervalMs > 0 ? window.setInterval(() => {
-      if (!document.hidden) void refresh(false);
-    }, intervalMs) : null;
 
     return () => {
       activeIdentity.current = null;
       reader.cancel();
       unsubscribe();
-      if (timer !== null) window.clearInterval(timer);
     };
-  }, [enabled, identity, refresh, reader, group, intervalMs]);
+  }, [enabled, identity, refresh, reader, group]);
 
   const retry = useCallback(() => refresh(), [refresh]);
 
