@@ -70,47 +70,47 @@ export function useBankVerification({
   };
 
   const handleConfirmBank = async () => {
-  if (
-    !capabilities.bank ||
-    !formData.bankConsent ||
-    !bankPreview?.previewToken ||
-    bankRequestRef.current
-  )
-    return;
-  bankRequestRef.current = true;
-  setIsSavingStep(true);
-  setBankError("");
-  try {
-    const { data } = await confirmBankDetails(
-      bankPreview.previewToken,
-      capabilities.consentVersion,
-    );
-    if (data?.verificationStatus !== "verified" || data.stepNumber !== 4)
-      throw new Error("Bank confirmation was not received");
-    setFormData((prev) => ({
-      ...prev,
-      accountHolderName: data.accountHolderName || "",
-      bankName: data.bankName || "",
-      accountNumber: `••••••••${data.accountNumberLast4 || ""}`,
-      confirmAccountNumber: "",
-      ifscCode: data.ifscCode || "",
-    }));
-    setCompletedSteps((prev) => Array.from(new Set([...prev, 4])));
-    setBankPreview(null);
-    toast.success("Bank account confirmed and saved.");
-    setCurrentStep(5);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  } catch (error) {
-    const status = error?.response?.status;
-    if (status === 400 || status === 409) setBankPreview(null);
-    setBankError(
-      error?.response?.data?.message ||
-        "Unable to confirm bank details. Refresh to check whether they were saved before retrying.",
-    );
-  } finally {
-    bankRequestRef.current = false;
-    setIsSavingStep(false);
-  }
+    if (
+      !capabilities.bank ||
+      !formData.bankConsent ||
+      !bankPreview?.previewToken ||
+      bankRequestRef.current
+    )
+      return;
+    bankRequestRef.current = true;
+    setIsSavingStep(true);
+    setBankError("");
+    try {
+      const { data } = await confirmBankDetails(
+        bankPreview.previewToken,
+        capabilities.consentVersion,
+      );
+      if (data?.verificationStatus !== "verified" || data.stepNumber !== 4)
+        throw new Error("Bank confirmation was not received");
+      setFormData((prev) => ({
+        ...prev,
+        accountHolderName: data.accountHolderName || "",
+        bankName: data.bankName || "",
+        accountNumber: `••••••••${data.accountNumberLast4 || ""}`,
+        confirmAccountNumber: "",
+        ifscCode: data.ifscCode || "",
+      }));
+      setCompletedSteps((prev) => Array.from(new Set([...prev, 4])));
+      setBankPreview(null);
+      toast.success("Bank account confirmed and saved.");
+      setCurrentStep(5);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      const status = error?.response?.status;
+      if (status === 400 || status === 409) setBankPreview(null);
+      setBankError(
+        error?.response?.data?.message ||
+          "Unable to confirm bank details. Refresh to check whether they were saved before retrying.",
+      );
+    } finally {
+      bankRequestRef.current = false;
+      setIsSavingStep(false);
+    }
   };
 
   return {
