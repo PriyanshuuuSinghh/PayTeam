@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { ImagePlus, CheckCircle2, Loader2, Upload } from "lucide-react";
-import { KycDisclosure, KycUnavailable } from "./KycDisclosure";
-import LiveVideoKycRecorder from "./LiveVideoKycRecorder";
-import LiveSelfieCapture from "./LiveSelfieCapture";
+import { KycDisclosure, KycUnavailable } from "../components/KycDisclosure";
+import LiveVideoKycRecorder from "../components/LiveVideoKycRecorder";
+import LiveSelfieCapture from "../components/LiveSelfieCapture";
 import { createCameraLease } from "../utils/selfieDetection";
 
 const PHOTO_FIELDS = [

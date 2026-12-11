@@ -9,12 +9,12 @@ import { useAuth } from "../auth/useAuth.js";
 
 // Reusable White-Theme Components
 import KycStepper from "./components/KycStepper";
-import Step1BasicDetails from "./components/Step1BasicDetails";
-import Step2AadhaarAuth from "./components/Step2AadhaarAuth";
-import Step1OtpVerification from "./components/Step1OtpVerification";
-import Step3PanVerification from "./components/Step3PanVerification";
-import Step4BankDetails from "./components/Step4BankDetails";
-import Step7ReviewSubmit from "./components/Step7ReviewSubmit";
+import Step1BasicDetails from "./steps/Step1BasicDetails";
+import Step2AadhaarAuth from "./steps/Step2AadhaarAuth";
+import Step1OtpVerification from "./steps/Step1OtpVerification";
+import Step3PanVerification from "./steps/Step3PanVerification";
+import Step4BankDetails from "./steps/Step4BankDetails";
+import Step7ReviewSubmit from "./steps/Step7ReviewSubmit";
 import KycSuccessView from "./components/KycSuccessView";
 import KycRejectedView from "./components/KycRejectedView";
 import { interpretKycStatus, currentMediaState } from "./utils/kycFlow";
@@ -39,8 +39,8 @@ import {
 } from "./kycApi.js";
 
 // Defer the media and agreement forms until their server-confirmed step is opened.
-const Step5MediaUploads = lazy(() => import("./components/Step5MediaUploads"));
-const Step6Agreements = lazy(() => import("./components/Step6Agreements"));
+const Step5MediaUploads = lazy(() => import("./steps/Step5MediaUploads"));
+const Step6Agreements = lazy(() => import("./steps/Step6Agreements"));
 
 function KycStepLoading() {
   return (
