@@ -1,4 +1,4 @@
-import { gatewayName, invoiceMoney } from "../payments/pg5Invoice.js";
+import { gatewayName, invoiceMoney } from "../services/add-money/payinInvoice.js";
 
 const day = new Intl.DateTimeFormat("en-CA", { timeZone:"Asia/Kolkata", year:"numeric",month:"2-digit",day:"2-digit" });
 const dateFormat = new Intl.DateTimeFormat("en-IN", { timeZone:"Asia/Kolkata",day:"2-digit",month:"short",year:"numeric" });
