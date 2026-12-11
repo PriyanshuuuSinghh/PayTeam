@@ -2,16 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getSessionRevision } from "../api/sessionState.js";
 import { createLatestRead } from "./latestRead.js";
 
-const refreshEvent = "payteam:refresh-admin-data";
-
-// Mutations notify only the currently mounted readers of the affected module.
-export function refreshAdminData(...groups) {
-  const reads = [];
-  window.dispatchEvent(new CustomEvent(refreshEvent, {
-    detail: { groups, reads },
-  }));
-  return Promise.all(reads);
-}
+import { subscribeAdminRead } from "./adminRefresh.js";
+export { refreshAdminData } from "./adminRefresh.js";
 
 export function useReadApi({
   key,
@@ -72,13 +64,7 @@ export function useReadApi({
     activeIdentity.current = identity;
     void refresh();
 
-    function onChange(event) {
-      if (group && event.detail?.groups.includes(group)) {
-        event.detail.reads.push(refresh());
-      }
-    }
-
-    window.addEventListener(refreshEvent, onChange);
+    const unsubscribe = subscribeAdminRead(group, () => refresh());
     const timer = intervalMs > 0 ? window.setInterval(() => {
       if (!document.hidden) void refresh(false);
     }, intervalMs) : null;
@@ -86,7 +72,7 @@ export function useReadApi({
     return () => {
       activeIdentity.current = null;
       reader.cancel();
-      window.removeEventListener(refreshEvent, onChange);
+      unsubscribe();
       if (timer !== null) window.clearInterval(timer);
     };
   }, [enabled, identity, refresh, reader, group, intervalMs]);
