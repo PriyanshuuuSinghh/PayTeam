@@ -11,7 +11,11 @@ router.get(["/roles/descendants", "/", "/:id"], (_req, res, next) => {
 
 router.get("/roles/descendants", requireAuth, controller.getDescendantRoles);
 router.get("/", requireAuth, controller.getUsers);
-router.get("/:id", requireAuth, controller.getUserById);
+// The retired /users/me alias must not be treated as a user ID.
+router.get("/:id", (req, res, next) => {
+  if (req.params.id.toLowerCase() === "me") return next("route");
+  next();
+}, requireAuth, controller.getUserById);
 
 export { router };
 export default router;

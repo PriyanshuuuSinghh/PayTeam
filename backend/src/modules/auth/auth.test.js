@@ -1779,7 +1779,8 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
       }
       async function checkGuards(bearer, accepted) {
         assert.equal((await request("/auth/me", { bearer })).status, accepted ? 200 : 401);
-        assert.equal((await request("/users/me", { bearer })).status, accepted ? 200 : 401);
+        assert.equal((await request("/users/me", { bearer })).status, 404);
+        assert.equal((await request("/users/me")).status, 404);
         const normal = await request("/auth/change-password", { bearer, body: {} });
         assert.equal(normal.status, accepted ? 400 : 401);
         const privileged = await request("/admin/platform-health", { bearer });
@@ -1828,11 +1829,20 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
           { ...second, ...browserHeaders, Origin: "http://unapproved.invalid" },
           { ...second, ...browserHeaders, "Sec-Fetch-Site": "cross-site" },
         ]) assert.equal((await post(headers)).status, 403);
-        assert.equal((await post({ ...browserHeaders, Cookie: second.Cookie })).status, 409);
+        const missingTag = await post({ ...browserHeaders, Cookie: second.Cookie });
+        assert.equal(missingTag.status, 409);
+        assert.equal(missingTag.body.code, "SESSION_CHANGED");
+        assert.equal(missingTag.headers.get("set-cookie"), null);
+        const wrongTag = await post({ ...second, ...browserHeaders, "X-PayTeam-Session": "invalid" });
+        assert.equal(wrongTag.status, 409);
+        assert.equal(wrongTag.body.code, "SESSION_CHANGED");
+        assert.equal(wrongTag.headers.get("set-cookie"), null);
+        assert.equal((await request("/auth/me", { headers: second })).status, 200);
         assert.equal((await request("/auth/change-password", { body: {}, headers: second })).status, 403);
         delivery.setLogoutFailure(true);
         const failed = await post({ ...second, ...browserHeaders });
         assert.equal(failed.status, 503);
+        assert.equal(failed.body.code, "SERVICE_UNAVAILABLE");
         assert.equal(failed.headers.get("set-cookie"), null);
         assert.equal((await request("/auth/me", { headers: second })).status, 200);
         delivery.setLogoutFailure(false);
