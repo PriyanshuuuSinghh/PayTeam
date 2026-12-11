@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { store, replaceSession } from "../../store/index.js";
 import { getCurrentUser, logoutBrowser } from "./authApi.js";
 import {
   clearLegacyBrowserData,
@@ -12,26 +13,17 @@ const profileFields = [
   "id", "name", "email", "mobile", "address", "role_id", "role_name", "kyc",
 ];
 
-let state = { status: "checking" };
 let verification = null;
 let loggingOut = false;
 let lastVerificationAt = 0;
 let expiryTimer;
 let started = false;
-const listeners = new Set();
-
-export function getSessionSnapshot() {
-  return state;
-}
-
-export function subscribeToSession(listener) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+function getSessionSnapshot() {
+  return store.getState().auth;
 }
 
 function publish(next) {
-  state = next;
-  for (const listener of listeners) listener();
+  store.dispatch(replaceSession(next));
 }
 
 function publicProfile(profile) {
@@ -57,11 +49,12 @@ function clearSession(status = "anonymous") {
 
 function scheduleExpiry() {
   clearTimeout(expiryTimer);
-  if (!started || !state.session) return;
+  const { session } = getSessionSnapshot();
+  if (!started || !session) return;
 
-  const remaining = state.session.expiresAt - Date.now();
+  const remaining = session.expiresAt - Date.now();
   expiryTimer = setTimeout(() => {
-    if (state.session?.expiresAt > Date.now()) {
+    if (getSessionSnapshot().session?.expiresAt > Date.now()) {
       scheduleExpiry();
       return;
     }
@@ -144,6 +137,7 @@ export async function logout() {
 }
 
 export function updateSessionUser(fields, tag, revision) {
+  const state = getSessionSnapshot();
   if (
     !tag ||
     tag !== state.session?.tag ||
@@ -171,7 +165,7 @@ export function startSession() {
   }
 
   function recheck() {
-    if (document.hidden || state.status === "anonymous") return;
+    if (document.hidden || getSessionSnapshot().status === "anonymous") return;
     if (Date.now() - lastVerificationAt >= 60_000) {
       void verifySession();
     }
@@ -186,7 +180,7 @@ export function startSession() {
   }
 
   function onOnline() {
-    if (state.status === "unavailable") void verifySession();
+    if (getSessionSnapshot().status === "unavailable") void verifySession();
   }
 
   function onSecurityCheck() {

@@ -1,20 +1,11 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback } from "react";
+import { useSelector } from "react-redux";
 import { getSessionRevision } from "../../api/sessionState.js";
 import { isAdminRole, isNormalUserRole } from "../../constants/roles.js";
-import {
-  acceptLogin,
-  getSessionSnapshot,
-  logout,
-  subscribeToSession,
-  updateSessionUser,
-  verifySession,
-} from "./session.js";
+import { acceptLogin, logout, updateSessionUser, verifySession } from "./session.js";
 
 export function useAuth() {
-  const { user, status, session } = useSyncExternalStore(
-    subscribeToSession,
-    getSessionSnapshot,
-  );
+  const { user, status, session } = useSelector((state) => state.auth);
   const sessionTag = session?.tag;
   const revision = getSessionRevision();
 
