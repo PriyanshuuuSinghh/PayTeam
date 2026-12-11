@@ -10,7 +10,7 @@ const KYC_STEPS = [1, 2, 3, 4, 5, 6, 7];
 /**
  * Interpret the merchant's KYC status returned by the backend.
  */
-export function interpretKycStatus(data) {
+export function interpretKycStatus(data, { reviewAadhaar = false } = {}) {
   if (!data || typeof data !== "object") {
     throw new Error("Invalid KYC status response.");
   }
@@ -82,8 +82,10 @@ export function interpretKycStatus(data) {
     );
   }
 
-  // Continue from the first incomplete KYC step.
-  const currentStep = KYC_STEPS.find((step) => !completedSteps.includes(step)) || 7;
+  // Normally resume the first incomplete step. After a successful DigiLocker
+  // return, let the customer review already-verified Aadhaar before continuing.
+  const nextStep = KYC_STEPS.find((step) => !completedSteps.includes(step)) || 7;
+  const currentStep = reviewAadhaar && nextStep === 3 ? 2 : nextStep;
 
   return {
     status,

@@ -1168,10 +1168,10 @@ test("identity persistence failure rolls back verification and KYC progress tran
 
 test("DigiLocker return is fixed to the allowlisted frontend KYC page", () => {
   const dev = { APP_ENV: "development", CORS_ORIGINS: "http://localhost:5173" };
-  assert.equal(getKycReturnUrl(dev), "http://localhost:5173/kyc");
+  assert.equal(getKycReturnUrl(dev), "http://localhost:5173/kyc?review=aadhaar");
   assert.equal(getKycReturnUrl(dev, true), "http://localhost:5173/kyc?aadhaar=failed");
   const prod = { APP_ENV: "production", CORS_ORIGINS: "https://payteam.example" };
-  assert.equal(getKycReturnUrl(prod), "https://payteam.example/kyc");
+  assert.equal(getKycReturnUrl(prod), "https://payteam.example/kyc?review=aadhaar");
   assert.throws(() => getKycReturnUrl({ ...prod, DIGILOCKER_RETURN_ORIGIN: "https://evil.example" }), { code: "SERVICE_UNAVAILABLE" });
   assert.throws(() => getKycReturnUrl({ ...prod, CORS_ORIGINS: "https://payteam.example,https://other.example" }), { code: "SERVICE_UNAVAILABLE" });
   assert.throws(() => getKycReturnUrl({ ...dev, APP_ENV: "production" }), { code: "SERVICE_UNAVAILABLE" });
@@ -1205,7 +1205,7 @@ test("Aadhaar browser callback redirects after verification and never forwards c
     }, reject);
   });
   assert.equal(complete.mock.callCount(), 1);
-  assert.deepEqual(success, { status: 303, location: "https://payteam.example/kyc" });
+  assert.deepEqual(success, { status: 303, location: "https://payteam.example/kyc?review=aadhaar" });
   assert.equal(headers["Cache-Control"], "no-store");
   assert.equal(headers["Referrer-Policy"], "no-referrer");
 

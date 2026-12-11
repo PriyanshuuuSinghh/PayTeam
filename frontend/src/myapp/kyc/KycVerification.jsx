@@ -57,6 +57,14 @@ function KycStepLoading() {
   );
 }
 
+// The callback marker controls navigation only; it cannot complete a KYC step.
+function clearAadhaarReview() {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("review") !== "aadhaar") return;
+  url.searchParams.delete("review");
+  window.history.replaceState(window.history.state, "", url.href);
+}
+
 export function KycVerificationPage() {
   const navigate = useNavigate();
   const { capabilities, capabilitiesState, capabilitiesError, retryCapabilities } =
@@ -144,7 +152,8 @@ export function KycVerificationPage() {
       try {
         const response = await getKycStatus(undefined, { includeSubmission: true });
         if (cancelled) return;
-        const state = interpretKycStatus(response?.data);
+        const reviewAadhaar = new URLSearchParams(window.location.search).get("review") === "aadhaar";
+        const state = interpretKycStatus(response?.data, { reviewAadhaar });
         setKycStatus(state.status);
         setCompletedSteps(state.completedSteps);
         setCurrentStep(state.currentStep || 1);
@@ -598,6 +607,7 @@ export function KycVerificationPage() {
       }
       setCompletedSteps((prev) => Array.from(new Set([...prev, 2])));
       toast.success("Step 2 completed. Proceeding to PAN.");
+      clearAadhaarReview();
       setCurrentStep(3);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
@@ -757,6 +767,7 @@ export function KycVerificationPage() {
       return;
     }
 
+    if (stepId !== 2) clearAadhaarReview();
     setCurrentStep(stepId);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };

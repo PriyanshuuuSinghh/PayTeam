@@ -25,6 +25,7 @@ function getKycReturnUrl(env = process.env, failed = false) {
     }
     const target = new URL("/kyc", url.origin);
     if (failed) target.searchParams.set("aadhaar", "failed");
+    else target.searchParams.set("review", "aadhaar");
     return target.href;
   } catch {
     throw new ApiError(503, "DigiLocker return URL is not configured", [], "SERVICE_UNAVAILABLE");
