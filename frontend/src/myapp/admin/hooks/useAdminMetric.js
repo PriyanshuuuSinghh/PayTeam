@@ -1,12 +1,9 @@
 import { useReadApi } from "../../../hooks/useReadApi.js";
 
-const liveMetrics = ["platform-health", "kyc-queue", "kyc-review-summary"];
-
-export function useAdminMetric(name, load, intervalMs, { params, refreshVersion } = {}) {
+export function useAdminMetric(name, load, _intervalMs, { params, refreshVersion } = {}) {
   const result = useReadApi({
     key: [name, params ?? null, refreshVersion ?? null],
     load: ({ signal }) => load(signal, params),
-    intervalMs: liveMetrics.includes(name) ? intervalMs : 0,
     group: "metric:" + name,
   });
 

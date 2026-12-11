@@ -154,13 +154,14 @@ export function OperationsOverview() {
         <header className="ops-header">
           <div>
             <h1 id="ops-heading">Operations overview</h1>
-            <p className="ops-caption">Real-time payments, platform health and action queues for PayTeam.</p>
+            <p className="ops-caption">Latest confirmed payments, platform health and action queues for PayTeam.</p>
           </div>
           <div className="ops-controls">
             {sample && <span className="ops-badge ops-badge--sample" role="status">Sample data</span>}
             <button type="button" className="ops-control" onClick={() => setSample(current => !current)}>
               {sample ? "Back to live data" : "Show sample data"}
             </button>
+            <button type="button" className="ops-control" disabled={[analytics, performance, health, queue].some((metric) => metric.fetching)} onClick={() => { void Promise.all([analytics.retry(), performance.retry(), health.retry(), queue.retry()]); }}>Refresh data</button>
             <span className="ops-control" title="Asia/Kolkata"><CalendarDays aria-hidden="true" size={14} />Today · IST</span>
           </div>
         </header>

@@ -195,7 +195,6 @@ export default function AdminKycReview() {
 
   const list = useReadApi({
     key: ["admin-kyc", "list", view, status, from, to, step, userId, page, isReviewedToday ? reviewDay : null],
-    intervalMs: isReviewedToday ? 30_000 : 0,
     load: ({ signal }) => listAdminKycApplications({
       ...(userId ? { userId } : view ? { view } : { status }),
       ...(!userId && isCohort ? { from, to, ...(step ? { step } : {}) } : {}),

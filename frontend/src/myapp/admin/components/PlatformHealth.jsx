@@ -92,11 +92,11 @@ export function PlatformHealth() {
             <p className="text-sm text-[#354875]">Payments, webhooks and API performance</p>
           </div>
         </div>
-        <span className="admin-glass-chip rounded-full bg-white/80 px-3 py-1.5 text-xs font-semibold text-blue-800">Telemetry refreshes every 15s while visible</span>
+        <button type="button" className="admin-glass-chip rounded-full bg-white/80 px-3 py-1.5 text-xs font-semibold text-blue-800" onClick={metric.retry} disabled={metric.fetching}>Refresh telemetry</button>
       </div>
 
       <div role="status" className={failed ? "mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950" : "sr-only"}>
-        {failed ? `Telemetry refresh failed. ${snapshot ? "Showing the last successful values." : "The next refresh will retry."}` : ""}
+        {failed ? `Telemetry refresh failed. ${snapshot ? "Showing the last successful values." : "Use Refresh telemetry to retry."}` : ""}
       </div>
 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">

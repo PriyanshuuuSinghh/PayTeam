@@ -73,5 +73,40 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Temporary frontend usage audit
+        working-directory: .
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from "node:child_process";
+          import { readFileSync } from "node:fs";
+          import path from "node:path";
+          const files = execFileSync("git", ["ls-files", "-z"], {encoding:"utf8"}).split("\0").filter(Boolean);
+          const all = new Set(files);
+          const incoming = new Map();
+          const front = files.filter(p => p.startsWith("frontend/") && /\.(jsx?|mjs|css|html|json|md)$/.test(p) && !p.endsWith("package-lock.json"));
+          for (const file of front) {
+            const source = readFileSync(file, "utf8");
+            for (const match of source.matchAll(/(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|@import\s*)["'](\.[^"'\n]+|@\/[^"'\n]+)["']/g)) {
+              const target = match[1].startsWith("@/") ? "frontend/src/" + match[1].slice(2) : path.posix.normalize(path.posix.join(path.posix.dirname(file), match[1]));
+              const found = ["", ".js", ".jsx", ".mjs", ".css", ".json", "/index.js", "/index.jsx"].map(s=>target+s).find(p=>all.has(p));
+              if (!found) { console.log("UNRESOLVED", file, match[1]); continue; }
+              if (!incoming.has(found)) incoming.set(found, new Set());
+              incoming.get(found).add(file);
+            }
+            for (const [i,line] of source.split("\n").entries()) {
+              if (/setInterval\(|setTimeout\(|useDashboardMetric\(|useAdminMetric\(|intervalMs:|watchPublishedRates\(/.test(line) && !/\.test\.|scripts\//.test(file)) console.log("TIMER/READ", file+":"+(i+1),line.trim().slice(0,210));
+            }
+          }
+          for (const file of front.filter(p=>p.startsWith("frontend/src/") && /\.(jsx?|css)$/.test(p) && !p.includes(".test."))) {
+            if (!incoming.has(file)) console.log("NO IMPORTERS", file);
+            if (/useDashboardMetric|metricPolling|DashboardPanels|analyticsSample|AdminOverviewPage|AdminLoginPage|LightAnimatedBackground/.test(file)) console.log("IMPORTERS",file,[...(incoming.get(file)||[])].join(" "));
+          }
+          for (const file of files.filter(p=>p.startsWith("frontend/public/") && !p.endsWith(".gitignore"))) {
+            try {
+              const uses=execFileSync("git", ["grep", "-Il", "-F", path.posix.basename(file), "--", ".", ":!"+file],{encoding:"utf8"}).trim().split("\n").filter(Boolean);
+              console.log("ASSET",file,uses.join(" "));
+            } catch(error) { if(error.status===1) console.log("ASSET NO REFERENCES", file); else throw error; }
+          }
+          NODE
       - name: Frontend lint audit
         run: npm run lint

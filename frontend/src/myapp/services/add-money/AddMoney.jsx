@@ -6,7 +6,7 @@ import { useAuth } from "../../auth/useAuth.js";
 import { getPaymentOverview, getPaymentGateways, previewPayment, initiatePayment, getPayment, verifyPayment } from "./payinApi";
 import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./amountOptions";
 import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, gatewayName } from "./payinInvoice";
-import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates, paymentFlowStep } from "./publishedRates.js";
+import { applicableDisplayModes, publishedSelectionChange, paymentFlowStep } from "./publishedRates.js";
 import { GatewaySkeletonCards, GatewayRates } from "./GatewayCards.jsx";
 import { ReviewAmounts, PaymentInvoice, downloadReceipt } from "./PaymentInvoice.jsx";
 import { readAttempts, readAttempt, rememberAttempt } from "./paymentAttempts.js";
@@ -145,10 +145,8 @@ function PaymentWorkspace({ owner, customer }) {
       }
     }
     refreshRates.current = () => load(true);
-    const stop = watchPublishedRates(window, document, () => { void load(); });
     void load(true);
     return () => {
-      stop();
       controller.abort();
       refreshRates.current = null;
       ratesBusy.current = false;
@@ -179,10 +177,11 @@ function PaymentWorkspace({ owner, customer }) {
     const controller = new AbortController();
     const session = current.current;
     let timer, stopped = false, firstRead = true;
+    const automaticCheckDeadline = Date.now() + 120_000;
     const active = () => !stopped && sameSession(session);
     async function load() {
       if (!active()) return;
-      let again = Boolean(requestId || history);
+      let again = Boolean(requestId);
       try {
         if (lock.current || document.visibilityState === "hidden") return;
         if (!requestId) {
@@ -214,9 +213,9 @@ function PaymentWorkspace({ owner, customer }) {
           ? { ...value, providerLookup: "NOT_FOUND" } : value);
         setError("");
         if (invoiceIsFinal(value) && readAttempt(key, requestId)?.requestId === requestId) remember(null);
-        again = invoiceCanVerify(value) || invoiceStatus(value) === "PENDING" || value.settlementStatus === "AWAITING_RELEASE" || value.settlementStatus === "AWAITING_FUNDS";
+        again = invoiceCanVerify(value) || invoiceStatus(value) === "PENDING";
       } catch (failure) { if (active()) setError(errorText(failure)); }
-      finally { if (active() && again) timer = setTimeout(load, 15000); }
+      finally { if (active() && again && Date.now() < automaticCheckDeadline) timer = setTimeout(load, 15000); }
     }
     void load();
     return () => { stopped = true; clearTimeout(timer); controller.abort(); };

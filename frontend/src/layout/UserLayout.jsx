@@ -17,8 +17,8 @@ async function loadKyc(signal, customerId) {
 export function UserLayout() {
   const { user } = useAuth();
   const { pathname } = useLocation();
-  // Keep the status poll alive while navigating between customer pages.
-  const kycResult = useDashboardMetric(loadKyc, 60000, {
+  // Read once on entry; recheck when navigating or explicitly refreshing.
+  const kycResult = useDashboardMetric(loadKyc, null, {
     params: isCustomerKycPath(pathname) ? null : user?.id,
     refreshVersion: pathname,
   });
