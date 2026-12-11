@@ -9,7 +9,9 @@ import jwt from "jsonwebtoken";
 import pool from "../../../src/config/db.js";
 import redisConnection from "../../../src/config/redis.js";
 import authModel from "../../../src/modules/auth/auth.model.js";
-import authController from "../../../src/modules/auth/auth.controller.js";
+import * as passwordRecoveryController from "../../../src/modules/auth/password-recovery/passwordRecovery.controller.js";
+import passwordRecoveryModel from "../../../src/modules/auth/password-recovery/passwordRecovery.model.js";
+import passwordRecoveryService from "../../../src/modules/auth/password-recovery/passwordRecovery.service.js";
 import authService from "../../../src/modules/auth/auth.service.js";
 import recoveryDelivery from "../../../src/modules/auth/recoveryDelivery.js";
 import app from "../../../src/app.js";
@@ -23,10 +25,9 @@ import {
   validateLoginOtp,
   validateResendLoginOtp,
   validateLogin,
-  validateForgotPassword,
-  validateResetPassword,
   validateChangePassword,
 } from "../../../src/modules/auth/auth.validator.js";
+import { validateForgotPassword, validateResetPassword } from "../../../src/modules/auth/password-recovery/passwordRecovery.validator.js";
 
 function activeUser(overrides = {}) {
   return {
@@ -182,6 +183,20 @@ test("validators reject missing, oversized, and unexpected input", () => {
   assert.equal(
     validate(validateForgotPassword, {}).error.code,
     "VALIDATION_ERROR",
+  );
+  assert.equal(
+    validate(validateForgotPassword, { identifier: "12345" }).error.code,
+    "VALIDATION_ERROR",
+  );
+  for (const identifier of ["9876543210", "+919876543210", "09876543210", "+91 98765-43210"]) {
+    assert.deepEqual(
+      validate(validateForgotPassword, { identifier }).req.validatedBody,
+      { identifier: "+919876543210", type: "mobile" },
+    );
+  }
+  assert.deepEqual(
+    validate(validateForgotPassword, { identifier: " User@Example.com " }).req.validatedBody,
+    { identifier: "user@example.com", type: "email" },
   );
   assert.equal(
     validate(validateResetPassword, {
@@ -806,17 +821,17 @@ test("forgot password stays generic and stores no token without an approved prov
   const previousNodeEnv = process.env.APP_ENV;
   const originalConfigured = recoveryDelivery.isConfigured;
   const originalFind = authModel.findUserByIdentifier;
-  const originalCreate = authModel.createPasswordReset;
+  const originalCreate = passwordRecoveryModel.createPasswordReset;
   process.env.APP_ENV = process.env.NODE_ENV = "test";
   recoveryDelivery.isConfigured = () => false;
   authModel.findUserByIdentifier = async () => {
     throw new Error("must not enumerate accounts");
   };
-  authModel.createPasswordReset = async () => {
+  passwordRecoveryModel.createPasswordReset = async () => {
     throw new Error("must not create an undeliverable token");
   };
   try {
-    const result = await authService.forgotPassword({
+    const result = await passwordRecoveryService.forgotPassword({
       identifier: "user@example.com",
       type: "email",
     });
@@ -826,7 +841,7 @@ test("forgot password stays generic and stores no token without an approved prov
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     recoveryDelivery.isConfigured = originalConfigured;
     authModel.findUserByIdentifier = originalFind;
-    authModel.createPasswordReset = originalCreate;
+    passwordRecoveryModel.createPasswordReset = originalCreate;
   }
 });
 
@@ -835,21 +850,25 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
   const originalConfigured = recoveryDelivery.isConfigured;
   const originalSend = recoveryDelivery.sendPasswordReset;
   const originalFind = authModel.findUserByIdentifier;
-  const originalCreate = authModel.createPasswordReset;
+  const originalCreate = passwordRecoveryModel.createPasswordReset;
   let stored;
   let delivered;
   recoveryDelivery.isConfigured = () => true;
   recoveryDelivery.sendPasswordReset = async (payload) => {
     delivered = payload;
   };
-  authModel.findUserByIdentifier = async () => activeUser();
-  authModel.createPasswordReset = async (payload) => {
+  authModel.findUserByIdentifier = async (identifier, type) => {
+    assert.equal(identifier, "user@example.com");
+    assert.equal(type, "email");
+    return activeUser({ email_verified_at: null });
+  };
+  passwordRecoveryModel.createPasswordReset = async (payload) => {
     stored = payload;
     return new Date();
   };
   try {
         process.env.APP_ENV = process.env.NODE_ENV = "test";
-    const result = await authService.forgotPassword({
+    const result = await passwordRecoveryService.forgotPassword({
       identifier: "user@example.com",
       type: "email",
     });
@@ -865,8 +884,10 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
         .digest("hex"),
     );
     assert.equal(stored.otpTtlMinutes, 5);
-    assert.equal(stored.destination, "user@example.com");
-    assert.equal(stored.channel, "email");
+    assert.equal(stored.destination, activeUser().mobile);
+    assert.equal(stored.channel, "mobile");
+    assert.equal(delivered.destination, stored.destination);
+    assert.equal(delivered.type, stored.channel);
     assert.equal(stored.version, 0);
     assert.match(delivered.otp, /^\d{6}$/);
     assert.equal(JSON.stringify(result).includes(delivered.token), false);
@@ -876,32 +897,33 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
     recoveryDelivery.isConfigured = originalConfigured;
     recoveryDelivery.sendPasswordReset = originalSend;
     authModel.findUserByIdentifier = originalFind;
-    authModel.createPasswordReset = originalCreate;
+    passwordRecoveryModel.createPasswordReset = originalCreate;
   }
 });
 
 test("development recovery returns only the reset token and logs only the OTP", async () => {
   const previousNodeEnv = process.env.APP_ENV;
   const originalFind = authModel.findUserByIdentifier;
-  const originalCreate = authModel.createPasswordReset;
+  const originalCreate = passwordRecoveryModel.createPasswordReset;
   const originalInfo = console.info;
   const terminal = [];
   let stored;
   process.env.APP_ENV = process.env.NODE_ENV = "development";
-  authModel.findUserByIdentifier = async () => activeUser();
-  authModel.createPasswordReset = async (values) => {
+  authModel.findUserByIdentifier = async () => activeUser({ mobile_verified_at: null });
+  passwordRecoveryModel.createPasswordReset = async (values) => {
     stored = values;
     return new Date();
   };
   console.info = (message) => terminal.push(message);
 
   try {
-    const result = await authService.forgotPassword({
+    const result = await passwordRecoveryService.forgotPassword({
       identifier: "user@example.com",
       type: "email",
     });
 
     assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(result.message, "Recovery code generated. Check the backend terminal.");
     assert.equal(Object.hasOwn(result, "otp"), false);
     assert.equal(terminal.length, 1);
     assert.match(terminal[0], /^\[PayTeam DEVELOPMENT OTP\] \d{6}$/);
@@ -921,36 +943,43 @@ test("development recovery returns only the reset token and logs only the OTP", 
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     authModel.findUserByIdentifier = originalFind;
-    authModel.createPasswordReset = originalCreate;
+    passwordRecoveryModel.createPasswordReset = originalCreate;
     console.info = originalInfo;
   }
 });
 
-test("unknown development account gets the generic response shape without OTP output or storage", async () => {
+test("recovery explains ineligibility only in development console mode", async (t) => {
   const previousNodeEnv = process.env.APP_ENV;
   const originalFind = authModel.findUserByIdentifier;
-  const originalCreate = authModel.createPasswordReset;
+  const originalCreate = passwordRecoveryModel.createPasswordReset;
   const originalInfo = console.info;
   const terminal = [];
   process.env.APP_ENV = process.env.NODE_ENV = "development";
-  authModel.findUserByIdentifier = async () => null;
-  authModel.createPasswordReset = async () => {
-    throw new Error("unknown accounts must not create credentials");
+  passwordRecoveryModel.createPasswordReset = async () => {
+    throw new Error("ineligible accounts must not create credentials");
   };
   console.info = (message) => terminal.push(message);
 
   try {
-    const result = await authService.forgotPassword({
-      identifier: "nobody@example.com",
-      type: "email",
-    });
-    assert.match(result.message, /If the account exists/);
-    assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
+    t.mock.method(recoveryDelivery, "isConfigured", () => true);
+    const cases = [
+      { account: null, status: 404, message: "No email found." },
+      { account: activeUser({ mobile: null }), status: 403, message: "This account has no registered mobile number for password recovery." },
+    ];
+    for (const { account, status, message } of cases) {
+      authModel.findUserByIdentifier = async () => account;
+      process.env.APP_ENV = process.env.NODE_ENV = "development";
+      await assert.rejects(passwordRecoveryService.forgotPassword({ identifier: "user@example.com" }), { statusCode: status, message });
+      process.env.APP_ENV = process.env.NODE_ENV = "production";
+      const result = await passwordRecoveryService.forgotPassword({ identifier: "user@example.com" });
+      assert.match(result.message, /If the account exists/);
+      assert.deepEqual(Object.keys(result), ["message"]);
+    }
     assert.deepEqual(terminal, []);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     authModel.findUserByIdentifier = originalFind;
-    authModel.createPasswordReset = originalCreate;
+    passwordRecoveryModel.createPasswordReset = originalCreate;
     console.info = originalInfo;
   }
 });
@@ -960,7 +989,7 @@ test("production recovery delivers credentials without returning or logging eith
   const originalConfigured = recoveryDelivery.isConfigured;
   const originalSend = recoveryDelivery.sendPasswordReset;
   const originalFind = authModel.findUserByIdentifier;
-  const originalCreate = authModel.createPasswordReset;
+  const originalCreate = passwordRecoveryModel.createPasswordReset;
   const originalInfo = console.info;
   const terminal = [];
   let delivered;
@@ -968,11 +997,11 @@ test("production recovery delivers credentials without returning or logging eith
   recoveryDelivery.isConfigured = () => true;
   recoveryDelivery.sendPasswordReset = async (payload) => { delivered = payload; };
   authModel.findUserByIdentifier = async () => activeUser();
-  authModel.createPasswordReset = async () => new Date();
+  passwordRecoveryModel.createPasswordReset = async () => new Date();
   console.info = (message) => terminal.push(message);
 
   try {
-    const result = await authService.forgotPassword({
+    const result = await passwordRecoveryService.forgotPassword({
       identifier: "user@example.com",
       type: "email",
     });
@@ -987,7 +1016,7 @@ test("production recovery delivers credentials without returning or logging eith
     recoveryDelivery.isConfigured = originalConfigured;
     recoveryDelivery.sendPasswordReset = originalSend;
     authModel.findUserByIdentifier = originalFind;
-    authModel.createPasswordReset = originalCreate;
+    passwordRecoveryModel.createPasswordReset = originalCreate;
     console.info = originalInfo;
   }
 });
@@ -1060,8 +1089,8 @@ test("mobile recovery submits through its own adapter and keeps acceptance, reje
   });
   const account = activeUser({ mobile: "+919876543210" });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
-  const issue = t.mock.method(authModel, "createPasswordReset", async () => new Date());
-  const invalidate = t.mock.method(authModel, "invalidatePasswordReset", async () => {});
+  const issue = t.mock.method(passwordRecoveryModel, "createPasswordReset", async () => new Date());
+  const invalidate = t.mock.method(passwordRecoveryModel, "invalidatePasswordReset", async () => {});
   let outcome = "accepted";
   t.mock.method(globalThis, "fetch", async (_url, options) => {
     assert.equal(options.method, "POST");
@@ -1072,11 +1101,11 @@ test("mobile recovery submits through its own adapter and keeps acceptance, reje
     if (outcome === "timeout") throw new DOMException("synthetic timeout", "TimeoutError");
     return new Response(null, { status: outcome === "accepted" ? 204 : 502 });
   });
-  const accepted = await authService.forgotPassword({ identifier: account.mobile, type: "mobile" });
+  const accepted = await passwordRecoveryService.forgotPassword({ identifier: account.email });
   assert.deepEqual(Object.keys(accepted), ["message"]);
   assert.equal(invalidate.mock.callCount(), 0);
   for (outcome of ["rejected", "timeout"]) {
-    assert.deepEqual(await authService.forgotPassword({ identifier: account.mobile, type: "mobile" }), accepted);
+    assert.deepEqual(await passwordRecoveryService.forgotPassword({ identifier: account.email }), accepted);
     assert.equal(invalidate.mock.calls.at(-1).arguments[0], issue.mock.calls.at(-1).arguments[0].tokenHash);
   }
   assert.equal(invalidate.mock.callCount(), 2);
@@ -1084,8 +1113,8 @@ test("mobile recovery submits through its own adapter and keeps acceptance, reje
 
 test("forgot-password controller exposes the reset token only in development", async () => {
   const previousNodeEnv = process.env.APP_ENV;
-  const originalForgotPassword = authService.forgotPassword;
-  authService.forgotPassword = async () => ({
+  const originalForgotPassword = passwordRecoveryService.forgotPassword;
+  passwordRecoveryService.forgotPassword = async () => ({
     message: "If the account exists, instructions will be sent.",
     developmentResetToken: "A".repeat(43),
   });
@@ -1100,7 +1129,7 @@ test("forgot-password controller exposes the reset token only in development", a
         return this;
       },
     };
-    await authController.forgotPassword({ validatedBody: {} }, response, (error) => {
+    await passwordRecoveryController.forgotPassword({ validatedBody: {} }, response, (error) => {
       throw error;
     });
     return response;
@@ -1119,14 +1148,14 @@ test("forgot-password controller exposes the reset token only in development", a
     assert.equal((await invokeController()).body.data, null);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
-    authService.forgotPassword = originalForgotPassword;
+    passwordRecoveryService.forgotPassword = originalForgotPassword;
   }
 });
 
 test("reset validates before hashing and only one concurrent request consumes a token", async (t) => {
   mockLoginOtp(t);
-  const originalCheck = authModel.checkPasswordResetCredentials;
-  const originalConsume = authModel.consumePasswordReset;
+  const originalCheck = passwordRecoveryModel.checkPasswordResetCredentials;
+  const originalConsume = passwordRecoveryModel.consumePasswordReset;
   const originalFindUser = authModel.findUserByIdentifier;
   const originalSendChanged = recoveryDelivery.sendPasswordChanged;
   const originalConfigured = recoveryDelivery.isConfigured;
@@ -1138,8 +1167,8 @@ test("reset validates before hashing and only one concurrent request consumes a 
   let currentPasswordHash = await bcrypt.hash("old-password", 4);
   authModel.findUserByIdentifier = async () =>
     activeUser({ password_hash: currentPasswordHash });
-  authModel.checkPasswordResetCredentials = async ({ tokenHash: hash }) => hash === tokenHash;
-  authModel.consumePasswordReset = async ({
+  passwordRecoveryModel.checkPasswordResetCredentials = async ({ tokenHash: hash }) => hash === tokenHash;
+  passwordRecoveryModel.consumePasswordReset = async ({
     tokenHash: hash,
     otpHash,
     passwordHash,
@@ -1161,8 +1190,8 @@ test("reset validates before hashing and only one concurrent request consumes a 
     };
     try {
       const results = await Promise.allSettled([
-        authService.resetPassword({ token, otp, password: "new-password" }),
-        authService.resetPassword({ token, otp, password: "new-password" }),
+        passwordRecoveryService.resetPassword({ token, otp, password: "new-password" }),
+        passwordRecoveryService.resetPassword({ token, otp, password: "new-password" }),
       ]);
       assert.equal(
         results.filter((result) => result.status === "fulfilled").length,
@@ -1197,7 +1226,7 @@ test("reset validates before hashing and only one concurrent request consumes a 
       { code: "INVALID_CREDENTIALS" },
     );
 
-    authModel.checkPasswordResetCredentials = async () => false;
+    passwordRecoveryModel.checkPasswordResetCredentials = async () => false;
     let shouldNotHash = true;
     const oldHash = bcrypt.hash;
     bcrypt.hash = async () => {
@@ -1206,7 +1235,7 @@ test("reset validates before hashing and only one concurrent request consumes a 
     };
     try {
       await assert.rejects(
-        authService.resetPassword({ token, otp, password: "new-password" }),
+        passwordRecoveryService.resetPassword({ token, otp, password: "new-password" }),
         { code: "INVALID_RESET_CREDENTIALS" },
       );
       assert.equal(shouldNotHash, true);
@@ -1214,8 +1243,8 @@ test("reset validates before hashing and only one concurrent request consumes a 
       bcrypt.hash = oldHash;
     }
   } finally {
-    authModel.checkPasswordResetCredentials = originalCheck;
-    authModel.consumePasswordReset = originalConsume;
+    passwordRecoveryModel.checkPasswordResetCredentials = originalCheck;
+    passwordRecoveryModel.consumePasswordReset = originalConsume;
     authModel.findUserByIdentifier = originalFindUser;
     recoveryDelivery.sendPasswordChanged = originalSendChanged;
     recoveryDelivery.isConfigured = originalConfigured;
@@ -1223,18 +1252,18 @@ test("reset validates before hashing and only one concurrent request consumes a 
 });
 
 test("expired recovery tokens are rejected before password hashing", async () => {
-  const originalCheck = authModel.checkPasswordResetCredentials;
+  const originalCheck = passwordRecoveryModel.checkPasswordResetCredentials;
   const originalHash = bcrypt.hash;
   const expiredToken = crypto.randomBytes(32).toString("base64url");
   let hashCalled = false;
-  authModel.checkPasswordResetCredentials = async () => false;
+  passwordRecoveryModel.checkPasswordResetCredentials = async () => false;
   bcrypt.hash = async () => {
     hashCalled = true;
     throw new Error("must not hash an expired token");
   };
   try {
     await assert.rejects(
-      authService.resetPassword({
+      passwordRecoveryService.resetPassword({
         token: expiredToken,
         otp: "123456",
         password: "new-password",
@@ -1243,7 +1272,7 @@ test("expired recovery tokens are rejected before password hashing", async () =>
     );
     assert.equal(hashCalled, false);
   } finally {
-    authModel.checkPasswordResetCredentials = originalCheck;
+    passwordRecoveryModel.checkPasswordResetCredentials = originalCheck;
     bcrypt.hash = originalHash;
   }
 });
@@ -1297,7 +1326,7 @@ test("password-reset OTP failures increment a token-scoped counter and stop at f
 
   try {
     assert.equal(
-      await authModel.checkPasswordResetCredentials({
+      await passwordRecoveryModel.checkPasswordResetCredentials({
         tokenHash,
         otpHash,
         attemptBucketHash,
@@ -1306,7 +1335,7 @@ test("password-reset OTP failures increment a token-scoped counter and stop at f
     );
     for (let attempt = 0; attempt < 5; attempt += 1) {
       assert.equal(
-        await authModel.checkPasswordResetCredentials({
+        await passwordRecoveryModel.checkPasswordResetCredentials({
           tokenHash,
           otpHash: wrongOtpHash,
           attemptBucketHash,
@@ -1317,7 +1346,7 @@ test("password-reset OTP failures increment a token-scoped counter and stop at f
     assert.equal(attempts, 5);
     assert.equal(active, false);
     assert.equal(
-      await authModel.checkPasswordResetCredentials({
+      await passwordRecoveryModel.checkPasswordResetCredentials({
         tokenHash,
         otpHash,
         attemptBucketHash,
@@ -1357,7 +1386,7 @@ test("password-reset transaction failures roll back and release the connection",
   });
   try {
     await assert.rejects(
-      authModel.createPasswordReset({
+      passwordRecoveryModel.createPasswordReset({
         userId: 42,
         channel: "email",
         destination: activeUser().email,
@@ -1416,6 +1445,20 @@ test("rate limiting blocks excess identifiers and fails closed when storage is u
     }
     assert.equal(blocked, 1);
     assert.match(retryAfter, /^[1-9]\d*$/);
+    const hashes = [];
+    const recoveryLimiter = createRateLimiter({
+      incrementCounter: async (hash) => {
+        hashes.push(hash);
+        return 1;
+      },
+    })("forgotPassword");
+    for (const identifier of ["9876543210", "+91 98765-43210"]) {
+      await recoveryLimiter({ ip: "127.0.0.1", body: { identifier } }, {}, error => {
+        assert.equal(error, undefined);
+      });
+    }
+    assert.equal(hashes.length, 4);
+    assert.deepEqual(hashes.slice(0, 2), hashes.slice(2));
     const failed = createRateLimiter({
       incrementCounter: async () => {
         throw new Error("db down");

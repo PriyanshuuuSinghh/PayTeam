@@ -11,26 +11,32 @@ It provides authentication middleware to protect API routes and validates authen
 ```text
 auth/
 ├── auth.controller.js
+├── auth.model.js
 ├── auth.service.js
 ├── auth.routes.js
 ├── auth.validator.js
-├── auth.config.js
-├── authRateLimit.middleware.js
+├── password-recovery/
+│   ├── passwordRecovery.routes.js
+│   ├── passwordRecovery.validator.js
+│   ├── passwordRecovery.controller.js
+│   ├── passwordRecovery.service.js
+│   └── passwordRecovery.model.js
+├── recoveryDelivery.js
 └── README.md
 ```
-
-_Note: Confirm the exact filenames against the current `src/modules/auth/` directory before finalizing this tree._
 
 ## 3. Files and Responsibilities
 
 | File                          | Responsibility                                                    |
 | ----------------------------- | ----------------------------------------------------------------- |
 | `auth.controller.js`          | Handles authentication requests and HTTP responses.               |
-| `auth.service.js`             | Implements authentication and password-recovery business logic.   |
+| `auth.service.js`             | Implements registration, sign-in, current-user, and password-change workflows. |
 | `auth.routes.js`              | Defines authentication endpoints and middleware sequence.         |
 | `auth.validator.js`           | Validates authentication request data.                            |
-| `auth.config.js`              | Validates authentication-related configuration.                   |
-| `authRateLimit.middleware.js` | Applies database-backed rate limiting to authentication requests. |
+| `password-recovery/`          | Contains both password recovery endpoints, from routing and validation through reset credential storage. |
+| `recoveryDelivery.js`         | Sends recovery codes and account security notices.                  |
+| `src/config/auth.js`          | Validates authentication-related configuration.                   |
+| `src/middlewares/authRateLimit.middleware.js` | Applies database-backed rate limiting to authentication requests. |
 | `README.md`                   | Documents functionality, testing, and remaining work.             |
 
 The JWT verification middleware is maintained separately under `src/middlewares/`.

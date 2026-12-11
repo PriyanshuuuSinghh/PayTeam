@@ -2,7 +2,6 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import authModel from "./auth.model.js";
-import recoveryDelivery from "./recoveryDelivery.js";
 import ApiError from "../../utils/ApiError.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../config/auth.js";
 import { normalizeMobile } from "../../utils/validationHelper.js";
@@ -15,25 +14,6 @@ const DUMMY_PASSWORD_HASH = bcrypt.hashSync(
   crypto.randomBytes(32).toString("base64url"),
   AUTH_CONFIG.bcryptSaltRounds,
 );
-
-const RECOVERY_MESSAGE =
-  "If the account exists and recovery delivery is available, instructions will be sent.";
-
-const RESET_OTP_TTL_MINUTES = 5;
-
-function hashResetOtp(token, otp) {
-  return crypto
-    .createHmac("sha256", AUTH_CONFIG.secret)
-    .update(`payteam:password-reset:otp:${token}:${otp}`)
-    .digest("hex");
-}
-
-function resetOtpAttemptBucket(tokenHash) {
-  return crypto
-    .createHash("sha256")
-    .update(`payteam:password-reset:otp-attempts:${tokenHash}`)
-    .digest("hex");
-}
 
 function authFailure() {
   return new ApiError(
@@ -201,141 +181,6 @@ async function getCurrentUser(userId, version) {
   return safeUser(user);
 }
 
-async function forgotPassword({ identifier, type }) {
-  const localDevelopment = recoveryDelivery.usesDevelopmentConsole(type);
-  const genericResponse = () => ({
-    message: RECOVERY_MESSAGE,
-    ...(localDevelopment && { developmentResetToken: crypto.randomBytes(32).toString("base64url") }),
-  });
-
-  // In development, recoveryDelivery logs the OTP locally.
-  // In other environments, a configured provider is required.
-  if (!localDevelopment && !recoveryDelivery.isConfigured(type)) {
-    return { message: RECOVERY_MESSAGE };
-  }
-
-  const lookupIdentifier =
-    type === "mobile" ? normalizeMobile(identifier) : identifier;
-
-  const user = await withDatabase(() =>
-    authModel.findUserByIdentifier(lookupIdentifier, type),
-  );
-
-  const destination = type === "email" ? user?.email : user?.mobile;
-  if (!destination || user.status !== "active" ||
-      !(type === "email" ? user.email_verified_at : user.mobile_verified_at)) return genericResponse();
-
-  const config = getAuthConfig();
-
-  const token = crypto.randomBytes(32).toString("base64url");
-
-  const otp = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
-
-  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-
-  const otpHash = hashResetOtp(token, otp);
-
-  const expiresAt = await withDatabase(() =>
-    authModel.createPasswordReset({
-      userId: user.id,
-      channel: type,
-      destination,
-      version: user.token_version,
-      tokenHash,
-      otpHash,
-      ttlMinutes: config.resetTokenTtlMinutes,
-      otpTtlMinutes: RESET_OTP_TTL_MINUTES,
-    }),
-  );
-  if (!expiresAt) return genericResponse();
-
-  try {
-    await recoveryDelivery.sendPasswordReset({
-      destination,
-      type,
-      token,
-      otp,
-      expiresAt,
-    });
-  } catch {
-    await authModel.invalidatePasswordReset(tokenHash).catch(() => {});
-    return genericResponse();
-  }
-
-  return {
-    message: RECOVERY_MESSAGE,
-    ...(localDevelopment ? { developmentResetToken: token } : {}),
-  };
-}
-
-async function resetPassword({ token, otp, password }) {
-  const config = getAuthConfig();
-
-  // Defense-in-depth validation. The request validator also checks this.
-  if (
-    typeof password !== "string" ||
-    password.length < config.passwordMinLength ||
-    Buffer.byteLength(password, "utf8") > 72
-  ) {
-    throw new ApiError(
-      400,
-      typeof password !== "string" || !password
-        ? "Password is required"
-        : password.length < config.passwordMinLength
-          ? `Password must contain at least ${config.passwordMinLength} characters`
-          : "Password must not exceed 72 bytes",
-      "VALIDATION_ERROR",
-    );
-  }
-
-  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-
-  const otpHash = hashResetOtp(token, otp);
-
-  const attemptBucketHash = resetOtpAttemptBucket(tokenHash);
-
-  const validCredentials = await withDatabase(() =>
-    authModel.checkPasswordResetCredentials({
-      tokenHash,
-      otpHash,
-      attemptBucketHash,
-    }),
-  );
-
-  if (!validCredentials) {
-    throw new ApiError(
-      400,
-      "Invalid or expired password reset credentials",
-      "INVALID_RESET_CREDENTIALS",
-    );
-  }
-
-  const passwordHash = await bcrypt.hash(password, config.bcryptSaltRounds);
-
-  const account = await withDatabase(() =>
-    authModel.consumePasswordReset({
-      tokenHash,
-      otpHash,
-      attemptBucketHash,
-      passwordHash,
-    }),
-  );
-
-  if (!account) {
-    throw new ApiError(
-      400,
-      "Invalid or expired password reset credentials",
-      "INVALID_RESET_CREDENTIALS",
-    );
-  }
-
-  await recoveryDelivery.sendPasswordChanged(account).catch(() => {});
-
-  return {
-    message: "Password reset successfully",
-  };
-}
-
 async function changePassword(userId, { currentPassword, newPassword }) {
   if (!userId) {
     throw new ApiError(401, "Authentication required", "UNAUTHORIZED");
@@ -383,11 +228,9 @@ const authService = {
   verifyLoginOtp,
   resendLoginOtp,
   getCurrentUser,
-  forgotPassword,
-  resetPassword,
   changePassword,
 };
 
-export { register, login, verifyLoginOtp, resendLoginOtp, getCurrentUser, forgotPassword, resetPassword, changePassword };
+export { register, login, verifyLoginOtp, resendLoginOtp, getCurrentUser, changePassword, withDatabase };
 
 export default authService;
