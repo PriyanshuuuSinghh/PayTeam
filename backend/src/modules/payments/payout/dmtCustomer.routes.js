@@ -4,6 +4,7 @@ import ApiError from "../../../utils/ApiError.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import { createMysqlPaymentRepository } from "../mysqlPayment.repository.js";
+import { createPayoutReceiptRepository } from "./payoutReceipt.repository.js";
 import { getBankCatalogue } from "./bankCatalogue.js";
 import { approvedDmtNixasoftExecution } from "./dmtNixasoftAdapter.js";
 import { configuredDmtPayoutPolicy } from "./dmtPayoutPolicy.js";
@@ -12,9 +13,8 @@ import { createDevelopmentPayoutService } from "./dmtDevelopmentPayout.js";
 import { createDmtCustomerController } from "./dmtCustomer.controller.js";
 
 export function createDmtCustomerRouter({
-  repository = createMysqlPaymentRepository(undefined, {
-    accountVerificationExecution: approvedDmtNixasoftExecution,
-  }),
+  repository,
+  receiptRepository = repository ?? createPayoutReceiptRepository(),
   catalogue = getBankCatalogue,
   startVerification = Boolean(approvedDmtNixasoftExecution),
   payoutRepositoryForMode = (mode) =>
@@ -29,7 +29,10 @@ export function createDmtCustomerRouter({
 } = {}) {
   const router = Router();
   const controller = createDmtCustomerController({
-    repository,
+    repository: repository ?? createMysqlPaymentRepository(undefined, {
+      accountVerificationExecution: approvedDmtNixasoftExecution,
+    }),
+    receiptRepository,
     catalogue,
     startVerification,
     payoutRepositoryForMode,

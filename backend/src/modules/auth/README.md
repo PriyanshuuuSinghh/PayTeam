@@ -16,7 +16,6 @@ auth/
 ├── auth.validator.js
 ├── auth.config.js
 ├── authRateLimit.middleware.js
-├── auth.test.js
 └── README.md
 ```
 
@@ -32,10 +31,10 @@ _Note: Confirm the exact filenames against the current `src/modules/auth/` direc
 | `auth.validator.js`           | Validates authentication request data.                            |
 | `auth.config.js`              | Validates authentication-related configuration.                   |
 | `authRateLimit.middleware.js` | Applies database-backed rate limiting to authentication requests. |
-| `auth.test.js`                | Contains automated authentication tests.                          |
 | `README.md`                   | Documents functionality, testing, and remaining work.             |
 
 The JWT verification middleware is maintained separately under `src/middlewares/`.
+The authentication test suites are under `backend/tests/modules/auth/`.
 
 ## 4. API Endpoints
 

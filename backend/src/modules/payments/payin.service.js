@@ -1,7 +1,7 @@
 import ApiError from "../../utils/ApiError.js";
 import { isDeepStrictEqual } from "node:util";
 import { gatewayCodes, getPayinGateway, gatewayReady, withPayinMinimum } from "./payinGateways.js";
-import { createSilverPg5Repository, paymentProjectionFields } from "./shared/payin.repository.js";
+import { createSilverPg5Repository, findOwnedPayinGateway, paymentProjectionFields } from "./shared/payin.repository.js";
 import { createSilverPg5Service, projectPayment } from "./shared/payinLifecycle.service.js";
 import { createCustomerActivityReader } from "./shared/customerActivity.js";
 import { createTransactionHistory } from "./shared/transactionHistory.js";
@@ -51,8 +51,8 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
   async function ownedContext(userId, requestId) {
     validateOwner(userId);
     if (typeof requestId !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(requestId)) throw new ApiError(400, "Invalid payment reference");
-    const [[row]] = await db.execute("SELECT gateway_code FROM payment_transactions WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND request_id=? LIMIT 1", [userId, requestId]);
-    const selected = row && contexts.get(row.gateway_code);
+    const gateway = await findOwnedPayinGateway(db, { userId, requestId });
+    const selected = gateway === undefined ? undefined : contexts.get(gateway);
     if (!selected) throw notFound();
     return selected;
   }

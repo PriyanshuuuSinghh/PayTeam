@@ -263,6 +263,15 @@ async function insertRestartStatusHistory(connection, caseId, actorUserId) {
   return result.insertId;
 }
 
+async function hasRestartStatusHistory(connection, caseId) {
+  const [rows] = await connection.execute(
+    `SELECT id FROM kyc_status_history
+      WHERE case_id = ? AND old_status = 'rejected' AND new_status = 'pending'
+      LIMIT 1`,
+    [caseId],
+  );
+  return rows.length > 0;
+}
 
 export {
   getConnection,
@@ -277,6 +286,7 @@ export {
   resetKycProgressFromStep5,
   reopenRejectedKycCase,
   insertRestartStatusHistory,
+  hasRestartStatusHistory,
   findCasesByUserIdForUpdate,
   findStepByCaseIdAndNumber,
 };
