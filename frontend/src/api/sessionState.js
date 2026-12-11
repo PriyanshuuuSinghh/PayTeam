@@ -17,7 +17,13 @@ export function setSessionTag(tag) {
 export const SESSION_SIGNAL = "payteam:session-change";
 
 export function clearLegacyBrowserData(storage) {
-  for (const key of ["accessToken", "user", "adminUser", "aquapay_notifications", "aquapay_notif_last_seen"]) {
+  for (const key of [
+    "accessToken",
+    "user",
+    "adminUser",
+    "aquapay_notifications",
+    "aquapay_notif_last_seen",
+  ]) {
     storage.removeItem(key);
   }
 }

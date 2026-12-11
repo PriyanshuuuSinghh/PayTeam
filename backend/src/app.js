@@ -12,6 +12,7 @@ import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.rou
 import { createSilverPg5Router } from "./modules/payments/shared/payin.routes.js";
 import { createPg1CallbackRouter } from "./modules/payments/pg1/pg1.callback.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
+import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
 import { createTransactionHistoryRouter } from "./modules/payments/shared/transactionHistory.routes.js";
 import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
 
@@ -48,6 +49,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);
 app.use("/api/dmt", createDmtCustomerRouter());
+app.use("/api/customer/reports", createCustomerReportsRouter());
 app.use("/api/payments/transactions", createTransactionHistoryRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);

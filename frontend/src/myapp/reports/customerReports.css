@@ -1,0 +1,342 @@
+/* Customer report pages reuse the dashboard's panels, metrics, pills and table. */
+.ptr-page {
+  display: grid;
+  gap: var(--ptg-gap, 16px);
+  min-width: 0;
+  color: var(--ptg-ink, var(--ink));
+  align-content: start;
+}
+.ptr-page-heading,
+.ptr-panel-heading,
+.ptr-toolbar,
+.ptr-pagination,
+.ptr-dates,
+.ptr-actions,
+.ptr-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.ptr-page-heading .ptg-panel-head,
+.ptr-panel-heading .ptg-panel-head {
+  margin: 0;
+  flex: 1 1 240px;
+}
+.ptr-page-heading h1 {
+  font-size: clamp(23px, 2vw, 30px);
+  font-weight: 740;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  margin: 0;
+}
+.ptr-updated,
+.ptr-coverage,
+.ptr-footnote,
+.ptr-notice {
+  font-size: 12px;
+  color: var(--ptg-muted, var(--muted-foreground));
+  margin: 0;
+}
+.ptr-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ptg-gap, 16px);
+}
+/* Equal, quiet frosted surfaces. No wallet gradient, glossy highlights or hero card. */
+.gw.gw-customer-floating .ptr-page .ptr-metric {
+  background: rgba(255, 255, 255, 0.34);
+  border: 1px solid var(--ptg-rim);
+  box-shadow: 0 4px 13px rgba(38, 70, 120, 0.08);
+  border-radius: 20px;
+  min-height: 108px;
+}
+.gw.gw-customer-floating[data-theme="dark"] .ptr-page .ptr-metric {
+  background: rgba(39, 60, 91, 0.48);
+  box-shadow: 0 4px 13px rgba(0, 0, 0, 0.16);
+}
+.ptr-page [data-tone="success"] {
+  color: var(--payteam-success, #067b54);
+}
+.ptr-page [data-tone="warning"] {
+  color: var(--payteam-warning, #8d570c);
+}
+.ptr-page [data-tone="danger"] {
+  color: var(--payteam-error, #b32638);
+}
+.ptr-report-panel {
+  padding: clamp(12px, 1.3vw, 20px);
+}
+.ptr-panel-heading {
+  margin-bottom: 14px;
+}
+.ptr-dates {
+  justify-content: flex-end;
+}
+.ptr-page label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+.ptr-page :is(input, select) {
+  min-height: 38px;
+  padding: 7px 10px;
+  color: inherit;
+  background: var(--ptg-input, var(--sheet));
+  border: 1px solid var(--ptg-rim, var(--line));
+  border-radius: 10px;
+  font: inherit;
+  min-width: 0;
+}
+.ptr-page input[type="date"] {
+  min-width: 142px;
+}
+.ptr-dates .ptr-primary {
+  align-self: flex-end;
+}
+.ptr-page .ptr-primary {
+  color: #fff;
+  background: #1262cf;
+  border-color: #1262cf;
+  box-shadow: none;
+  min-height: 38px;
+  border-radius: 10px;
+}
+.ptr-page .ptr-primary:hover:not(:disabled) {
+  background: #0d51b1;
+}
+.ptr-page button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+.ptr-table-surface {
+  min-width: 0;
+  border: 1px solid var(--ptg-rim, var(--line));
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--ptg-inner);
+}
+.ptr-toolbar {
+  padding: 12px;
+}
+.ptr-page .ptr-search {
+  flex: 1 1 245px;
+  max-width: 420px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--ptg-rim, var(--line));
+  border-radius: 10px;
+  padding: 0 10px;
+  background: var(--ptg-input, var(--sheet));
+}
+.ptr-search svg {
+  flex: none;
+}
+.ptr-page .ptr-search input {
+  flex: 1;
+  width: 100%;
+  background: transparent !important;
+  border: 0;
+  box-shadow: none;
+  outline-offset: 0;
+  padding-inline: 0;
+  font-weight: 400;
+}
+.ptr-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ptr-page .ptr-actions .ptg-pill,
+.ptr-pagination .ptg-pill {
+  border-radius: 10px;
+}
+.ptr-total {
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  font-weight: 740;
+  padding: 5px 10px;
+  color: var(--payteam-success, #067b54);
+  font-variant-numeric: tabular-nums;
+}
+.ptr-total small {
+  font-size: 10px;
+  color: var(--ptg-muted);
+  font-weight: 500;
+}
+.ptr-filters {
+  justify-content: flex-start;
+  padding: 12px;
+  border-top: 1px solid var(--ptg-line);
+}
+.ptr-filters button {
+  align-self: flex-end;
+}
+.ptr-notice {
+  padding: 8px 12px;
+}
+.ptr-page .ptr-scroll {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.ptr-scroll table {
+  min-width: 810px;
+}
+.ptr-scroll th {
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.025em;
+}
+.ptr-scroll td {
+  vertical-align: middle;
+}
+.ptr-scroll td small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ptg-muted);
+  font-size: 11px;
+}
+.ptr-scroll td strong {
+  font-weight: 650;
+}
+.ptr-scroll .ptr-reference {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ptr-copy {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+.ptr-copy:hover {
+  background: var(--ptg-raised);
+}
+.ptr-invoice {
+  color: var(--payteam-link);
+  font-weight: 650;
+  text-decoration: none;
+}
+.ptr-invoice:hover {
+  text-decoration: underline;
+}
+.ptr-page .ptr-status {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  background: var(--ptg-inner);
+}
+.ptr-page .ptr-status[data-tone="success"] {
+  background: var(--payteam-success-bg, #d5eee4);
+}
+.ptr-page .ptr-status[data-tone="danger"] {
+  background: var(--payteam-error-bg, #f9dfe2);
+}
+.ptr-page .ptr-status[data-tone="warning"] {
+  background: var(--payteam-warning-bg, #f8ead1);
+}
+.gw[data-theme="dark"] .ptr-page .ptr-status {
+  background: var(--ptg-inner);
+}
+.ptr-page .ptr-scroll .ptg-table-empty {
+  height: 190px;
+  white-space: normal;
+}
+.ptr-pagination {
+  padding: 12px;
+  font-size: 12px;
+  border-top: 1px solid var(--ptg-line);
+}
+.ptr-pagination > div,
+.ptr-pagination label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ptr-pagination select {
+  min-height: 32px;
+}
+.ptr-pagination .ptg-pill {
+  min-height: 32px;
+  padding: 4px 8px;
+}
+.ptr-footnote {
+  margin-top: 12px;
+  line-height: 1.5;
+}
+.ptr-page :is(button, input, select, a):focus-visible {
+  outline: 2px solid var(--payteam-focus, #2563eb);
+  outline-offset: 2px;
+}
+@media (max-width: 1050px) {
+  .ptr-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .ptr-dates,
+  .ptr-actions {
+    justify-content: flex-start;
+  }
+  .ptr-page input[type="date"] {
+    min-width: 118px;
+  }
+  .ptr-page .ptr-search {
+    max-width: none;
+  }
+  .ptr-pagination {
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .gw.gw-customer-floating .ptr-page .ptr-metric {
+    background: var(--sheet);
+    box-shadow: none;
+    backdrop-filter: none;
+    border-color: currentColor;
+  }
+}
+/* Reports uses the existing customer sidebar links and selected Motion pill. */
+.gw.gw-customer-floating .gw-customer-report-group {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.gw.gw-customer-floating .gw-customer-report-group[data-active="true"] > a {
+  color: var(--payteam-link);
+  font-weight: 680;
+}
+.gw.gw-customer-floating .gw-customer-report-subnav {
+  display: grid;
+  gap: 2px;
+  margin: 0 5px 4px 23px;
+  padding-left: 9px;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.gw.gw-customer-floating .gw-customer-report-subnav a {
+  min-height: 34px;
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 12px;
+  white-space: normal;
+  line-height: 1.3;
+}
+.gw.gw-customer-floating .gw-customer-report-subnav .gw-nav-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

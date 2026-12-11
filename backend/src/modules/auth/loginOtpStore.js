@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { normalizeMobile } from "../../utils/validationHelper.js";
+import { LOGIN_TOKEN_PATTERN } from "./auth.validator.js";
 
 const TTL_SECONDS = 300;
 const MAX_ATTEMPTS = 5;
@@ -16,7 +17,7 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
     return crypto.createHmac("sha256", secret).update(`payteam:login:${purpose}:${value}`).digest("hex");
   }
   function parseToken(loginToken) {
-    const match = typeof loginToken === "string" && /^([1-9]\d{0,19})\.([A-Za-z0-9_-]{43})$/.exec(loginToken);
+    const match = typeof loginToken === "string" && LOGIN_TOKEN_PATTERN.exec(loginToken);
     return match ? { userId: match[1], tokenHash: hmac("token", loginToken) } : null;
   }
   function hashOtp(loginToken, otp) {

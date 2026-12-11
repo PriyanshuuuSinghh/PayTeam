@@ -31,7 +31,7 @@ const resendLoginOtp = asyncHandler(async (req, res) => {
 
 const login = asyncHandler(async (req, res) => {
   const data = await authService.login(req.validatedBody);
-  res.set("Cache-Control", "no-store").status(200).json({ success: true, message: data.otpRequired ? "OTP verification required" : "Login successful", data });
+  res.set("Cache-Control", "no-store").status(200).json({ success: true, message: "OTP verification required", data });
 });
 
 const getCurrentUser = asyncHandler(async (req, res) => {

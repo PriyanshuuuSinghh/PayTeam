@@ -184,6 +184,20 @@ test("validators reject missing, oversized, and unexpected input", () => {
     "VALIDATION_ERROR",
   );
   assert.equal(
+    validate(validateForgotPassword, { identifier: "12345" }).error.code,
+    "VALIDATION_ERROR",
+  );
+  for (const identifier of ["9876543210", "+919876543210", "09876543210", "+91 98765-43210"]) {
+    assert.deepEqual(
+      validate(validateForgotPassword, { identifier }).req.validatedBody,
+      { identifier: "+919876543210", type: "mobile" },
+    );
+  }
+  assert.deepEqual(
+    validate(validateForgotPassword, { identifier: " User@Example.com " }).req.validatedBody,
+    { identifier: "user@example.com", type: "email" },
+  );
+  assert.equal(
     validate(validateResetPassword, {
       token: "bad",
       otp: "12345x",
@@ -205,7 +219,7 @@ test("auth configuration rejects missing or weak JWT secrets", () => {
   assert.equal(getAuthConfig().bcryptSaltRounds, 12);
 });
 
-test("auth SQL targets original schema columns and parameterizes identifiers", async () => {
+test("login SQL selects only authentication fields and parameterizes identifiers", async () => {
   const originalExecute = pool.execute;
   let sql;
   let values;
@@ -219,9 +233,11 @@ test("auth SQL targets original schema columns and parameterizes identifiers", a
   try {
     await authModel.findUserByIdentifier("user@example.com", "email");
 
-    assert.match(sql, /u\.name AS name/);
-    assert.match(sql, /u\.parent_id AS parent_id/);
-    assert.match(sql, /c\.name AS company_name/);
+    for (const field of ["id", "email", "mobile", "password_hash", "role_id",
+      "status", "token_version", "email_verified_at", "mobile_verified_at"]) {
+      assert.ok(sql.includes("u." + field), field);
+    }
+    assert.doesNotMatch(sql, /\bJOIN\b|kyc_cases|company_name|parent_id/i);
 
     assert.match(sql, /WHERE u\.email = \?/);
     assert.deepEqual(values, ["user@example.com"]);
@@ -272,6 +288,73 @@ test("database config requires explicit connection values and rejects invalid po
     /DB_PORT must be a valid TCP port/,
   );
   process.env.DB_PORT = previous;
+});
+
+test("browser OTP uses a lightweight active-account read", async (t) => {
+  const delivery = mockLoginOtp(t);
+  const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
+  t.mock.method(authModel, "findUserByIdentifier", async () => account);
+  t.mock.method(authModel, "findLoginAccountById", async () => account);
+  const read = t.mock.method(authModel, "findActiveUserById", async (id, version, options) => {
+    assert.equal(id, account.id);
+    assert.equal(version, account.token_version);
+    assert.deepEqual(options, { includeProfile: false });
+    return { id, role_id: account.role_id, status: account.status };
+  });
+  const challenge = await authService.login({
+    identifier: account.email, type: "email", password: "correct-password",
+  });
+  const session = await authService.verifyLoginOtp(
+    { loginToken: challenge.loginToken, otp: delivery.otp },
+    { browser: true },
+  );
+  assert.deepEqual(session, { subject: account.id, version: account.token_version });
+  assert.equal(read.mock.callCount(), 1);
+});
+
+test("lightweight account SQL keeps role, active status and credential-version checks", async (t) => {
+  const row = { id: "42", role_id: 1, status: "active" };
+  t.mock.method(pool, "execute", async (sql, params) => {
+    assert.match(sql, /SELECT u\.id, u\.role_id, u\.status/);
+    assert.match(sql, /JOIN roles r ON r\.id = u\.role_id/);
+    assert.match(sql, /u\.status = 'active' AND u\.token_version = \?/);
+    assert.doesNotMatch(sql, /kyc_cases|kyc_steps|companies|password_hash/);
+    assert.deepEqual(params, ["42", 0]);
+    return [[row]];
+  });
+  assert.deepEqual(
+    await authModel.findActiveUserById("42", 0, { includeProfile: false }),
+    row,
+  );
+});
+
+test("superseded login challenge returns invalid OTP rather than storage failure", async (t) => {
+  mockLoginOtp(t);
+  const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
+  t.mock.method(authModel, "findUserByIdentifier", async () => account);
+  t.mock.method(authModel.getLoginOtpStore(), "confirmDelivery", async () => false);
+  await assert.rejects(
+    authService.login({ identifier: account.email, type: "email", password: "correct-password" }),
+    { statusCode: 401, code: "INVALID_LOGIN_OTP" },
+  );
+});
+
+test("equivalent Indian mobile identifiers share one rate-limit bucket", async () => {
+  const hashes = [];
+  const limiter = createRateLimiter({
+    incrementCounter: async (hash) => {
+      hashes.push(hash);
+      return 1;
+    },
+  })("login");
+  for (const identifier of ["9876543210", "09876543210", "919876543210", "+919876543210"]) {
+    await limiter({ ip: "127.0.0.1", body: { identifier } }, { set() {} }, (error) => {
+      assert.equal(error, undefined);
+    });
+  }
+  assert.equal(hashes.length, 8);
+  assert.equal(new Set(hashes).size, 2);
+  assert.equal(new Set(hashes.filter((_, index) => index % 2 === 1)).size, 1);
 });
 
 test("both roles require OTP before a JWT is issued; admins retain mobile login", async (t) => {
@@ -842,7 +925,11 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
   recoveryDelivery.sendPasswordReset = async (payload) => {
     delivered = payload;
   };
-  authModel.findUserByIdentifier = async () => activeUser();
+  authModel.findUserByIdentifier = async (identifier, type) => {
+    assert.equal(identifier, "user@example.com");
+    assert.equal(type, "email");
+    return activeUser({ email_verified_at: null });
+  };
   authModel.createPasswordReset = async (payload) => {
     stored = payload;
     return new Date();
@@ -865,8 +952,10 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
         .digest("hex"),
     );
     assert.equal(stored.otpTtlMinutes, 5);
-    assert.equal(stored.destination, "user@example.com");
-    assert.equal(stored.channel, "email");
+    assert.equal(stored.destination, activeUser().mobile);
+    assert.equal(stored.channel, "mobile");
+    assert.equal(delivered.destination, stored.destination);
+    assert.equal(delivered.type, stored.channel);
     assert.equal(stored.version, 0);
     assert.match(delivered.otp, /^\d{6}$/);
     assert.equal(JSON.stringify(result).includes(delivered.token), false);
@@ -888,7 +977,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
   const terminal = [];
   let stored;
   process.env.APP_ENV = process.env.NODE_ENV = "development";
-  authModel.findUserByIdentifier = async () => activeUser();
+  authModel.findUserByIdentifier = async () => activeUser({ mobile_verified_at: null });
   authModel.createPasswordReset = async (values) => {
     stored = values;
     return new Date();
@@ -902,6 +991,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
     });
 
     assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(result.message, "Recovery code generated. Check the backend terminal.");
     assert.equal(Object.hasOwn(result, "otp"), false);
     assert.equal(terminal.length, 1);
     assert.match(terminal[0], /^\[PayTeam DEVELOPMENT OTP\] \d{6}$/);
@@ -926,26 +1016,33 @@ test("development recovery returns only the reset token and logs only the OTP", 
   }
 });
 
-test("unknown development account gets the generic response shape without OTP output or storage", async () => {
+test("recovery explains ineligibility only in development console mode", async (t) => {
   const previousNodeEnv = process.env.APP_ENV;
   const originalFind = authModel.findUserByIdentifier;
   const originalCreate = authModel.createPasswordReset;
   const originalInfo = console.info;
   const terminal = [];
   process.env.APP_ENV = process.env.NODE_ENV = "development";
-  authModel.findUserByIdentifier = async () => null;
   authModel.createPasswordReset = async () => {
-    throw new Error("unknown accounts must not create credentials");
+    throw new Error("ineligible accounts must not create credentials");
   };
   console.info = (message) => terminal.push(message);
 
   try {
-    const result = await authService.forgotPassword({
-      identifier: "nobody@example.com",
-      type: "email",
-    });
-    assert.match(result.message, /If the account exists/);
-    assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
+    t.mock.method(recoveryDelivery, "isConfigured", () => true);
+    const cases = [
+      { account: null, status: 404, message: "No email found." },
+      { account: activeUser({ mobile: null }), status: 403, message: "This account has no registered mobile number for password recovery." },
+    ];
+    for (const { account, status, message } of cases) {
+      authModel.findUserByIdentifier = async () => account;
+      process.env.APP_ENV = process.env.NODE_ENV = "development";
+      await assert.rejects(authService.forgotPassword({ identifier: "user@example.com" }), { statusCode: status, message });
+      process.env.APP_ENV = process.env.NODE_ENV = "production";
+      const result = await authService.forgotPassword({ identifier: "user@example.com" });
+      assert.match(result.message, /If the account exists/);
+      assert.deepEqual(Object.keys(result), ["message"]);
+    }
     assert.deepEqual(terminal, []);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
@@ -1416,6 +1513,20 @@ test("rate limiting blocks excess identifiers and fails closed when storage is u
     }
     assert.equal(blocked, 1);
     assert.match(retryAfter, /^[1-9]\d*$/);
+    const hashes = [];
+    const recoveryLimiter = createRateLimiter({
+      incrementCounter: async (hash) => {
+        hashes.push(hash);
+        return 1;
+      },
+    })("forgotPassword");
+    for (const identifier of ["9876543210", "+91 98765-43210"]) {
+      await recoveryLimiter({ ip: "127.0.0.1", body: { identifier } }, {}, error => {
+        assert.equal(error, undefined);
+      });
+    }
+    assert.equal(hashes.length, 4);
+    assert.deepEqual(hashes.slice(0, 2), hashes.slice(2));
     const failed = createRateLimiter({
       incrementCounter: async () => {
         throw new Error("db down");

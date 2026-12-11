@@ -1,0 +1,194 @@
+/*
+ * PayTeam unified white/blue glass design system.
+ * Light-theme overrides only: dark mode and component behavior remain owned by each page.
+ */
+:root {
+  color-scheme: light;
+  --pt-theme-blue: #1264e8;
+  --pt-theme-blue-deep: #0849bd;
+  --pt-theme-ink: #10203d;
+  --pt-theme-muted: #526783;
+  --pt-theme-rim: rgba(255, 255, 255, 0.92);
+  --pt-theme-line: rgba(126, 164, 222, 0.28);
+  --pt-theme-glass: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.88),
+    rgba(239, 246, 255, 0.72) 58%,
+    rgba(222, 236, 255, 0.54)
+  );
+  --pt-theme-raised: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(232, 242, 255, 0.78));
+  --pt-theme-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 8px 22px rgba(42, 86, 151, 0.1);
+}
+
+/* Shared application shell */
+.gw:not([data-theme="dark"]) {
+  --ink: var(--pt-theme-ink);
+  --muted: var(--pt-theme-muted);
+  --line: var(--pt-theme-rim);
+  --glass: var(--pt-theme-glass);
+  --button: var(--pt-theme-raised);
+  --sheet: #f5f9ff;
+  --tint: rgba(255, 255, 255, 0.72);
+  --grid: rgba(82, 125, 190, 0.16);
+  --shadow: var(--pt-theme-shadow);
+  background:
+    radial-gradient(ellipse at 12% 0%, rgba(255, 255, 255, 0.98), transparent 42%),
+    radial-gradient(ellipse at 92% 12%, rgba(135, 180, 248, 0.34), transparent 48%),
+    radial-gradient(ellipse at 50% 100%, rgba(203, 224, 255, 0.55), transparent 58%),
+    linear-gradient(135deg, #f8fbff 0%, #eaf2ff 48%, #f7faff 100%);
+}
+.gw:not([data-theme="dark"]) .gw-frame {
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(255, 255, 255, 0.95), transparent 36%),
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.84),
+      rgba(227, 239, 255, 0.72) 54%,
+      rgba(245, 249, 255, 0.82)
+    );
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    inset 0 1px 2px #fff,
+    0 24px 55px rgba(49, 91, 151, 0.17);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+}
+.gw:not([data-theme="dark"]) .gw-sidebar {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.88), rgba(235, 244, 255, 0.76));
+  border-right: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: inset -1px 0 rgba(111, 153, 215, 0.12);
+}
+.gw:not([data-theme="dark"]) .gw-header {
+  background: linear-gradient(110deg, rgba(255, 255, 255, 0.82), rgba(224, 238, 255, 0.68));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.88);
+}
+.gw:not([data-theme="dark"]) .gw-main {
+  background:
+    radial-gradient(ellipse at 80% 0%, rgba(255, 255, 255, 0.72), transparent 48%),
+    linear-gradient(145deg, rgba(232, 242, 255, 0.56), rgba(248, 251, 255, 0.72));
+  border-color: rgba(255, 255, 255, 0.76);
+  box-shadow: inset 0 2px 12px rgba(78, 119, 179, 0.06);
+}
+.gw:not([data-theme="dark"])
+  :is(
+    .gw-panel,
+    .gw-table-panel,
+    .gw-chart-panel,
+    .gw-ring-panel,
+    .gw-services,
+    .gw-card,
+    .gw-surface
+  ) {
+  border-color: var(--pt-theme-rim);
+  background: var(--pt-theme-glass);
+  box-shadow: var(--pt-theme-shadow);
+  backdrop-filter: blur(18px) saturate(1.18);
+  -webkit-backdrop-filter: blur(18px) saturate(1.18);
+}
+.gw:not([data-theme="dark"])
+  :is(.gw-chip, .gw-round, .gw-logo, .gw-search, .gw-icon, .gw-avatar, .gw-collapse) {
+  border-color: rgba(255, 255, 255, 0.94);
+  background: var(--pt-theme-raised);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 4px 12px rgba(46, 91, 158, 0.1);
+}
+.gw:not([data-theme="dark"]) .gw nav a[aria-current],
+.gw:not([data-theme="dark"]) .gw-admin-nav a[aria-current="page"] {
+  color: #084bbd;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(196, 220, 255, 0.82));
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 5px 15px rgba(30, 99, 210, 0.16);
+}
+.gw:not([data-theme="dark"]) :is(input, select, textarea) {
+  border-color: rgba(132, 166, 218, 0.42);
+  background-color: rgba(255, 255, 255, 0.82);
+  color: var(--pt-theme-ink);
+}
+.gw:not([data-theme="dark"]) :is(input, select, textarea):focus-visible {
+  outline: 2px solid rgba(35, 111, 231, 0.42);
+  outline-offset: 2px;
+}
+
+/* Admin dashboard and operational modules share the same white/blue glass language. */
+.gw-admin-shell:not([data-theme="dark"]) > .gw-main:has(.analytics-page) {
+  background: linear-gradient(145deg, rgba(244, 249, 255, 0.9), rgba(231, 241, 255, 0.72));
+}
+.gw-admin-shell:not([data-theme="dark"]) .analytics-page {
+  --analytics-ink: #10203d;
+  --analytics-muted: #526783;
+  --analytics-border: rgba(255, 255, 255, 0.94);
+  --analytics-surface: rgba(255, 255, 255, 0.78);
+  --analytics-gridline: rgba(104, 143, 201, 0.18);
+  --analytics-accent: #1264e8;
+}
+.gw-admin-shell:not([data-theme="dark"])
+  .analytics-page
+  :is(.analytics-card, .analytics-panel, .analytics-chart, .analytics-table-wrap) {
+  background: var(--pt-theme-glass);
+  border: 1px solid var(--pt-theme-rim);
+  box-shadow: var(--pt-theme-shadow);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+.gw-admin-shell:not([data-theme="dark"]) .scheme-manager {
+  --scheme-page: #f4f8ff;
+  --scheme-surface: rgba(255, 255, 255, 0.82);
+  --scheme-sticky-surface: rgba(255, 255, 255, 0.96);
+  --scheme-header: #e8f1ff;
+  --scheme-primary: #1264e8;
+  --scheme-text: #10203d;
+  --scheme-muted: #526783;
+  --scheme-border: rgba(255, 255, 255, 0.96);
+}
+.gw-admin-shell:not([data-theme="dark"]) .scheme-manager__surface {
+  background: var(--pt-theme-glass);
+  border-color: var(--pt-theme-rim);
+  box-shadow: var(--pt-theme-shadow);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+.gw-admin-shell:not([data-theme="dark"]) .ops-panel {
+  background: var(--pt-theme-glass);
+  border-color: var(--pt-theme-rim);
+  box-shadow: var(--pt-theme-shadow);
+  backdrop-filter: blur(18px) saturate(1.15);
+}
+
+/* KYC retains its own layout, but uses the shared palette. */
+.gw:not([data-theme="dark"]) .pk-kyc {
+  --pk-ink: #10203d;
+  --pk-muted: #526783;
+  --pk-rim: rgba(255, 255, 255, 0.94);
+  --pk-accent: #1264e8;
+  --pk-panel: var(--pt-theme-glass);
+  --pk-raised: var(--pt-theme-raised);
+  --pk-shadow: var(--pt-theme-shadow);
+}
+
+/* Respect motion preferences and avoid forcing glass effects on unsupported browsers. */
+@media (prefers-reduced-transparency: reduce) {
+  .gw:not([data-theme="dark"])
+    :is(
+      .gw-panel,
+      .gw-table-panel,
+      .gw-chart-panel,
+      .gw-ring-panel,
+      .gw-services,
+      .scheme-manager__surface,
+      .ops-panel
+    ) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(255, 255, 255, 0.96);
+  }
+}
+
+/* The old curved artwork is superseded by the Velaris canvas and its CSS fallback.
+   Keep these rules scoped to the shared auth/KYC shells; no card styling changes. */
+.pt-auth.pt-live-gradient-host::before,
+.pt-auth.pt-live-gradient-host::after,
+.gw.gw-kyc-shell.pt-live-gradient-host:not(.gw-admin-shell)::before,
+.gw.gw-kyc-shell.pt-live-gradient-host:not(.gw-admin-shell)::after {
+  content: none;
+}

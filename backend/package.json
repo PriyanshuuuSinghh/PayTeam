@@ -34,7 +34,8 @@
     "xml-crypto": "^6.4.0"
   },
   "devDependencies": {
-    "nodemon": "^3.1.9"
+    "nodemon": "^3.1.9",
+    "prettier": "3.10.2"
   },
   "overrides": {
     "nodemon": {

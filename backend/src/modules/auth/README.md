@@ -1,8 +1,8 @@
-# AQUAPAY — Authentication Module
+# PayTeam — Authentication Module
 
 ## 1. Purpose
 
-The Authentication module handles user login, JWT-based authentication, password recovery, and password reset for the AQUAPAY fintech KYC backend using Node.js, Express, and MySQL.
+The authentication module handles registration, password-plus-OTP login, Redis-backed browser sessions, Bearer JWT authentication for API clients, and password recovery for PayTeam.
 
 It provides authentication middleware to protect API routes and validates authenticated users before granting access.
 
@@ -43,14 +43,16 @@ The JWT verification middleware is maintained separately under `src/middlewares/
 
 | Method | Endpoint                    | Purpose                                           |
 | ------ | --------------------------- | ------------------------------------------------- |
-| `POST` | `/api/auth/login`           | Authenticates a user and issues an access token.  |
+| `POST` | `/api/auth/login`           | Verifies credentials and creates a MySQL-backed OTP challenge. |
+| `POST` | `/api/auth/login/verify-otp` | Consumes an OTP and issues a browser session or Bearer JWT. |
+| `POST` | `/api/auth/login/resend-otp` | Replaces the OTP within its original expiry window. |
 | `POST` | `/api/auth/forgot-password` | Initiates password recovery.                      |
 | `POST` | `/api/auth/reset-password`  | Resets a password using a valid recovery token.   |
 | `GET`  | `/api/auth/me`              | Returns information about the authenticated user. |
 
 ### Authentication Header
 
-Protected endpoints require a Bearer token:
+Protected endpoints accept an authenticated browser cookie or a Bearer token:
 
 ```http
 Authorization: Bearer <access_token>
@@ -66,7 +68,7 @@ The exact request-body fields and response formats should be confirmed against t
 2. The request is validated.
 3. The authentication service verifies the user and password.
 4. The API verifies the login OTP against the current credentials. PayTeam's frontend receives a browser session cookie. Non-browser API clients such as Postman and local PowerShell scripts receive the existing Bearer JWT.
-5. The client uses the token to access protected endpoints.
+5. The browser restores its profile using `/api/auth/me`; API clients send their Bearer token. The browser OTP path uses a lightweight active-account query before session issuance.
 
 ### Protected Route Flow
 
