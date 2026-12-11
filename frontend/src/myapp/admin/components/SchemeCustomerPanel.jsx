@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useReadApi } from "../../../hooks/useReadApi.js";
 import { Link } from "react-router-dom";
 import SchemeAssignmentModal from "../modals/SchemeAssignmentModal";
 import { fetchBackendUserById, fetchCustomerSchemeResolution } from "../services/adminApi";
@@ -9,15 +9,17 @@ export default function SchemeCustomerPanel({ scheme, versionId }) {
   const [customerId, setCustomerId] = useState(null);
   const [validation, setValidation] = useState("");
   const [assigning, setAssigning] = useState(false);
-  const assignment = useQuery({
-    queryKey: ["scheme-assignment-resolution", customerId],
-    queryFn: ({ signal }) => fetchCustomerSchemeResolution(customerId, signal),
+  const assignment = useReadApi({
+    key: ["scheme-assignment-resolution", customerId],
+    load: ({ signal }) => fetchCustomerSchemeResolution(customerId, signal),
     enabled: Boolean(customerId),
+    group: "scheme-assignments",
   });
-  const profile = useQuery({
-    queryKey: ["admin-directory", "profile", customerId],
-    queryFn: async ({ signal }) => (await fetchBackendUserById(customerId, { signal })).data,
+  const profile = useReadApi({
+    key: ["admin-directory", "profile", customerId],
+    load: async ({ signal }) => (await fetchBackendUserById(customerId, { signal })).data,
     enabled: Boolean(customerId),
+    group: "scheme-assignments",
   });
   const error = assignment.error ?? profile.error;
   const resolution = error ? null : assignment.data;
@@ -38,8 +40,8 @@ export default function SchemeCustomerPanel({ scheme, versionId }) {
       const id = schemeQueryId(new FormData(event.currentTarget).get("customerId").trim());
       setValidation(id ? "" : "Enter a valid customer ID.");
       if (id && customerId === id) {
-        void assignment.refetch({ cancelRefetch: false });
-        void profile.refetch({ cancelRefetch: false });
+        void assignment.refresh();
+        void profile.refresh();
       } else setCustomerId(id);
     }}>
       <label className="grid min-w-0 gap-1">Customer ID
@@ -49,7 +51,7 @@ export default function SchemeCustomerPanel({ scheme, versionId }) {
       <button className="gw-chip" type="submit">Look up customer</button>
     </form>
     {validation && <p role="alert">{validation}</p>}
-    {customerId && !error && (assignment.isPending || profile.isPending) && <p role="status">Loading customer assignment…</p>}
+    {customerId && !error && (assignment.loading || profile.loading) && <p role="status">Loading customer assignment…</p>}
     {error && <p role="alert">{schemeManagerError(error)}</p>}
     {resolution && member && <div className="space-y-2">
       <p className="font-semibold">{member.name} (#{customerId})</p>

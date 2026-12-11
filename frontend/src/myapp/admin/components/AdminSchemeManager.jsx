@@ -1,15 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReadApi, refreshAdminData } from "../../../hooks/useReadApi.js";
 import { ArrowLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { Link, matchPath, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import ConfirmModal from "../../../components/feedback/ConfirmModal";
 import FormDialog from "../../../components/workspace/FormDialog";
 import { loadAddSchemeServiceModal } from "../adminPageLoaders";
-import { refreshAdminQueries } from "../adminQueryClient";
 import CreateSchemeModal from "../modals/CreateSchemeModal";
 import { readSchemeManager, schemeManagerError, schemeQueryId, writeSchemeManager } from "../services/schemeManagerApi";
-import { affectsSchemeRead, schemeReadKey as resourceKey } from "../services/schemeQueryKeys";
 import SchemeCustomerPanel from "./SchemeCustomerPanel";
 import SchemeServiceStatusDialog from "./SchemeServiceStatusDialog";
 import SkeuomorphicToggle from "./SkeuomorphicToggle";
@@ -18,43 +16,27 @@ import "./schemeManager.css";
 const PAGE_SIZE = 10;
 const ServicePricingWorkspace = lazy(() => import("./ServicePricingWorkspace"));
 
-function useSchemePrefetch() {
-  const client = useQueryClient();
-  const timer = useRef(null);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  return path => {
-    const cancel = () => clearTimeout(timer.current);
-    const schedule = () => {
-      cancel();
-      if (!navigator.onLine || navigator.connection?.saveData || /2g/.test(navigator.connection?.effectiveType ?? "")) return;
-      timer.current = setTimeout(() => {
-        void client.prefetchQuery({ queryKey: resourceKey(path), queryFn: ({ signal }) => readSchemeManager(path, signal) });
-      }, 120);
-    };
-    return { onPointerEnter: schedule, onFocus: schedule, onPointerLeave: cancel, onBlur: cancel };
-  };
-}
-
 function useResource(path) {
-  const { data, error, isPending } = useQuery({
-    queryKey: resourceKey(path),
-    queryFn: ({ signal }) => readSchemeManager(path, signal),
+  const result = useReadApi({
+    key: ["scheme", path],
+    load: ({ signal }) => readSchemeManager(path, signal),
     enabled: Boolean(path),
+    group: "schemes",
   });
-  return { data: [401, 403].includes(error?.response?.status) ? undefined : data,
-    error: error && schemeManagerError(error), loading: isPending };
+
+  return {
+    ...result,
+    error: result.error && schemeManagerError(result.error),
+  };
 }
 
-function useWriteScheme() {
-  const client = useQueryClient();
-  return async (method, path, body) => {
-    const result = await writeSchemeManager(method, path, body);
-    await refreshAdminQueries(client, {
-      predicate: ({ queryKey }) => affectsSchemeRead(path, queryKey),
-      refetchType: path.endsWith("/draft") ? "none" : "active",
-    });
-    return result;
-  };
+async function writeScheme(method, path, body) {
+  const result = await writeSchemeManager(method, path, body);
+  const lifecycle = /\/(?:default|activate|deactivate)$/.test(path);
+  await refreshAdminData(...(lifecycle
+    ? ["schemes", "scheme-assignments"]
+    : ["schemes"]));
+  return result;
 }
 
 function PageState({ resource, empty, children }) {
@@ -155,8 +137,6 @@ function SchemeSearch({ search, params, setParams }) {
 function SchemeListPage() {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const write = useWriteScheme();
-  const prefetch = useSchemePrefetch();
   const [feedback, setFeedback] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [busyId, setBusyId] = useState(null);
@@ -191,7 +171,7 @@ function SchemeListPage() {
     const nextActive = confirm.status !== 1;
     setBusyId(confirm.id); setFeedback(null);
     try {
-      await write("POST", `/${confirm.id}/${nextActive ? "activate" : "deactivate"}`);
+      await writeScheme("POST", `/${confirm.id}/${nextActive ? "activate" : "deactivate"}`);
       setConfirm(null);
       setFeedback({ message: `${confirm.name} is now ${nextActive ? "active" : "inactive"}.` });
     } catch (error) { setConfirm(null); setFeedback({ error: true, message: schemeManagerError(error) }); }
@@ -227,7 +207,7 @@ function SchemeListPage() {
               </span>
             </div></td>
             <td><Link className="scheme-button scheme-button--primary" to={`/admin/schemes/${item.id}/services`}
-              state={{ fromList: location.search }} {...prefetch(`/${item.id}/services?limit=${PAGE_SIZE}&offset=0`)}>Manage</Link></td></tr>;
+              state={{ fromList: location.search }}>Manage</Link></td></tr>;
           })}</tbody>
         </table></div><Pager pagination={pagination} onChange={(value) => updateFilter("offset", String(value))} />
       </>}</PageState>
@@ -271,8 +251,6 @@ function ServicesPage({ schemeId }) {
   const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const offset = Math.max(0, Number(params.get("offset")) || 0);
-  const prefetch = useSchemePrefetch();
-  const write = useWriteScheme();
   function setOffset(value) {
     const next = new URLSearchParams(params);
     if (value) next.set("offset", String(value)); else next.delete("offset");
@@ -295,7 +273,7 @@ function ServicesPage({ schemeId }) {
     setPendingStatus(item.uuid);
     setStatusError("");
     try {
-      const result = await write("PUT", `/${schemeId}/services/${item.uuid}/availability`,
+      const result = await writeScheme("PUT", `/${schemeId}/services/${item.uuid}/availability`,
         { status: next, revision: item.statusRevision });
       if (result?.uuid !== item.uuid || result.status !== next) throw new Error("Status update could not be confirmed.");
       toast.success(`${item.name} ${next ? "activated" : "deactivated"}.`);
@@ -360,7 +338,7 @@ function ServicesPage({ schemeId }) {
               onChange={item.statusRevision == null || item.liveStatus == null ? undefined :
                 () => void changeStatus(item)} /></td>
             <td><Link className="scheme-button scheme-button--primary" to={path} state={navigation}
-              {...prefetch(serviceApiPath(schemeId, item.uuid))}>Configure</Link></td>
+              >Configure</Link></td>
           </tr>; })}</tbody>
         </table></div>
         <Pager pagination={pagination} onChange={setOffset} />
@@ -393,14 +371,20 @@ function SchemeServicePage({ schemeId, uuid }) {
     {service && resource.error && <p role="alert" className="scheme-feedback scheme-feedback--error">{resource.error}</p>}
     <PageState resource={service ? { ...resource, error: null } : resource}>{item => <>
       <Suspense fallback={<p className="scheme-manager__surface scheme-loading" role="status">Loading pricing workspace…</p>}>
-        <ServicePricingWorkspace key={path} service={item} path={basePath} historical={Boolean(version)} />
+        <ServicePricingWorkspace
+            key={path}
+            service={item}
+            path={basePath}
+            historical={Boolean(version)}
+            reloadService={resource.refresh}
+            updateService={resource.replaceData}
+          />
       </Suspense>
     </>}</PageState>
   </div>;
 }
 
 function SecondaryPage({ schemeId, section }) {
-  const write = useWriteScheme();
   const { state } = useLocation();
   const [params, setParams] = useSearchParams();
   const offset = Math.max(0, Number(params.get("offset")) || 0);
@@ -421,7 +405,7 @@ function SecondaryPage({ schemeId, section }) {
     if (pendingDefault.current) return;
     pendingDefault.current = true;
     setBusy(true);
-    try { await write("PUT", `/${schemeId}/default`); setConfirmDefault(false); setFeedback({ message: "Default scheme updated atomically." }); }
+    try { await writeScheme("PUT", `/${schemeId}/default`); setConfirmDefault(false); setFeedback({ message: "Default scheme updated atomically." }); }
     catch (error) { setConfirmDefault(false); setFeedback({ error: true, message: schemeManagerError(error) }); } finally { pendingDefault.current = false; setBusy(false); }
   }
   return <div className="space-y-4"><WorkspaceHeader scheme={scheme?.data} schemeId={schemeId} title={titles[section]} backTo={typeof state?.fromList === "string" ? "/admin/schemes" + state.fromList : servicesHref} schemeServicesHref={servicesHref}

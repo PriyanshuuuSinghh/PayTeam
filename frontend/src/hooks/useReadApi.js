@@ -6,7 +6,11 @@ const refreshEvent = "payteam:refresh-admin-data";
 
 // Mutations notify only the currently mounted readers of the affected module.
 export function refreshAdminData(...groups) {
-  window.dispatchEvent(new CustomEvent(refreshEvent, { detail: groups }));
+  const reads = [];
+  window.dispatchEvent(new CustomEvent(refreshEvent, {
+    detail: { groups, reads },
+  }));
+  return Promise.all(reads);
 }
 
 export function useReadApi({
@@ -20,13 +24,16 @@ export function useReadApi({
   const [reader] = useState(createLatestRead);
   const [result, setResult] = useState(null);
   const loadRef = useRef(load);
+  const activeIdentity = useRef(null);
 
   useEffect(() => {
     loadRef.current = load;
   }, [load]);
 
   const refresh = useCallback((replace = true) => {
-    if (!enabled) return Promise.resolve({ aborted: true });
+    if (!enabled || activeIdentity.current !== identity) {
+      return Promise.resolve({ aborted: true });
+    }
     const revision = getSessionRevision();
 
     setResult((previous) => ({
@@ -62,10 +69,13 @@ export function useReadApi({
       setResult(null);
       return undefined;
     }
+    activeIdentity.current = identity;
     void refresh();
 
     function onChange(event) {
-      if (group && event.detail?.includes(group)) void refresh();
+      if (group && event.detail?.groups.includes(group)) {
+        event.detail.reads.push(refresh());
+      }
     }
 
     window.addEventListener(refreshEvent, onChange);
@@ -74,13 +84,26 @@ export function useReadApi({
     }, intervalMs) : null;
 
     return () => {
+      activeIdentity.current = null;
       reader.cancel();
       window.removeEventListener(refreshEvent, onChange);
       if (timer !== null) window.clearInterval(timer);
     };
-  }, [enabled, refresh, reader, group, intervalMs]);
+  }, [enabled, identity, refresh, reader, group, intervalMs]);
 
   const retry = useCallback(() => refresh(), [refresh]);
+
+  const replaceData = useCallback((data) => {
+    if (activeIdentity.current !== identity) return;
+    reader.cancel();
+    setResult({
+      identity,
+      data,
+      error: undefined,
+      updatedAt: Date.now(),
+      fetching: false,
+    });
+  }, [identity, reader]);
   const current = enabled && result?.identity === identity ? result : null;
   const data = current?.data;
   const error = current?.error;
@@ -94,5 +117,6 @@ export function useReadApi({
     failed: Boolean(error),
     updatedAt: current?.updatedAt,
     refresh: retry,
+    replaceData,
   };
 }

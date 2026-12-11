@@ -1,15 +1,13 @@
 import { getSessionTag } from "../../../api/sessionState";
 import { lazy, useEffect, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useReadApi } from "../../../hooks/useReadApi.js";
 import { Info, Plus } from "lucide-react";
 import { Link, useBlocker, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import FormDialog from "../../../components/workspace/FormDialog";
 import ConfirmModal from "../../../components/feedback/ConfirmModal";
 import AdminPageBoundary from "../AdminPageBoundary";
-import { refreshAdminQueries } from "../adminQueryClient";
 import { readSchemeManager, schemeManagerError, writeSchemeManager } from "../services/schemeManagerApi";
-import { affectsSchemeRead, schemeReadKey } from "../services/schemeQueryKeys";
 import { describePricing, newOperatorPricing, newRule, operatorPricingPayload, validCoinsMultiplier } from "../services/pricingWorkspace";
 
 const AdvancedPricing = lazy(() => import("./SchemePricingEditor"));
@@ -83,8 +81,13 @@ function VersionChanges({ review }) {
   </>;
 }
 
-export default function ServicePricingWorkspace({ service, path, historical }) {
-  const client = useQueryClient();
+export default function ServicePricingWorkspace({
+  service,
+  path,
+  historical,
+  reloadService,
+  updateService,
+}) {
   const location = useLocation();
   const schemeId = service.scheme.id;
   const [editing, setEditing] = useState(null);
@@ -111,13 +114,11 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
   const editable = !historical && !separate;
   const versionPath = service.version && `/${schemeId}/versions/${service.version.id}`;
   const queryPath = versionPath && `${versionPath}/publication-review`;
-  const review = useQuery({
-    queryKey: schemeReadKey(queryPath),
-    queryFn: ({ signal }) => readSchemeManager(queryPath, signal),
+  const review = useReadApi({
+    key: ["publication-review", queryPath],
+    load: ({ signal }) => readSchemeManager(queryPath, signal),
     enabled: dialog?.type === "publish" && Boolean(versionPath) && !retry,
-    staleTime: 0, refetchOnWindowFocus: false,
   });
-  const write = useMutation({ mutationFn: ({ method, url, body }) => writeSchemeManager(method, url, body), networkMode: "always" });
   const blocker = useBlocker(() => getSessionTag() === credential && (dirty || pending.current || operatorPending.current));
   useEffect(() => {
     if (dialog || !focusOperator.current) return;
@@ -156,7 +157,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     setError(null);
     setRetry(null);
     setDialog(null);
-    void client.invalidateQueries({ queryKey: schemeReadKey(path), exact: true });
+    void reloadService();
   }
   const configurationFor = operator => editing?.rows[operator.id] ?? newOperatorPricing(operator.pricing);
   const chargeFor = operator => configurationFor(operator).charge;
@@ -169,15 +170,14 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     setBusy(true);
     setError(null);
     try {
-      const result = await write.mutateAsync(request);
+      const result = await writeSchemeManager(request.method, request.url, request.body);
       const workspace = request.method === "PUT";
       if (workspace ? typeof result?.revision !== "string" || result.uuid !== service.uuid :
         !["published", "retired"].includes(result?.status)) throw new Error("The write could not be confirmed.");
       if (getSessionTag() !== credential) return;
       if (workspace) {
-        await client.cancelQueries({ queryKey: schemeReadKey(path), exact: true });
-        if (getSessionTag() !== credential) return;
-        client.setQueryData(schemeReadKey(path), result);
+        // Use the server-confirmed revision and cancel an older service read.
+        updateService(result);
       }
       setRetry(null);
       const savedIds = new Set(request.body.rows?.map(row => row.operatorId));
@@ -193,14 +193,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
           baselines: Object.fromEntries(remaining.map(([id]) => [id, previous.baselines[id]])) };
       });
       setDialog(null);
-      await refreshAdminQueries(client, { predicate: ({ queryKey }) => {
-        if (!workspace) return queryKey[0] === "schemes";
-        if (!affectsSchemeRead(request.url, queryKey)) return false;
-        const [route, query] = queryKey[2].split("?");
-        if (route === path) return Boolean(query) && new URLSearchParams(query).get("version") === result.version?.id;
-        if (route.startsWith(`/${schemeId}/services/`)) return !query && result.version?.id !== service.version?.id;
-        return !route.endsWith("/service-options");
-      } });
+      if (!workspace) await reloadService();
       if (getSessionTag() === credential) {
         toast.success(workspace ? "Changes saved." : "Publication confirmed.");
         if (!workspace && result.operatorWarnings?.length) toast.info("Prices are published. Existing checkout methods are preserved until the provider is ready.");
@@ -210,9 +203,6 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
       const uncertain = !status || status === 408 || status >= 500;
       const operatorId = failure.response?.data?.errors?.[0]?.operatorId;
       const operator = operators.find(item => item.id === operatorId);
-      if (uncertain) void client.invalidateQueries({
-        predicate: ({ queryKey }) => affectsSchemeRead(request.url, queryKey), refetchType: "none",
-      });
       setRetry(uncertain ? request : null);
       setError({
         message: uncertain ? "The result could not be confirmed. Retry the same request or reload the saved configuration." :
@@ -244,11 +234,8 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
 
   async function operatorAdded(result) {
     if (getSessionTag() !== credential) return;
-    await refreshAdminQueries(client, {
-      predicate: ({ queryKey, state }) => queryKey[0] === "schemes" &&
-        (state.data?.serviceId === result.serviceId || queryKey[2] === path ||
-          (queryKey[1] === schemeId && /^\/\d+\/audit\?/.test(queryKey[2] ?? ""))),
-    });
+    await reloadService();
+    if (getSessionTag() !== credential) return;
     focusOperator.current = result.operatorId;
     setDialog(null);
     if (getSessionTag() === credential) toast.success(result.approved ?
@@ -353,9 +340,9 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
     {dialog?.type === "publish" && <FormDialog title="Review scheme publication" wide close={() => { if (!pending.current) setDialog(null); }}>
       <div className="scheme-manager__surface scheme-service-modal">
         <h2 className="text-lg font-semibold">Review scheme publication</h2>
-        {review.isFetching && !review.data && <p role="status">Loading publication review…</p>}
-        {review.isError && <div role="alert">{schemeManagerError(review.error)}{" "}
-          {!retry && <button className="underline" type="button" onClick={() => review.refetch()}>Retry review</button>}</div>}
+        {review.fetching && !review.data && <p role="status">Loading publication review…</p>}
+        {review.failed && <div role="alert">{schemeManagerError(review.error)}{" "}
+          {!retry && <button className="underline" type="button" onClick={() => review.refresh()}>Retry review</button>}</div>}
         {review.data && <><VersionChanges review={review.data} />
           {review.data.gatewayActivation && <p className="scheme-manager__muted text-sm">Publishing activates Silver 1 in the configured environment when all affected schemes are ready. Unverified payments cannot credit wallets.</p>}
           {review.data.operatorTransition && <p className="scheme-manager__muted text-sm">The five standard methods will replace previous methods automatically when provider configuration and all affected published schemes are ready. Until then, current checkout methods are preserved.</p>}
@@ -368,7 +355,7 @@ export default function ServicePricingWorkspace({ service, path, historical }) {
         {errorNotice}
         <div className="scheme-form__actions">
           <button className="scheme-button scheme-button--secondary" type="button" disabled={busy} onClick={() => setDialog(null)}>Close</button>
-          <button className="scheme-button scheme-button--primary" type="button" disabled={disabled || error?.stale || review.isError || review.isFetching || !review.data?.token}
+          <button className="scheme-button scheme-button--primary" type="button" disabled={disabled || error?.stale || review.failed || review.fetching || !review.data?.token}
             onClick={() => submit({ method: "POST", url: `${versionPath}/publish`, body: { reviewToken: review.data.token } })}>Confirm publication</button>
         </div>
       </div>

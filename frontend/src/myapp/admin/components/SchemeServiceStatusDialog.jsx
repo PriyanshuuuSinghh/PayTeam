@@ -1,15 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { refreshAdminData } from "../../../hooks/useReadApi.js";
 import { toast } from "sonner";
 import { getSessionTag } from "../../../api/sessionState";
 import FormDialog from "../../../components/workspace/FormDialog";
-import { refreshAdminQueries } from "../adminQueryClient";
 import { readSchemeManager, schemeManagerError, writeSchemeManager } from "../services/schemeManagerApi";
-import { affectsSchemeRead } from "../services/schemeQueryKeys";
 import SchemePublicationChanges from "./SchemePublicationChanges";
 
 export default function SchemeServiceStatusDialog({ schemeId, dialog, close, returnFocusRef }) {
-  const client = useQueryClient();
   const { service, versionId } = dialog;
   const publishing = Boolean(versionId);
   const path = publishing ? `/${schemeId}/versions/${versionId}` : `/${schemeId}/services/${service.uuid}`;
@@ -46,7 +43,7 @@ export default function SchemeServiceStatusDialog({ schemeId, dialog, close, ret
       if (publishing ? result?.status !== "published" : !result?.revision || result.uuid !== service.uuid) {
         throw new Error("The write could not be confirmed.");
       }
-      await refreshAdminQueries(client, { predicate: ({ queryKey }) => affectsSchemeRead(url, queryKey) });
+      await refreshAdminData("schemes");
       if (getSessionTag() !== session) return;
       close();
       toast.success(publishing ? "Scheme published." : "Draft status saved. Review and publish to apply it to customers.");

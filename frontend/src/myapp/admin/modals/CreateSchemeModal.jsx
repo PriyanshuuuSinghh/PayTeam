@@ -1,15 +1,12 @@
 import { getSessionTag } from "../../../api/sessionState";
 import { useEffect, useId, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { refreshAdminData } from "../../../hooks/useReadApi.js";
 import { useBlocker } from "react-router-dom";
 import FormDialog from "../../../components/workspace/FormDialog";
-import { refreshAdminQueries } from "../adminQueryClient";
 import { schemeCreationFailure, validateSchemeCreation } from "../services/schemeCreationForm";
 import { createScheme } from "../services/schemeManagerApi";
-import { affectsSchemeCreation } from "../services/schemeQueryKeys";
 
 export default function CreateSchemeModal({ onClose, onCreated, returnFocusRef }) {
-  const client = useQueryClient();
   const id = useId();
   const nameRef = useRef(null);
   const descriptionRef = useRef(null);
@@ -25,12 +22,7 @@ export default function CreateSchemeModal({ onClose, onCreated, returnFocusRef }
   const [notice, setNotice] = useState(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const dirty = Boolean(name || description);
-  const mutation = useMutation({
-    mutationFn: ({ fields, key }) => createScheme(fields, key),
-    networkMode: "always",
-    retry: false,
-  });
-  const busy = mutation.isPending;
+  const [busy, setBusy] = useState(false);
   const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) =>
     !allowLeave.current && getSessionTag() === credential && (dirty || pending.current) &&
       (historyAction === "POP" || currentLocation.pathname !== nextLocation.pathname));
@@ -83,7 +75,7 @@ export default function CreateSchemeModal({ onClose, onCreated, returnFocusRef }
     else close();
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
     if (pending.current || discarding) return;
     if (!attempt.current) {
@@ -95,20 +87,24 @@ export default function CreateSchemeModal({ onClose, onCreated, returnFocusRef }
       attempt.current = { fields, key: crypto.randomUUID() };
     }
     pending.current = true;
+    setBusy(true);
     setNotice(null);
-    mutation.mutate(attempt.current, {
-      onSuccess(created) {
-        void refreshAdminQueries(client, { predicate: ({ queryKey }) => affectsSchemeCreation(queryKey) });
-        allowLeave.current = true;
-        onCreated(created);
-      },
-      onError(error) {
-        const failure = schemeCreationFailure(error);
-        if (!failure.retry) attempt.current = null;
-        setNotice(failure);
-      },
-      onSettled() { pending.current = false; },
-    });
+
+    try {
+      const { fields, key } = attempt.current;
+      const created = await createScheme(fields, key);
+      if (getSessionTag() !== credential) return;
+      void refreshAdminData("schemes");
+      allowLeave.current = true;
+      onCreated(created);
+    } catch (error) {
+      const failure = schemeCreationFailure(error);
+      if (!failure.retry) attempt.current = null;
+      setNotice(failure);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   }
 
   return <FormDialog title="Create Scheme" close={requestClose} returnFocusRef={returnFocusRef}>
