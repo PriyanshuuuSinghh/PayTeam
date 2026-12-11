@@ -19,18 +19,26 @@ export function extractFieldErrors(data) {
   const rawList = Array.isArray(data.errors)
     ? data.errors
     : typeof data.message === "string"
-    ? [data.message]
-    : [];
+      ? [data.message]
+      : [];
 
   for (const item of rawList) {
     const text = String(item);
     const lower = text.toLowerCase();
 
-    if (lower.includes("dob") || lower.includes("date of birth") || lower.includes("birth") || lower.includes("future")) {
+    if (
+      lower.includes("dob") ||
+      lower.includes("date of birth") ||
+      lower.includes("birth") ||
+      lower.includes("future")
+    ) {
       fieldErrors.dob = text;
     } else if (lower.includes("pincode") || lower.includes("postal")) {
       fieldErrors.pincode = text;
-    } else if (lower.includes("shop address") || (lower.includes("address") && !lower.includes("email"))) {
+    } else if (
+      lower.includes("shop address") ||
+      (lower.includes("address") && !lower.includes("email"))
+    ) {
       fieldErrors.shopAddress = text;
     } else if (lower.includes("city")) {
       fieldErrors.city = text;
@@ -38,7 +46,11 @@ export function extractFieldErrors(data) {
       fieldErrors.state = text;
     } else if (lower.includes("business") || lower.includes("constitution")) {
       fieldErrors.businessType = text;
-    } else if (lower.includes("full legal name") || lower.includes("full name") || lower.includes("name")) {
+    } else if (
+      lower.includes("full legal name") ||
+      lower.includes("full name") ||
+      lower.includes("name")
+    ) {
       fieldErrors.fullName = text;
     } else if (lower.includes("mobile") || lower.includes("phone")) {
       fieldErrors.phone = text;
@@ -76,8 +88,7 @@ export function parseApiError(err) {
       return {
         type: "TIMEOUT_ERROR",
         title: "Request Timed Out",
-        message:
-          "The server took too long to respond. Please check your connection and try again.",
+        message: "The server took too long to respond. Please check your connection and try again.",
         fieldErrors: {},
         errors: [],
       };
@@ -87,8 +98,7 @@ export function parseApiError(err) {
       type: "NETWORK_ERROR",
       title: "Connection Error",
       message:
-        err?.message ||
-        "A network communication error occurred. Please verify your connection.",
+        err?.message || "A network communication error occurred. Please verify your connection.",
       fieldErrors: {},
       errors: [],
     };
@@ -101,21 +111,22 @@ export function parseApiError(err) {
   const errorList = Array.isArray(data?.errors) ? data.errors : [];
 
   // Determine specific display message instead of generic messages
-  const specificMessage =
-    errorList.length > 0
-      ? errorList.join(". ")
-      : backendMessage;
+  const specificMessage = errorList.length > 0 ? errorList.join(". ") : backendMessage;
 
   // Specific KYC Domain Errors
   const KYC_ERROR_MAP = {
     KYC_PREREQUISITE_NOT_COMPLETED: "Complete the previous KYC step first before proceeding.",
-    AADHAAR_PREREQUISITE_NOT_COMPLETED: "Complete Aadhaar verification first before PAN verification.",
-    AADHAAR_VERIFIED_NAME_UNAVAILABLE: "Verified Aadhaar details are unavailable. Please complete Aadhaar verification.",
-    AADHAAR_VERIFIED_NAME_CHANGED: "Aadhaar verified identity changed. Please restart verification.",
+    AADHAAR_PREREQUISITE_NOT_COMPLETED:
+      "Complete Aadhaar verification first before PAN verification.",
+    AADHAAR_VERIFIED_NAME_UNAVAILABLE:
+      "Verified Aadhaar details are unavailable. Please complete Aadhaar verification.",
+    AADHAAR_VERIFIED_NAME_CHANGED:
+      "Aadhaar verified identity changed. Please restart verification.",
     PAN_ALREADY_VERIFIED: "PAN verification is already completed.",
     PAN_INVALID: "The PAN number entered is invalid according to Income Tax records.",
     PAN_NOT_FOUND: "PAN could not be verified with the Income Tax Department.",
-    BANK_DETAILS_MISMATCH: "Bank account details could not be verified. Please check the account number and IFSC.",
+    BANK_DETAILS_MISMATCH:
+      "Bank account details could not be verified. Please check the account number and IFSC.",
     INVALID_IFSC: "Invalid IFSC code. Please check and try again.",
     BASIC_DETAILS_REQUIRED: "Save valid basic details before requesting OTP.",
     INVALID_OR_EXPIRED_OTP: "Invalid or expired OTP. Please request a new verification code.",
@@ -232,4 +243,3 @@ export function parseApiError(err) {
     errors: errorList,
   };
 }
-

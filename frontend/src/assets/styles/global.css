@@ -1,0 +1,237 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "./payteam-glass-theme.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+  --color-blue-50: #f0f8ff;
+  --color-blue-100: #e0f2fe;
+  --color-blue-200: #bae6fd;
+  --color-blue-300: #7dd3fc;
+  --color-blue-400: #38bdf8;
+  --color-blue-500: #00a3ff;
+  --color-blue-600: #008dff;
+  --color-blue-700: #0076d6;
+  --color-blue-800: #005ead;
+  --color-blue-900: #004f8f;
+  --color-blue-950: #002f59;
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: "Geist Variable", sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  color-scheme: light;
+  /* Light optical palette from the original Operations Dashboard. */
+  --payteam-page: #a8bde0;
+  --payteam-canvas:
+    radial-gradient(ellipse at 28% -12%, #f4f8ff, transparent 48%),
+    radial-gradient(ellipse at 94% 8%, #8ea8d1, transparent 45%),
+    radial-gradient(ellipse at 6% 75%, #dceaff, transparent 43%),
+    radial-gradient(ellipse at 64% 115%, #819ecb, transparent 43%),
+    linear-gradient(112deg, #9aafd1, #c6d5ef 24%, #a8bde0 46%, #dce7fa 59%, #a0b5d7 83%, #bbcee8);
+  --payteam-workspace-layer:
+    radial-gradient(ellipse at 82% 60%, #658cc345, transparent 72%),
+    radial-gradient(ellipse at 10% 0%, #8ba9d34a, transparent 55%),
+    linear-gradient(140deg, #9cb4dd31, #7897c835 70%, #c1d4f458);
+  --payteam-workspace-shadow: inset 3px 5px 16px #6d8cc12b;
+  --payteam-surface: #eaf1ff;
+  --payteam-field: #f4f8ff;
+  --payteam-text: #0b1532;
+  --payteam-muted: #273c5e;
+  --payteam-border: #d8e4f0;
+  --payteam-line: rgb(96 124 174 / 19%);
+  --payteam-subtle: #eaf1ff;
+  --payteam-sidebar: linear-gradient(90deg, #ffffff07, #ffffff24 95%, #ffffff40);
+  --payteam-header: linear-gradient(128deg, #ecf4ff60, #c7d9f533 52%, #e2eeff55);
+  --payteam-panel-rim: rgb(255 255 255 / 88%);
+  --payteam-panel:
+    radial-gradient(ellipse at 0% 0%, #ffffffa3, transparent 42%),
+    radial-gradient(ellipse at 100% 100%, #ffffff91, transparent 37%),
+    radial-gradient(ellipse at 87% 28%, #c4d5f266, transparent 75%),
+    linear-gradient(148deg, #f6faff55, #dce7fb30 38%, #c4d3ef38 72%, #edf6ff4d),
+    rgb(227 237 255 / 33%);
+  --payteam-raised:
+    radial-gradient(ellipse at 10% 0%, #fff, transparent 62%),
+    radial-gradient(ellipse at 100% 100%, #f7fcffca, transparent 43%),
+    linear-gradient(155deg, #f0f6ff85, #a6bfe45c 80%, #f2f9ff9c), rgb(232 241 255 / 45%);
+  --payteam-control:
+    radial-gradient(ellipse at 16% 0%, #fff9, transparent 62%),
+    linear-gradient(145deg, #f6faff98, #d4e2fb60);
+  --payteam-control-shadow: inset 0 1px 2px #fff, inset 0 -2px 5px #eaf5ffa8, 0 6px 14px #294b7f40;
+  --payteam-focus: #2264b3;
+  --payteam-link: #0755d9;
+  --payteam-action: #195ab7;
+  --payteam-action-hover: #15498f;
+  --payteam-selection: #e0edff;
+  --payteam-success: #087c71;
+  --payteam-success-bg: #dff4ee;
+  --payteam-success-action: #087368;
+  --payteam-pending: #87510b;
+  --payteam-pending-bg: #fff2dc;
+  --payteam-error: #b42332;
+  --payteam-error-bg: #fcecef;
+  --payteam-error-action: #b42332;
+  --payteam-panel-shadow:
+    inset 0 1px 1px #fff, inset 1px 0 2px #ffffffcc, inset -1px -1px 2px #ffffffdf,
+    inset 0 -6px 16px #eaf5ff70, 0 2px 4px #294b7f20, 0 10px 19px #294b7f37;
+  --payteam-raised-shadow:
+    inset 0 1px 1px #fff, inset 0 -2px 6px #ffffffc5, 0 3px 5px #294b7f24, 0 8px 13px #294b7f45;
+  --background: var(--payteam-page);
+  --foreground: var(--payteam-text);
+  --card: var(--payteam-surface);
+  --card-foreground: var(--payteam-text);
+  --popover: var(--payteam-surface);
+  --popover-foreground: var(--payteam-text);
+  --primary: var(--payteam-action);
+  --primary-foreground: #fff;
+  --secondary: var(--payteam-subtle);
+  --secondary-foreground: var(--payteam-text);
+  --muted: var(--payteam-subtle);
+  --muted-foreground: var(--payteam-muted);
+  --accent: var(--payteam-selection);
+  --accent-foreground: var(--payteam-text);
+  --destructive: var(--payteam-error);
+  --border: var(--payteam-border);
+  --input: var(--payteam-border);
+  --ring: var(--payteam-focus);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: var(--payteam-subtle);
+  --sidebar-foreground: var(--payteam-text);
+  --sidebar-primary: var(--payteam-action);
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: var(--payteam-selection);
+  --sidebar-accent-foreground: var(--payteam-link);
+  --sidebar-border: var(--payteam-border);
+  --sidebar-ring: var(--payteam-focus);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --payteam-page: #182232;
+  --payteam-canvas: var(--payteam-page);
+  --payteam-workspace-layer: var(--payteam-page);
+  --payteam-workspace-shadow: none;
+  --payteam-surface: #252f3f;
+  --payteam-field: #1e293a;
+  --payteam-text: #f1f5fb;
+  --payteam-muted: #b8c6d8;
+  --payteam-border: #465975;
+  --payteam-panel-rim: var(--payteam-border);
+  --payteam-panel: var(--payteam-surface);
+  --payteam-line: #40536b;
+  --payteam-subtle: #303e54;
+  --payteam-sidebar: linear-gradient(145deg, #26364c, #202d40);
+  --payteam-header: linear-gradient(110deg, #2d415b, #24354e 60%, #283a53);
+  --payteam-focus: #9ac5ff;
+  --payteam-link: #a5caff;
+  --payteam-action: #2d62af;
+  --payteam-action-hover: #235395;
+  --payteam-selection: #344e70;
+  --payteam-success: #81decb;
+  --payteam-success-bg: #24483f;
+  --payteam-pending: #ffd58a;
+  --payteam-pending-bg: #4c402d;
+  --payteam-error: #ffadb8;
+  --payteam-error-bg: #513740;
+  --payteam-panel-shadow: 0 2px 5px #07132655;
+}
+
+:where(.gw, .pt-recovery, [data-slot="dialog-content"]) {
+  --color-emerald-50: var(--payteam-success-bg);
+  --color-emerald-100: var(--payteam-success-bg);
+  --color-emerald-700: var(--payteam-success);
+  --color-emerald-800: var(--payteam-success);
+  --color-amber-50: var(--payteam-pending-bg);
+  --color-amber-100: var(--payteam-pending-bg);
+  --color-amber-700: var(--payteam-pending);
+  --color-amber-800: var(--payteam-pending);
+  --color-amber-950: var(--payteam-pending);
+  --color-rose-50: var(--payteam-error-bg);
+  --color-rose-100: var(--payteam-error-bg);
+  --color-rose-700: var(--payteam-error);
+  --color-red-50: var(--payteam-error-bg);
+  --color-red-100: var(--payteam-error-bg);
+  --color-red-700: var(--payteam-error);
+}
+
+.pt-recovery {
+  background: var(--payteam-canvas);
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root:not(.dark) {
+    --payteam-panel: var(--payteam-surface);
+    --payteam-raised: var(--payteam-surface);
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    min-height: 100%;
+    background-color: var(--payteam-page);
+  }
+
+  body {
+    @apply text-foreground;
+    min-height: 100vh;
+    background: var(--payteam-canvas);
+    background-repeat: no-repeat;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+}

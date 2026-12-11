@@ -8,42 +8,64 @@ const api = axios.create({
 });
 
 const publicAuth = new Set([
-  "/auth/login", "/auth/login/verify-otp", "/auth/login/resend-otp",
-  "/auth/register", "/auth/forgot-password", "/auth/reset-password",
+  "/auth/login",
+  "/auth/login/verify-otp",
+  "/auth/login/resend-otp",
+  "/auth/register",
+  "/auth/forgot-password",
+  "/auth/reset-password",
 ]);
 
-api.interceptors.request.use(config => {
-  config.payteamSessionRevision = getSessionRevision();
-  if (!["get", "head", "options"].includes(config.method)) {
-    config.headers.set("X-PayTeam-Browser", "1");
-  }
-  const tag = getSessionTag();
-  if (tag && !config.payteamRestoreSession && !publicAuth.has(config.url)) {
-    config.headers.set("X-PayTeam-Session", tag);
-  }
-  return config;
-}, error => { throw error; }, { synchronous: true });
+api.interceptors.request.use(
+  (config) => {
+    config.payteamSessionRevision = getSessionRevision();
+
+    if (!["get", "head", "options"].includes(config.method)) {
+      config.headers.set("X-PayTeam-Browser", "1");
+    }
+
+    const tag = getSessionTag();
+
+    if (tag && !config.payteamRestoreSession && !publicAuth.has(config.url)) {
+      config.headers.set("X-PayTeam-Session", tag);
+    }
+
+    return config;
+  },
+  (error) => {
+    throw error;
+  },
+  { synchronous: true },
+);
 
 function rejectStale(config) {
-  if (config?.payteamSessionRevision !== undefined && config.payteamSessionRevision !== getSessionRevision()) {
+  if (
+    config?.payteamSessionRevision !== undefined &&
+    config.payteamSessionRevision !== getSessionRevision()
+  ) {
     throw new axios.CanceledError("Browser session changed");
   }
 }
 
-api.interceptors.response.use(response => {
-  rejectStale(response.config);
-  return response;
-}, error => {
-  rejectStale(error.config);
-  const url = error.config?.url;
-  if (url && !publicAuth.has(url) && !["/auth/me", "/auth/logout"].includes(url)) {
-    if (error.response?.status === 401 || error.response?.data?.code === "SESSION_CHANGED") {
-      window.dispatchEvent(new Event("payteam:session-invalidated"));
-    } else if (error.response?.status === 403 && window.location.pathname.startsWith("/admin")) {
-      window.dispatchEvent(new Event("payteam:session-check"));
+api.interceptors.response.use(
+  (response) => {
+    rejectStale(response.config);
+    return response;
+  },
+  (error) => {
+    rejectStale(error.config);
+    const url = error.config?.url;
+
+    if (url && !publicAuth.has(url) && !["/auth/me", "/auth/logout"].includes(url)) {
+      if (error.response?.status === 401 || error.response?.data?.code === "SESSION_CHANGED") {
+        window.dispatchEvent(new Event("payteam:session-invalidated"));
+      } else if (error.response?.status === 403 && window.location.pathname.startsWith("/admin")) {
+        window.dispatchEvent(new Event("payteam:session-check"));
+      }
     }
-  }
-  return Promise.reject(error);
-});
+
+    return Promise.reject(error);
+  },
+);
 
 export default api;

@@ -1,8 +1,12 @@
-import KycVerificationPage from "../../features/kyc/KycVerificationPage";
-import "../../features/kyc/kycGlass.css";
+import KycVerification from "../../myapp/kyc/KycVerification";
+import "../../myapp/kyc/kycGlass.css";
 
 export function UserKyc() {
-  return <div className="pk-kyc"><KycVerificationPage /></div>;
+  return (
+    <div className="pk-kyc">
+      <KycVerification />
+    </div>
+  );
 }
 
 export default UserKyc;

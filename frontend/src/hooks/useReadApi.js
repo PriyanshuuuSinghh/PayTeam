@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { getSessionRevision } from "../api/sessionState.js";
+import { createLatestRead } from "./latestRead.js";
+
+import { subscribeAdminRead } from "./adminRefresh.js";
+export { refreshAdminData } from "./adminRefresh.js";
+
+export function useReadApi({ key, load, enabled = true, group }) {
+  const identity = JSON.stringify(key);
+  const [reader] = useState(createLatestRead);
+  const [result, setResult] = useState(null);
+  const loadRef = useRef(load);
+  const activeIdentity = useRef(null);
+
+  useEffect(() => {
+    loadRef.current = load;
+  }, [load]);
+
+  const refresh = useCallback(() => {
+    if (!enabled || activeIdentity.current !== identity) {
+      return Promise.resolve({ aborted: true });
+    }
+    const revision = getSessionRevision();
+
+    setResult((previous) => ({
+      ...(previous?.identity === identity ? previous : { identity }),
+      fetching: true,
+    }));
+
+    return reader
+      .run(
+        (signal) => loadRef.current({ signal }),
+        (next) => {
+          if (revision !== getSessionRevision()) return;
+
+          setResult((previous) => {
+            const restricted = [401, 403].includes(next.error?.response?.status);
+            const last = previous?.identity === identity ? previous : {};
+            const data = next.error ? (restricted ? undefined : last.data) : next.data;
+
+            return {
+              identity,
+              data,
+              error: next.error,
+              updatedAt: next.error ? (restricted ? 0 : last.updatedAt) : Date.now(),
+              fetching: false,
+            };
+          });
+        },
+      )
+      .then((next) => (revision === getSessionRevision() ? next : { aborted: true }));
+  }, [enabled, identity, reader]);
+
+  useEffect(() => {
+    if (!enabled) {
+      setResult(null);
+      return undefined;
+    }
+    activeIdentity.current = identity;
+    void refresh();
+
+    const unsubscribe = subscribeAdminRead(group, () => refresh());
+
+    return () => {
+      activeIdentity.current = null;
+      reader.cancel();
+      unsubscribe();
+    };
+  }, [enabled, identity, refresh, reader, group]);
+
+  const retry = useCallback(() => refresh(), [refresh]);
+
+  const replaceData = useCallback(
+    (data) => {
+      if (activeIdentity.current !== identity) return;
+      reader.cancel();
+      setResult({
+        identity,
+        data,
+        error: undefined,
+        updatedAt: Date.now(),
+        fetching: false,
+      });
+    },
+    [identity, reader],
+  );
+  const current = enabled && result?.identity === identity ? result : null;
+  const data = current?.data;
+  const error = current?.error;
+  const fetching = enabled && (!current || current.fetching);
+
+  return {
+    data,
+    error,
+    loading: fetching && data === undefined,
+    fetching,
+    failed: Boolean(error),
+    updatedAt: current?.updatedAt,
+    refresh: retry,
+    replaceData,
+  };
+}

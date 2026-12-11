@@ -1,12 +1,5 @@
 import React from "react";
-import {
-  WifiOff,
-  ServerCrash,
-  ShieldAlert,
-  Clock,
-  AlertCircle,
-  X,
-} from "lucide-react";
+import { WifiOff, ServerCrash, ShieldAlert, Clock, AlertCircle, X } from "lucide-react";
 
 export const ErrorAlert = ({ error, onDismiss }) => {
   if (!error) return null;
@@ -64,4 +57,3 @@ export const ErrorAlert = ({ error, onDismiss }) => {
 };
 
 export default ErrorAlert;
-

@@ -1,14 +1,305 @@
-import { Navigate, Route, Routes } from "react-router-dom";
-import { adminRoutes } from "./AdminRoutes";
-import { authRoutes } from "./AuthRoutes";
-import { userRoutes } from "./UserRoutes";
+import React, { lazy, Suspense } from "react";
+import { Routes, Route, Navigate, Link, useParams, useSearchParams } from "react-router-dom";
+import {
+  loadAdminAnalytics,
+  loadAdminDirectory,
+  loadAdminKycReview,
+  loadAdminOverview,
+  loadAdminSchemeManager,
+  loadAdminWallet,
+} from "../myapp/admin/adminPageLoaders";
+import { adminNavigationGroups } from "../menu-items/admin.js";
+import { customerReportPages } from "../myapp/reports/reportPages";
+
+// Route Guards
+import AdminProtectedRoute from "./AdminProtectedRoute";
+import UserProtectedRoute from "./UserProtectedRoute";
+
+// Layouts
+import RouteSkeleton from "./RouteSkeleton";
+const AdminLayout = lazy(() => import("../layout/AdminLayout"));
+const UserLayout = lazy(() => import("../layout/UserLayout"));
+
+const AdminOverview = lazy(loadAdminOverview);
+const AdminDirectory = lazy(loadAdminDirectory);
+const AdminKycReview = lazy(loadAdminKycReview);
+const AdminSchemeManager = lazy(loadAdminSchemeManager);
+const Analytics = lazy(loadAdminAnalytics);
+const AdminWallet = lazy(loadAdminWallet);
+const AdminReportsPage = lazy(() => import("../myapp/admin/components/AdminReportsPage"));
+const DmtPayoutReconciliationPage = lazy(
+  () => import("../myapp/admin/components/DmtPayoutReconciliationPage"),
+);
+const UserProfile = lazy(() => import("../pages/user/UserProfile"));
+const AdminCustomerProfile = lazy(() => import("../myapp/admin/components/AdminCustomerProfile"));
+const AdminProfile = lazy(() =>
+  import("../pages/user/UserProfile").then((module) => ({ default: module.AdminProfile })),
+);
+const UserSettings = lazy(() => import("../pages/user/UserSettings"));
+const CustomerReportsPage = lazy(() => import("../myapp/reports/CustomerReportsPage"));
+const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
+const AddMoney = lazy(() => import("../myapp/services/add-money/AddMoney"));
+const CustomerFinancePage = lazy(() => import("../myapp/wallet/CustomerFinancePage"));
+const DmtPayoutPage = lazy(() => import("../myapp/services/payout/DmtPayoutPage"));
+const DmtPayoutInvoicePage = lazy(() => import("../myapp/services/payout/DmtPayoutInvoicePage"));
+const TransactionHistoryPage = lazy(() => import("../myapp/transactions/TransactionHistoryPage"));
+const UserKyc = lazy(() => import("../pages/user/UserKyc"));
+const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
+const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
+const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage"));
+
+// Legacy history links and bare checkout returns resolve to one canonical history page.
+function PaymentRoute() {
+  const [params] = useSearchParams();
+  if (!params.get("requestId") && params.get("history") === "1")
+    return <Navigate to="/user/transactions" replace />;
+  return <AddMoney />;
+}
+
+function AdminKycPage() {
+  const [params] = useSearchParams();
+  return (
+    <AdminKycReview
+      key={JSON.stringify([
+        params.get("from"),
+        params.get("to"),
+        params.get("step"),
+        params.get("userId"),
+      ])}
+    />
+  );
+}
+
+function AdminUserProfile() {
+  const { id } = useParams();
+  return <AdminCustomerProfile key={id} userId={id} />;
+}
+
+function AdminUnavailable({ label }) {
+  return (
+    <section className="gw-panel space-y-2">
+      <h1 className="font-semibold">{label ?? "Admin page not found"}</h1>
+      {label ? (
+        <p>This module is not yet available in PayTeam.</p>
+      ) : (
+        <Link className="gw-chip" to="/admin/dashboard">
+          Back to dashboard
+        </Link>
+      )}
+    </section>
+  );
+}
 
 export function AppRoutes() {
   return (
     <Routes>
-      {authRoutes}
-      {userRoutes}
-      {adminRoutes}
+      {/* Public authentication */}
+      <Route
+        path="/login"
+        element={
+          <Suspense fallback={<p role="status">Loading sign in…</p>}>
+            <LoginPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <Suspense fallback={<p role="status">Loading registration…</p>}>
+            <RegisterPage />
+          </Suspense>
+        }
+      />
+
+      {/* Backward-Compatible Login Aliases */}
+      <Route path="/login/admin" element={<Navigate to="/login" replace />} />
+      <Route path="/login/user" element={<Navigate to="/login" replace />} />
+      <Route path="/admin/login" element={<Navigate to="/login" replace />} />
+
+      {/* Password Recovery Routes */}
+      <Route
+        path="/forgot-password"
+        element={
+          <Suspense fallback={<p role="status">Loading password recovery…</p>}>
+            <ForgotPasswordPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/reset-password"
+        element={
+          <Suspense fallback={<p role="status">Loading password recovery…</p>}>
+            <ForgotPasswordPage />
+          </Suspense>
+        }
+      />
+
+      <Route element={<UserProtectedRoute />}>
+        <Route
+          element={
+            <Suspense fallback={<RouteSkeleton fullPage variant="workspace" />}>
+              <UserLayout />
+            </Suspense>
+          }
+        >
+          <Route
+            path="/kyc"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="kyc" />}>
+                <UserKyc />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/kyc/*"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="kyc" />}>
+                <UserKyc />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/profile"
+            element={
+              <Suspense fallback={<p role="status">Loading profile…</p>}>
+                <UserProfile />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/settings"
+            element={
+              <Suspense fallback={<p role="status">Loading settings…</p>}>
+                <UserSettings />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/dashboard"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <UserDashboard />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/transactions"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <CustomerFinancePage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/wallet"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <CustomerFinancePage wallet />
+              </Suspense>
+            }
+          />
+          {customerReportPages.map(({ key, to }) => (
+            <Route
+              key={key}
+              path={to}
+              element={
+                <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                  <CustomerReportsPage key={key} report={key} />
+                </Suspense>
+              }
+            />
+          ))}
+          <Route
+            path="/user/payments/add-money"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <PaymentRoute />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/payments/dmt"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <DmtPayoutPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/payments/dmt/invoice"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <DmtPayoutInvoicePage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/payments/transactions"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <TransactionHistoryPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/payments/invoice"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <PaymentRoute />
+              </Suspense>
+            }
+          />
+          <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
+        </Route>
+        <Route path="/dashboard" element={<Navigate to="/user/dashboard" replace />} />
+      </Route>
+
+      {/* Admin routes */}
+      <Route element={<AdminProtectedRoute />}>
+        <Route
+          path="/admin"
+          element={
+            <Suspense fallback={<RouteSkeleton fullPage variant="admin" />}>
+              <AdminLayout />
+            </Suspense>
+          }
+        >
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<AdminOverview />} />
+          <Route path="reports" element={<AdminReportsPage report="all" />} />
+          <Route path="reports/pg" element={<AdminReportsPage report="pg" />} />
+          <Route path="reports/payout" element={<AdminReportsPage report="payout" />} />
+          <Route path="reports/bbps" element={<AdminReportsPage report="bbps" />} />
+          <Route
+            path="reports/offline-credit-card"
+            element={<AdminReportsPage report="offline" />}
+          />
+          <Route path="users" element={<AdminDirectory />} />
+          <Route path="users/create" element={<Navigate to="/admin/users" replace />} />
+          <Route path="users/:id" element={<AdminUserProfile />} />
+          <Route path="profile" element={<AdminProfile />} />
+          <Route path="settings" element={<UserSettings />} />
+          <Route path="kyc" element={<AdminKycPage />} />
+          <Route path="schemes/*" element={<AdminSchemeManager />} />
+          <Route path="analytics" element={<Analytics />} />
+          <Route path="wallet" element={<AdminWallet />} />
+          <Route path="reconciliation" element={<DmtPayoutReconciliationPage />} />
+          {adminNavigationGroups.flatMap((group) =>
+            group.items
+              .filter((item) => item.unavailable)
+              .map((item) => (
+                <Route
+                  key={item.path}
+                  path={item.path}
+                  element={<AdminUnavailable label={item.label} />}
+                />
+              )),
+          )}
+          <Route path="*" element={<AdminUnavailable />} />
+        </Route>
+      </Route>
+
+      {/* Default Fallback */}
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
