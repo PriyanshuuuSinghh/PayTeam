@@ -7,7 +7,7 @@ import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./amountOption
 import { invoiceStatus, invoiceSettlement, invoicePath, invoiceIsFinal, invoiceCanVerify, gatewayName } from "./payinInvoice";
 import { applicableDisplayModes, publishedSelectionChange, watchPublishedRates, paymentFlowStep } from "./publishedRates.js";
 import { GatewaySkeletonCards, GatewayRates } from "./GatewayCards.jsx";
-import { Amounts, ReviewAmounts, PaymentInvoice, downloadReceipt } from "./PaymentInvoice.jsx";
+import { ReviewAmounts, PaymentInvoice, downloadReceipt } from "./PaymentInvoice.jsx";
 import { readAttempts, readAttempt, rememberAttempt } from "./paymentAttempts.js";
 import "./addMoney.css";
 

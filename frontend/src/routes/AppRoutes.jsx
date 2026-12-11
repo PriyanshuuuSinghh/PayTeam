@@ -64,9 +64,23 @@ function AdminUnavailable({ label }) {
 export function AppRoutes() {
   return (
     <Routes>
-      {/* 1. Public Authentication Entry Points */}
-      <Route path="/login" element={<Suspense fallback={<p role="status">Loading sign in…</p>}><LoginPage /></Suspense>} />
-      <Route path="/register" element={<Suspense fallback={<p role="status">Loading registration…</p>}><RegisterPage /></Suspense>} />
+      {/* Public authentication */}
+      <Route
+        path="/login"
+        element={
+          <Suspense fallback={<p role="status">Loading sign in…</p>}>
+            <LoginPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/register"
+        element={
+          <Suspense fallback={<p role="status">Loading registration…</p>}>
+            <RegisterPage />
+          </Suspense>
+        }
+      />
 
       {/* Backward-Compatible Login Aliases */}
       <Route path="/login/admin" element={<Navigate to="/login" replace />} />
@@ -74,31 +88,128 @@ export function AppRoutes() {
       <Route path="/admin/login" element={<Navigate to="/login" replace />} />
 
       {/* Password Recovery Routes */}
-      <Route path="/forgot-password" element={<Suspense fallback={<p role="status">Loading password recovery…</p>}><ForgotPasswordPage /></Suspense>} />
-      <Route path="/reset-password" element={<Suspense fallback={<p role="status">Loading password recovery…</p>}><ForgotPasswordPage /></Suspense>} />
+      <Route
+        path="/forgot-password"
+        element={
+          <Suspense fallback={<p role="status">Loading password recovery…</p>}>
+            <ForgotPasswordPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/reset-password"
+        element={
+          <Suspense fallback={<p role="status">Loading password recovery…</p>}>
+            <ForgotPasswordPage />
+          </Suspense>
+        }
+      />
 
       <Route element={<UserProtectedRoute />}>
         <Route element={<Suspense fallback={<RouteSkeleton fullPage variant="workspace" />}><UserLayout /></Suspense>}>
-          <Route path="/kyc" element={<Suspense fallback={<RouteSkeleton variant="kyc" />}><UserKyc /></Suspense>} />
-          <Route path="/user/kyc/*" element={<Suspense fallback={<RouteSkeleton variant="kyc" />}><UserKyc /></Suspense>} />
-          <Route path="/user/profile" element={<Suspense fallback={<p role="status">Loading profile…</p>}><UserProfile /></Suspense>} />
-          <Route path="/user/settings" element={<Suspense fallback={<p role="status">Loading settings…</p>}><UserSettings /></Suspense>} />
-          <Route path="/user/dashboard" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><UserDashboard /></Suspense>} />
-          <Route path="/user/transactions" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><CustomerFinancePage /></Suspense>} />
-          <Route path="/user/wallet" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><CustomerFinancePage wallet /></Suspense>} />
+          <Route
+            path="/kyc"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="kyc" />}>
+                <UserKyc />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/kyc/*"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="kyc" />}>
+                <UserKyc />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/profile"
+            element={
+              <Suspense fallback={<p role="status">Loading profile…</p>}>
+                <UserProfile />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/settings"
+            element={
+              <Suspense fallback={<p role="status">Loading settings…</p>}>
+                <UserSettings />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/dashboard"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <UserDashboard />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/transactions"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <CustomerFinancePage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/wallet"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <CustomerFinancePage wallet />
+              </Suspense>
+            }
+          />
           {customerReportPages.map(({ key, to }) => <Route key={key} path={to} element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><CustomerReportsPage key={key} report={key} /></Suspense>} />)}
-          <Route path="/user/payments/add-money" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><PaymentRoute /></Suspense>} />
-          <Route path="/user/payments/dmt" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutPage /></Suspense>} />
-          <Route path="/user/payments/dmt/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><DmtPayoutInvoicePage /></Suspense>} />
-          <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><AddMoney /></Suspense>} />
-          <Route path="/user/payments/transactions" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><TransactionHistoryPage /></Suspense>} />
-          <Route path="/user/payments/invoice" element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><PaymentRoute /></Suspense>} />
+          <Route
+            path="/user/payments/add-money"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <PaymentRoute />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/payments/dmt"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <DmtPayoutPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/payments/dmt/invoice"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <DmtPayoutInvoicePage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/payments/transactions"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <TransactionHistoryPage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/payments/invoice"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <PaymentRoute />
+              </Suspense>
+            }
+          />
           <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
         </Route>
         <Route path="/dashboard" element={<Navigate to="/user/dashboard" replace />} />
       </Route>
 
-      {/* 4. Admin Protected Routes (/admin/*) */}
+      {/* Admin routes */}
       <Route element={<AdminProtectedRoute />}>
         <Route path="/admin" element={<Suspense fallback={<RouteSkeleton fullPage variant="admin" />}><AdminLayout /></Suspense>}>
           <Route index element={<Navigate to="dashboard" replace />} />

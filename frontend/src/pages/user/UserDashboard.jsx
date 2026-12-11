@@ -1,6 +1,6 @@
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
 import { useAuth } from "../../myapp/auth/useAuth.js";
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { Wallet, Plus, ArrowDownUp, IndianRupee, Gift, ChartNoAxesColumnIncreasing, LayoutGrid, History, ArrowRight, ArrowUpRight, ShieldAlert, Clock, RefreshCw, Check, X } from "lucide-react";
@@ -10,13 +10,11 @@ import FormDialog from "../../components/workspace/FormDialog";
 import { resolveAddMoneyAvailability } from "../../myapp/services/add-money/addMoneyAvailability";
 import { getDashboardOverview } from "../../myapp/dashboard/dashboardApi.js";
 import { mapDashboardOverview } from "../../myapp/dashboard/dashboardOverview";
+import { TrendChart, MonthSummary } from "../../myapp/dashboard/DashboardCharts.jsx";
+export { smoothPath } from "../../myapp/dashboard/DashboardCharts.jsx";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
 const quickServices = ["Mobile recharge", "DTH", "Electricity", "Water", "Broadband", "BBPS"].map(name => services.find(service => service.name === name));
-const spendingCategories = [
-  { label: "Payouts", color: "#0668f5" },
-  { label: "Bank verification", color: "#22c8ef" },
-];
 const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
 
 // Presentation-only contract. No fabricated balances, transactions or analytics.
@@ -43,71 +41,6 @@ function Metric({ title, icon: Icon, value, format, caption, savings, order, red
     <strong className="ptg-metric-value"><AnimatedValue value={value} format={format} reduced={reduced} /></strong>
     <p className="ptg-metric-caption">{caption}</p>
   </Panel>;
-}
-
-// Adapted from the supplied GlassyDashboard's midpoint cubic interpolation.
-export function smoothPath(points) {
-  return points.reduce((path, [x, y], index) => {
-    if (index === 0) return `M ${x} ${y}`;
-    const [px, py] = points[index - 1];
-    const midpoint = (x + px) / 2;
-    return `${path} C ${midpoint} ${py}, ${midpoint} ${y}, ${x} ${y}`;
-  }, "");
-}
-
-function TrendChart({ series, reduced }) {
-  const fillId = `ptg-area-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const [selected, setSelected] = useState(null);
-  const hasData = Array.isArray(series) && series.length >= 2 && series.every(item => typeof item.label === "string" && Number.isFinite(item.amount) && item.amount >= 0);
-  const width = 600, height = 150;
-  const peak = hasData ? Math.max(1, ...series.map(item => item.amount)) * 1.12 : 1;
-  const magnitude = 10 ** Math.floor(Math.log10(peak / 3));
-  const step = Math.ceil(peak / 3 / magnitude) * magnitude;
-  const ceiling = hasData ? step * 3 : 1;
-  const points = hasData ? series.map((item, index) => [index * width / (series.length - 1), height - item.amount / ceiling * height]) : [];
-  const path = smoothPath(points);
-  const active = hasData && selected !== null ? points[selected] : null;
-  const ticks = [1, 2 / 3, 1 / 3, 0];
-  const compact = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", notation: "compact", maximumFractionDigits: 1 });
-  return <figure className="ptg-trend" aria-label="Transaction amounts over time">
-    <div className="ptg-chart-axis" aria-hidden="true">{ticks.map((tick, i) => <span key={i}>{hasData ? compact.format(ceiling * tick) : "—"}</span>)}</div>
-    <div className="ptg-chart-body">
-      <div className="ptg-chart-plot" onMouseLeave={() => setSelected(null)}>
-        <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
-          <defs><linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1688ff" stopOpacity=".45" /><stop offset="1" stopColor="#1688ff" stopOpacity=".025" /></linearGradient></defs>
-          {ticks.map((_, index) => <line key={index} x1="0" x2={width} y1={height * index / 3} y2={height * index / 3} className="ptg-grid-line" />)}
-          {hasData && <g className={reduced ? "" : "ptg-line-reveal"}><path d={`${path} L ${width} ${height} H 0 Z`} fill={`url(#${fillId})`} /><path d={path} fill="none" stroke="#0879f9" strokeWidth="2.8" vectorEffect="non-scaling-stroke" strokeLinecap="round" /></g>}
-          {active && <><line x1={active[0]} x2={active[0]} y1={active[1]} y2={height} stroke="#1475ed" strokeDasharray="3 3" /><circle cx={active[0]} cy={active[1]} r="4" fill="#0879f9" stroke="white" strokeWidth="1.4" /></>}
-        </svg>
-        {hasData ? <><div className="ptg-chart-zones">{series.map((item, index) => <button key={index} type="button" aria-label={`${item.label}: ${money.format(item.amount)}`} onFocus={() => setSelected(index)} onBlur={() => setSelected(null)} onMouseEnter={() => setSelected(index)} onClick={() => setSelected(index)} />)}</div>{active && <span className="ptg-chart-tooltip" style={{ "--ptg-point": `${selected / (series.length - 1) * 100}%` }}>{money.format(series[selected].amount)}</span>}</> : <div className="ptg-chart-empty"><History aria-hidden="true" /><strong>Transaction data unavailable</strong><span>Confirmed transaction data could not be loaded.</span></div>}
-      </div>
-      <div className="ptg-chart-months" aria-hidden="true">{hasData ? series.map((item, index) => <span key={index}>{item.label}</span>) : <span>Transaction history</span>}</div>
-    </div>
-  </figure>;
-}
-
-function MonthSummary({ categories, total, reduced }) {
-  const maskId = `ptg-ring-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const [active, setActive] = useState(null);
-  const hasTotals = Array.isArray(categories) && categories.length === spendingCategories.length && categories.every(value => Number.isFinite(value) && value >= 0);
-  const sum = hasTotals ? categories.reduce((a, b) => a + b, 0) : 0;
-  const hasData = hasTotals && sum > 0;
-  const shares = hasTotals ? categories.map(value => sum > 0 ? value / sum * 100 : 0) : [];
-  return <>
-    <div className="ptg-donut" role="img" aria-label={hasData ? `Monthly spending ${formatAmount(total)}` : "Monthly spending data unavailable"}>
-      <svg viewBox="0 0 200 200" aria-hidden="true">
-        <defs><mask id={maskId}><circle className={hasData && !reduced ? "ptg-donut-reveal" : ""} cx="100" cy="100" r="82" fill="none" stroke="white" strokeWidth="31" pathLength="100" strokeDasharray="100 0" transform="rotate(-90 100 100)" /></mask>{spendingCategories.map(({ color }, index) => <linearGradient key={index} id={`${maskId}-${index}`} x1="0" y1="0" x2="1" y2="1"><stop stopColor={color} /><stop offset="1" stopColor={color} stopOpacity=".8" /></linearGradient>)}</defs>
-        <circle cx="100" cy="100" r="82" fill="none" stroke="var(--ptg-track)" strokeWidth="29" />
-        {hasData && <g mask={`url(#${maskId})`} transform="rotate(-90 100 100)">{shares.map((share, index) => <circle key={index} cx="100" cy="100" r="82" fill="none" stroke={`url(#${maskId}-${index})`} strokeWidth="29" pathLength="100" strokeDasharray={`${Math.max(0, share - .35)} 100`} strokeDashoffset={-shares.slice(0, index).reduce((a, b) => a + b, 0)} className="ptg-donut-segment" opacity={active === null || active === index ? 1 : .35} />)}</g>}
-        <circle cx="100" cy="100" r="97" fill="none" stroke="rgba(255,255,255,.85)" strokeWidth="1.2" /><circle cx="100" cy="100" r="67" fill="none" stroke="rgba(255,255,255,.72)" strokeWidth="1.2" />
-      </svg>
-      <div className="ptg-donut-center"><strong>{active !== null && hasData ? money.format(categories[active]) : formatAmount(total)}</strong><span>{active !== null && hasData ? spendingCategories[active].label : "Total Spent"}</span></div>
-    </div>
-    <div className="ptg-category-list">{spendingCategories.map(({ label, color }, index) => {
-      const row = <><i aria-hidden="true" style={{ "--ptg-category": color }} /><span>{label}</span><strong>{hasTotals ? money.format(categories[index]) : "—"}</strong></>;
-      return hasData ? <button type="button" key={label} aria-pressed={active === index} onClick={() => setActive(active === index ? null : index)}>{row}</button> : <div key={label}>{row}</div>;
-    })}</div>
-  </>;
 }
 
 function KycNotice({ kyc, retryKyc }) {

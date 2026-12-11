@@ -40,7 +40,7 @@ async function writeScheme(method, path, body) {
 }
 
 function PageState({ resource, empty, children }) {
-  if (!resource || (resource.loading && !resource.data)) return <div className="scheme-manager__surface scheme-loading" role="status">Loading…</div>;
+  if (!resource || (!resource.data && !resource.error)) return <div className="scheme-manager__surface scheme-loading" role="status">Loading…</div>;
   if (resource.error) return <div className="scheme-feedback scheme-feedback--error" role="alert">{resource.error}</div>;
   const items = Array.isArray(resource.data) ? resource.data : resource.data?.items;
   if (empty && items?.length === 0) return <div className="scheme-manager__surface scheme-empty" role="status">{empty}</div>;
