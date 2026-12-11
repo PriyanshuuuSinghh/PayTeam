@@ -38,12 +38,15 @@ async function checkRoutes(router, requests) {
 test("Disabled integrations require authentication; provider callback and mock routes stay unmounted", async () => {
   await checkRoutes(kycRoutes, [
     ["GET", "/api/kyc/capabilities", 404],
+    ["GET", "/api/kyc/submit", 404],
+    ["GET", "/api/kyc/submission-status", 404],
+    ["GET", "/api/kyc/status?includeSubmission=true", 401],
     ["GET", "/api/kyc/digilocker/mock-authorize?state=state&document=ADHAR", 404],
     ["POST", "/api/kyc/digilocker/aadhaar/initiate", 401],
     ["GET", "/api/kyc/digilocker/aadhaar/status/", 401],
     ["GET", "/api/kyc/digilocker/callback", 404],
     ["POST", "/api/kyc/pan/verify", 401],
-    ["PUT", "/api/kyc/bank-details", 401],
+    ["PUT", "/api/kyc/bank-details", 404],
     ["POST", "/api/kyc/media/restart", 401],
   ]);
 });

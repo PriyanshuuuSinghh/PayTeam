@@ -35,8 +35,9 @@ Set `baseUrl` to the existing backend API base, `accessToken` to a newly verifie
 | POST | `/kyc/digilocker/aadhaar/initiate` | `{"consent":true}`; add consent header. |
 | GET | returned `authorizationUrl` | Open in browser, complete DigiLocker; do not construct callback values manually. |
 | GET | `/kyc/digilocker/aadhaar/status?sessionId={{sessionId}}` | Use returned session ID; require backend VERIFIED. |
-| POST | `/kyc/pan/verify` | `{"panNumber":"<authorized PAN>","consent":true}`; add consent header. |
-| PUT | `/kyc/bank-details` | `{"accountNumber":"<authorized account>","ifscCode":"<authorized IFSC>"}`; add consent header. |
+| POST | `/kyc/pan/verify` | `{"panNumber":"<authorized PAN>","name":"<PAN name>","dob":"YYYY-MM-DD","consent":true}`; add consent header. |
+| POST | `/kyc/bank-details/verify` | `{"accountNumber":"<authorized account>","ifscCode":"<authorized IFSC>"}`; add consent header. Review returned account and bank name. |
+| POST | `/kyc/bank-details/confirm` | `{"previewToken":"<returned preview token>"}`; add consent header. |
 | GET | `/kyc/bank-details` | Masked saved bank details. |
 | POST | `/kyc/media/upload` | multipart fields `file` and `assetType`; allowed types `selfie`, `shop_image`, `consent_video`; add consent header. Use frontend recorder for live consent video. |
 | GET | `/kyc/media/status` | Confirm upload types; no storage URLs returned. |

@@ -65,11 +65,12 @@ where applicable. No credential or full identity data should be included in logs
 | 6 | POST /agreement/accept | Record acceptance |
 | 7 | POST /submit | Validate all required steps and submit |
 
-Legacy GET /submit, GET /submission-status and PUT /bank-details remain supported
-for compatibility. The current frontend uses the consolidated status and
-verify/confirm bank flow instead. Do not retire those routes without checking API
-clients, tests and documentation. The old frontend DigiLocker PAN initiation
-wrapper has been removed; direct PAN verification is the current route.
+The capabilities endpoint and legacy GET /submit, GET /submission-status and
+PUT /bank-details routes have been removed. Use the consolidated status response
+(data.submission and data.consent), and the bank verify/confirm flow. PAN uses
+direct IDTO verification; the browser trusts the committed Step 3 response.
+Integration readiness is checked on the server; missing approved consent text
+still prevents consent-dependent actions. The normal callback and polling remain.
 
 ## Aadhaar callback URL
 

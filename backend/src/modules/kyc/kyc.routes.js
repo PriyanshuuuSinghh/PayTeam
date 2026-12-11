@@ -54,7 +54,6 @@ if (!config?.pan) router.post("/pan/verify", requireAuth, unavailable);
 if (!config?.bank) {
   router.post("/bank-details/verify", requireAuth, unavailable);
   router.post("/bank-details/confirm", requireAuth, unavailable);
-  router.put("/bank-details", requireAuth, unavailable);
   router.get("/bank-details", requireAuth, unavailable);
 }
 if (!config?.media) {

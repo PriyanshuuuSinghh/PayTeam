@@ -4,29 +4,6 @@ import ApiResponse from "../../../utils/ApiResponse.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 
-const getSubmissionStatus = asyncHandler(async (req, res) => {
-  const userId = req.user?.id;
-
-  if (!userId) {
-    throw new ApiError(
-      httpStatus.UNAUTHORIZED,
-      "Authentication required",
-      [],
-      "UNAUTHORIZED",
-    );
-  }
-
-  const data = await submissionService.getSubmissionStatus(userId);
-
-  return res.status(httpStatus.OK).json(
-    new ApiResponse(
-      httpStatus.OK,
-      data,
-      "KYC submission status retrieved successfully",
-    ),
-  );
-});
-
 const submitKycApplication = asyncHandler(async (req, res) => {
   const userId = req.user?.id;
 
@@ -55,10 +32,9 @@ const submitKycApplication = asyncHandler(async (req, res) => {
   );
 });
 
-export { getSubmissionStatus, submitKycApplication };
+export { submitKycApplication };
 
 export default {
-  getSubmissionStatus,
   submitKycApplication,
 };
 

@@ -21,20 +21,6 @@ async function findActiveUserForUpdate(connection, userId) {
   return rows[0] || null;
 }
 
-async function findActiveUser(userId) {
-  const [rows] = await pool.execute(
-    `SELECT u.id, u.name, u.email, u.mobile, u.status, u.role_id,
-            r.name AS role_name, r.slug AS role_slug
-       FROM users u
-       JOIN roles r ON r.id = u.role_id
-      WHERE u.id = ? AND u.status = 'active'
-      LIMIT 1`,
-    [userId],
-  );
-
-  return rows[0] || null;
-}
-
 async function findCasesByUserIdForUpdate(connection, userId) {
   const [rows] = await getDb(connection).execute(
     `SELECT id, user_id, status, steps_completed, business_type, submitted_at, reviewed_at, rejection_reason
@@ -42,18 +28,6 @@ async function findCasesByUserIdForUpdate(connection, userId) {
       WHERE user_id = ?
       ORDER BY id ASC
       FOR UPDATE`,
-    [userId],
-  );
-
-  return rows;
-}
-
-async function findCasesByUserId(userId) {
-  const [rows] = await pool.execute(
-    `SELECT id, user_id, status, steps_completed, business_type, submitted_at, reviewed_at, rejection_reason
-       FROM kyc_cases
-      WHERE user_id = ?
-      ORDER BY id ASC`,
     [userId],
   );
 
@@ -139,9 +113,7 @@ async function insertStatusHistory(
 const submissionModel = {
   getConnection,
   findActiveUserForUpdate,
-  findActiveUser,
   findCasesByUserIdForUpdate,
-  findCasesByUserId,
   findStepsByCaseId,
   submitKycCase,
   completeStep7,
@@ -152,9 +124,7 @@ const submissionModel = {
 export {
   getConnection,
   findActiveUserForUpdate,
-  findActiveUser,
   findCasesByUserIdForUpdate,
-  findCasesByUserId,
   findStepsByCaseId,
   submitKycCase,
   completeStep7,

@@ -9,13 +9,6 @@ export function createBankDetailsRoutes(guard = requireAuth) {
   router.post("/bank-details/verify", guard, validateBankDetails, controller.previewBankDetails);
   router.post("/bank-details/confirm", guard, controller.confirmBankDetails);
 
-  router.put(
-    "/bank-details",
-    guard,
-    validateBankDetails,
-    controller.saveBankDetails,
-  );
-
   router.get("/bank-details", guard, controller.getBankDetails);
   return router;
 }
