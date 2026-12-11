@@ -25,15 +25,23 @@ export const getCurrentUser = async ({ restoreSession = false } = {}) =>
 export const authenticateWithMe = async ({ identifier, password }) => {
   const response = await loginUser({ identifier: identifier.trim(), password });
   const challenge = response?.data;
-  if (!response?.success || challenge?.otpRequired !== true || !challenge.loginToken) {
+  if (
+    !response?.success ||
+    challenge?.otpRequired !== true ||
+    !challenge.loginToken
+  ) {
     throw new Error("Invalid login challenge");
   }
   return challenge;
 };
 
 export const verifyLoginOtp = async ({ loginToken, otp }) => {
-  const response = await api.post("/auth/login/verify-otp", { loginToken, otp });
-  if (!response.data?.success) throw new Error(response.data?.message || "OTP verification failed");
+  const response = await api.post("/auth/login/verify-otp", {
+    loginToken,
+    otp,
+  });
+  if (!response.data?.success)
+    throw new Error(response.data?.message || "OTP verification failed");
 };
 
 export const logoutBrowser = async () => {
@@ -66,13 +74,18 @@ export const resetPassword = async ({ token, otp, password }) => {
   return response.data;
 };
 
-export const changePassword = async ({ currentPassword, newPassword, confirmPassword }) => {
+export const changePassword = async ({
+  currentPassword,
+  newPassword,
+  confirmPassword,
+}) => {
   const response = await api.post("/auth/change-password", {
     currentPassword,
     newPassword,
     confirmPassword,
   });
-  if (response.data?.success) window.dispatchEvent(new Event("payteam:session-invalidated"));
+  if (response.data?.success)
+    window.dispatchEvent(new Event("payteam:session-invalidated"));
   return response.data;
 };
 
