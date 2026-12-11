@@ -21,21 +21,16 @@ const callback = asyncHandler(async (req, res) => {
   res.set("Referrer-Policy", "no-referrer");
   const isHtml = req.headers.accept?.includes("text/html");
 
-  try {
-    const data = await digilockerService.completeCallback(req.validatedCallback, { correlationId });
-    if (isHtml && data.verificationType === "aadhaar" && data.verificationStatus === "verified") {
-      // Allow only this exact static script on the success response; keep all other routes under Helmet.
-      res.set("Content-Security-Policy", `default-src 'none'; script-src 'sha256-${CLOSE_SCRIPT_HASH}'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`);
-      return res.status(httpStatus.OK).send(AADHAAR_POPUP_SUCCESS_PAGE);
-    }
-    if (isHtml) return res.status(httpStatus.OK).send(HTML_SUCCESS_PAGE);
-    return res.status(httpStatus.OK).json(
-      new ApiResponse(httpStatus.OK, { verificationType: data.verificationType, verificationStatus: data.verificationStatus, stepNumber: data.stepNumber, steps_completed: data.steps_completed }, "DigiLocker verification completed"),
-    );
-  } catch (err) {
-    // Never render success for an expired, replayed or failed callback.
-    throw err;
+  const data = await digilockerService.completeCallback(req.validatedCallback, { correlationId });
+  if (isHtml && data.verificationType === "aadhaar" && data.verificationStatus === "verified") {
+    // Allow only this exact static script on the success response; keep all other routes under Helmet.
+    res.set("Content-Security-Policy", `default-src 'none'; script-src 'sha256-${CLOSE_SCRIPT_HASH}'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`);
+    return res.status(httpStatus.OK).send(AADHAAR_POPUP_SUCCESS_PAGE);
   }
+  if (isHtml) return res.status(httpStatus.OK).send(HTML_SUCCESS_PAGE);
+  return res.status(httpStatus.OK).json(
+    new ApiResponse(httpStatus.OK, { verificationType: data.verificationType, verificationStatus: data.verificationStatus, stepNumber: data.stepNumber, steps_completed: data.steps_completed }, "DigiLocker verification completed"),
+  );
 });
 
 const mockAuthorize = asyncHandler(async (req, res) => {

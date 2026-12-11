@@ -68,11 +68,6 @@ export const verifyPanDetails = async ({
   return response.data;
 };
 
-export const initiatePanVerification = async (consent = true) => {
-  const response = await api.post("/kyc/digilocker/pan/initiate", { consent }, { timeout: 180000 });
-  return response.data;
-};
-
 // Step 4: Bank Details
 export const verifyBankDetails = async (bankData, consentVersion) => {
   const response = await api.post("/kyc/bank-details/verify", bankData, {
@@ -90,13 +85,6 @@ export const confirmBankDetails = async (previewToken, consentVersion) => {
       headers: { "X-KYC-Consent-Version": consentVersion },
     },
   );
-  return response.data;
-};
-
-export const saveBankDetails = async (bankData, consentVersion) => {
-  const response = await api.put("/kyc/bank-details", bankData, {
-    headers: { "X-KYC-Consent-Version": consentVersion },
-  });
   return response.data;
 };
 
@@ -156,11 +144,6 @@ export const acceptAgreement = async ({
 };
 
 // Step 7: Final Submission
-export const getSubmissionStatus = async () => {
-  const response = await api.get("/kyc/submission-status");
-  return response.data;
-};
-
 export const submitKycApplication = async ({ confirm = true, notes = "" } = {}) => {
   const response = await api.post("/kyc/submit", { confirm, notes });
   return response.data;

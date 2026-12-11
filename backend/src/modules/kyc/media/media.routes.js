@@ -4,23 +4,27 @@ import * as controller from "./media.controller.js";
 import { uploadSingleMedia } from "./mediaUpload.middleware.js";
 import { validateMediaUpload } from "./media.validator.js";
 
-const router = Router();
+export function createMediaRoutes(guard = requireAuth) {
+  const router = Router();
 
-router.get("/media/status", requireAuth, controller.getMediaStatus);
+  router.get("/media/status", guard, controller.getMediaStatus);
 
-router.post(
-  "/media/upload",
-  requireAuth,
-  uploadSingleMedia,
-  validateMediaUpload,
-  controller.uploadKycMedia,
-);
+  router.post(
+    "/media/upload",
+    guard,
+    uploadSingleMedia,
+    validateMediaUpload,
+    controller.uploadKycMedia,
+  );
 
-router.post(
-  "/media/restart",
-  requireAuth,
-  controller.restartRejectedKycController,
-);
+  router.post(
+    "/media/restart",
+    guard,
+    controller.restartRejectedKycController,
+  );
+  return router;
+}
 
-export{ router };
+const router = createMediaRoutes();
+export { router };
 export default router;

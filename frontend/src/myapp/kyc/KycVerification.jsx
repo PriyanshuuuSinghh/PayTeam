@@ -26,7 +26,6 @@ import { kycSteps as steps, initialKycForm } from "./kycConfig.js";
 // KYC Backend API Services
 import {
   getKycStatus,
-  getSubmissionStatus,
   restartRejectedKyc,
   getMediaUploadStatus,
   saveBasicDetails,
@@ -159,15 +158,15 @@ export function KycVerificationPage() {
           return;
         }
 
-        // New servers include the submission projection from the same case/step
-        // read. Only older servers lacking the field need the legacy request.
-        // Keep the status consistency check and conditional media/bank reads.
-        const submissionRead = Object.hasOwn(response.data, "submission")
-          ? Promise.resolve({ data: response.data.submission })
-          : getSubmissionStatus();
+        // Read submission and progress from the same backend snapshot.
+        const submission = response.data.submission;
+        if (!submission || String(submission.status).toLowerCase() !== state.status) {
+          throw new Error(
+            "KYC review status changed while loading. Refresh to get the latest result.",
+          );
+        }
         const loadMedia = state.view === "wizard" && state.completedSteps.includes(4);
-        const [submissionResponse, media, bank] = await Promise.all([
-          submissionRead,
+        const [media, bank] = await Promise.all([
           loadMedia
             ? getMediaUploadStatus()
                 .then((res) => {
@@ -187,13 +186,7 @@ export function KycVerificationPage() {
                 .catch(() => null)
             : Promise.resolve(null),
         ]);
-        const submission = submissionResponse?.data;
         if (cancelled) return;
-        if (!submission || String(submission.status).toLowerCase() !== state.status) {
-          throw new Error(
-            "KYC review status changed while loading. Refresh to get the latest result.",
-          );
-        }
         setRejectionReason(state.status === "rejected" ? submission.rejectionReason || null : null);
 
         if (state.view === "approved") {

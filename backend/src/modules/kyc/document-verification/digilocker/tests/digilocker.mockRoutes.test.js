@@ -10,9 +10,9 @@ process.env.IDTO_MOCK_BASE_URL = "http://127.0.0.1:3000";
 process.env.PAYTEAM_LIVE_KYC_ENABLED = "false";
 
 const { default: kycRoutes } = await import("../../../kyc.routes.js");
-const { default: aadhaarRoutes } = await import("../../aadhaar/aadhaar.routes.js");
+const { default: aadhaarRoutes, createAadhaarRoutes } = await import("../../aadhaar/aadhaar.routes.js");
 const { default: digilockerRoutes } = await import("../digilocker.routes.js");
-const { default: panRoutes } = await import("../../pan/pan.routes.js");
+const { default: panRoutes, createPanRoutes } = await import("../../pan/pan.routes.js");
 
 async function checkRoutes(router, requests) {
   const app = express();
@@ -59,4 +59,23 @@ test("Isolated document routers retain mock authorization validation and bearer 
     ["PUT", "/api/kyc/bank-details", 404],
     ["POST", "/api/kyc/media/restart", 404],
   ]);
+});
+
+// A live router receives the parent-composed authentication/consent guard.
+// Reject before validation/provider calls; each guard must run exactly once.
+test("Live document route factories execute the supplied guard once", async () => {
+  let authenticationCalls = 0;
+  let consentCalls = 0;
+  const authenticate = (_req, _res, next) => { authenticationCalls += 1; next(); };
+  const denyConsent = (_req, res) => { consentCalls += 1; res.sendStatus(403); };
+  const guard = [authenticate, denyConsent];
+  const isolated = express.Router();
+  isolated.use(createAadhaarRoutes(guard), createPanRoutes(guard));
+  await checkRoutes(isolated, [
+    ["POST", "/api/kyc/digilocker/aadhaar/initiate", 403],
+    ["GET", "/api/kyc/digilocker/aadhaar/status/", 403],
+    ["POST", "/api/kyc/pan/verify", 403],
+  ]);
+  assert.equal(authenticationCalls, 3);
+  assert.equal(consentCalls, 3);
 });
