@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { useReadApi } from "../../hooks/useReadApi.js";
 import { Link } from "react-router-dom";
 import { ArrowLeftRight, ArrowUpRight, BarChart3, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, Download, FileText, ListFilter, RefreshCw, Search, Wallet, XCircle } from "lucide-react";
 import api from "../../api/axios";
@@ -47,14 +47,7 @@ function Row({ row, includeWallet, copyReference }) {
     {includeWallet && <td className="ptg-amount" data-tone={wallet.tone}>{wallet.text}</td>}
   </tr>;
 }
-// Keep report queries scoped to this route; the application has no global provider.
-export default function CustomerReportsPage(props) {
-  const [queryClient] = useState(() => new QueryClient());
-  return <QueryClientProvider client={queryClient}>
-    <CustomerReportsContent {...props}/>
-  </QueryClientProvider>;
-}
-function CustomerReportsContent({ report = "all" }) {
+export default function CustomerReportsPage({ report = "all" }) {
   const { user,sessionTag } = useAuth();
   const current = customerReportPages.find(page=>page.key===report) || customerReportPages[0];
   const includeWallet = report === "all";
@@ -66,14 +59,16 @@ function CustomerReportsContent({ report = "all" }) {
   const [exporting,setExporting] = useState(false);
   const [notice,setNotice] = useState("");
   const exportRef = useRef(null);
-  const query = useQuery({ queryKey:["customer-reports",sessionTag,user?.id,report,applied,page,pageSize],
-    queryFn:({signal})=>readReport(report,{...applied,page,pageSize},signal), enabled:!!user?.id,
-    retry:false,refetchOnWindowFocus:false, staleTime:0,gcTime:0 });
-  const data = query.isError ? null : query.data;
+  const query = useReadApi({
+    key: ["customer-reports", sessionTag, user?.id, report, applied, page, pageSize],
+    load: ({ signal }) => readReport(report, { ...applied, page, pageSize }, signal),
+    enabled: Boolean(user?.id),
+  });
+  const data = query.failed ? null : query.data;
   const stats = data?.available ? data.stats : null;
   const rows = data?.available ? data.rows : [];
   const maxPage = Math.max(1,Math.ceil((stats?.total ?? 0)/pageSize));
-  const loading = query.isFetching;
+  const loading = query.fetching;
   const unavailable = data?.available === false;
   useEffect(()=>{ if (stats && page>maxPage) setPage(maxPage); },[stats,page,maxPage]);
   useEffect(()=>()=>{ exportRef.current?.abort(); exportRef.current=null; },[]);
@@ -84,7 +79,7 @@ function CustomerReportsContent({ report = "all" }) {
     if (!draft.from || !draft.to || draft.from>draft.to || (Date.parse(draft.to)-Date.parse(draft.from))/86400000>=366) { setNotice("Choose a valid date range of at most 366 days."); return; }
     cancelExport(); setPage(1); setShowFilters(false);
     const next={...draft,q:draft.q.trim()};
-    if (page===1 && JSON.stringify(next)===JSON.stringify(applied)) void query.refetch();
+    if (page===1 && JSON.stringify(next)===JSON.stringify(applied)) void query.refresh();
     else setApplied(next);
   }
   async function copyReference(reference) {
@@ -108,7 +103,7 @@ function CustomerReportsContent({ report = "all" }) {
   return <section className="ptr-page" aria-labelledby="ptr-title">
     <div className="ptr-page-heading">
       <header className="ptg-panel-head"><BarChart3 className="ptg-summary-icon" aria-hidden="true"/><div><h1 id="ptr-title">{current.label}</h1><p>View, filter and export your own transaction reports.</p></div></header>
-      {data && <small className="ptr-updated">Updated {new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",timeStyle:"short"}).format(query.dataUpdatedAt)} IST</small>}
+      {data && <small className="ptr-updated">Updated {new Intl.DateTimeFormat("en-IN",{timeZone:"Asia/Kolkata",timeStyle:"short"}).format(query.updatedAt)} IST</small>}
     </div>
     <div className="ptr-metrics">{metrics.map(metric=><Metric key={metric.key} metric={metric} stats={stats}/>)}</div>
     {includeWallet && <p className="ptr-coverage">Coverage: Payment Gateway and Payout records. BBPS and offline credit-card reporting are not connected yet.</p>}
@@ -124,7 +119,7 @@ function CustomerReportsContent({ report = "all" }) {
             <div className="ptr-actions">
               <span className="ptr-total" title="Sum of transaction amounts in the applied filters, including all selected statuses. Not wallet balance or settled volume.">{stats ? invoiceMoney(stats.value) : "—"}<small>Filtered value</small></span>
               <button type="button" className="ptg-pill" title="Export all matching records (up to 5,000)" onClick={exportReport} disabled={!stats?.total || exporting || loading}><Download size={16}/>{exporting ? "Exporting…" : "Export"}</button>
-              <button type="button" className="ptg-pill" disabled={loading} onClick={()=>{cancelExport();setNotice("");void query.refetch();}}><RefreshCw size={16}/> Refresh</button>
+              <button type="button" className="ptg-pill" disabled={loading} onClick={()=>{cancelExport();setNotice("");void query.refresh();}}><RefreshCw size={16}/> Refresh</button>
               <button type="button" className="ptg-pill" aria-expanded={showFilters} aria-controls="ptr-filters" onClick={()=>setShowFilters(value=>!value)}><ListFilter size={16}/> Filters</button>
             </div>
           </div>
@@ -137,7 +132,7 @@ function CustomerReportsContent({ report = "all" }) {
           {notice && <p className="ptr-notice" role="status">{notice}</p>}
           <div className="ptg-table-scroll ptr-scroll" aria-busy={loading}>
             <table><thead><tr>{["Date & Time","Service","Transaction Details","Reference Details","Amount","Status",...(includeWallet?["Wallet"]:[])].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>
-              {rows.length ? rows.map(row=><Row key={`${row.kind}:${row.id}`} row={row} includeWallet={includeWallet} copyReference={copyReference}/>) : <tr><td colSpan={includeWallet?7:6} className="ptg-table-empty"><FileText aria-hidden="true"/><strong>{loading ? "Loading transactions…" : query.isError ? "Report unavailable" : unavailable ? "Reporting source not connected" : "No transactions found"}</strong><span>{query.isError ? errorText(query.error) : unavailable ? "This service has no confirmed reporting integration yet." : loading ? "Retrieving your transaction records." : "Choose a different date range or adjust the filters."}</span></td></tr>}
+              {rows.length ? rows.map(row=><Row key={`${row.kind}:${row.id}`} row={row} includeWallet={includeWallet} copyReference={copyReference}/>) : <tr><td colSpan={includeWallet?7:6} className="ptg-table-empty"><FileText aria-hidden="true"/><strong>{loading ? "Loading transactions…" : query.failed ? "Report unavailable" : unavailable ? "Reporting source not connected" : "No transactions found"}</strong><span>{query.failed ? errorText(query.error) : unavailable ? "This service has no confirmed reporting integration yet." : loading ? "Retrieving your transaction records." : "Choose a different date range or adjust the filters."}</span></td></tr>}
             </tbody></table>
           </div>
           <footer className="ptr-pagination"><span>{stats?.total && rows.length ? `Showing ${count((page-1)*pageSize+1)}–${count((page-1)*pageSize+rows.length)} of ${count(stats.total)} records` : stats ? `0 of ${count(stats.total)} records` : "Records unavailable"}</span><div><label>Rows per page<select value={pageSize} onChange={e=>{setPageSize(Number(e.target.value));setPage(1);}}>{[10,25,50,100].map(n=><option key={n}>{n}</option>)}</select></label><button className="ptg-pill" type="button" aria-label="Previous page" disabled={loading||page<=1||!stats} onClick={()=>setPage(n=>n-1)}><ChevronLeft size={17}/></button><span>Page {page} of {stats ? maxPage : "—"}</span><button className="ptg-pill" type="button" aria-label="Next page" disabled={loading||!stats||page>=maxPage} onClick={()=>setPage(n=>n+1)}><ChevronRight size={17}/></button></div></footer>
