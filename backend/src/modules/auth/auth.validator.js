@@ -89,11 +89,19 @@ function validateLogin(req, res, next) {
   return next();
 }
 
+function normalizeRecoveryIdentifier(value) {
+  if (typeof value === "string" && isValidMobile(value)) {
+    return { identifier: normalizeMobile(value), type: "mobile" };
+  }
+  const normalized = normalizeIdentifier(value);
+  return normalized?.type === "email" ? normalized : null;
+}
+
 function validateForgotPassword(req, res, next) {
   const body = bodyObject(req);
-  const normalized = normalizeIdentifier(body.identifier);
+  const normalized = normalizeRecoveryIdentifier(body.identifier);
   if (!normalized || rejectUnknownKeys(body, ["identifier"])) {
-    return next(new ApiError(400, "A valid email address or mobile number is required", "VALIDATION_ERROR"));
+    return next(new ApiError(400, "Enter a valid email address or Indian mobile number.", "VALIDATION_ERROR"));
   }
   req.validatedBody = normalized;
   return next();
@@ -143,7 +151,7 @@ function validateChangePassword(req, res, next) {
   return next();
 }
 
-export { normalizeIdentifier, validateRegister, validateLoginOtp, validateResendLoginOtp, validateLogin, validateForgotPassword, validateResetPassword, validateChangePassword };
+export { normalizeIdentifier, normalizeRecoveryIdentifier, validateRegister, validateLoginOtp, validateResendLoginOtp, validateLogin, validateForgotPassword, validateResetPassword, validateChangePassword };
 
 export default {
   normalizeIdentifier,
