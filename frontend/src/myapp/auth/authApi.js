@@ -9,11 +9,6 @@ import api from "../../api/axios";
  * - POST /api/auth/reset-password
  */
 
-export const loginUser = async (credentials) => {
-  const response = await api.post("/auth/login", credentials);
-  return response.data;
-};
-
 export const registerCustomer = async (details) => {
   const response = await api.post("/auth/register", details);
   return response.data;
@@ -22,8 +17,8 @@ export const registerCustomer = async (details) => {
 export const getCurrentUser = async ({ restoreSession = false } = {}) =>
   (await api.get("/auth/me", { payteamRestoreSession: restoreSession })).data;
 
-export const authenticateWithMe = async ({ identifier, password }) => {
-  const response = await loginUser({ identifier: identifier.trim(), password });
+export const requestLoginOtp = async ({ identifier, password }) => {
+  const { data: response } = await api.post("/auth/login", { identifier, password });
   const challenge = response?.data;
   if (
     !response?.success ||
@@ -90,12 +85,11 @@ export const changePassword = async ({
 };
 
 export default {
-  loginUser,
   registerCustomer,
   verifyLoginOtp,
   resendLoginOtp,
   getCurrentUser,
-  authenticateWithMe,
+  requestLoginOtp,
   forgotPassword,
   resetPassword,
   changePassword,

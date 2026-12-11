@@ -2,6 +2,17 @@ import ApiError from "../../utils/ApiError.js";
 import { getAuthConfig } from "../../config/auth.js";
 import { isValidName, isValidMobile, normalizeMobile } from "../../utils/validationHelper.js";
 
+// Keep the token format consistent across request validation, rate limiting and storage.
+export const LOGIN_TOKEN_PATTERN = /^([1-9]\d{0,19})\.([A-Za-z0-9_-]{43})$/;
+
+export function isValidLoginToken(value) {
+  return typeof value === "string" && LOGIN_TOKEN_PATTERN.test(value);
+}
+
+function isValidOtp(value) {
+  return typeof value === "string" && /^\d{6}$/.test(value);
+}
+
 function normalizeIdentifier(value) {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -47,8 +58,8 @@ function validateRegister(req, res, next) {
 
 function validateLoginOtp(req, res, next) {
   const body = bodyObject(req);
-  if (typeof body.loginToken !== "string" || !/^[1-9]\d{0,19}\.[A-Za-z0-9_-]{43}$/.test(body.loginToken) ||
-      typeof body.otp !== "string" || !/^\d{6}$/.test(body.otp) || rejectUnknownKeys(body, ["loginToken", "otp"])) {
+  if (!isValidLoginToken(body.loginToken) ||
+      !isValidOtp(body.otp) || rejectUnknownKeys(body, ["loginToken", "otp"])) {
     return next(new ApiError(400, "A valid login token and 6-digit OTP are required", "VALIDATION_ERROR"));
   }
   req.validatedBody = { loginToken: body.loginToken, otp: body.otp };
@@ -57,7 +68,7 @@ function validateLoginOtp(req, res, next) {
 
 function validateResendLoginOtp(req, res, next) {
   const body = bodyObject(req);
-  if (typeof body.loginToken !== "string" || !/^[1-9]\d{0,19}\.[A-Za-z0-9_-]{43}$/.test(body.loginToken) || rejectUnknownKeys(body, ["loginToken"])) {
+  if (!isValidLoginToken(body.loginToken) || rejectUnknownKeys(body, ["loginToken"])) {
     return next(new ApiError(400, "A valid login token is required", "VALIDATION_ERROR"));
   }
   req.validatedBody = { loginToken: body.loginToken };
@@ -95,7 +106,7 @@ function validateResetPassword(req, res, next) {
   if (typeof body.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.token)) {
     errors.push("A valid password reset token is required");
   }
-  if (typeof body.otp !== "string" || !/^\d{6}$/.test(body.otp)) {
+  if (!isValidOtp(body.otp)) {
     errors.push("A valid 6-digit OTP is required");
   }
   if (typeof body.password !== "string" || body.password.length < config.passwordMinLength) {

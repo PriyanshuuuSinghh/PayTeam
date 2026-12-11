@@ -38,45 +38,15 @@ async function updatePasswordHash(connection, userId, passwordHash) {
 
 async function findUserByIdentifier(identifier, type) {
   const column = type === "email" ? "email" : "mobile";
-
   const [rows] = await pool.execute(
-    `SELECT
-       ${SAFE_USER_FIELDS},
-       u.password_hash, u.token_version, u.email_verified_at, u.mobile_verified_at,
-       k.id AS kyc_case_id,
-       k.status AS kyc_status,
-       k.steps_completed AS kyc_steps_completed,
-       k.business_type AS kyc_business_type
-     FROM users u
-     JOIN roles r ON r.id = u.role_id
-     LEFT JOIN companies c ON c.id = u.company_id
-     LEFT JOIN kyc_cases k ON k.user_id = u.id
-     WHERE u.${column} = ?
-     LIMIT 1`,
+    `SELECT u.id, u.email, u.mobile, u.password_hash, u.role_id,
+            u.status, u.token_version, u.email_verified_at, u.mobile_verified_at
+       FROM users u
+      WHERE u.${column} = ?
+      LIMIT 1`,
     [identifier],
   );
-
-  const row = rows[0];
-  if (!row) return null;
-
-  const {
-    kyc_case_id,
-    kyc_status,
-    kyc_steps_completed,
-    kyc_business_type,
-    ...user
-  } = row;
-
-  return {
-    ...user,
-    kyc: kyc_case_id
-      ? {
-          status: kyc_status,
-          steps_completed: kyc_steps_completed,
-          business_type: kyc_business_type,
-        }
-      : null,
-  };
+  return rows[0] || null;
 }
 
 async function findLoginAccountById(userId) {
@@ -137,7 +107,19 @@ async function registerCustomer({ name, email, mobile, passwordHash }) {
   }
 }
 
-async function findActiveUserById(userId, version) {
+async function findActiveUserById(userId, version, { includeProfile = true } = {}) {
+  if (!includeProfile) {
+    const [rows] = await pool.execute(
+      `SELECT u.id, u.role_id, u.status
+         FROM users u
+         JOIN roles r ON r.id = u.role_id
+        WHERE u.id = ? AND u.status = 'active' AND u.token_version = ?
+        LIMIT 1`,
+      [userId, version],
+    );
+    return rows[0] || null;
+  }
+
   const [rows] = await pool.execute(
     `SELECT
        ${SAFE_USER_FIELDS},

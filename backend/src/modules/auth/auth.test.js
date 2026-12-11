@@ -205,7 +205,7 @@ test("auth configuration rejects missing or weak JWT secrets", () => {
   assert.equal(getAuthConfig().bcryptSaltRounds, 12);
 });
 
-test("auth SQL targets original schema columns and parameterizes identifiers", async () => {
+test("login SQL selects only authentication fields and parameterizes identifiers", async () => {
   const originalExecute = pool.execute;
   let sql;
   let values;
@@ -219,9 +219,11 @@ test("auth SQL targets original schema columns and parameterizes identifiers", a
   try {
     await authModel.findUserByIdentifier("user@example.com", "email");
 
-    assert.match(sql, /u\.name AS name/);
-    assert.match(sql, /u\.parent_id AS parent_id/);
-    assert.match(sql, /c\.name AS company_name/);
+    for (const field of ["id", "email", "mobile", "password_hash", "role_id",
+      "status", "token_version", "email_verified_at", "mobile_verified_at"]) {
+      assert.ok(sql.includes("u." + field), field);
+    }
+    assert.doesNotMatch(sql, /\bJOIN\b|kyc_cases|company_name|parent_id/i);
 
     assert.match(sql, /WHERE u\.email = \?/);
     assert.deepEqual(values, ["user@example.com"]);
@@ -272,6 +274,73 @@ test("database config requires explicit connection values and rejects invalid po
     /DB_PORT must be a valid TCP port/,
   );
   process.env.DB_PORT = previous;
+});
+
+test("browser OTP uses a lightweight active-account read", async (t) => {
+  const delivery = mockLoginOtp(t);
+  const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
+  t.mock.method(authModel, "findUserByIdentifier", async () => account);
+  t.mock.method(authModel, "findLoginAccountById", async () => account);
+  const read = t.mock.method(authModel, "findActiveUserById", async (id, version, options) => {
+    assert.equal(id, account.id);
+    assert.equal(version, account.token_version);
+    assert.deepEqual(options, { includeProfile: false });
+    return { id, role_id: account.role_id, status: account.status };
+  });
+  const challenge = await authService.login({
+    identifier: account.email, type: "email", password: "correct-password",
+  });
+  const session = await authService.verifyLoginOtp(
+    { loginToken: challenge.loginToken, otp: delivery.otp },
+    { browser: true },
+  );
+  assert.deepEqual(session, { subject: account.id, version: account.token_version });
+  assert.equal(read.mock.callCount(), 1);
+});
+
+test("lightweight account SQL keeps role, active status and credential-version checks", async (t) => {
+  const row = { id: "42", role_id: 1, status: "active" };
+  t.mock.method(pool, "execute", async (sql, params) => {
+    assert.match(sql, /SELECT u\.id, u\.role_id, u\.status/);
+    assert.match(sql, /JOIN roles r ON r\.id = u\.role_id/);
+    assert.match(sql, /u\.status = 'active' AND u\.token_version = \?/);
+    assert.doesNotMatch(sql, /kyc_cases|kyc_steps|companies|password_hash/);
+    assert.deepEqual(params, ["42", 0]);
+    return [[row]];
+  });
+  assert.deepEqual(
+    await authModel.findActiveUserById("42", 0, { includeProfile: false }),
+    row,
+  );
+});
+
+test("superseded login challenge returns invalid OTP rather than storage failure", async (t) => {
+  mockLoginOtp(t);
+  const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
+  t.mock.method(authModel, "findUserByIdentifier", async () => account);
+  t.mock.method(authModel.getLoginOtpStore(), "confirmDelivery", async () => false);
+  await assert.rejects(
+    authService.login({ identifier: account.email, type: "email", password: "correct-password" }),
+    { statusCode: 401, code: "INVALID_LOGIN_OTP" },
+  );
+});
+
+test("equivalent Indian mobile identifiers share one rate-limit bucket", async () => {
+  const hashes = [];
+  const limiter = createRateLimiter({
+    incrementCounter: async (hash) => {
+      hashes.push(hash);
+      return 1;
+    },
+  })("login");
+  for (const identifier of ["9876543210", "09876543210", "919876543210", "+919876543210"]) {
+    await limiter({ ip: "127.0.0.1", body: { identifier } }, { set() {} }, (error) => {
+      assert.equal(error, undefined);
+    });
+  }
+  assert.equal(hashes.length, 8);
+  assert.equal(new Set(hashes).size, 2);
+  assert.equal(new Set(hashes.filter((_, index) => index % 2 === 1)).size, 1);
 });
 
 test("both roles require OTP before a JWT is issued; admins retain mobile login", async (t) => {

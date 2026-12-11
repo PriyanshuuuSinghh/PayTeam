@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import authModel from "../modules/auth/auth.model.js";
 import { getAuthConfig } from "../config/auth.js";
-import { normalizeIdentifier } from "../modules/auth/auth.validator.js";
+import { normalizeIdentifier, isValidLoginToken } from "../modules/auth/auth.validator.js";
+import { normalizeMobile } from "../utils/validationHelper.js";
 import ApiError from "../utils/ApiError.js";
 
 function sqlDate(date) {
@@ -25,7 +26,7 @@ function createRateLimiter({ incrementCounter = authModel.incrementRateLimitCoun
         buckets.push({ kind: "user", value: req.user.id, maximum: policy.identifier });
       } else if (scope === "loginOtp" || scope === "loginOtpResend") {
         const token = req.body?.loginToken;
-        if (typeof token === "string" && /^[1-9]\d{0,19}\.[A-Za-z0-9_-]{43}$/.test(token)) {
+        if (isValidLoginToken(token)) {
           buckets.push({ kind: "token", value: token, maximum: policy.identifier });
         }
       } else if (scope === "resetPassword") {
@@ -35,7 +36,12 @@ function createRateLimiter({ incrementCounter = authModel.incrementRateLimitCoun
         }
       } else {
         const normalized = normalizeIdentifier(req.body?.identifier ?? req.body?.email);
-        if (normalized) buckets.push({ kind: "identifier", value: normalized.identifier, maximum: policy.identifier });
+        if (normalized) {
+          const value = normalized.type === "mobile"
+            ? normalizeMobile(normalized.identifier)
+            : normalized.identifier;
+          buckets.push({ kind: "identifier", value, maximum: policy.identifier });
+        }
       }
 
       const key = crypto.createHmac("sha256", config.secret).update("aquapay-auth-rate-limits").digest();
