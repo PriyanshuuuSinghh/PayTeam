@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import authModel from "../modules/auth/auth.model.js";
 import { getAuthConfig } from "../config/auth.js";
-import { normalizeIdentifier, isValidLoginToken } from "../modules/auth/auth.validator.js";
+import { normalizeIdentifier, normalizeRecoveryIdentifier, isValidLoginToken } from "../modules/auth/auth.validator.js";
 import { normalizeMobile } from "../utils/validationHelper.js";
 import ApiError from "../utils/ApiError.js";
 
@@ -35,7 +35,9 @@ function createRateLimiter({ incrementCounter = authModel.incrementRateLimitCoun
           buckets.push({ kind: "token", value: token, maximum: policy.identifier });
         }
       } else {
-        const normalized = normalizeIdentifier(req.body?.identifier ?? req.body?.email);
+        const normalized = scope === "forgotPassword"
+          ? normalizeRecoveryIdentifier(req.body?.identifier)
+          : normalizeIdentifier(req.body?.identifier ?? req.body?.email);
         if (normalized) {
           const value = normalized.type === "mobile"
             ? normalizeMobile(normalized.identifier)

@@ -6,7 +6,11 @@
   --pt-blue: #0757c8;
   --pt-line: rgba(255, 255, 255, 0.9);
   --pt-glass:
-    radial-gradient(ellipse at 3% 0%, rgba(255, 255, 255, 0.62), transparent 55%),
+    radial-gradient(
+      ellipse at 3% 0%,
+      rgba(255, 255, 255, 0.62),
+      transparent 55%
+    ),
     linear-gradient(
       135deg,
       rgba(234, 242, 255, 0.54),
@@ -531,7 +535,12 @@
   position: absolute;
   inset: -20% -6%;
   z-index: -1;
-  background: linear-gradient(145deg, transparent 68%, #a3eeff48 75%, transparent 78%);
+  background: linear-gradient(
+    145deg,
+    transparent 68%,
+    #a3eeff48 75%,
+    transparent 78%
+  );
   pointer-events: none;
 }
 .pt-primary::after {
@@ -539,7 +548,12 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(110deg, transparent 28%, #fff4 48%, transparent 64%);
+  background: linear-gradient(
+    110deg,
+    transparent 28%,
+    #fff4 48%,
+    transparent 64%
+  );
   transform: translateX(-130%);
   transition: transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -1416,10 +1430,16 @@ body:has(.pt-auth),
   --pt-glass:
     radial-gradient(ellipse at 3% 0%, #bedaff20, transparent 55%),
     linear-gradient(135deg, #354d70c9, #283e5caa 60%, #293b54de);
-  --pt-raised: linear-gradient(148deg, #4b678c, #334a69 48%, #304767 78%, #3b526f);
+  --pt-raised: linear-gradient(
+    148deg,
+    #4b678c,
+    #334a69 48%,
+    #304767 78%,
+    #3b526f
+  );
   --pt-shadow:
-    inset 0 1px 2px #cfdeff45, inset 0 -1px 1px #c1d8ff26, inset 0 0 13px #c1d8ff17,
-    0 12px 20px -11px #07132699, 0 3px 6px #07132644;
+    inset 0 1px 2px #cfdeff45, inset 0 -1px 1px #c1d8ff26,
+    inset 0 0 13px #c1d8ff17, 0 12px 20px -11px #07132699, 0 3px 6px #07132644;
 }
 .dark .pt-auth.pt-live-gradient-host {
   background: var(--payteam-page, #182232);
@@ -1429,7 +1449,13 @@ body:has(.pt-auth),
 }
 .dark
   :is(.pt-auth, .pt-otp-dialog)
-  :is(.pt-form-content, .pt-input-wrap, .pt-otp-cell, .pt-dialog-close, .pt-success-icon) {
+  :is(
+    .pt-form-content,
+    .pt-input-wrap,
+    .pt-otp-cell,
+    .pt-dialog-close,
+    .pt-success-icon
+  ) {
   border-color: var(--pt-line);
 }
 .dark :is(.pt-auth, .pt-otp-dialog) .pt-input-wrap {
@@ -1445,7 +1471,8 @@ body:has(.pt-auth),
 .dark :is(.pt-auth, .pt-otp-dialog) .pt-input-wrap:focus-within {
   background: var(--payteam-field, #1e293a);
   border-color: var(--payteam-focus, #9ac5ff);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--payteam-focus, #9ac5ff) 22%, transparent);
+  box-shadow: 0 0 0 3px
+    color-mix(in srgb, var(--payteam-focus, #9ac5ff) 22%, transparent);
 }
 .dark :is(.pt-auth, .pt-otp-dialog) .pt-input-wrap.pt-invalid {
   border-color: var(--payteam-error, #ffadb8);
@@ -1489,7 +1516,13 @@ body:has(.pt-auth),
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .dark
     :is(.pt-auth, .pt-otp-dialog)
-    :is(.pt-shell, .pt-form-side, .pt-form-content, .pt-benefit, .pt-input-wrap),
+    :is(
+      .pt-shell,
+      .pt-form-side,
+      .pt-form-content,
+      .pt-benefit,
+      .pt-input-wrap
+    ),
   .dark .pt-otp-dialog {
     background: var(--payteam-surface, #252f3f);
     backdrop-filter: none;

@@ -26,7 +26,7 @@ export const ForgotPasswordPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  // If token is passed via query param (e.g. from email link ?token=XYZ)
+  // Read the reset token from the recovery link.
   const tokenFromUrl = searchParams.get("token") || "";
 
   // Step 1: Request OTP/Token, Step 2: Enter OTP & New Password, Step 3: Completed
@@ -72,29 +72,27 @@ export const ForgotPasswordPage = () => {
     const cleanId = identifier.trim();
 
     if (!cleanId) {
-      toast.error("Please enter your registered email or mobile number.");
+      toast.error("Please enter your registered email address or mobile number.");
       return;
     }
 
     try {
       setIsLoading(true);
       setApiError(null);
+      setRequestMessage("");
       const res = await forgotPassword(cleanId);
 
       if (res?.data?.resetToken) {
         setResetToken(res.data.resetToken);
         setStep(2);
+        toast.success(res.message);
+      } else {
+        setRequestMessage(res.message);
       }
 
-      const message =
-        res?.message || "If recovery is available, check your registered contact for instructions.";
-      setRequestMessage(message);
-      toast.info(message);
       setResendCooldown(45);
     } catch (err) {
-      const parsed = parseApiError(err);
-      setApiError(parsed);
-      toast.error(parsed.message);
+      setApiError(parseApiError(err));
     } finally {
       setIsLoading(false);
     }
@@ -109,17 +107,16 @@ export const ForgotPasswordPage = () => {
       setApiError(null);
       const res = await forgotPassword(identifier.trim());
 
+      setOtp("");
       if (res?.data?.resetToken) {
         setResetToken(res.data.resetToken);
+        toast.success(res.message);
       } else {
         setResetToken("");
-        setOtp("");
+        setRequestMessage(res.message);
         setStep(1);
       }
 
-      toast.info(
-        res?.message || "If recovery is available, check your registered contact for instructions.",
-      );
       setResendCooldown(45);
     } catch (err) {
       const parsed = parseApiError(err);
@@ -241,10 +238,6 @@ export const ForgotPasswordPage = () => {
                   <h1 className="text-2xl sm:text-[26px] font-black italic tracking-wide text-foreground uppercase font-['Outfit',sans-serif]">
                     FORGOT PASSWORD
                   </h1>
-                  <p className="text-muted-foreground text-[13px] mt-1.5 leading-relaxed font-normal">
-                    Enter your registered email address or mobile number to request a reset link and
-                    verification code.
-                  </p>
                 </div>
 
                 <form onSubmit={handleRequestOtp} className="space-y-4">
@@ -270,9 +263,12 @@ export const ForgotPasswordPage = () => {
                       <input
                         id="forgot-identifier"
                         type="text"
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         value={identifier}
                         onChange={(e) => setIdentifier(e.target.value)}
-                        placeholder="e.g. rahul@example.com or +919876543210"
+                        placeholder="name@example.com or 9876543210"
                         className="w-full bg-muted hover:bg-accent focus:bg-card text-foreground placeholder:text-muted-foreground text-[13.5px] font-medium rounded-xl pl-10 pr-4 py-3 outline-none transition-all duration-200 border border-border focus:border-ring focus:ring-2 focus:ring-ring/30"
                         disabled={isLoading}
                         required
@@ -387,7 +383,7 @@ export const ForgotPasswordPage = () => {
                         htmlFor="reset-token"
                         className="block text-[13px] font-medium text-muted-foreground mb-1.5"
                       >
-                        Reset Token (from email/SMS)
+                        Reset Token (from your recovery message)
                       </label>
                       <input
                         id="reset-token"
