@@ -1,7 +1,6 @@
 import FormDialog from "../../../components/workspace/FormDialog";
 import React, { useEffect, useRef, useState } from "react";
-import { isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
-import { refreshAdminQueries } from "../adminQueryClient";
+import { useReadApi, refreshAdminData } from "../../../hooks/useReadApi.js";
 import { useAdminMetric } from "../hooks/useAdminMetric";
 import { useKycReviewDay } from "../hooks/useKycReviewDay";
 import KycReviewSummary from "./KycReviewSummary";
@@ -179,7 +178,6 @@ export default function AdminKycReview() {
   const step = view ? null : searchParams.get("step");
   const isCohort = Boolean(from && to);
   const userId = searchParams.get("userId");
-  const client = useQueryClient();
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
   const [selectedId, setSelectedId] = useState(null);
   const [reason, setReason] = useState("");
@@ -195,43 +193,44 @@ export default function AdminKycReview() {
   const isReviewedToday = view === "reviewed-today";
   const summary = useAdminMetric("kyc-review-summary", getKycReviewSummary, 30_000, { params: reviewDay });
 
-  const list = useQuery({
-    queryKey: ["admin-kyc", "list", view, status, from, to, step, userId, page, isReviewedToday ? reviewDay : null],
-    refetchInterval: isReviewedToday ? 30_000 : false,
-    queryFn: ({ signal }) => listAdminKycApplications({
+  const list = useReadApi({
+    key: ["admin-kyc", "list", view, status, from, to, step, userId, page, isReviewedToday ? reviewDay : null],
+    intervalMs: isReviewedToday ? 30_000 : 0,
+    load: ({ signal }) => listAdminKycApplications({
       ...(userId ? { userId } : view ? { view } : { status }),
       ...(!userId && isCohort ? { from, to, ...(step ? { step } : {}) } : {}),
       page, limit: 10,
     }, signal),
   });
-  const detail = useQuery({
-    queryKey: ["admin-kyc", "case", selectedId],
+  const detail = useReadApi({
+    key: ["admin-kyc", "case", selectedId],
     enabled: selectedId != null,
-    queryFn: ({ signal }) => getAdminKycDetails(selectedId, signal),
+    load: ({ signal }) => getAdminKycDetails(selectedId, signal),
   });
   const applications = Array.isArray(list.data?.applications) ? list.data.applications : [];
+  const listReady = list.data !== undefined && !list.failed;
   useEffect(() => {
-    if (!userId || !list.isSuccess || selectedId != null) return;
+    if (!userId || !listReady || selectedId != null) return;
     const matching = applications.find((item) => String(item.user_id) === String(userId));
     if (matching) setSelectedId(matching.case_id);
-  }, [userId, list.isSuccess, applications, selectedId]);
+  }, [userId, listReady, applications, selectedId]);
   const pagination = list.data?.pagination ?? {};
-  const loading = list.isPending;
+  const loading = list.loading;
   const listError = list.error ? errorText(list.error) : "";
   const details = [401, 403].includes(detail.error?.response?.status) ? null : detail.data;
-  const detailLoading = detail.isPending;
+  const detailLoading = detail.loading;
   const totalPages = pagination.totalPages;
   useEffect(() => {
-    if (!list.isSuccess || list.isFetching || list.isStale || !Number.isInteger(totalPages)) return;
+    if (!listReady || list.fetching || list.failed || !Number.isInteger(totalPages)) return;
     const lastPage = Math.max(1, totalPages);
     if (page <= lastPage) return;
     const next = new URLSearchParams(searchParams);
     if (lastPage === 1) next.delete("page");
     else next.set("page", String(lastPage));
     setSearchParams(next, { replace: true });
-  }, [list.isSuccess, list.isFetching, list.isStale, page, totalPages, searchParams, setSearchParams]);
+  }, [listReady, list.fetching, list.failed, page, totalPages, searchParams, setSearchParams]);
   const refresh = () => {
-    void list.refetch({ cancelRefetch: false });
+    void list.refresh();
     void summary.retry();
   };
 
@@ -295,15 +294,11 @@ export default function AdminKycReview() {
     }
   };
 
-  async function refreshDecisionData(caseId, { confirmed = false, keepDetails = false } = {}) {
-    const required = [
-      { queryKey: ["admin-kyc", "list"] },
-      { queryKey: ["admin-metric", "kyc-review-summary"] },
-      ...(!keepDetails ? [{ queryKey: ["admin-kyc", "case", caseId], exact: true, refetchType: "all" }] : []),
-    ];
-    const results = await Promise.allSettled(required.map((filters) =>
-      refreshAdminQueries(client, filters, { throwOnError: true })));
-    const failed = results.some((result) => result.status === "rejected" && !isCancelledError(result.reason));
+  async function refreshDecisionData(caseId, { confirmed = false } = {}) {
+    // Closed cases are not cached. Refresh the visible list and summary only.
+    const results = await Promise.all([list.refresh(), summary.retry()]);
+    const failed = results.some((result) => Boolean(result?.error));
+
     if (confirmed) setRefreshIssue(failed ? caseId : null);
     return !failed;
   }
@@ -319,12 +314,9 @@ export default function AdminKycReview() {
   }
 
   async function checkDecisionStatus(caseId) {
-    const filters = { queryKey: ["admin-kyc", "case", caseId], exact: true };
-    await client.cancelQueries(filters);
-    await client.invalidateQueries({ ...filters, refetchType: "none" });
-    const result = await detail.refetch({ throwOnError: false });
+    const result = await detail.refresh();
     const currentStatus = result.data?.application?.kyc_status;
-    if (result.isError || !currentStatus) {
+    if (result.error || result.aborted || !currentStatus) {
       toast.error("Could not check the application status. Check it again before submitting a decision.");
       return;
     }
@@ -333,7 +325,7 @@ export default function AdminKycReview() {
       toast.info("The application is still awaiting review. You can try again.");
     } else {
       toast.info(`The application is now ${pretty(currentStatus).toLowerCase()}.`);
-      void refreshDecisionData(caseId, { keepDetails: true });
+      void refreshDecisionData(caseId);
     }
   }
 
@@ -350,7 +342,7 @@ export default function AdminKycReview() {
   }
 
   const submitDecision = async () => {
-    if (!decision || submitting.current || !selectedId || needsStatusCheck || detail.isFetching || detail.isError) return;
+    if (!decision || submitting.current || !selectedId || needsStatusCheck || detail.fetching || detail.failed) return;
     const trimmedReason = reason.trim();
     if (decision === "reject" && (trimmedReason.length < 1 || trimmedReason.length > 500)) {
       toast.error("Please enter a rejection reason of 1–500 characters.");
@@ -384,26 +376,20 @@ export default function AdminKycReview() {
       return;
     }
 
-    const caseKey = ["admin-kyc", "case", caseId];
-    await client.cancelQueries({ queryKey: caseKey, exact: true });
-    // Reflect the confirmed outcome even if the following details GET fails.
-    client.setQueryData(caseKey, (previous) => previous?.application ? {
-      ...previous,
-      application: {
-        ...previous.application,
-        kyc_status: expectedStatus,
-        rejection_reason: expectedStatus === "rejected" ? trimmedReason : null,
-      },
-    } : previous);
+    // The server confirmed the decision. No cached case remains after closing.
     reviewTrigger.current = statusControl.current;
     closeCaseAfterDecision();
+    if (userId) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("userId");
+      setSearchParams(next, { replace: true });
+    }
     submitting.current = false;
     setBusy(false);
     window.dispatchEvent(new Event("payteam:kyc-reviewed"));
     toast.success(decision === "approve" ? "KYC application approved." : "KYC application rejected.");
     void refreshDecisionData(caseId, { confirmed: true });
-    void Promise.allSettled(["accounts", "kyc-queue", "insights"].map((name) =>
-      refreshAdminQueries(client, { queryKey: ["admin-metric", name] })));
+    refreshAdminData("metric:accounts", "metric:kyc-queue", "metric:insights");
   };
 
   const closeCaseAfterDecision = () => {
@@ -416,7 +402,7 @@ export default function AdminKycReview() {
   const application = details?.application;
   const selfiePreviewAsset = findKycSelfiePreviewAsset(details, selectedId);
   const actionable = REVIEWABLE_STATUSES.includes(application?.kyc_status);
-  const decisionDisabled = busy || needsStatusCheck || detail.isFetching || detail.isError;
+  const decisionDisabled = busy || needsStatusCheck || detail.fetching || detail.failed;
   const submissionDate = formatReviewDate(application?.submitted_at);
   const confirmationFocus = useRef(null);
   useEffect(() => {
@@ -566,10 +552,10 @@ export default function AdminKycReview() {
             </header>
 
             <div className="kyc-review-body px-4 sm:px-5">
-              {detail.isError && <div className="space-y-2 py-3 text-sm">
+              {detail.failed && <div className="space-y-2 py-3 text-sm">
                 <p role="alert">{errorText(detail.error)}</p>
-                {!needsStatusCheck && <button type="button" className={secondaryButton} disabled={detail.isFetching}
-                  onClick={() => void detail.refetch({ cancelRefetch: false })}>Retry loading details</button>}
+                {!needsStatusCheck && <button type="button" className={secondaryButton} disabled={detail.fetching}
+                  onClick={() => void detail.refresh()}>Retry loading details</button>}
               </div>}
               {detailLoading && <div className="flex justify-center gap-2 py-10 text-xs text-slate-600"><Loader2 className="h-4 w-4 text-blue-600 motion-safe:animate-spin" /> Loading application details...</div>}
               {needsStatusCheck && (
