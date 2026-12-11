@@ -4,7 +4,7 @@ import React, { useEffect, useId, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { Wallet, Plus, ArrowDownUp, IndianRupee, Gift, ChartNoAxesColumnIncreasing, LayoutGrid, History, ArrowRight, ArrowUpRight, ShieldAlert, Clock, RefreshCw, Check, X } from "lucide-react";
-import { services } from "../../components/workspace/catalog";
+import { services } from "../../myapp/services/serviceCatalog.js";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import { resolveAddMoneyAvailability } from "../../myapp/services/add-money/addMoneyAvailability";

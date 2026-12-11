@@ -1,7 +1,7 @@
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Link, useParams, useSearchParams } from "react-router-dom";
 import { loadAdminAnalytics, loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager, loadAdminWallet } from "../myapp/admin/adminPageLoaders";
-import { adminNavigationGroups } from "../myapp/admin/adminNavigation";
+import { adminNavigationGroups } from "../menu-items/admin.js";
 import { customerReportPages } from "../myapp/reports/reportPages";
 
 // Route Guards

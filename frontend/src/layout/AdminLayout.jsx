@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Outlet } from "react-router-dom";
-import GlassWorkspace from "../components/workspace/GlassWorkspace";
+import GlassWorkspace from "./workspace/GlassWorkspace";
 import AdminPageBoundary from "../myapp/admin/AdminPageBoundary";
 import "../myapp/admin/components/adminDashboardGlass.css";
 import "../myapp/admin/components/adminDashboardPremium.css";

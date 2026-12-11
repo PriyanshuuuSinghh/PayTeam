@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useReducedMotion } from "motion/react";
 import { ArrowUpRight, ChevronLeft, ChevronRight, CircleCheck, LockKeyhole, ReceiptText } from "lucide-react";
-import { services } from "./catalog";
+import { services } from "../../myapp/services/serviceCatalog.js";
 
 import { count, metricState } from "./format";
 
