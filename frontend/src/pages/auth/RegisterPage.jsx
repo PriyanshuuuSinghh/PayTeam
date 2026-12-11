@@ -4,7 +4,13 @@ import { toast } from "sonner";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { UserRound, Mail, Smartphone, LockKeyhole, ShieldCheck } from "lucide-react";
+import {
+  UserRound,
+  Mail,
+  Smartphone,
+  LockKeyhole,
+  ShieldCheck,
+} from "lucide-react";
 import { registerCustomer } from "../../myapp/auth/authApi.js";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
@@ -29,7 +35,10 @@ const schema = z
     mobile: z
       .string()
       .trim()
-      .regex(/^(?:\+91|91|0)?[6-9]\d{9}$/, "Enter a valid Indian mobile number"),
+      .regex(
+        /^(?:\+91|91|0)?[6-9]\d{9}$/,
+        "Enter a valid Indian mobile number",
+      ),
     password: passwordSchema,
     confirmPassword: z.string(),
   })
@@ -90,7 +99,13 @@ export default function RegisterPage() {
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(schema),
-    defaultValues: { name: "", email: "", mobile: "", password: "", confirmPassword: "" },
+    defaultValues: {
+      name: "",
+      email: "",
+      mobile: "",
+      password: "",
+      confirmPassword: "",
+    },
   });
   const password = useWatch({ control, name: "password" }) || "";
   const checks = [
@@ -104,7 +119,8 @@ export default function RegisterPage() {
     setApiError(null);
     try {
       const result = await registerCustomer({ name, email, mobile, password });
-      if (!result?.success) throw new Error(result?.message || "Registration failed");
+      if (!result?.success)
+        throw new Error(result?.message || "Registration failed");
       toast.success("Account created. Sign in to continue.");
       navigate("/login", { replace: true, state: { email } });
     } catch (error) {
@@ -150,8 +166,8 @@ export default function RegisterPage() {
           {isSubmitting ? "Creating account…" : "Create account"}
         </AuthButton>
         <p className="pt-note">
-          No payment services are activated until your KYC and service eligibility checks are
-          complete.
+          No payment services are activated until your KYC and service
+          eligibility checks are complete.
         </p>
       </form>
       <p className="pt-switch">
