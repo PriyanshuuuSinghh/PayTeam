@@ -589,7 +589,7 @@ export function KycVerificationPage() {
     if (currentStep === 2) {
       if (!capabilities.aadhaar && !completedSteps.includes(2)) return;
       if (!aadhaarVerified) {
-        if (otpSent) {
+        if (["pending", "processing"].includes(sessionStatus)) {
           toast.error("Complete DigiLocker authorization and check verification status.");
         } else {
           toast.error("Complete Aadhaar verification before proceeding to Step 3.");
