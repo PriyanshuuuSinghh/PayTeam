@@ -114,20 +114,17 @@ export function KycVerificationPage() {
 
   const [formData, setFormData] = useState(() => initialKycForm(storedUser));
   const {
-    authorizationUrl,
-    otpSent,
     sessionStatus,
     aadhaarErrorMessage,
     isInitiatingDigilocker,
     isCheckingAadhaarStatus,
     aadhaarVerified,
     aadhaarVerifiedData,
-    handleTriggerOtp,
+    startAadhaarVerification,
     handleCheckAadhaarStatus,
     restoreVerifiedAadhaar,
   } = useAadhaarVerification({
     capabilities,
-    currentStep,
     setFormData,
     setCompletedSteps,
     updateUser,
@@ -981,10 +978,8 @@ export function KycVerificationPage() {
                   onChange={handleChange}
                   enabled={capabilities.aadhaar === true}
                   disclosure={capabilities.disclosures?.aadhaar}
-                  authorizationUrl={authorizationUrl}
-                  onTriggerOtp={handleTriggerOtp}
+                  onStartVerification={startAadhaarVerification}
                   isInitiating={isInitiatingDigilocker}
-                  digilockerSessionActive={otpSent}
                   onCheckStatus={() => handleCheckAadhaarStatus()}
                   isCheckingStatus={isCheckingAadhaarStatus}
                   aadhaarVerified={aadhaarVerified}

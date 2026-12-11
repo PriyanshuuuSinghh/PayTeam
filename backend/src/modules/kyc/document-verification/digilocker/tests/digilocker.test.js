@@ -9,7 +9,8 @@ import { createDigilockerService, diagnoseReferenceResponse, validReferenceRespo
 import { createDigilockerModel } from "../digilocker.model.js";
 import { createDigilockerStateStore } from "../digilockerStateStore.js";
 import { validateCallbackQuery } from "../digilocker.validator.js";
-import { createAadhaarService } from "../../aadhaar/aadhaar.service.js";
+import { createAadhaarService, retrieveAadhaarDocument } from "../../aadhaar/aadhaar.service.js";
+import { getKycReturnUrl, callbackError } from "../digilocker.controller.js";
 import { validateAadhaarXml } from "../../aadhaar/aadhaar.validator.js";
 
 const STATE = "s".repeat(43);
@@ -581,13 +582,13 @@ test("development get_reference failure log includes only allowlisted validation
   assert.equal(logs.length, 0);
 });
 
-test("Aadhaar callback stops when user_details explicitly reports failure", async () => {
+test("Aadhaar callback skips user_details and stops if XML retrieval fails", async () => {
   const calls = [];
   const provider = {
     mode: "idto",
     async getReference() { calls.push("get_reference"); return { reference_key: "synthetic-reference" }; },
-    async getUserDetails() { calls.push("user_details"); return { status: "error" }; },
-    async fetchAadhaar() { calls.push("fetch_aadhaar"); return "<Certificate/>"; },
+    async getUserDetails() { assert.fail("Aadhaar must not call user_details"); },
+    async fetchAadhaar() { calls.push("fetch_aadhaar"); throw new Error("IDTO_OPERATION_FAILED"); },
   };
   const stateStore = {
     async consumeAuthorizationState() {
@@ -611,7 +612,7 @@ test("Aadhaar callback stops when user_details explicitly reports failure", asyn
     service.completeCallback({ code: "authorization-code", code_verifier: VERIFIER, state: STATE }),
     { code: "IDTO_OPERATION_FAILED" },
   );
-  assert.deepEqual(calls, ["get_reference", "user_details", "failed"]);
+  assert.deepEqual(calls, ["get_reference", "fetch_aadhaar", "failed"]);
 });
 
 test("provider failures at initiation and each callback operation persist a safe terminal failure", async (t) => {
@@ -653,7 +654,7 @@ test("provider failures at initiation and each callback operation persist a safe
     assert.deepEqual(calls, ["discard-state", "IDTO_TIMEOUT"]);
   });
 
-  for (const failedOperation of ["get_reference", "user_details", "fetch_aadhaar"]) {
+  for (const failedOperation of ["get_reference", "fetch_aadhaar"]) {
     await t.test(`${failedOperation} failure`, async () => {
       const calls = [];
       const provider = {
@@ -663,11 +664,7 @@ test("provider failures at initiation and each callback operation persist a safe
           if (failedOperation === "get_reference") throw failure;
           return { status: "success", reference_key: "synthetic-reference" };
         },
-        async getUserDetails(body) {
-          calls.push(["user_details", body]);
-          if (failedOperation === "user_details") throw failure;
-          return { status: "success" };
-        },
+        async getUserDetails() { assert.fail("Aadhaar must not call user_details"); },
         async fetchAadhaar(body) {
           calls.push(["fetch_aadhaar", body]);
           if (failedOperation === "fetch_aadhaar") throw failure;
@@ -684,11 +681,7 @@ test("provider failures at initiation and each callback operation persist a safe
       const service = createDigilockerService({ provider, stateStore, model, env: { APP_ENV: "test" } });
       service.registerVerificationHandler("aadhaar", {
         documentCode: "ADHAR", issuerId: "in.gov.uidai", consentPurpose: "test", stepNumber: 2,
-        async retrieveDocument({ provider: idto, referenceKey }) {
-          const details = await idto.getUserDetails({ reference_key: referenceKey });
-          assert.equal(details.status, "success");
-          return idto.fetchAadhaar({ reference_key: referenceKey });
-        },
+        retrieveDocument: retrieveAadhaarDocument,
         async verifyAndPersist() { assert.fail("failed provider operation must not reach validation/persistence"); },
       });
       await assert.rejects(
@@ -856,12 +849,12 @@ test("PayTeam baseline persists DigiLocker session ownership, expiry, state and 
   );
 });
 
-test("Aadhaar shared callback gets reference, user details, then fetches raw XML before persistence", async () => {
+test("Aadhaar callback exchanges reference and directly fetches XML before persistence", async () => {
   const calls = [];
   const provider = {
     mode: "idto",
     async getReference(body) { calls.push(["get_reference", body]); return { status: "success", reference_key: "synthetic-reference" }; },
-    async getUserDetails(body) { calls.push(["user_details", body]); return { schema: "provider-defined" }; },
+    async getUserDetails() { assert.fail("Aadhaar must not call user_details"); },
     async fetchAadhaar(body) { calls.push(["fetch_aadhaar", body]); return "<synthetic-xml/>"; },
   };
   const store = { async consumeAuthorizationState() {
@@ -885,12 +878,7 @@ test("Aadhaar shared callback gets reference, user details, then fetches raw XML
   const service = createDigilockerService({ provider, stateStore: store, model, env: { APP_ENV: "test" } });
   service.registerVerificationHandler("aadhaar", {
     documentCode: "ADHAR", issuerId: "in.gov.uidai", consentPurpose: "test consent", stepNumber: 2,
-    async retrieveDocument({ provider: p, referenceKey, reportProviderStage }) {
-      reportProviderStage("provider_user_details", "user_details");
-      await p.getUserDetails({ reference_key: referenceKey });
-      reportProviderStage("provider_fetch_aadhaar", "fetch_aadhaar");
-      return p.fetchAadhaar({ reference_key: referenceKey });
-    },
+    retrieveDocument: retrieveAadhaarDocument,
     async verifyAndPersist({ xml }) {
       assert.equal(xml, "<synthetic-xml/>");
       calls.push(["validate_and_persist"]);
@@ -902,7 +890,7 @@ test("Aadhaar shared callback gets reference, user details, then fetches raw XML
   });
 
   const result = await service.completeCallback({ code: "authorization-code", code_verifier: VERIFIER, state: STATE });
-  assert.deepEqual(calls.map(([name]) => name), ["consume_state", "get_reference", "persist_reference_key", "user_details", "fetch_aadhaar", "validate_and_persist"]);
+  assert.deepEqual(calls.map(([name]) => name), ["consume_state", "get_reference", "persist_reference_key", "fetch_aadhaar", "validate_and_persist"]);
   assert.deepEqual(calls.find(([name]) => name === "get_reference")[1], {
     code: "authorization-code", code_verifier: VERIFIER,
   });
@@ -917,10 +905,7 @@ test("development callback logs bounded Aadhaar XML diagnostics and never logs d
   const provider = {
     mode: "idto",
     async getReference() { return { status: "success", reference_key: "synthetic-reference" }; },
-    async getUserDetails(_body, options) {
-      options?.onResponseMeta?.({ httpStatus: 200, contentType: "application/json", responseFormat: "json" });
-      return { status: "success" };
-    },
+    async getUserDetails() { assert.fail("Aadhaar must not call user_details"); },
     async fetchAadhaar(_body, options) {
       options?.onResponseMeta?.({
         httpStatus: 200,
@@ -1023,7 +1008,7 @@ test("masked Limited KYC UID completes through Aadhaar service and persists only
     provider: {
       mode: "idto",
       async getReference() { return { status: "success", reference_key: "synthetic-reference" }; },
-      async getUserDetails() { return { status: "success" }; },
+      async getUserDetails() { assert.fail("Aadhaar must not call user_details"); },
       async fetchAadhaar() { return MASKED_UID_XML; },
     },
     stateStore: {
@@ -1180,4 +1165,17 @@ test("identity persistence failure rolls back verification and KYC progress tran
   assert.deepEqual(calls, ["begin", "rollback", "release"]);
   assert.equal(calls.includes("commit"), false);
   assert.equal(calls.includes("progress-update"), false);
+});
+
+
+test("DigiLocker return is fixed to the allowlisted frontend KYC page", () => {
+  const dev = { APP_ENV: "development", CORS_ORIGINS: "http://localhost:5173" };
+  assert.equal(getKycReturnUrl(dev), "http://localhost:5173/kyc");
+  assert.equal(getKycReturnUrl(dev, true), "http://localhost:5173/kyc?aadhaar=failed");
+  const prod = { APP_ENV: "production", CORS_ORIGINS: "https://payteam.example" };
+  assert.equal(getKycReturnUrl(prod), "https://payteam.example/kyc");
+  assert.throws(() => getKycReturnUrl({ ...prod, DIGILOCKER_RETURN_ORIGIN: "https://evil.example" }), { code: "SERVICE_UNAVAILABLE" });
+  assert.throws(() => getKycReturnUrl({ ...prod, CORS_ORIGINS: "https://payteam.example,https://other.example" }), { code: "SERVICE_UNAVAILABLE" });
+  assert.throws(() => getKycReturnUrl({ ...dev, APP_ENV: "production" }), { code: "SERVICE_UNAVAILABLE" });
+  assert.throws(() => getKycReturnUrl({ ...dev, CORS_ORIGINS: "http://localhost:5173/path" }), { code: "SERVICE_UNAVAILABLE" });
 });

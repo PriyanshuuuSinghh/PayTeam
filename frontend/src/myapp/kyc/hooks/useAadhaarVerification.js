@@ -1,50 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { parseApiError } from "../../../utils/errorHandler";
-import { createAadhaarPollingPolicy } from "../utils/aadhaarPolling";
 import {
   getKycStatus,
   initiateAadhaarVerification,
   getAadhaarVerificationStatus,
 } from "../kycApi.js";
 
-// Owns the DigiLocker popup, provider session, and bounded status checking.
-// The server, not the popup, confirms identity verification.
+// A redirect is not proof of verification. Only authenticated backend reads can confirm it.
 export function useAadhaarVerification({
   capabilities,
-  currentStep,
   setFormData,
   setCompletedSteps,
   updateUser,
 }) {
-  const [authorizationUrl, setAuthorizationUrl] = useState("");
-
-  const pollIntervalRef = useRef(null);
-  const aadhaarPopupRef = useRef(null);
-  const aadhaarRequestRef = useRef(null);
-  const aadhaarStartRef = useRef(null);
-  const aadhaarFlowRef = useRef(0);
-  const [aadhaarPollingPolicy] = useState(createAadhaarPollingPolicy);
-
-  const closeAadhaarPopup = useCallback(() => {
-    const popup = aadhaarPopupRef.current;
-    aadhaarPopupRef.current = null;
-    try {
-      if (popup && !popup.closed) popup.close();
-    } catch {
-      /* Cross-origin window may be detached. */
-    }
-  }, []);
-
-  // Step 2 (Aadhaar / DigiLocker) states
-  const [digilockerSessionId, setDigilockerSessionId] = useState(null);
-  const [otpSent, setOtpSent] = useState(false);
-  const [sessionStatus, setSessionStatus] = useState("idle"); // "idle" | "pending" | "processing" | "verified" | "failed" | "expired"
-  const [aadhaarErrorMessage, setAadhaarErrorMessage] = useState("");
+  const requestRef = useRef(null);
+  const [sessionStatus, setSessionStatus] = useState("idle");
+  const [aadhaarErrorMessage, setAadhaarErrorMessage] = useState(() =>
+    new URLSearchParams(window.location.search).get("aadhaar") === "failed"
+      ? "DigiLocker verification could not be completed. Check the status or restart verification."
+      : "",
+  );
   const [isInitiatingDigilocker, setIsInitiatingDigilocker] = useState(false);
   const [isCheckingAadhaarStatus, setIsCheckingAadhaarStatus] = useState(false);
   const [aadhaarVerified, setAadhaarVerified] = useState(false);
   const [aadhaarVerifiedData, setAadhaarVerifiedData] = useState({});
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("aadhaar")) {
+      url.searchParams.delete("aadhaar");
+      window.history.replaceState(window.history.state, "", url.href);
+    }
+    return () => { requestRef.current = null; };
+  }, []);
 
   // Synchronize real legal name fetched from UIDAI Aadhaar across entire app state
   const syncAadhaarVerifiedName = useCallback(
@@ -102,327 +91,112 @@ export function useAadhaarVerification({
     [setFormData, updateUser],
   );
 
-  // Polling cleanup helper
-  const stopAadhaarPolling = useCallback(() => {
-    if (pollIntervalRef.current) {
-      clearInterval(pollIntervalRef.current);
-      pollIntervalRef.current = null;
-    }
-  }, []);
-
-  // One status request at a time, shared by automatic polling and manual refresh.
-  // Never infer verification from a popup closing or a browser message.
-  const confirmAadhaar = useCallback(
-    async (data, flow) => {
-      if (flow !== aadhaarFlowRef.current) return;
-      stopAadhaarPolling();
-      closeAadhaarPopup();
-      setAuthorizationUrl("");
-      setSessionStatus("verified");
-      setAadhaarErrorMessage("");
-      await syncAadhaarVerifiedName(
-        data?.verifiedName,
-        data?.maskedIdentifier,
-        () => flow === aadhaarFlowRef.current,
-      );
-      if (flow !== aadhaarFlowRef.current) return;
-      setAadhaarVerified(true);
-      setCompletedSteps((prev) => Array.from(new Set([...prev, 2])));
-      toast.success("Aadhaar verification completed. Continue to PAN when ready.");
-    },
-    [stopAadhaarPolling, closeAadhaarPopup, syncAadhaarVerifiedName, setCompletedSteps],
-  );
-
-  const handleCheckAadhaarStatus = useCallback(
-    async (quiet = false) => {
-      if (
-        !capabilities.aadhaar ||
-        aadhaarRequestRef.current ||
-        aadhaarStartRef.current ||
-        aadhaarVerified ||
-        sessionStatus === "verified"
-      )
-        return;
-      if (quiet) {
-        const decision = aadhaarPollingPolicy.check();
-        if (decision === "timeout") {
-          setAadhaarErrorMessage(
-            "Automatic status checking has paused. Finish DigiLocker and click Check verification status to resume.",
-          );
-        }
-        if (decision !== "ready") return;
-      }
-      const flow = aadhaarFlowRef.current;
-      const request = {};
-      aadhaarRequestRef.current = request;
-      if (!quiet) setIsCheckingAadhaarStatus(true);
-      try {
-        const data = (await getAadhaarVerificationStatus(digilockerSessionId || undefined))?.data;
-        if (flow !== aadhaarFlowRef.current) return;
-        const status = String(data?.status || "").toUpperCase();
-        if (!["VERIFIED", "FAILED", "EXPIRED", "PENDING", "PROCESSING"].includes(status)) {
-          throw new Error("Unexpected verification status response");
-        }
-        if (aadhaarPollingPolicy.success(!quiet)) setAadhaarErrorMessage("");
-        if (status === "VERIFIED") {
-          await confirmAadhaar(data, flow);
-        } else if (status === "FAILED" || status === "EXPIRED" || data?.stage === "expired") {
-          stopAadhaarPolling();
-          closeAadhaarPopup();
-          setAuthorizationUrl("");
-          setOtpSent(false);
-          const expired = status === "EXPIRED" || data?.stage === "expired";
-          setSessionStatus(expired ? "expired" : "failed");
-          setAadhaarErrorMessage(
-            expired
-              ? "DigiLocker session expired. Restart verification."
-              : "DigiLocker verification failed. Restart verification.",
-          );
-        } else if (["PENDING", "PROCESSING"].includes(status)) {
-          setSessionStatus(status.toLowerCase());
-          if (!quiet) toast.info("Verification is still in progress.");
-        } else if (!quiet) {
-          toast.info("Verification has not yet been confirmed. Please try again.");
-        }
-      } catch (error) {
-        if (flow === aadhaarFlowRef.current) {
-          const paused = aadhaarPollingPolicy.failure();
-          setAadhaarErrorMessage(
-            paused
-              ? "Status checking is temporarily unavailable. Automatic checks are paused. Click Check verification status to retry."
-              : "Unable to check verification status right now. PayTeam will retry shortly.",
-          );
-          if (!quiet)
-            toast.error(parseApiError(error).message || "Failed to check Aadhaar status.");
-        }
-      } finally {
-        if (aadhaarRequestRef.current === request) {
-          aadhaarRequestRef.current = null;
-          if (flow === aadhaarFlowRef.current) setIsCheckingAadhaarStatus(false);
-        }
-      }
-    },
-    [
-      digilockerSessionId,
-      capabilities.aadhaar,
-      aadhaarVerified,
-      sessionStatus,
-      confirmAadhaar,
-      stopAadhaarPolling,
-      closeAadhaarPopup,
-      aadhaarPollingPolicy,
-    ],
-  );
-
-  useEffect(
-    () => () => {
-      aadhaarFlowRef.current += 1;
-      aadhaarRequestRef.current = null;
-      aadhaarStartRef.current = null;
-      stopAadhaarPolling();
-      closeAadhaarPopup();
-    },
-    [stopAadhaarPolling, closeAadhaarPopup],
-  );
-
-  // Poll only during Step 2, with a bounded retry policy. The server owns session expiry.
-  useEffect(() => {
-    if (
-      !capabilities.aadhaar ||
-      currentStep !== 2 ||
-      !digilockerSessionId ||
-      !["pending", "processing"].includes(sessionStatus)
-    )
-      return;
-    const tick = () => {
-      if (!document.hidden && navigator.onLine !== false) {
-        void handleCheckAadhaarStatus(true);
-      }
-    };
-    pollIntervalRef.current = setInterval(tick, 3500);
-    const onVisible = () => {
-      if (!document.hidden) tick();
-    };
-    window.addEventListener("focus", tick);
-    document.addEventListener("visibilitychange", onVisible);
-    tick();
-    return () => {
-      stopAadhaarPolling();
-      window.removeEventListener("focus", tick);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [
-    capabilities.aadhaar,
-    currentStep,
-    digilockerSessionId,
-    sessionStatus,
-    handleCheckAadhaarStatus,
-    stopAadhaarPolling,
-  ]);
-
-  // Step 2: Open a real browser popup during the user's click, before awaiting IDTO.
-  const handleTriggerOtp = async () => {
-    if (
-      !capabilities.aadhaar ||
-      aadhaarStartRef.current ||
-      aadhaarVerified ||
-      sessionStatus === "verified"
-    )
-      return;
-    const active =
-      ["pending", "processing"].includes(sessionStatus) && Boolean(digilockerSessionId);
-    if (active && (sessionStatus === "processing" || !authorizationUrl)) {
-      await handleCheckAadhaarStatus();
-      return;
-    }
-    // Reuse the same pending session; never initiate a second live provider request.
-    if (active) {
-      try {
-        if (aadhaarPopupRef.current && !aadhaarPopupRef.current.closed) {
-          aadhaarPopupRef.current.focus();
-          setAadhaarErrorMessage("");
-          return;
-        }
-      } catch {
-        /* A detached cross-origin window can be reopened with the same URL. */
-      }
-    }
-    let popup;
-    try {
-      const width = Math.min(580, window.screen.availWidth);
-      const height = Math.min(760, window.screen.availHeight);
-      const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
-      const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
-      popup = window.open(
-        "about:blank",
-        "_blank",
-        `popup=yes,width=${width},height=${height},left=${left},top=${top}`,
-      );
-      if (!popup || popup.closed) throw new Error("Popup blocked");
-      // Provider pages must not be able to navigate or script the PayTeam opener.
-      popup.opener = null;
-      popup.document.title = "Connecting to DigiLocker…";
-      if (popup.document.body)
-        popup.document.body.textContent = "Connecting securely to DigiLocker. Please wait…";
-      aadhaarPopupRef.current = popup;
-      try {
-        popup.focus();
-      } catch {
-        /* Browser controls focus. */
-      }
-    } catch {
-      try {
-        popup?.close();
-      } catch {
-        /* No controllable window. */
-      }
-      setAadhaarErrorMessage("Allow pop-ups for PayTeam, then click verification again.");
-      return;
-    }
-    setAadhaarErrorMessage("");
-    if (active) {
-      try {
-        popup.location.replace(authorizationUrl);
-      } catch {
-        closeAadhaarPopup();
-        setAadhaarErrorMessage("Could not open DigiLocker. Restart verification to try again.");
-      }
-      return;
-    }
-    const flow = ++aadhaarFlowRef.current;
-    aadhaarPollingPolicy.reset();
-    const request = {};
-    aadhaarStartRef.current = request;
-    aadhaarRequestRef.current = null;
-    stopAadhaarPolling();
-    setIsCheckingAadhaarStatus(false);
-    setIsInitiatingDigilocker(true);
-    setAuthorizationUrl("");
-    setDigilockerSessionId(null);
-    setOtpSent(false);
-    setSessionStatus("idle");
-    try {
-      const res = await initiateAadhaarVerification(true, capabilities.consentVersion);
-      if (flow !== aadhaarFlowRef.current) return;
-      const url = new URL(res?.data?.authorizationUrl);
-      if (
-        url.protocol !== "https:" ||
-        url.hostname !== "digilocker.idto.ai" ||
-        url.username ||
-        url.password ||
-        url.port ||
-        !res.data.sessionId
-      ) {
-        throw new Error("Unexpected DigiLocker authorization response");
-      }
-      setDigilockerSessionId(res.data.sessionId);
-      setAuthorizationUrl(url.href);
-      setOtpSent(true);
-      setSessionStatus("pending");
-      setAadhaarVerified(false);
-      try {
-        if (popup.closed) throw new Error("Popup closed");
-        popup.location.replace(url.href);
-      } catch {
-        closeAadhaarPopup();
-        setAadhaarErrorMessage(
-          "The window closed before DigiLocker opened. Restart verification to reopen this session.",
-        );
-      }
-    } catch (error) {
-      if (flow !== aadhaarFlowRef.current) return;
-      closeAadhaarPopup();
-      setSessionStatus("failed");
-      setAadhaarErrorMessage(
-        parseApiError(error).message || "Unable to start Aadhaar verification.",
-      );
-      if (error?.response?.status === 409) {
-        try {
-          const status = (await getAadhaarVerificationStatus())?.data;
-          if (flow !== aadhaarFlowRef.current) return;
-          const state = String(status?.status || "").toUpperCase();
-          if (state === "VERIFIED") {
-            await confirmAadhaar(status, flow);
-          } else if (status?.sessionId && ["PENDING", "PROCESSING"].includes(state)) {
-            setDigilockerSessionId(status.sessionId);
-            setOtpSent(true);
-            setSessionStatus(state.toLowerCase());
-            setAadhaarErrorMessage(
-              "A session from an earlier page is active. Finish it in its existing window or wait for it to expire before restarting.",
-            );
-          }
-        } catch {
-          /* Preserve the original failure and allow retry. */
-        }
-      }
-    } finally {
-      if (aadhaarStartRef.current === request) {
-        aadhaarStartRef.current = null;
-        if (flow === aadhaarFlowRef.current) setIsInitiatingDigilocker(false);
-      }
-    }
-  };
 
   const restoreVerifiedAadhaar = useCallback(
     async (data, isCurrent) => {
       if (!isCurrent()) return;
       setAadhaarVerified(true);
       setSessionStatus("verified");
+      setAadhaarErrorMessage("");
       await syncAadhaarVerifiedName(data?.verifiedName, data?.maskedIdentifier, isCurrent, false);
     },
     [syncAadhaarVerifiedName],
   );
 
+  // A manual read is also used to recover an existing session after HTTP 409.
+  const readStatus = useCallback(async (isCurrent) => {
+    const data = (await getAadhaarVerificationStatus())?.data;
+    if (!isCurrent()) return;
+    const status = String(data?.status || "").toUpperCase();
+    if (status === "VERIFIED") {
+      await syncAadhaarVerifiedName(data?.verifiedName, data?.maskedIdentifier, isCurrent);
+      if (!isCurrent()) return;
+      setAadhaarVerified(true);
+      setSessionStatus("verified");
+      setAadhaarErrorMessage("");
+      setCompletedSteps(prev => Array.from(new Set([...prev, 2])));
+      toast.success("Aadhaar verification completed. Continue to PAN when ready.");
+    } else if (status === "EXPIRED" || status === "FAILED" || data?.stage === "expired") {
+      const expired = status === "EXPIRED" || data?.stage === "expired";
+      setSessionStatus(expired ? "expired" : "failed");
+      setAadhaarErrorMessage(expired
+        ? "DigiLocker session expired. Restart verification."
+        : "DigiLocker verification failed. Restart verification.");
+    } else if (status === "PENDING" || status === "PROCESSING") {
+      setSessionStatus(status.toLowerCase());
+      setAadhaarErrorMessage("");
+      toast.info("Verification is still in progress. Check again after completing DigiLocker.");
+    } else {
+      throw new Error("Unexpected verification status response");
+    }
+  }, [syncAadhaarVerifiedName, setCompletedSteps]);
+
+  const handleCheckAadhaarStatus = useCallback(async () => {
+    if (!capabilities.aadhaar || requestRef.current || aadhaarVerified) return;
+    const request = {};
+    requestRef.current = request;
+    const isCurrent = () => requestRef.current === request;
+    setIsCheckingAadhaarStatus(true);
+    try {
+      await readStatus(isCurrent);
+    } catch (error) {
+      if (!isCurrent()) return;
+      if (error?.response?.status === 404) setSessionStatus("idle");
+      setAadhaarErrorMessage(parseApiError(error).message || "Unable to check verification status.");
+    } finally {
+      if (isCurrent()) {
+        requestRef.current = null;
+        setIsCheckingAadhaarStatus(false);
+      }
+    }
+  }, [capabilities.aadhaar, aadhaarVerified, readStatus]);
+
+  const startAadhaarVerification = async () => {
+    if (!capabilities.aadhaar || requestRef.current || aadhaarVerified) return;
+    const request = {};
+    requestRef.current = request;
+    const isCurrent = () => requestRef.current === request;
+    setIsInitiatingDigilocker(true);
+    setAadhaarErrorMessage("");
+    try {
+      const response = await initiateAadhaarVerification(true, capabilities.consentVersion);
+      if (!isCurrent()) return;
+      const url = new URL(response?.data?.authorizationUrl);
+      const live = url.protocol === "https:" && url.hostname === "digilocker.idto.ai" && !url.port;
+      const mock = import.meta.env.DEV && url.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) &&
+        url.pathname === "/api/kyc/digilocker/mock-authorize";
+      if ((!live && !mock) || url.username || url.password || !response?.data?.sessionId) {
+        throw new Error("Unexpected DigiLocker authorization response");
+      }
+      window.location.assign(url.href);
+    } catch (error) {
+      if (!isCurrent()) return;
+      setSessionStatus("failed");
+      setAadhaarErrorMessage(parseApiError(error).message || "Unable to start Aadhaar verification.");
+      if (error?.response?.status === 409) {
+        try {
+          await readStatus(isCurrent);
+        } catch {
+          // Preserve the original initiation error and allow a manual status check.
+        }
+      }
+    } finally {
+      if (isCurrent()) {
+        requestRef.current = null;
+        setIsInitiatingDigilocker(false);
+      }
+    }
+  };
+
   return {
-    authorizationUrl,
-    otpSent,
     sessionStatus,
     aadhaarErrorMessage,
     isInitiatingDigilocker,
     isCheckingAadhaarStatus,
     aadhaarVerified,
     aadhaarVerifiedData,
-    handleTriggerOtp,
+    startAadhaarVerification,
     handleCheckAadhaarStatus,
     restoreVerifiedAadhaar,
   };

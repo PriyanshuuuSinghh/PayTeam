@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import asyncHandler from "../../../../utils/asyncHandler.js";
 import ApiResponse from "../../../../utils/ApiResponse.js";
 import ApiError from "../../../../utils/ApiError.js";
@@ -8,35 +8,62 @@ import digilockerProvider from "./digilocker.provider.js";
 
 const HTML_SUCCESS_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PayTeam verification</title><main><h1>Verification completed</h1><p>Return to your PayTeam application and check the verification status. You may close this tab.</p></main></html>`;
 
-// The provider can sever the opener reference via cross-origin isolation.
-// Close the script-opened window only after the server has committed verification.
-const CLOSE_SCRIPT = "window.close();";
-const CLOSE_SCRIPT_HASH = createHash("sha256").update(CLOSE_SCRIPT).digest("base64");
-const AADHAAR_POPUP_SUCCESS_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PayTeam verification</title><main><h1>Verification completed</h1><p>You may close this window and return to PayTeam. Your verification status will update automatically.</p></main><script>${CLOSE_SCRIPT}</script></html>`;
+// Only a server-configured, allowlisted frontend origin may receive the browser.
+function getKycReturnUrl(env = process.env, failed = false) {
+  const development = env.APP_ENV === "development";
+  const allowed = (env.CORS_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean);
+  if (!allowed.length && development) allowed.push("http://localhost:5173");
+  const origin = env.DIGILOCKER_RETURN_ORIGIN?.trim() || (allowed.length === 1 ? allowed[0] : "");
+  try {
+    const url = new URL(origin);
+    const local = development && url.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    if (!allowed.includes(origin) || origin !== url.origin ||
+        url.username || url.password || (url.protocol !== "https:" && !local)) {
+      throw new Error("Invalid frontend origin");
+    }
+    const target = new URL("/kyc", url.origin);
+    if (failed) target.searchParams.set("aadhaar", "failed");
+    return target.href;
+  } catch {
+    throw new ApiError(503, "DigiLocker return URL is not configured", [], "SERVICE_UNAVAILABLE");
+  }
+}
+
+function isBrowserCallback(req) {
+  return Boolean(req.headers.accept?.includes("text/html"));
+}
 
 const callback = asyncHandler(async (req, res) => {
   const correlationId = randomUUID();
   res.set("X-Correlation-ID", correlationId);
   res.set("Cache-Control", "no-store");
   res.set("Referrer-Policy", "no-referrer");
-  const isHtml = req.headers.accept?.includes("text/html");
-
-  try {
-    const data = await digilockerService.completeCallback(req.validatedCallback, { correlationId });
-    if (isHtml && data.verificationType === "aadhaar" && data.verificationStatus === "verified") {
-      // Allow only this exact static script on the success response; keep all other routes under Helmet.
-      res.set("Content-Security-Policy", `default-src 'none'; script-src 'sha256-${CLOSE_SCRIPT_HASH}'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`);
-      return res.status(httpStatus.OK).send(AADHAAR_POPUP_SUCCESS_PAGE);
-    }
-    if (isHtml) return res.status(httpStatus.OK).send(HTML_SUCCESS_PAGE);
-    return res.status(httpStatus.OK).json(
-      new ApiResponse(httpStatus.OK, { verificationType: data.verificationType, verificationStatus: data.verificationStatus, stepNumber: data.stepNumber, steps_completed: data.steps_completed }, "DigiLocker verification completed"),
-    );
-  } catch (err) {
-    // Never render success for an expired, replayed or failed callback.
-    throw err;
+  const isHtml = isBrowserCallback(req);
+  // Validate the browser return destination before consuming one-time state.
+  const returnUrl = isHtml ? getKycReturnUrl() : null;
+  const data = await digilockerService.completeCallback(req.validatedCallback, { correlationId });
+  if (isHtml && data.verificationType === "aadhaar" && data.verificationStatus === "verified") {
+    return res.redirect(303, returnUrl);
   }
+  if (isHtml) return res.status(httpStatus.OK).send(HTML_SUCCESS_PAGE);
+  return res.status(httpStatus.OK).json(
+    new ApiResponse(httpStatus.OK, { verificationType: data.verificationType, verificationStatus: data.verificationStatus, stepNumber: data.stepNumber, steps_completed: data.steps_completed }, "DigiLocker verification completed"),
+  );
 });
+
+// Browser failures return to KYC without exposing provider errors or callback parameters.
+// API clients still receive the original error from the normal error middleware.
+function callbackError(error, req, res, next) {
+  if (!isBrowserCallback(req) || res.headersSent) return next(error);
+  res.set("Cache-Control", "no-store");
+  res.set("Referrer-Policy", "no-referrer");
+  try {
+    return res.redirect(303, getKycReturnUrl(process.env, true));
+  } catch {
+    return next(error);
+  }
+}
 
 const mockAuthorize = asyncHandler(async (req, res) => {
   const queryKeys = Object.keys(req.query || {});
@@ -63,5 +90,5 @@ const mockAuthorize = asyncHandler(async (req, res) => {
   return res.redirect(303, `${target.pathname}${target.search}`);
 });
 
-export { callback, mockAuthorize };
-export default { callback, mockAuthorize };
+export { callback, callbackError, mockAuthorize, getKycReturnUrl };
+export default { callback, callbackError, mockAuthorize };

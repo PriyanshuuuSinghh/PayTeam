@@ -107,10 +107,8 @@ function VerifiedAadhaarDetails({ fallbackMask }) {
 export function Step2AadhaarAuth({
   enabled,
   disclosure,
-  onTriggerOtp,
+  onStartVerification,
   isInitiating,
-  authorizationUrl,
-  digilockerSessionActive,
   onCheckStatus,
   isCheckingStatus,
   aadhaarVerified,
@@ -120,7 +118,7 @@ export function Step2AadhaarAuth({
 }) {
   const [consent, setConsent] = useState(false);
   if (!enabled && !aadhaarVerified) return <KycUnavailable title="Aadhaar verification" />;
-  const active = digilockerSessionActive && ["pending", "processing"].includes(sessionStatus);
+  const active = ["pending", "processing"].includes(sessionStatus);
   const processing = sessionStatus === "processing" || sessionStatus === "verified";
   return (
     <section className="pk-verification" aria-live="polite">
@@ -146,8 +144,8 @@ export function Step2AadhaarAuth({
             <button
               type="button"
               className="pk-primary"
-              disabled={!consent || isInitiating || processing}
-              onClick={onTriggerOtp}
+              disabled={!consent || isInitiating || isCheckingStatus || processing}
+              onClick={onStartVerification}
             >
               {isInitiating
                 ? "Connecting…"
@@ -163,20 +161,10 @@ export function Step2AadhaarAuth({
             <p>
               {processing
                 ? "PayTeam is confirming your verification. Please wait…"
-                : "Complete Aadhaar authorization in the DigiLocker window. We will check your verification automatically."}
+                : "Complete Aadhaar authorization on DigiLocker, then return to PayTeam. If you already finished, check verification status."}
             </p>
           )}
-          {active && !processing && (
-            <button
-              type="button"
-              className="pk-primary"
-              disabled={!authorizationUrl || isInitiating}
-              onClick={onTriggerOtp}
-            >
-              Restart DigiLocker verification <RefreshCw size={17} />
-            </button>
-          )}
-          {active && (
+          {(!aadhaarVerified && !processing || active) && (
             <button
               type="button"
               className="pk-secondary"
