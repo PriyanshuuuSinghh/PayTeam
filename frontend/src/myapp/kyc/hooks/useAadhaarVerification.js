@@ -91,7 +91,6 @@ export function useAadhaarVerification({
     [setFormData, updateUser],
   );
 
-
   const restoreVerifiedAadhaar = useCallback(
     async (data, isCurrent) => {
       if (!isCurrent()) return;

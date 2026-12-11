@@ -6,8 +6,9 @@ Aadhaar uses exactly these IDTO operations in order:
 
 1. `POST /verify/digilocker/initiate_session`
 2. `POST /verify/digilocker/get_reference`
-3. `POST /verify/digilocker/user_details`
-4. `POST /verify/digilocker/fetch_aadhaar`
+3. `POST /verify/digilocker/fetch_aadhaar`
+
+The browser navigates in the current tab and returns to PayTeam after server-confirmed verification. No popup or periodic status polling is used.
 
 The shared callback is `GET /api/kyc/digilocker/callback`. Authenticated initiation is `POST /api/kyc/digilocker/aadhaar/initiate` with `{"consent":true}`. The authenticated status route is `GET /api/kyc/digilocker/aadhaar/status/` and accepts an optional `sessionId` query parameter. Status is read from MySQL and returns only session status, progress, and a safe failure code.
 
@@ -40,7 +41,7 @@ IDTO_API_KEY=<configured locally>
 PUBLIC_BACKEND_URL=<public HTTPS origin of the deployed backend>
 ```
 
-`PUBLIC_BACKEND_URL` must be the stable, externally reachable HTTPS origin of the backend deployment. The callback URL supplied to IDTO is derived as `<PUBLIC_BACKEND_URL>/api/kyc/digilocker/callback`; only the configured origin changes between environments. Do not use localhost, a personal IP address or a temporary tunnel URL for live IDTO. The callback route and method remain unchanged.
+`PUBLIC_BACKEND_URL` must be the stable, externally reachable HTTPS origin of the backend deployment. The callback URL supplied to IDTO is derived as `<PUBLIC_BACKEND_URL>/api/kyc/digilocker/callback`; only the configured origin changes between environments. Do not use localhost, a personal IP address or a temporary tunnel URL for live IDTO. The callback route and method remain unchanged. For browser callbacks, the backend redirects to the trusted frontend `/kyc` route after verification; failed callbacks return with a generic failure marker. Set `DIGILOCKER_RETURN_ORIGIN` to the exact frontend origin listed in `CORS_ORIGINS` when more than one frontend origin is allowed. If only one is allowed, it is used automatically.
 
 The identity-data encryption key is required for Aadhaar payload persistence:
 
@@ -107,7 +108,7 @@ $aadhaar = Invoke-RestMethod -Method Post `
 $aadhaar.data.authorizationUrl
 ```
 
-Open the returned URL, complete IDTO/DigiLocker authorization, and allow the redirect to reach the configured callback. Check persisted status with:
+Open the returned URL, complete IDTO/DigiLocker authorization, and allow the redirect to reach the configured callback. The PayTeam browser flow returns to `/kyc` and reads authoritative KYC progress once. For manual API testing, check persisted status with:
 
 ```powershell
 Invoke-RestMethod -Method Get `
@@ -121,7 +122,7 @@ This performs real IDTO requests. Automated tests use local provider fakes and f
 
 Aadhaar XML parsing is not XML signature verification. AquaPay requires well-formed, size-limited XML; a `Certificate/CertificateData/KycRes/UidData` structure; exactly one `ret="Y"`; a valid timestamp; valid Aadhaar, name, DOB, and required address fields; and any document type or issuer evidence present in the XML to match the expected Aadhaar/UIDAI values. Optional POA country and photo content are not persisted. The parser never claims the XML signature is verified.
 
-The public IDTO integration guide currently documents `issued_docs` and `get_issued_docs_xml`, and does not document the `user_details` or `fetch_aadhaar` operations described in this integration request. Confirm that the production tenant exposes the four configured `/verify/digilocker/...` operations and that `fetch_aadhaar` is the intended raw XML endpoint before live testing. Because this implementation intentionally does not verify XML signatures, it cannot establish cryptographic document authenticity; use only if the organization's approved trust model accepts IDTO's returned XML as the source and obtain that assurance from IDTO/compliance separately.
+The public IDTO integration guide currently documents `issued_docs` and `get_issued_docs_xml`, and does not document the `user_details` or `fetch_aadhaar` operations described in this integration request. Confirm that the production tenant exposes the three configured `/verify/digilocker/...` operations and that `fetch_aadhaar` accepts the reference key directly, without a prior `user_details` request, before live testing. Because this implementation intentionally does not verify XML signatures, it cannot establish cryptographic document authenticity; use only if the organization's approved trust model accepts IDTO's returned XML as the source and obtain that assurance from IDTO/compliance separately.
 
 ## PAN
 

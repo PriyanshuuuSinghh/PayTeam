@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { getAppConfig } from "../../../../config/env.js";
 import asyncHandler from "../../../../utils/asyncHandler.js";
 import ApiResponse from "../../../../utils/ApiResponse.js";
 import ApiError from "../../../../utils/ApiError.js";
@@ -10,7 +11,7 @@ const HTML_SUCCESS_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8">
 
 // Only a server-configured, allowlisted frontend origin may receive the browser.
 function getKycReturnUrl(env = process.env, failed = false) {
-  const development = env.APP_ENV === "development";
+  const development = getAppConfig(env).environment === "development";
   const allowed = (env.CORS_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean);
   if (!allowed.length && development) allowed.push("http://localhost:5173");
   const origin = env.DIGILOCKER_RETURN_ORIGIN?.trim() || (allowed.length === 1 ? allowed[0] : "");

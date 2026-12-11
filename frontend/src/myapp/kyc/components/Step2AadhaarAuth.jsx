@@ -161,10 +161,10 @@ export function Step2AadhaarAuth({
             <p>
               {processing
                 ? "PayTeam is confirming your verification. Please wait…"
-                : "Complete Aadhaar authorization on DigiLocker, then return to PayTeam. If you already finished, check verification status."}
+                : "Complete Aadhaar authorization on DigiLocker, then return to PayTeam. If you left DigiLocker before finishing, check the status and restart when the session expires."}
             </p>
           )}
-          {(!aadhaarVerified && !processing || active) && (
+          {(!processing || active) && (
             <button
               type="button"
               className="pk-secondary"

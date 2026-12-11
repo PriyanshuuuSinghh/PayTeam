@@ -5,7 +5,6 @@ import { createIdtoHttpClient } from "../shared/idtoHttpClient.js";
 const ENDPOINTS = Object.freeze({
   initiateSession: "/verify/digilocker/initiate_session",
   getReference: "/verify/digilocker/get_reference",
-  userDetails: "/verify/digilocker/user_details",
   fetchAadhaar: "/verify/digilocker/fetch_aadhaar",
 });
 
@@ -22,11 +21,6 @@ function createRealDigilockerProvider(options = {}) {
       ENDPOINTS.getReference,
       body,
       { ...clientOptions, expectedFields: ["reference_key", "expires_at", "chargeble", "user_consent"] },
-    ),
-    getUserDetails: (body, clientOptions = {}) => client.postJson(
-      ENDPOINTS.userDetails,
-      body,
-      clientOptions,
     ),
     fetchAadhaar: (body, clientOptions = {}) => client.postXml(
       ENDPOINTS.fetchAadhaar,
@@ -50,7 +44,6 @@ function createMockDigilockerProvider(env) {
     mode: "mock",
     initiateSession: mock.initiateSession,
     getReference: mock.getReference,
-    getUserDetails: mock.getUserDetails,
     fetchAadhaar: mock.fetchAadhaar,
     getMockCallbackParameters: mock.getMockCallbackParameters,
   });
