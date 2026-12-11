@@ -1,18 +1,14 @@
 import path from 'node:path';
-import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { createHash } from 'node:crypto';
 import dotenv from 'dotenv';
 import mysql from 'mysql2/promise';
+import { ADMIN_BOOTSTRAP_MIGRATION, getMigrationFiles } from './migrationFiles.js';
 
 const filename = fileURLToPath(import.meta.url);
 const directory = path.dirname(filename);
 dotenv.config({ path: path.resolve(directory, '../.env') });
 const EXPECTED_DATABASE = 'payteam_kyc';
 const LOCK = 'payteam_kyc:migrations';
-// These migrations were released on separate branches with the same number.
-const ADMIN_BOOTSTRAP_MIGRATION = '014_admin_bootstrap.sql';
-const HISTORICAL_014 = new Set([ADMIN_BOOTSTRAP_MIGRATION, '014_silver_pg5_checkout_operator.sql']);
 const BASE_TABLES = [
   'roles', 'companies', 'schemes', 'users', 'user_wallets',
   'auth_password_reset_tokens', 'auth_rate_limits', 'auth_pending_registrations',
@@ -21,36 +17,6 @@ const BASE_TABLES = [
   'kyc_status_history', 'kyc_identity_data', 'kyc_digilocker_sessions',
   'api_request_metrics',
 ];
-
-async function getMigrationFiles() {
-  const folder = path.join(directory, 'migrations');
-  const entries = await fs.readdir(folder, { withFileTypes: true });
-  const files = [];
-  const numbers = new Map();
-  for (const { name } of entries.filter(entry => entry.isFile() && /\.sql$/i.test(entry.name))) {
-    const match = /^(\d+)_[a-z0-9_]+\.sql$/.exec(name);
-    if (!match || BigInt(match[1]) === 0n) {
-      throw new Error(`Invalid SQL migration filename: ${name}. Expected a positive number followed by an underscore and name.`);
-    }
-    const number = BigInt(match[1]);
-    const previous = numbers.get(number);
-    if (previous && !(HISTORICAL_014.has(previous) && HISTORICAL_014.has(name))) {
-      throw new Error(`Duplicate migration number ${number}: ${previous}, ${name}.`);
-    }
-    numbers.set(number, name);
-    files.push({ name, number });
-  }
-  if (!files.length) throw new Error('No numbered SQL migrations found.');
-  files.sort((left, right) => left.number === right.number
-    ? left.name.localeCompare(right.name)
-    : left.number < right.number ? -1 : 1);
-  return Promise.all(files.map(async ({ name, number }) => {
-    const sql = await fs.readFile(path.join(folder, name), 'utf8');
-    // Normalize CRLF so Windows checkout does not change the checksum.
-    const normalized = sql.replace(/\r\n/g, '\n');
-    return { name, number, sql: normalized, sha256: createHash('sha256').update(normalized).digest('hex') };
-  }));
-}
 
 function getPendingMigrations(files, records, existingTables) {
   const filesByName = new Map(files.map(file => [file.name, file]));

@@ -84,7 +84,8 @@ export function createCustomerDashboardReader({ db, payinService, gatewayCodes, 
       readRecentPayouts(db, userId),
     ]);
     const overview = await payinService.overview({ userId, loadAdditional });
-    const [statsResult, spendingResult, trendResult, payouts] = overview.additional;
+    const [statsResult, spendingResult, trendResult, payoutResult] = overview.additional;
+    const payouts = payoutResult;
     const [[stats]] = statsResult;
     const [[spending]] = spendingResult;
     const [daily] = trendResult;

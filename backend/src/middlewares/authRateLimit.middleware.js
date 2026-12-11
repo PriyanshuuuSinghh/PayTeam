@@ -1,15 +1,17 @@
 import crypto from "node:crypto";
 import authModel from "../modules/auth/auth.model.js";
 import { getAuthConfig } from "../config/auth.js";
-import { normalizeIdentifier, isValidLoginToken } from "../modules/auth/auth.validator.js";
-import { normalizeMobile } from "../utils/validationHelper.js";
+import { normalizeIdentifier } from "../modules/auth/auth.validator.js";
+import { normalizeRecoveryIdentifier } from "../modules/auth/password-recovery/passwordRecovery.validator.js";
 import ApiError from "../utils/ApiError.js";
 
 function sqlDate(date) {
   return date.toISOString().slice(0, 19).replace("T", " ");
 }
 
-function createRateLimiter({ incrementCounter = authModel.incrementRateLimitCounter } = {}) {
+function createRateLimiter({
+  incrementCounter = authModel.incrementRateLimitCounter,
+} = {}) {
   return (scope) => async (req, res, next) => {
     try {
       const config = getAuthConfig();
@@ -20,45 +22,97 @@ function createRateLimiter({ incrementCounter = authModel.incrementRateLimitCoun
       const windowStartMs = Math.floor(now / windowMs) * windowMs;
       const windowStart = sqlDate(new Date(windowStartMs));
       const expiresAt = sqlDate(new Date(windowStartMs + windowMs * 2));
-      const buckets = [{ kind: "ip", value: req.ip || req.socket?.remoteAddress || "unknown", maximum: policy.ip }];
+      const buckets = [
+        {
+          kind: "ip",
+          value: req.ip || req.socket?.remoteAddress || "unknown",
+          maximum: policy.ip,
+        },
+      ];
 
-      if ((scope === "changePassword" || scope === "adminAccountOtp") && req.user?.id) {
-        buckets.push({ kind: "user", value: req.user.id, maximum: policy.identifier });
+      if (
+        (scope === "changePassword" || scope === "adminAccountOtp") &&
+        req.user?.id
+      ) {
+        buckets.push({
+          kind: "user",
+          value: req.user.id,
+          maximum: policy.identifier,
+        });
       } else if (scope === "loginOtp" || scope === "loginOtpResend") {
         const token = req.body?.loginToken;
-        if (isValidLoginToken(token)) {
-          buckets.push({ kind: "token", value: token, maximum: policy.identifier });
+        if (
+          typeof token === "string" &&
+          /^[1-9]\d{0,19}\.[A-Za-z0-9_-]{43}$/.test(token)
+        ) {
+          buckets.push({
+            kind: "token",
+            value: token,
+            maximum: policy.identifier,
+          });
         }
       } else if (scope === "resetPassword") {
         const token = req.body?.token;
         if (typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token)) {
-          buckets.push({ kind: "token", value: token, maximum: policy.identifier });
+          buckets.push({
+            kind: "token",
+            value: token,
+            maximum: policy.identifier,
+          });
         }
       } else {
-        const normalized = normalizeIdentifier(req.body?.identifier ?? req.body?.email);
-        if (normalized) {
-          const value = normalized.type === "mobile"
-            ? normalizeMobile(normalized.identifier)
-            : normalized.identifier;
-          buckets.push({ kind: "identifier", value, maximum: policy.identifier });
-        }
+        const normalized =
+          scope === "forgotPassword"
+            ? normalizeRecoveryIdentifier(req.body?.identifier)
+            : normalizeIdentifier(req.body?.identifier ?? req.body?.email);
+        if (normalized)
+          buckets.push({
+            kind: "identifier",
+            value: normalized.identifier,
+            maximum: policy.identifier,
+          });
       }
 
-      const key = crypto.createHmac("sha256", config.secret).update("aquapay-auth-rate-limits").digest();
-      const counts = await Promise.all(buckets.map(({ kind, value }) => {
-        const hash = crypto.createHmac("sha256", key).update(`${scope}:${kind}:${value}`).digest("hex");
-        return incrementCounter(hash, windowStart, expiresAt);
-      }));
-      const exceeded = counts.findIndex((count, index) => count > buckets[index].maximum);
+      const key = crypto
+        .createHmac("sha256", config.secret)
+        .update("aquapay-auth-rate-limits")
+        .digest();
+      const counts = await Promise.all(
+        buckets.map(({ kind, value }) => {
+          const hash = crypto
+            .createHmac("sha256", key)
+            .update(`${scope}:${kind}:${value}`)
+            .digest("hex");
+          return incrementCounter(hash, windowStart, expiresAt);
+        }),
+      );
+      const exceeded = counts.findIndex(
+        (count, index) => count > buckets[index].maximum,
+      );
       if (exceeded !== -1) {
-        const retryAfter = Math.max(1, Math.ceil((windowStartMs + windowMs - now) / 1000));
+        const retryAfter = Math.max(
+          1,
+          Math.ceil((windowStartMs + windowMs - now) / 1000),
+        );
         res.set("Retry-After", String(retryAfter));
-        return next(new ApiError(429, "Too many authentication attempts. Try again later.", "RATE_LIMITED"));
+        return next(
+          new ApiError(
+            429,
+            "Too many authentication attempts. Try again later.",
+            "RATE_LIMITED",
+          ),
+        );
       }
       return next();
     } catch {
       console.error("Authentication rate-limit storage unavailable");
-      return next(new ApiError(503, "Authentication is temporarily unavailable", "SERVICE_UNAVAILABLE"));
+      return next(
+        new ApiError(
+          503,
+          "Authentication is temporarily unavailable",
+          "SERVICE_UNAVAILABLE",
+        ),
+      );
     }
   };
 }

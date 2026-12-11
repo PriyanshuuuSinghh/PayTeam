@@ -1,8 +1,9 @@
+import { recordPg1Callback } from "./pg1Callback.repository.js";
 import { Router } from "express";
 import pool from "../../../config/db.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import ApiError from "../../../utils/ApiError.js";
-import { parsePg1Callback, recordPg1Callback } from "./pg1.callback.js";
+import { parsePg1Callback } from "./pg1.callback.js";
 
 export function createPg1CallbackRouter({db=pool,env=process.env}={}) {
   const router=Router();

@@ -1,9 +1,33 @@
+import ApiError from "../../../utils/ApiError.js";
 import { DMT } from "../../scheme-management/transferPricing.js";
 
 const MODES = new Set(["IMPS", "NEFT", "RTGS"]);
 // PayTeam imposes no transaction or daily cap for DMT. Pricing, eligible
 // balance, request validation and provider acceptance remain separate gates.
 const MAX_PRINCIPAL_PAISE = "999999999999999999";
+
+export function createDmtPayoutRepositoryResolver({
+  payoutProvider,
+  policyForMode,
+  payoutRepositoryForMode,
+}) {
+  return (mode) => {
+    if (!payoutProvider) {
+      throw new ApiError(503, "DMT payouts are disabled", [], "NOT_CONFIGURED");
+    }
+    try {
+      policyForMode(mode);
+    } catch {
+      throw new ApiError(
+        503,
+        "Approved DMT payout limits or mode are unavailable",
+        [],
+        "PAYOUT_POLICY_BLOCKED",
+      );
+    }
+    return payoutRepositoryForMode(mode);
+  };
+}
 
 export function configuredDmtPayoutPolicy(env = process.env, mode) {
   if (env.NIXASOFT_DMT_PAYOUT_ENABLED !== "true") return null;

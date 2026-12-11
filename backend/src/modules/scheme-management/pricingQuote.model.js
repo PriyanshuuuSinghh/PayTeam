@@ -59,4 +59,13 @@ async function acceptQuote(connection, quoteId) {
   return result.affectedRows === 1;
 }
 
-export { findPublishedPricing, insertQuote, findQuote, acceptQuote };
+async function isQuoteServiceAvailable(connection, id) {
+  const [[available]] = await connection.execute(`SELECT 1 FROM pricing_quotes q
+    JOIN scheme_services link ON link.scheme_version_id=q.scheme_version_id AND link.service_id=q.service_id
+    JOIN services service ON service.id=link.service_id
+    LEFT JOIN scheme_service_availability live ON live.scheme_id=q.scheme_id AND live.service_id=q.service_id
+    WHERE q.id=? AND (${effectiveServiceStatusSql("service", "link", "live")})=1 FOR SHARE`, [id]);
+  return Boolean(available);
+}
+
+export { findPublishedPricing, insertQuote, findQuote, acceptQuote, isQuoteServiceAvailable };

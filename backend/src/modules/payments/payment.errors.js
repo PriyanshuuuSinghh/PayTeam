@@ -16,4 +16,15 @@ function notConfigured(capability) {
   return new ApiError(503, `${capability} provider is not configured`, [], "NOT_CONFIGURED");
 }
 
-export { unavailable, invalid, conflict, notConfigured };
+async function guardPaymentDatabaseCall(work) {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof ApiError || error.code === "ER_DUP_ENTRY") throw error;
+    throw unavailable(
+      "Payment database is unavailable or its required schema is not initialized",
+    );
+  }
+}
+
+export { unavailable, invalid, conflict, notConfigured, guardPaymentDatabaseCall };

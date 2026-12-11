@@ -3,13 +3,12 @@ import * as controller from "./auth.controller.js";
 import { requireAuth, requireCurrentUser } from "../../middlewares/auth.middleware.js";
 import { rateLimit } from "../../middlewares/authRateLimit.middleware.js";
 import adminAccountOtp from "./adminAccountOtp.routes.js";
+import passwordRecoveryRoutes from "./password-recovery/passwordRecovery.routes.js";
 import {
   validateRegister,
   validateLoginOtp,
   validateResendLoginOtp,
   validateLogin,
-  validateForgotPassword,
-  validateResetPassword,
   validateChangePassword,
 } from "./auth.validator.js";
 
@@ -20,18 +19,7 @@ router.post("/register", rateLimit("register"), validateRegister, controller.reg
 router.post("/login", rateLimit("login"), validateLogin, controller.login);
 router.post("/login/verify-otp", rateLimit("loginOtp"), validateLoginOtp, controller.verifyLoginOtp);
 router.post("/login/resend-otp", rateLimit("loginOtpResend"), validateResendLoginOtp, controller.resendLoginOtp);
-router.post(
-  "/forgot-password",
-  rateLimit("forgotPassword"),
-  validateForgotPassword,
-  controller.forgotPassword
-);
-router.post(
-  "/reset-password",
-  rateLimit("resetPassword"),
-  validateResetPassword,
-  controller.resetPassword
-);
+router.use(passwordRecoveryRoutes);
 router.get("/me", requireCurrentUser, controller.getCurrentUser);
 router.post("/logout", controller.logout);
 router.post(

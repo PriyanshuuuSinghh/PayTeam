@@ -670,4 +670,12 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
   }
   return Object.freeze({ customerFor, calculate, listOffers, listPublishedStandardRates, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, getInstantFunding, releaseT1, listProviderSettlementJobs, releaseProviderT1 });
 }
-export { createSilverPg5Repository, formatPaise, buildPg5Calculation, fields as paymentProjectionFields };
+async function findOwnedPayinGateway(db, { userId, requestId }) {
+  const [[row]] = await db.execute(
+    "SELECT gateway_code FROM payment_transactions WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND request_id=? LIMIT 1",
+    [userId, requestId],
+  );
+  return row?.gateway_code;
+}
+
+export { createSilverPg5Repository, findOwnedPayinGateway, formatPaise, buildPg5Calculation, fields as paymentProjectionFields };

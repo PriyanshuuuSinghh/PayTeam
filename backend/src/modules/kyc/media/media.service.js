@@ -653,7 +653,31 @@ async function restartRejectedKyc(userId) {
   }
 }
 
+async function readMediaStatus(userId) {
+  const connection = await mediaModel.getConnection();
+  let rollback = true;
+  try {
+    await connection.beginTransaction();
+    const cases = await mediaModel.findCasesByUserIdForUpdate(connection, userId);
+    if (cases.length !== 1) {
+      throw new ApiError(cases.length ? 409 : 404, "KYC case unavailable", [], "KYC_CASE_UNAVAILABLE");
+    }
+    const current = cases[0];
+    const assets = await mediaModel.findMediaByCaseId(connection, current.id);
+    const uploadedTypes = [...new Set(assets
+      .filter(asset => ["uploaded", "verified"].includes(asset.status) && Object.hasOwn(MEDIA_RULES, asset.asset_type))
+      .map(asset => asset.asset_type))];
+    const hasRestart = await mediaModel.hasRestartStatusHistory(connection, current.id);
+    await connection.commit();
+    rollback = false;
+    return { status: current.status, uploadedTypes, isRestartAttempt: current.status === "pending" && hasRestart };
+  } finally {
+    await releaseConnection(connection, rollback);
+  }
+}
+
 export {
+  readMediaStatus,
   uploadMedia,
   restartRejectedKyc,
 };
