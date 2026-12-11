@@ -49,6 +49,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);
 app.use("/api/dmt", createDmtCustomerRouter());
+// Historical reporting is read-only and independent of checkout enablement.
 app.use("/api/customer/reports", createCustomerReportsRouter());
 app.use("/api/payments/transactions", createTransactionHistoryRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
