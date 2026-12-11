@@ -1,5 +1,5 @@
 import { validateBasicDetails } from "./utils/validateBasicDetails.js";
-import React, { useState, useEffect, useRef, lazy, Suspense } from "react";
+import React, { useState, useEffect, lazy, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import { Send, ChevronRight, RefreshCw, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +21,9 @@ import { currentMediaState } from "./utils/kycFlow";
 import { useBasicDetailsOtp } from "./hooks/useBasicDetailsOtp.js";
 import { useKycCapabilities } from "./hooks/useKycCapabilities.js";
 import { useAadhaarVerification } from "./hooks/useAadhaarVerification.js";
+import { usePanVerification } from "./hooks/usePanVerification.js";
+import { useBankVerification } from "./hooks/useBankVerification.js";
+import { useMediaUploads } from "./hooks/useMediaUploads.js";
 import { kycSteps as steps, initialKycForm } from "./kycConfig.js";
 
 // KYC Backend API Services
@@ -28,12 +31,7 @@ import {
   getKycStatus,
   getKycOverview,
   restartRejectedKyc,
-  getMediaUploadStatus,
   saveBasicDetails,
-  verifyPanDetails,
-  verifyBankDetails,
-  confirmBankDetails,
-  uploadKycMedia,
   acceptAgreement,
   submitKycApplication,
 } from "./kycApi.js";
@@ -99,19 +97,18 @@ export function KycVerificationPage() {
     startStep1Otp,
   } = useBasicDetailsOtp({ setCompletedSteps, setCurrentStep });
 
-  // Step 3 (PAN) states
-  const [panVerified, setPanVerified] = useState(false);
-  const [panLoading, setPanLoading] = useState(false);
-  const [panError, setPanError] = useState("");
-  const [bankPreview, setBankPreview] = useState(null);
-  const [bankError, setBankError] = useState("");
-  const bankRequestRef = useRef(false);
-
-  // Step 5 (Media Uploads) granular tracking
-  const mediaRequestRef = useRef(false);
-  const [uploadStates, setUploadStates] = useState(() => currentMediaState());
-
   const [formData, setFormData] = useState(() => initialKycForm(storedUser));
+  const { panVerified, setPanVerified, panLoading, panError, handleVerifyPan } =
+    usePanVerification({ capabilities, formData, setFormData, setCompletedSteps });
+  const {
+    bankPreview, bankError, bankRequestRef, resetBankPreview,
+    handleVerifyBank, handleConfirmBank,
+  } = useBankVerification({
+    capabilities, formData, setFormData, completedSteps, setCompletedSteps,
+    setCurrentStep, setIsSavingStep,
+  });
+  const { uploadStates, setUploadStates, handleFileUpload } =
+    useMediaUploads({ capabilities, formData, setFormData });
   const {
     authorizationUrl,
     otpSent,
@@ -315,8 +312,7 @@ export function KycVerificationPage() {
 
   const handleChange = (field, value) => {
     if (["accountNumber", "confirmAccountNumber", "ifscCode", "bankConsent"].includes(field)) {
-      setBankPreview(null);
-      setBankError("");
+      resetBankPreview();
     }
     setFormData((prev) => ({ ...prev, [field]: value }));
 
@@ -333,190 +329,6 @@ export function KycVerificationPage() {
     const errors = validateBasicDetails(formData);
     setStep1Errors(errors);
     return Object.keys(errors).length === 0;
-  };
-
-  // Step 3: PAN Verification
-  const handleVerifyPan = async () => {
-    if (!capabilities.pan || panLoading) return;
-    const panNumber = String(formData.panNumber || "")
-      .trim()
-      .toUpperCase();
-    if (!/^[A-Z]{5}\d{4}[A-Z]$/.test(panNumber)) return;
-    setPanLoading(true);
-    setPanError("");
-    try {
-      const panHolderName = String(formData.panHolderName || "")
-        .trim()
-        .replace(/\s+/g, " ");
-      const panDob = String(formData.panDob || "").trim();
-      if (!panHolderName || !panDob) {
-        setPanError("Enter the name and date of birth exactly as registered on PAN.");
-        return;
-      }
-      const { data } = await verifyPanDetails({
-        panNumber,
-        name: panHolderName,
-        dob: panDob,
-        consent: true,
-        consentVersion: capabilities.consentVersion,
-      });
-      if (data?.status !== "verified" || data.developmentOnly === true)
-        throw new Error("Real PAN verification was not confirmed");
-      const status = await getKycStatus();
-      if (!status?.data?.completedSteps?.includes(3))
-        throw new Error("PAN completion was not confirmed by the backend");
-      setPanVerified(true);
-      setCompletedSteps((prev) => Array.from(new Set([...prev, 3])));
-      setFormData((prev) => ({
-        ...prev,
-        panNumber: "",
-        panHolderName: "",
-        panDob: "",
-        panMasked: data.maskedIdentifier || "",
-        panName: data.verifiedName || "",
-      }));
-      toast.success("PAN verification confirmed.");
-    } catch (error) {
-      setPanError(parseApiError(error).message || "PAN verification failed.");
-    } finally {
-      setPanLoading(false);
-    }
-  };
-
-  // Step 4: verify without saving; keep the customer on this step.
-  const handleVerifyBank = async () => {
-    if (
-      !capabilities.bank ||
-      !formData.bankConsent ||
-      bankRequestRef.current ||
-      completedSteps.includes(4)
-    )
-      return;
-    const accountNumber = String(formData.accountNumber || "");
-    const ifscCode = String(formData.ifscCode || "")
-      .trim()
-      .toUpperCase();
-    if (
-      !/^\d{9,18}$/.test(accountNumber) ||
-      accountNumber !== formData.confirmAccountNumber ||
-      !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode)
-    ) {
-      setBankError("Enter matching account numbers and a valid IFSC code.");
-      return;
-    }
-    bankRequestRef.current = true;
-    setIsSavingStep(true);
-    setBankPreview(null);
-    setBankError("");
-    try {
-      const { data } = await verifyBankDetails(
-        { accountNumber, ifscCode },
-        capabilities.consentVersion,
-      );
-      if (
-        data?.verificationStatus !== "verified" ||
-        !data.previewToken ||
-        !data.accountHolderName ||
-        !data.bankName ||
-        data.ifscCode !== ifscCode ||
-        data.accountNumberLast4 !== accountNumber.slice(-4)
-      ) {
-        throw new Error("Bank verification was not confirmed");
-      }
-      setBankPreview(data);
-      toast.success("Bank account verified. Review the details before continuing.");
-    } catch (error) {
-      setBankError(
-        parseApiError(error).message ||
-          "Bank verification failed. Check your details and try again.",
-      );
-    } finally {
-      bankRequestRef.current = false;
-      setIsSavingStep(false);
-    }
-  };
-
-  // Step 5: Granular Media Upload
-  const handleFileUpload = async (file, assetType, fieldName) => {
-    if (!capabilities.media || !formData.mediaConsent || mediaRequestRef.current) return;
-    const stateKey = { selfie: "selfie", consent_video: "video", shop_image: "shop" }[assetType];
-    if (!stateKey || uploadStates[stateKey]?.status === "uploaded") return;
-    mediaRequestRef.current = true;
-
-    const markUploaded = (recovered = false) => {
-      setUploadStates((prev) => ({
-        ...prev,
-        [stateKey]: {
-          status: "uploaded",
-          name: recovered ? "Confirmed by server" : file.name,
-          error: null,
-        },
-      }));
-      // A recovered asset may belong to an earlier successful attempt, not this local file.
-      setFormData((prev) => ({ ...prev, [fieldName]: recovered ? null : file }));
-      toast.success(
-        recovered ? "Media upload confirmed by server." : `${file.name} uploaded successfully.`,
-      );
-    };
-    const serverHasAsset = async () => {
-      const response = await getMediaUploadStatus();
-      const data = response?.data;
-      if (data?.status !== "pending" || !Array.isArray(data.uploadedTypes)) {
-        throw new Error(
-          "Media status could not be confirmed. Refresh your KYC status before retrying.",
-        );
-      }
-      return data.uploadedTypes.includes(assetType);
-    };
-
-    setUploadStates((prev) => ({
-      ...prev,
-      [stateKey]: { status: "uploading", name: file.name, error: null },
-    }));
-    let postAttempted = false;
-    try {
-      // Never resend a failed upload before checking whether the server saved it.
-      if (uploadStates[stateKey]?.status === "failed") {
-        try {
-          if (await serverHasAsset()) {
-            markUploaded(true);
-            return;
-          }
-        } catch {
-          throw new Error(
-            "Unable to check the previous upload. Please retry the status check before uploading again.",
-          );
-        }
-      }
-      postAttempted = true;
-      await uploadKycMedia(file, assetType, capabilities.consentVersion);
-      markUploaded();
-    } catch (err) {
-      const status = err?.response?.status;
-      // A timeout, network failure, conflict or 5xx may arrive after a successful commit.
-      if (postAttempted && (!status || status === 408 || status === 409 || status >= 500)) {
-        try {
-          if (await serverHasAsset()) {
-            markUploaded(true);
-            return;
-          }
-        } catch {
-          /* Keep the failure; do not infer success from an unreachable server. */
-        }
-      }
-      const parsed = parseApiError(err);
-      const errMsg =
-        !status && err?.message?.startsWith("Unable to check the previous upload")
-          ? err.message
-          : parsed.message || `Failed to upload ${file.name}.`;
-      setUploadStates((prev) => ({
-        ...prev,
-        [stateKey]: { status: "failed", name: file.name, error: errMsg },
-      }));
-      toast.error(errMsg);
-    } finally {
-      mediaRequestRef.current = false;
-    }
   };
 
   // Step navigation with validation
@@ -589,47 +401,7 @@ export function KycVerificationPage() {
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
-      if (
-        !capabilities.bank ||
-        !formData.bankConsent ||
-        !bankPreview?.previewToken ||
-        bankRequestRef.current
-      )
-        return;
-      bankRequestRef.current = true;
-      setIsSavingStep(true);
-      setBankError("");
-      try {
-        const { data } = await confirmBankDetails(
-          bankPreview.previewToken,
-          capabilities.consentVersion,
-        );
-        if (data?.verificationStatus !== "verified" || data.stepNumber !== 4)
-          throw new Error("Bank confirmation was not received");
-        setFormData((prev) => ({
-          ...prev,
-          accountHolderName: data.accountHolderName || "",
-          bankName: data.bankName || "",
-          accountNumber: `••••••••${data.accountNumberLast4 || ""}`,
-          confirmAccountNumber: "",
-          ifscCode: data.ifscCode || "",
-        }));
-        setCompletedSteps((prev) => Array.from(new Set([...prev, 4])));
-        setBankPreview(null);
-        toast.success("Bank account confirmed and saved.");
-        setCurrentStep(5);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      } catch (error) {
-        const status = error?.response?.status;
-        if (status === 400 || status === 409) setBankPreview(null);
-        setBankError(
-          error?.response?.data?.message ||
-            "Unable to confirm bank details. Refresh to check whether they were saved before retrying.",
-        );
-      } finally {
-        bankRequestRef.current = false;
-        setIsSavingStep(false);
-      }
+      await handleConfirmBank();
       return;
     }
 
@@ -984,10 +756,7 @@ export function KycVerificationPage() {
                   preview={bankPreview}
                   error={bankError}
                   onVerify={handleVerifyBank}
-                  onEdit={() => {
-                    setBankPreview(null);
-                    setBankError("");
-                  }}
+                  onEdit={resetBankPreview}
                 />
               )}
 
