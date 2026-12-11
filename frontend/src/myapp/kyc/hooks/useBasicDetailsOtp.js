@@ -42,9 +42,12 @@ export function useBasicDetailsOtp({ setCompletedSteps, setCurrentStep }) {
           toast.error("Please wait before requesting another OTP.");
         }
       } else {
-        toast.error(parsed.message || (automatic
-          ? "Failed to auto-request OTP."
-          : "Failed to request OTP. Please try again."));
+        toast.error(
+          parsed.message ||
+            (automatic
+              ? "Failed to auto-request OTP."
+              : "Failed to request OTP. Please try again."),
+        );
       }
     } finally {
       pending.current = false;

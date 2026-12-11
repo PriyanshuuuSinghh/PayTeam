@@ -16,7 +16,8 @@ export default function WorkspaceDialog({ title, close, drawer, children }) {
   function closeOnBackdrop(event) {
     if (event.target !== ref.current) return;
     const rect = ref.current.getBoundingClientRect();
-    const outside = event.clientX < rect.left ||
+    const outside =
+      event.clientX < rect.left ||
       event.clientX > rect.right ||
       event.clientY < rect.top ||
       event.clientY > rect.bottom;
@@ -28,7 +29,7 @@ export default function WorkspaceDialog({ title, close, drawer, children }) {
       initial={reduced ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: reduced ? 0 : 4 }}
-      transition={{ duration: reduced ? 0 : .15, ease: [0.2, 0.75, 0.25, 1] }}
+      transition={{ duration: reduced ? 0 : 0.15, ease: [0.2, 0.75, 0.25, 1] }}
       className={drawer ? "gw-dialog gw-drawer" : "gw-dialog"}
       ref={ref}
       aria-labelledby={id}

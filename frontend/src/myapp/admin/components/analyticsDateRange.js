@@ -1,7 +1,10 @@
 const todayInIndia = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" });
 const dayMs = 86_400_000;
 const analyticsTime = new Intl.DateTimeFormat("en-IN", {
-  timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true,
+  timeZone: "Asia/Kolkata",
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
 });
 
 export function analyticsToday(now = new Date()) {
@@ -9,10 +12,15 @@ export function analyticsToday(now = new Date()) {
 }
 
 const dateWithYear = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
 });
 const dateWithoutYear = new Intl.DateTimeFormat("en-GB", {
-  day: "numeric", month: "short", timeZone: "UTC",
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
 });
 
 export function formatAnalyticsPeriod(range) {
@@ -20,7 +28,8 @@ export function formatAnalyticsPeriod(range) {
   const first = new Date(`${startDate}T00:00:00Z`);
   const last = new Date(`${endDate}T00:00:00Z`);
   if (startDate === endDate) return dateWithYear.format(last);
-  const startFormatter = startDate.slice(0, 4) === endDate.slice(0, 4) ? dateWithoutYear : dateWithYear;
+  const startFormatter =
+    startDate.slice(0, 4) === endDate.slice(0, 4) ? dateWithoutYear : dateWithYear;
   return `${startFormatter.format(first)} – ${dateWithYear.format(last)}`;
 }
 
@@ -46,8 +55,14 @@ export function analyticsRangeError({ startDate, endDate }, today = analyticsTod
   const dates = [startDate, endDate];
   if (dates.some((date) => !date)) return "Enter both start and end dates.";
   const timestamps = dates.map((date) => Date.parse(`${date}T00:00:00Z`));
-  if (dates.some((date, index) => !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-    !Number.isFinite(timestamps[index]) || new Date(timestamps[index]).toISOString().slice(0, 10) !== date)) {
+  if (
+    dates.some(
+      (date, index) =>
+        !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(timestamps[index]) ||
+        new Date(timestamps[index]).toISOString().slice(0, 10) !== date,
+    )
+  ) {
     return "Enter valid calendar dates.";
   }
   if (startDate > endDate) return "The start date must be on or before the end date.";

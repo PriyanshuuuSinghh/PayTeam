@@ -5,12 +5,7 @@ import { createLatestRead } from "./latestRead.js";
 import { subscribeAdminRead } from "./adminRefresh.js";
 export { refreshAdminData } from "./adminRefresh.js";
 
-export function useReadApi({
-  key,
-  load,
-  enabled = true,
-  group,
-}) {
+export function useReadApi({ key, load, enabled = true, group }) {
   const identity = JSON.stringify(key);
   const [reader] = useState(createLatestRead);
   const [result, setResult] = useState(null);
@@ -32,26 +27,28 @@ export function useReadApi({
       fetching: true,
     }));
 
-    return reader.run(
-      (signal) => loadRef.current({ signal }),
-      (next) => {
-        if (revision !== getSessionRevision()) return;
+    return reader
+      .run(
+        (signal) => loadRef.current({ signal }),
+        (next) => {
+          if (revision !== getSessionRevision()) return;
 
-        setResult((previous) => {
-          const restricted = [401, 403].includes(next.error?.response?.status);
-          const last = previous?.identity === identity ? previous : {};
-          const data = next.error ? (restricted ? undefined : last.data) : next.data;
+          setResult((previous) => {
+            const restricted = [401, 403].includes(next.error?.response?.status);
+            const last = previous?.identity === identity ? previous : {};
+            const data = next.error ? (restricted ? undefined : last.data) : next.data;
 
-          return {
-            identity,
-            data,
-            error: next.error,
-            updatedAt: next.error ? (restricted ? 0 : last.updatedAt) : Date.now(),
-            fetching: false,
-          };
-        });
-      },
-    ).then((next) => revision === getSessionRevision() ? next : { aborted: true });
+            return {
+              identity,
+              data,
+              error: next.error,
+              updatedAt: next.error ? (restricted ? 0 : last.updatedAt) : Date.now(),
+              fetching: false,
+            };
+          });
+        },
+      )
+      .then((next) => (revision === getSessionRevision() ? next : { aborted: true }));
   }, [enabled, identity, reader]);
 
   useEffect(() => {
@@ -73,17 +70,20 @@ export function useReadApi({
 
   const retry = useCallback(() => refresh(), [refresh]);
 
-  const replaceData = useCallback((data) => {
-    if (activeIdentity.current !== identity) return;
-    reader.cancel();
-    setResult({
-      identity,
-      data,
-      error: undefined,
-      updatedAt: Date.now(),
-      fetching: false,
-    });
-  }, [identity, reader]);
+  const replaceData = useCallback(
+    (data) => {
+      if (activeIdentity.current !== identity) return;
+      reader.cancel();
+      setResult({
+        identity,
+        data,
+        error: undefined,
+        updatedAt: Date.now(),
+        fetching: false,
+      });
+    },
+    [identity, reader],
+  );
   const current = enabled && result?.identity === identity ? result : null;
   const data = current?.data;
   const error = current?.error;

@@ -55,7 +55,6 @@ export function Step1OtpVerification({
 
   return (
     <div className="space-y-6 max-w-md mx-auto text-center">
-
       <div className="w-14 h-14 bg-blue-50 border border-blue-100 rounded-2xl mx-auto flex items-center justify-center">
         <ShieldCheck className="w-7 h-7 text-blue-600" />
       </div>
@@ -63,13 +62,13 @@ export function Step1OtpVerification({
       <div className="space-y-1">
         <h3 className="text-base font-semibold text-slate-900">Verify Basic Details</h3>
         <p className="text-xs text-slate-500 leading-relaxed">
-          {deliveryMode === "sms" ? "Check your registered mobile for the verification code."
+          {deliveryMode === "sms"
+            ? "Check your registered mobile for the verification code."
             : deliveryMode === "development_console"
-            ? "Use the development code from the backend terminal."
-            : "Request a verification code or enter a code you already received."}
+              ? "Use the development code from the backend terminal."
+              : "Request a verification code or enter a code you already received."}
         </p>
       </div>
-
 
       <div className="flex justify-center gap-2.5 pt-2">
         {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -91,14 +90,12 @@ export function Step1OtpVerification({
         ))}
       </div>
 
-
       {error && (
         <p className="text-xs text-rose-500 flex items-center justify-center gap-1 font-medium">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           {error}
         </p>
       )}
-
 
       <div className="text-xs text-slate-500">
         {otpTimer > 0 ? (
@@ -120,7 +117,6 @@ export function Step1OtpVerification({
         )}
       </div>
 
-
       <button
         type="button"
         onClick={onVerify}
@@ -139,9 +135,6 @@ export function Step1OtpVerification({
           </>
         )}
       </button>
-
-
-
     </div>
   );
 }

@@ -15,10 +15,24 @@ export function DashboardOverview() {
 export function AccountSummary() {
   const result = useAdminMetric("accounts", fetchAccountSummary);
   const accounts = result.data;
-  return <section className="gw-panel"><PanelHeading title="Account summary" detail="Current snapshot across all account roles"/>
-    <dl className="gw-account-details">{[["Total accounts", accounts?.total], ["Active accounts", accounts?.active],
-      ["Approved KYC", accounts?.approved], ["Awaiting review", accounts?.awaitingReview], ["Rejected KYC", accounts?.rejected]].map(([label,value]) =>
-      <div key={label}><dt>{label}</dt><dd>{value == null ? metricState(result) : count.format(value)}</dd></div>)}</dl>
-    {result.failed && <button onClick={result.retry}>Refresh account summary</button>}
-  </section>;
+  return (
+    <section className="gw-panel">
+      <PanelHeading title="Account summary" detail="Current snapshot across all account roles" />
+      <dl className="gw-account-details">
+        {[
+          ["Total accounts", accounts?.total],
+          ["Active accounts", accounts?.active],
+          ["Approved KYC", accounts?.approved],
+          ["Awaiting review", accounts?.awaitingReview],
+          ["Rejected KYC", accounts?.rejected],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value == null ? metricState(result) : count.format(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      {result.failed && <button onClick={result.retry}>Refresh account summary</button>}
+    </section>
+  );
 }

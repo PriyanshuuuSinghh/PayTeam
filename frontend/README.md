@@ -21,21 +21,21 @@ npm run build
 
 ## Where to start reading
 
-| File or folder | Responsibility |
-| --- | --- |
-| src/main.jsx | Mount React, Redux Provider and router. |
-| src/App.jsx | Start session checks and apply theme. |
-| src/routes/ | Define routes, role guards and KYC access. |
-| src/layout/ and src/menu-items/ | Workspace shell, header, sidebar and menu definitions. |
-| src/store/index.js | In-memory Redux Toolkit authentication state. |
-| src/myapp/auth/ | Authentication APIs and browser session lifecycle. |
-| src/api/axios.js | Shared HTTP client, cookies, session headers and response handling. |
-| src/myapp/kyc/ | Seven-step verification wizard and step-specific logic. |
-| src/myapp/services/add-money/ | Gateway selection, server quotes, payment attempts and invoices. |
-| src/myapp/services/payout/ | Existing payout flow and invoices. |
-| src/myapp/admin/ | Customer management, KYC review, schemes and admin analytics. |
-| src/myapp/dashboard/, wallet/, reports/, transactions/ | Customer financial views and feature APIs. |
-| src/hooks/useReadApi.js | Cancellable page-owned reads and refresh. |
+| File or folder                                         | Responsibility                                                      |
+| ------------------------------------------------------ | ------------------------------------------------------------------- |
+| src/main.jsx                                           | Mount React, Redux Provider and router.                             |
+| src/App.jsx                                            | Start session checks and apply theme.                               |
+| src/routes/                                            | Define routes, role guards and KYC access.                          |
+| src/layout/ and src/menu-items/                        | Workspace shell, header, sidebar and menu definitions.              |
+| src/store/index.js                                     | In-memory Redux Toolkit authentication state.                       |
+| src/myapp/auth/                                        | Authentication APIs and browser session lifecycle.                  |
+| src/api/axios.js                                       | Shared HTTP client, cookies, session headers and response handling. |
+| src/myapp/kyc/                                         | Seven-step verification wizard and step-specific logic.             |
+| src/myapp/services/add-money/                          | Gateway selection, server quotes, payment attempts and invoices.    |
+| src/myapp/services/payout/                             | Existing payout flow and invoices.                                  |
+| src/myapp/admin/                                       | Customer management, KYC review, schemes and admin analytics.       |
+| src/myapp/dashboard/, wallet/, reports/, transactions/ | Customer financial views and feature APIs.                          |
+| src/hooks/useReadApi.js                                | Cancellable page-owned reads and refresh.                           |
 
 Read the route, then its component, then its feature API. Do not add another global store, provider or query cache for page-local data.
 
@@ -80,17 +80,17 @@ Availability of providers, routes and payments is determined by the running back
 
 Start in the browser DevTools Network tab. Inspect the failed method, URL, HTTP status and safe error code; do not copy credentials, cookies, OTPs or identity data.
 
-| Symptom | First file to inspect |
-| --- | --- |
-| Frontend fails to start or API proxy fails | vite.config.js; check that the backend is running |
-| Login or session issue | src/myapp/auth/authApi.js and session.js |
-| Wrong redirect or denied page | src/routes/AppRoutes.jsx and the protected route |
-| KYC verification or provider issue | src/myapp/kyc/kycApi.js, then the matching step or hook |
-| Missing gateway or quote | src/myapp/services/add-money/payinApi.js and AddMoney.jsx |
-| Pending or uncertain checkout | src/myapp/services/add-money/paymentAttempts.js and payinInvoice.js |
-| Wrong wallet/report values | Feature API under myapp/wallet, dashboard or reports |
-| Read refresh or stale response | src/hooks/useReadApi.js and latestRead.js |
-| Admin KYC or scheme error | src/myapp/admin/services/, then the corresponding admin component |
-| CSS/layout issue | src/assets/styles/, src/layout/workspace/ and the feature stylesheet |
+| Symptom                                    | First file to inspect                                                |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| Frontend fails to start or API proxy fails | vite.config.js; check that the backend is running                    |
+| Login or session issue                     | src/myapp/auth/authApi.js and session.js                             |
+| Wrong redirect or denied page              | src/routes/AppRoutes.jsx and the protected route                     |
+| KYC verification or provider issue         | src/myapp/kyc/kycApi.js, then the matching step or hook              |
+| Missing gateway or quote                   | src/myapp/services/add-money/payinApi.js and AddMoney.jsx            |
+| Pending or uncertain checkout              | src/myapp/services/add-money/paymentAttempts.js and payinInvoice.js  |
+| Wrong wallet/report values                 | Feature API under myapp/wallet, dashboard or reports                 |
+| Read refresh or stale response             | src/hooks/useReadApi.js and latestRead.js                            |
+| Admin KYC or scheme error                  | src/myapp/admin/services/, then the corresponding admin component    |
+| CSS/layout issue                           | src/assets/styles/, src/layout/workspace/ and the feature stylesheet |
 
 HTTP 401 usually means the session must be checked; 403 means the server denied access; 409 may require reconciling an existing operation; 5xx/network errors require inspecting backend logs. Never retry a financial write with a new reference merely because a request timed out.

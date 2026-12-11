@@ -24,7 +24,11 @@ export async function previewPayment(amount, settlementType, signal, gatewayCode
 }
 
 export async function initiatePayment({
-  amount, pricingFingerprint, settlementType, key, gatewayCode,
+  amount,
+  pricingFingerprint,
+  settlementType,
+  key,
+  gatewayCode,
 }) {
   const body = {
     amount,

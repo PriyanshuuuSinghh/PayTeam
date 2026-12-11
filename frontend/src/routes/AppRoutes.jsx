@@ -1,6 +1,13 @@
 import React, { lazy, Suspense } from "react";
 import { Routes, Route, Navigate, Link, useParams, useSearchParams } from "react-router-dom";
-import { loadAdminAnalytics, loadAdminDirectory, loadAdminKycReview, loadAdminOverview, loadAdminSchemeManager, loadAdminWallet } from "../myapp/admin/adminPageLoaders";
+import {
+  loadAdminAnalytics,
+  loadAdminDirectory,
+  loadAdminKycReview,
+  loadAdminOverview,
+  loadAdminSchemeManager,
+  loadAdminWallet,
+} from "../myapp/admin/adminPageLoaders";
 import { adminNavigationGroups } from "../menu-items/admin.js";
 import { customerReportPages } from "../myapp/reports/reportPages";
 
@@ -20,10 +27,14 @@ const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const Analytics = lazy(loadAdminAnalytics);
 const AdminWallet = lazy(loadAdminWallet);
 const AdminReportsPage = lazy(() => import("../myapp/admin/components/AdminReportsPage"));
-const DmtPayoutReconciliationPage = lazy(() => import("../myapp/admin/components/DmtPayoutReconciliationPage"));
+const DmtPayoutReconciliationPage = lazy(
+  () => import("../myapp/admin/components/DmtPayoutReconciliationPage"),
+);
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminCustomerProfile = lazy(() => import("../myapp/admin/components/AdminCustomerProfile"));
-const AdminProfile = lazy(() => import("../pages/user/UserProfile").then(module => ({ default: module.AdminProfile })));
+const AdminProfile = lazy(() =>
+  import("../pages/user/UserProfile").then((module) => ({ default: module.AdminProfile })),
+);
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
 const CustomerReportsPage = lazy(() => import("../myapp/reports/CustomerReportsPage"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
@@ -40,13 +51,23 @@ const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage")
 // Legacy history links and bare checkout returns resolve to one canonical history page.
 function PaymentRoute() {
   const [params] = useSearchParams();
-  if (!params.get("requestId") && params.get("history") === "1") return <Navigate to="/user/transactions" replace />;
+  if (!params.get("requestId") && params.get("history") === "1")
+    return <Navigate to="/user/transactions" replace />;
   return <AddMoney />;
 }
 
 function AdminKycPage() {
   const [params] = useSearchParams();
-  return <AdminKycReview key={JSON.stringify([params.get("from"), params.get("to"), params.get("step"), params.get("userId")])} />;
+  return (
+    <AdminKycReview
+      key={JSON.stringify([
+        params.get("from"),
+        params.get("to"),
+        params.get("step"),
+        params.get("userId"),
+      ])}
+    />
+  );
 }
 
 function AdminUserProfile() {
@@ -55,10 +76,18 @@ function AdminUserProfile() {
 }
 
 function AdminUnavailable({ label }) {
-  return <section className="gw-panel space-y-2">
-    <h1 className="font-semibold">{label ?? "Admin page not found"}</h1>
-    {label ? <p>This module is not yet available in PayTeam.</p> : <Link className="gw-chip" to="/admin/dashboard">Back to dashboard</Link>}
-  </section>;
+  return (
+    <section className="gw-panel space-y-2">
+      <h1 className="font-semibold">{label ?? "Admin page not found"}</h1>
+      {label ? (
+        <p>This module is not yet available in PayTeam.</p>
+      ) : (
+        <Link className="gw-chip" to="/admin/dashboard">
+          Back to dashboard
+        </Link>
+      )}
+    </section>
+  );
 }
 
 export function AppRoutes() {
@@ -106,7 +135,13 @@ export function AppRoutes() {
       />
 
       <Route element={<UserProtectedRoute />}>
-        <Route element={<Suspense fallback={<RouteSkeleton fullPage variant="workspace" />}><UserLayout /></Suspense>}>
+        <Route
+          element={
+            <Suspense fallback={<RouteSkeleton fullPage variant="workspace" />}>
+              <UserLayout />
+            </Suspense>
+          }
+        >
           <Route
             path="/kyc"
             element={
@@ -163,7 +198,17 @@ export function AppRoutes() {
               </Suspense>
             }
           />
-          {customerReportPages.map(({ key, to }) => <Route key={key} path={to} element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><CustomerReportsPage key={key} report={key} /></Suspense>} />)}
+          {customerReportPages.map(({ key, to }) => (
+            <Route
+              key={key}
+              path={to}
+              element={
+                <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                  <CustomerReportsPage key={key} report={key} />
+                </Suspense>
+              }
+            />
+          ))}
           <Route
             path="/user/payments/add-money"
             element={
@@ -211,14 +256,24 @@ export function AppRoutes() {
 
       {/* Admin routes */}
       <Route element={<AdminProtectedRoute />}>
-        <Route path="/admin" element={<Suspense fallback={<RouteSkeleton fullPage variant="admin" />}><AdminLayout /></Suspense>}>
+        <Route
+          path="/admin"
+          element={
+            <Suspense fallback={<RouteSkeleton fullPage variant="admin" />}>
+              <AdminLayout />
+            </Suspense>
+          }
+        >
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminOverview />} />
           <Route path="reports" element={<AdminReportsPage report="all" />} />
           <Route path="reports/pg" element={<AdminReportsPage report="pg" />} />
           <Route path="reports/payout" element={<AdminReportsPage report="payout" />} />
           <Route path="reports/bbps" element={<AdminReportsPage report="bbps" />} />
-          <Route path="reports/offline-credit-card" element={<AdminReportsPage report="offline" />} />
+          <Route
+            path="reports/offline-credit-card"
+            element={<AdminReportsPage report="offline" />}
+          />
           <Route path="users" element={<AdminDirectory />} />
           <Route path="users/create" element={<Navigate to="/admin/users" replace />} />
           <Route path="users/:id" element={<AdminUserProfile />} />
@@ -229,8 +284,17 @@ export function AppRoutes() {
           <Route path="analytics" element={<Analytics />} />
           <Route path="wallet" element={<AdminWallet />} />
           <Route path="reconciliation" element={<DmtPayoutReconciliationPage />} />
-          {adminNavigationGroups.flatMap(group => group.items.filter(item => item.unavailable).map(item =>
-            <Route key={item.path} path={item.path} element={<AdminUnavailable label={item.label} />} />))}
+          {adminNavigationGroups.flatMap((group) =>
+            group.items
+              .filter((item) => item.unavailable)
+              .map((item) => (
+                <Route
+                  key={item.path}
+                  path={item.path}
+                  element={<AdminUnavailable label={item.label} />}
+                />
+              )),
+          )}
           <Route path="*" element={<AdminUnavailable />} />
         </Route>
       </Route>

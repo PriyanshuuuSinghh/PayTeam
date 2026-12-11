@@ -18,13 +18,7 @@ export function AdminSignOut({ logout }) {
   );
 }
 
-export default function WorkspaceSidebar({
-  admin,
-  collapsed,
-  setCollapsed,
-  logout,
-  children,
-}) {
+export default function WorkspaceSidebar({ admin, collapsed, setCollapsed, logout, children }) {
   const reduced = useReducedMotion();
   const collapseLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
 
@@ -74,9 +68,11 @@ export default function WorkspaceSidebar({
           aria-controls={admin ? "admin-sidebar-navigation" : "customer-sidebar-navigation"}
           onClick={toggleSidebar}
         >
-          {collapsed
-            ? <PanelLeftOpen size={18} aria-hidden="true" />
-            : <PanelLeftClose size={18} aria-hidden="true" />}
+          {collapsed ? (
+            <PanelLeftOpen size={18} aria-hidden="true" />
+          ) : (
+            <PanelLeftClose size={18} aria-hidden="true" />
+          )}
         </button>
       </div>
       {children}

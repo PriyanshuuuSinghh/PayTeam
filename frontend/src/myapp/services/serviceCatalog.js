@@ -1,5 +1,13 @@
 import {
-  CreditCard, Droplet, Layers3, Radio, Smartphone, Tv, Wallet, Wifi, Zap,
+  CreditCard,
+  Droplet,
+  Layers3,
+  Radio,
+  Smartphone,
+  Tv,
+  Wallet,
+  Wifi,
+  Zap,
 } from "lucide-react";
 
 export const services = [

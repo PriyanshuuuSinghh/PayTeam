@@ -43,7 +43,8 @@ export const logoutBrowser = async () => {
 
 export const resendLoginOtp = async (loginToken) => {
   const response = await api.post("/auth/login/resend-otp", { loginToken });
-  if (!response.data?.success || !response.data?.data?.loginToken) throw new Error(response.data?.message || "OTP resend failed");
+  if (!response.data?.success || !response.data?.data?.loginToken)
+    throw new Error(response.data?.message || "OTP resend failed");
   return response.data.data;
 };
 

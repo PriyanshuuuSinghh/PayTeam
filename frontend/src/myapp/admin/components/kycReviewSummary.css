@@ -23,7 +23,9 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .kyc-summary-button {
-    transition: background-color 150ms ease-out, border-color 150ms ease-out;
+    transition:
+      background-color 150ms ease-out,
+      border-color 150ms ease-out;
   }
 
   .kyc-summary-grid[data-animate="true"] {

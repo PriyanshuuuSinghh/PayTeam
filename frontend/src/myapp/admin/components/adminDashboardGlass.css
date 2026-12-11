@@ -3,10 +3,17 @@
   --glass-edge: rgb(50 67 94 / 15%);
   --glass-depth: 0 4px 14px rgb(40 55 79 / 9%);
   --glass-highlight: inset 0 1px 0 #fff, inset 0 -1px 0 rgb(132 144 163 / 14%);
-  --glass-silver: linear-gradient(156deg, rgb(255 255 255 / 98%), rgb(253 254 255 / 80%) 39%, rgb(237 241 246 / 60%));
+  --glass-silver: linear-gradient(
+    156deg,
+    rgb(255 255 255 / 98%),
+    rgb(253 254 255 / 80%) 39%,
+    rgb(237 241 246 / 60%)
+  );
   background:
-    radial-gradient(ellipse at 32% 0%, rgb(255 255 255 / 98%), transparent 70%) top / 100% 740px no-repeat,
-    radial-gradient(ellipse at 96% 23%, rgb(211 221 238 / 70%), transparent 65%) top right / 950px 900px no-repeat,
+    radial-gradient(ellipse at 32% 0%, rgb(255 255 255 / 98%), transparent 70%) top / 100% 740px
+      no-repeat,
+    radial-gradient(ellipse at 96% 23%, rgb(211 221 238 / 70%), transparent 65%) top right / 950px
+      900px no-repeat,
     linear-gradient(145deg, #e6e9ee, #f6f7fa 49%, #dce2eb);
 }
 
@@ -15,7 +22,9 @@
 .admin-glass-drawer {
   background: linear-gradient(152deg, #fcfdff, #f1f4f8 55%, #e2e8f0);
   border-color: #fff;
-  box-shadow: inset -1px 0 #fff, 3px 0 12px rgb(40 57 87 / 9%);
+  box-shadow:
+    inset -1px 0 #fff,
+    3px 0 12px rgb(40 57 87 / 9%);
 }
 
 .payteam-admin-glass :is(.admin-glass-rail, .admin-glass-workspace) {
@@ -51,7 +60,9 @@
   font-weight: 650;
 }
 
-.payteam-admin-glass .admin-glass-rail :is(nav a, button:not(:disabled)):not([aria-current="page"]):hover,
+.payteam-admin-glass
+  .admin-glass-rail
+  :is(nav a, button:not(:disabled)):not([aria-current="page"]):hover,
 .admin-glass-drawer :is(nav a, button:not(:disabled)):not([aria-current="page"]):hover {
   color: #184c9b;
   background: rgb(255 255 255 / 78%);
@@ -60,23 +71,33 @@
 .payteam-admin-glass .admin-glass-header {
   background: linear-gradient(164deg, #fff 0%, #fafcff 41%, #eaf0f7 100%);
   border-color: var(--glass-rim);
-  box-shadow: var(--glass-highlight), 0 2px 8px rgb(25 25 25 / 9%);
+  box-shadow:
+    var(--glass-highlight),
+    0 2px 8px rgb(25 25 25 / 9%);
 }
 
 .payteam-admin-glass .admin-glass-section {
   border-color: var(--glass-rim);
-  background: linear-gradient(155deg, rgb(254 255 255 / 95%), rgb(233 238 246 / 58%) 44%, rgb(246 248 252 / 74%));
-  box-shadow: var(--glass-highlight), 0 0 0 1px var(--glass-edge), var(--glass-depth);
+  background: linear-gradient(
+    155deg,
+    rgb(254 255 255 / 95%),
+    rgb(233 238 246 / 58%) 44%,
+    rgb(246 248 252 / 74%)
+  );
+  box-shadow:
+    var(--glass-highlight),
+    0 0 0 1px var(--glass-edge),
+    var(--glass-depth);
 }
 
 .payteam-admin-glass .admin-glass-section h2 {
   font-size: 1.1875rem;
   line-height: 1.3;
-  letter-spacing: -.03em;
+  letter-spacing: -0.03em;
 }
 
 .payteam-admin-glass .admin-glass-section-heading {
-  padding: .15rem .125rem .4rem;
+  padding: 0.15rem 0.125rem 0.4rem;
   border-bottom: 1px solid rgb(255 255 255 / 94%);
   box-shadow: 0 1px rgb(81 109 154 / 9%);
 }
@@ -86,7 +107,10 @@
 .payteam-admin-glass .admin-glass-inset {
   border-color: var(--glass-rim);
   background: var(--glass-silver);
-  box-shadow: var(--glass-highlight), 0 0 0 1px var(--glass-edge), 0 2px 6px rgb(52 71 110 / 8%);
+  box-shadow:
+    var(--glass-highlight),
+    0 0 0 1px var(--glass-edge),
+    0 2px 6px rgb(52 71 110 / 8%);
 }
 
 .payteam-admin-glass .admin-glass-insights {
@@ -99,7 +123,9 @@
     radial-gradient(ellipse at 100% 100%, rgb(25 197 125 / 29%), transparent 64%),
     linear-gradient(145deg, #087650 0%, #075942 53%, #064436 100%);
   border-color: rgb(232 255 244 / 80%);
-  box-shadow: inset 0 1px 2px rgb(235 255 247 / 55%), 0 0 0 1px rgb(12 98 71 / 24%),
+  box-shadow:
+    inset 0 1px 2px rgb(235 255 247 / 55%),
+    0 0 0 1px rgb(12 98 71 / 24%),
     0 5px 12px rgb(4 100 67 / 23%);
 }
 
@@ -119,7 +145,9 @@
 
 .payteam-admin-glass :is(.admin-glass-icon, .admin-glass-control, .admin-glass-chip) {
   background: linear-gradient(155deg, #fff, #e6edf7);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 89%), 0 1px 4px rgb(48 66 99 / 12%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 89%),
+    0 1px 4px rgb(48 66 99 / 12%);
 }
 
 .payteam-admin-glass button.admin-glass-control:not(:disabled):hover {
@@ -128,12 +156,16 @@
 
 .payteam-admin-glass .admin-glass-selected {
   background: linear-gradient(158deg, #306adb, #224ca7);
-  box-shadow: inset 0 1px rgb(255 255 255 / 36%), 0 2px 4px rgb(29 78 166 / 19%);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 36%),
+    0 2px 4px rgb(29 78 166 / 19%);
 }
 
 .payteam-admin-glass .admin-glass-track {
   background: linear-gradient(180deg, #dce3ee, #eef2f8);
-  box-shadow: inset 0 1px 2px rgb(45 66 104 / 16%), 0 1px rgb(255 255 255 / 85%);
+  box-shadow:
+    inset 0 1px 2px rgb(45 66 104 / 16%),
+    0 1px rgb(255 255 255 / 85%);
 }
 
 .payteam-admin-glass .admin-glass-chart-fill {
@@ -151,20 +183,25 @@
   background: transparent;
 }
 
-.gw-admin-shell[data-theme="light"] :is(.payteam-admin-glass .admin-glass-section, .admin-glass-workview .admin-glass-card) {
+.gw-admin-shell[data-theme="light"]
+  :is(.payteam-admin-glass .admin-glass-section, .admin-glass-workview .admin-glass-card) {
   background: var(--payteam-panel);
   border-color: var(--payteam-panel-rim);
   box-shadow: var(--payteam-panel-shadow);
 }
 
-.gw-admin-shell[data-theme="light"] .admin-glass-workview :is(.admin-glass-workview-toolbar, thead) {
+.gw-admin-shell[data-theme="light"]
+  .admin-glass-workview
+  :is(.admin-glass-workview-toolbar, thead) {
   background: var(--payteam-raised);
   border-color: var(--payteam-panel-rim);
 }
 
 .admin-glass-menu {
   background: linear-gradient(150deg, #fff, #edf2fa);
-  box-shadow: inset 0 0 0 1px #fff, 0 5px 13px rgb(32 32 32 / 18%);
+  box-shadow:
+    inset 0 0 0 1px #fff,
+    0 5px 13px rgb(32 32 32 / 18%);
 }
 
 .payteam-admin-glass .admin-glass-workview-toolbar,
@@ -189,25 +226,37 @@
   color: #52627c;
 }
 
-.payteam-admin-glass :is(.admin-glass-workview, .admin-glass-modal) :is(input:not([type="checkbox"], [type="radio"]), select, textarea),
+.payteam-admin-glass
+  :is(.admin-glass-workview, .admin-glass-modal)
+  :is(input:not([type="checkbox"], [type="radio"]), select, textarea),
 .payteam-admin-glass .admin-glass-section input {
   background-color: rgb(255 255 255 / 83%);
   border-color: rgb(83 107 151 / 25%);
-  box-shadow: inset 0 1px 2px rgb(40 61 99 / 7%), 0 1px rgb(255 255 255 / 95%);
+  box-shadow:
+    inset 0 1px 2px rgb(40 61 99 / 7%),
+    0 1px rgb(255 255 255 / 95%);
 }
 
-.payteam-admin-glass :is(.admin-glass-workview, .admin-glass-modal) :is(input, select, textarea):focus-visible {
+.payteam-admin-glass
+  :is(.admin-glass-workview, .admin-glass-modal)
+  :is(input, select, textarea):focus-visible {
   outline: 2px solid var(--payteam-focus);
   outline-offset: 1px;
 }
 
 .admin-glass-tooltip {
   background: linear-gradient(150deg, #3e3e3e, #222);
-  box-shadow: inset 0 1px rgb(255 255 255 / 25%), 0 3px 8px rgb(24 24 24 / 22%);
+  box-shadow:
+    inset 0 1px rgb(255 255 255 / 25%),
+    0 3px 8px rgb(24 24 24 / 22%);
 }
 
 /* Admin dialogs and tooltips may be portalled outside the workspace. */
-:is(.gw-admin-shell[data-theme="dark"], body:has(.gw-admin-shell[data-theme="dark"]) :is([data-slot="dialog-content"], .admin-glass-tooltip)) {
+:is(
+  .gw-admin-shell[data-theme="dark"],
+  body:has(.gw-admin-shell[data-theme="dark"])
+    :is([data-slot="dialog-content"], .admin-glass-tooltip)
+) {
   color-scheme: dark;
   --admin-text: var(--payteam-text);
   --admin-muted: var(--payteam-muted);
@@ -305,7 +354,9 @@
   --button: var(--admin-control);
 }
 
-.gw-admin-shell[data-theme="dark"] .payteam-admin-glass {background: transparent}
+.gw-admin-shell[data-theme="dark"] .payteam-admin-glass {
+  background: transparent;
+}
 .gw-admin-shell[data-theme="dark"] .admin-glass-section {
   background: var(--admin-section);
   border-color: var(--admin-rim);
@@ -315,7 +366,13 @@
   border-color: var(--admin-rim);
   box-shadow: none;
 }
-.gw-admin-shell[data-theme="dark"] :is(.admin-glass-card, .admin-glass-inset, .admin-glass-tile:not(.admin-glass-wallet), .admin-glass-menu) {
+.gw-admin-shell[data-theme="dark"]
+  :is(
+    .admin-glass-card,
+    .admin-glass-inset,
+    .admin-glass-tile:not(.admin-glass-wallet),
+    .admin-glass-menu
+  ) {
   background: var(--admin-glass);
   border-color: var(--admin-rim);
   box-shadow: var(--admin-reflection), var(--admin-shadow);
@@ -325,15 +382,24 @@
   border-color: var(--admin-rim);
   box-shadow: var(--admin-reflection);
 }
-.gw-admin-shell[data-theme="dark"] :is(.admin-glass-wallet .admin-glass-icon, .admin-glass-wallet .admin-glass-chip) {
+.gw-admin-shell[data-theme="dark"]
+  :is(.admin-glass-wallet .admin-glass-icon, .admin-glass-wallet .admin-glass-chip) {
   background: rgb(238 255 248 / 19%);
   color: white;
 }
-.gw-admin-shell[data-theme="dark"] :is(.admin-glass-selected, .bg-blue-600, .bg-blue-700, .bg-blue-800).text-white {
+.gw-admin-shell[data-theme="dark"]
+  :is(.admin-glass-selected, .bg-blue-600, .bg-blue-700, .bg-blue-800).text-white {
   background: var(--primary);
   box-shadow: var(--admin-reflection);
 }
-.gw-admin-shell[data-theme="dark"] :is(.admin-glass-control, .admin-glass-selected, .bg-blue-600, .bg-blue-700, .bg-blue-800):hover:not(:disabled) {
+.gw-admin-shell[data-theme="dark"]
+  :is(
+    .admin-glass-control,
+    .admin-glass-selected,
+    .bg-blue-600,
+    .bg-blue-700,
+    .bg-blue-800
+  ):hover:not(:disabled) {
   background: var(--admin-hover);
 }
 .gw-admin-shell[data-theme="dark"] .admin-glass-track {
@@ -344,24 +410,40 @@
   background: var(--admin-fill);
   box-shadow: var(--admin-reflection);
 }
-.gw-admin-shell[data-theme="dark"] :is(.admin-glass-sparkline, .text-blue-600) {color: var(--admin-link)}
-.gw-admin-shell[data-theme="dark"] [class~="text-[#354875]"] {color: var(--admin-muted)}
-.gw-admin-shell[data-theme="dark"] :is(.bg-white, .bg-white\/80, .bg-white\/95):not(.admin-glass-card) {
+.gw-admin-shell[data-theme="dark"] :is(.admin-glass-sparkline, .text-blue-600) {
+  color: var(--admin-link);
+}
+.gw-admin-shell[data-theme="dark"] [class~="text-[#354875]"] {
+  color: var(--admin-muted);
+}
+.gw-admin-shell[data-theme="dark"]
+  :is(.bg-white, .bg-white\/80, .bg-white\/95):not(.admin-glass-card) {
   background: var(--admin-surface);
 }
 .gw-admin-shell[data-theme="dark"] :is(.admin-glass-workview-toolbar, .admin-glass-workview thead) {
   background: var(--admin-control);
   border-color: var(--admin-rim);
 }
-.gw-admin-shell[data-theme="dark"] .admin-glass-workview tbody tr:hover {background: var(--admin-hover)}
-.gw-admin-shell[data-theme="dark"] .border-white {border-color: var(--admin-rim)}
-:is(.gw-admin-shell[data-theme="dark"], body:has(.gw-admin-shell[data-theme="dark"]) [data-slot="dialog-content"]) :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+.gw-admin-shell[data-theme="dark"] .admin-glass-workview tbody tr:hover {
+  background: var(--admin-hover);
+}
+.gw-admin-shell[data-theme="dark"] .border-white {
+  border-color: var(--admin-rim);
+}
+:is(
+    .gw-admin-shell[data-theme="dark"],
+    body:has(.gw-admin-shell[data-theme="dark"]) [data-slot="dialog-content"]
+  )
+  :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
   background-color: var(--admin-field);
   color: var(--admin-text);
   border-color: var(--admin-line);
   box-shadow: none;
 }
-.gw-admin-shell[data-theme="dark"] select option {background: var(--admin-field);color: var(--admin-text)}
+.gw-admin-shell[data-theme="dark"] select option {
+  background: var(--admin-field);
+  color: var(--admin-text);
+}
 body:has(.gw-admin-shell[data-theme="dark"]) .admin-glass-tooltip {
   background: var(--admin-section);
   color: var(--admin-text);
@@ -369,18 +451,21 @@ body:has(.gw-admin-shell[data-theme="dark"]) .admin-glass-tooltip {
 }
 
 /* Customer profile action buttons remain legible in both workspace themes. */
-.gw-admin-shell .customer-profile-action { color: #17345f; }
+.gw-admin-shell .customer-profile-action {
+  color: #17345f;
+}
 .gw-admin-shell[data-theme="dark"] .customer-profile-action {
   color: #eef5ff;
   border-color: #a6c8ff66;
   background: linear-gradient(145deg, #526e96cc, #263d60e6);
-  box-shadow: inset 0 1px 1px #c1d9ff55, 0 6px 15px #07132666;
+  box-shadow:
+    inset 0 1px 1px #c1d9ff55,
+    0 6px 15px #07132666;
 }
 .gw-admin-shell[data-theme="dark"] .customer-profile-action:hover {
   border-color: #b9d4ff99;
   background: linear-gradient(145deg, #617fa9, #30496f);
 }
-
 
 /* The Framer Motion .gw-active-pill is the sole active navigation surface. */
 .admin-glass-rail nav a[aria-current="page"],
@@ -400,8 +485,10 @@ body:has(.gw-admin-shell[data-theme="dark"]) .admin-glass-tooltip {
 .admin-glass-rail nav a:not([aria-current="page"]):hover,
 .admin-glass-drawer nav a:not([aria-current="page"]):hover {
   color: #184c9b;
-  background: linear-gradient(145deg, rgba(255,255,255,.82), rgba(225,237,255,.66));
-  border-color: rgba(255,255,255,.72);
-  box-shadow: inset 0 1px 1px rgba(255,255,255,.9), 0 3px 8px rgba(55,86,139,.09);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(225, 237, 255, 0.66));
+  border-color: rgba(255, 255, 255, 0.72);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    0 3px 8px rgba(55, 86, 139, 0.09);
   transform: translateX(2px);
 }

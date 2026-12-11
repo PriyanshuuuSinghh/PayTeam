@@ -5,8 +5,14 @@ const root = "/admin/kyc";
 export async function getKycReviewSummary(signal) {
   const { data } = await api.get(`${root}/review-summary`, { signal });
   const summary = data?.data;
-  const counts = [summary?.awaitingReview, summary?.newSubmissions, summary?.inReview,
-    summary?.reviewedToday?.total, summary?.reviewedToday?.approved, summary?.reviewedToday?.rejected];
+  const counts = [
+    summary?.awaitingReview,
+    summary?.newSubmissions,
+    summary?.inReview,
+    summary?.reviewedToday?.total,
+    summary?.reviewedToday?.approved,
+    summary?.reviewedToday?.rejected,
+  ];
   if (!counts.every((count) => Number.isSafeInteger(count) && count >= 0)) {
     throw new Error("Invalid KYC review summary");
   }

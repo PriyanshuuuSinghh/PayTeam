@@ -21,5 +21,5 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <RouterProvider router={router} />
       <Toaster position="top-right" richColors />
     </Provider>
-  </React.StrictMode>
+  </React.StrictMode>,
 );

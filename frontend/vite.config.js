@@ -9,9 +9,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    ...(process.env.PAYTEAM_BUNDLE_REPORT === "1"
-      ? [bundleDependencyReport()]
-      : []),
+    ...(process.env.PAYTEAM_BUNDLE_REPORT === "1" ? [bundleDependencyReport()] : []),
   ],
 
   build: {

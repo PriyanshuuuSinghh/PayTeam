@@ -1,19 +1,26 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback } from "react";
 import { useReadApi } from "../../../hooks/useReadApi.js";
-import { toast } from 'sonner';
+import { toast } from "sonner";
 import {
   fetchBackendUsers,
   fetchBackendDescendantRoles,
   createBackendUser,
   updateBackendUser,
-  setBackendUserStatus
-} from '../services/adminApi';
+  setBackendUserStatus,
+} from "../services/adminApi";
 
 const noRows = [];
 
-export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, search: memberSearch, status: statusFilter, page = 1 }) {
+export function useAdminDashboard({
+  showRoles,
+  requestedRoleId,
+  metricParams,
+  search: memberSearch,
+  status: statusFilter,
+  page = 1,
+}) {
   const roles = useReadApi({
-    key: ['admin-directory', 'roles'],
+    key: ["admin-directory", "roles"],
     load: async ({ signal }) => {
       const response = await fetchBackendDescendantRoles({ signal });
       return Array.isArray(response?.data) ? response.data : [];
@@ -21,31 +28,40 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
     enabled: showRoles || Boolean(requestedRoleId),
   });
   const permittedRoles = roles.data ?? noRows;
-  const selected = permittedRoles.find(role => String(role.id) === requestedRoleId);
-  const selectedRoleId = selected ? String(selected.id) : '';
+  const selected = permittedRoles.find((role) => String(role.id) === requestedRoleId);
+  const selectedRoleId = selected ? String(selected.id) : "";
   const key = metricParams ? new URLSearchParams(metricParams).toString() : selectedRoleId;
   const isCustomerDirectory = !requestedRoleId && !metricParams;
-  const normalizedStatus = statusFilter === 'Active' ? 'active' : statusFilter === 'Inactive' ? 'inactive' : '';
-  const directoryParams = metricParams ?? (selectedRoleId
-    ? { roleId: selectedRoleId }
-    : {
-        customers: 'directory',
-        page,
-        pageSize: 20,
-        ...(memberSearch.trim() ? { search: memberSearch.trim() } : {}),
-        ...(normalizedStatus ? { status: normalizedStatus } : {}),
-      });
+  const normalizedStatus =
+    statusFilter === "Active" ? "active" : statusFilter === "Inactive" ? "inactive" : "";
+  const directoryParams =
+    metricParams ??
+    (selectedRoleId
+      ? { roleId: selectedRoleId }
+      : {
+          customers: "directory",
+          page,
+          pageSize: 20,
+          ...(memberSearch.trim() ? { search: memberSearch.trim() } : {}),
+          ...(normalizedStatus ? { status: normalizedStatus } : {}),
+        });
   const directory = useReadApi({
-    key: ['admin-directory', 'users', key, isCustomerDirectory ? page : null,
-      isCustomerDirectory ? 20 : null, isCustomerDirectory ? memberSearch.trim() : null,
-      isCustomerDirectory ? normalizedStatus : null],
+    key: [
+      "admin-directory",
+      "users",
+      key,
+      isCustomerDirectory ? page : null,
+      isCustomerDirectory ? 20 : null,
+      isCustomerDirectory ? memberSearch.trim() : null,
+      isCustomerDirectory ? normalizedStatus : null,
+    ],
     enabled: !requestedRoleId || Boolean(selectedRoleId || metricParams),
     group: "customers",
     load: async ({ signal }) => {
       const response = await fetchBackendUsers(directoryParams, { signal });
       if (Array.isArray(response?.data)) return { items: response.data, pagination: null };
       if (!Array.isArray(response?.data?.items) || !response.data.pagination) {
-        throw new Error('Invalid directory response');
+        throw new Error("Invalid directory response");
       }
       return response.data;
     },
@@ -55,7 +71,7 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
   const [actionModalUser, setActionModalUser] = useState(null);
   const [addAgentModalOpen, setAddAgentModalOpen] = useState(false);
 
-  const getCurrentRoleTitle = () => selected?.name || 'All Users';
+  const getCurrentRoleTitle = () => selected?.name || "All Users";
 
   // Filtered members list based on real backend data
   const filteredMembers = useMemo(() => {
@@ -76,11 +92,11 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
 
       // Status matching: 'active' / 'inactive'
       const statusMatch =
-        statusFilter === 'All'
+        statusFilter === "All"
           ? true
-          : statusFilter === 'Active'
-          ? u.status === 'active'
-          : u.status !== 'active';
+          : statusFilter === "Active"
+            ? u.status === "active"
+            : u.status !== "active";
 
       return searchMatch && statusMatch;
     });
@@ -110,13 +126,12 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
           return res.data;
         }
       } catch (err) {
-        if (err.code === 'ERR_CANCELED') return;
-        const errMsg =
-          err.response?.data?.message || err.message || 'Failed to onboard agent';
+        if (err.code === "ERR_CANCELED") return;
+        const errMsg = err.response?.data?.message || err.message || "Failed to onboard agent";
         toast.error(errMsg);
       }
     },
-    [refreshDirectory]
+    [refreshDirectory],
   );
 
   // Real backend user details update
@@ -130,25 +145,30 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
           setActionModalUser(null);
         }
       } catch (err) {
-        if (err.code === 'ERR_CANCELED') return;
+        if (err.code === "ERR_CANCELED") return;
         const errMsg =
-          err.response?.data?.message || err.message || 'Failed to update agent details';
+          err.response?.data?.message || err.message || "Failed to update agent details";
         throw new Error(errMsg);
       }
     },
-    [refreshDirectory]
+    [refreshDirectory],
   );
 
-  const handleToggleUserStatus = useCallback(async (user) => {
-    const nextStatus = user.status === 'active' ? 'inactive' : 'active';
-    try {
-      await setBackendUserStatus(user.id, nextStatus);
-      await refreshDirectory();
-      toast.success(`${user.name || 'Customer'} is now ${nextStatus}.`);
-    } catch (error) {
-      toast.error(error.response?.data?.message || error.message || 'Unable to update customer status.');
-    }
-  }, [refreshDirectory]);
+  const handleToggleUserStatus = useCallback(
+    async (user) => {
+      const nextStatus = user.status === "active" ? "inactive" : "active";
+      try {
+        await setBackendUserStatus(user.id, nextStatus);
+        await refreshDirectory();
+        toast.success(`${user.name || "Customer"} is now ${nextStatus}.`);
+      } catch (error) {
+        toast.error(
+          error.response?.data?.message || error.message || "Unable to update customer status.",
+        );
+      }
+    },
+    [refreshDirectory],
+  );
 
   // Export the complete filtered customer directory, not only the currently loaded page.
   const handleExportCSV = useCallback(
@@ -172,28 +192,48 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
         }
 
         if (!exportRows.length) {
-          toast.error('No user data available to export');
+          toast.error("No user data available to export");
           return;
         }
-        const keys = ['id', 'name', 'email', 'mobile', 'role_name', 'shopname', 'city', 'state', 'status'];
-        const headers = ['ID', 'Name', 'Email', 'Mobile', 'Role', 'Shop Name', 'City', 'State', 'Status'];
+        const keys = [
+          "id",
+          "name",
+          "email",
+          "mobile",
+          "role_name",
+          "shopname",
+          "city",
+          "state",
+          "status",
+        ];
+        const headers = [
+          "ID",
+          "Name",
+          "Email",
+          "Mobile",
+          "Role",
+          "Shop Name",
+          "City",
+          "State",
+          "Status",
+        ];
         const rows = exportRows.map((u) =>
-          keys.map((k) => `"${String(u[k] || '').replace(/"/g, '""')}"`).join(',')
+          keys.map((k) => `"${String(u[k] || "").replace(/"/g, '""')}"`).join(","),
         );
-        const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows].join('\n');
+        const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
         const encodedUri = encodeURI(csvContent);
-        const link = document.createElement('a');
-        link.setAttribute('href', encodedUri);
-        link.setAttribute('download', `${filename}_${new Date().toISOString().slice(0, 10)}.csv`);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `${filename}_${new Date().toISOString().slice(0, 10)}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         toast.success(`Exported ${filename}.csv with ${exportRows.length} real records`);
       } catch (err) {
-        toast.error(err.message || 'Failed to export customer directory');
+        toast.error(err.message || "Failed to export customer directory");
       }
     },
-    [directory.data, directoryParams, isCustomerDirectory]
+    [directory.data, directoryParams, isCustomerDirectory],
   );
 
   return {
@@ -211,9 +251,13 @@ export function useAdminDashboard({ showRoles, requestedRoleId, metricParams, se
     isLoadingUsers: directory.loading,
     isRefreshingUsers: directory.fetching,
     lastUserLoad: directory.data ? { roleId: key } : null,
-    userLoadError: directory.error ? {
-      roleId: key, message: directory.error.response?.data?.message || 'Unable to load users. Please try again.',
-    } : null,
+    userLoadError: directory.error
+      ? {
+          roleId: key,
+          message:
+            directory.error.response?.data?.message || "Unable to load users. Please try again.",
+        }
+      : null,
     loadUsers: directory.refresh,
 
     // Modals

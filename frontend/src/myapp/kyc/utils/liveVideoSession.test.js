@@ -1,7 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAX_VIDEO_SIZE, STOP_VIDEO_SIZE, RECORDING_OPTIONS, createRecordingAttempt,
-  disposeRecordingAttempt, waitForCameraPreview, createMediaRecorder, appendRecordingChunk, finalizeRecording } from "./liveVideoSession.js";
+import {
+  MAX_VIDEO_SIZE,
+  STOP_VIDEO_SIZE,
+  RECORDING_OPTIONS,
+  createRecordingAttempt,
+  disposeRecordingAttempt,
+  waitForCameraPreview,
+  createMediaRecorder,
+  appendRecordingChunk,
+  finalizeRecording,
+} from "./liveVideoSession.js";
 
 const chunk = (bytes, type = "video/webm") => new Blob([new Uint8Array(bytes)], { type });
 const attemptWith = (bytes, mimeType = "video/webm;codecs=vp8,opus") => {
@@ -45,7 +54,13 @@ test("each attempt has independent chunks; disposing an old attempt releases onl
   let stopped = 0;
   a.stream = { getTracks: () => [{ stop: () => stopped++ }, { stop: () => stopped++ }] };
   let callbackCleared = false;
-  a.recorder = { state: "recording", ondataavailable() {}, stop() { callbackCleared = this.ondataavailable === null && this.onstop === null; } };
+  a.recorder = {
+    state: "recording",
+    ondataavailable() {},
+    stop() {
+      callbackCleared = this.ondataavailable === null && this.onstop === null;
+    },
+  };
   disposeRecordingAttempt(a);
   assert.equal(stopped, 2);
   assert.ok(callbackCleared);
@@ -59,7 +74,14 @@ test("preview waits for the mounted element and decoded camera frame", async () 
   let video = null;
   let plays = 0;
   const pending = waitForCameraPreview(a, () => video, 1000);
-  video = { readyState: 2, videoWidth: 1280, videoHeight: 720, play: async () => { plays++; } };
+  video = {
+    readyState: 2,
+    videoWidth: 1280,
+    videoHeight: 720,
+    play: async () => {
+      plays++;
+    },
+  };
   await pending;
   assert.equal(video.srcObject, a.stream);
   assert.equal(plays, 1);
@@ -68,9 +90,23 @@ test("preview waits for the mounted element and decoded camera frame", async () 
 
 test("preview rejection, timeout, and cancellation do not leave timers running", async () => {
   const a = createRecordingAttempt();
-  await assert.rejects(waitForCameraPreview(a, () => ({ play: async () => { throw Error("blocked"); } }), 200), /Unable to play/);
+  await assert.rejects(
+    waitForCameraPreview(
+      a,
+      () => ({
+        play: async () => {
+          throw Error("blocked");
+        },
+      }),
+      200,
+    ),
+    /Unable to play/,
+  );
   const b = createRecordingAttempt();
-  await assert.rejects(waitForCameraPreview(b, () => null, 20), /timed out/);
+  await assert.rejects(
+    waitForCameraPreview(b, () => null, 20),
+    /timed out/,
+  );
   const c = createRecordingAttempt();
   const p = waitForCameraPreview(c, () => null, 1000);
   c.cancelPreview();
@@ -80,7 +116,9 @@ test("preview rejection, timeout, and cancellation do not leave timers running",
 
 test("recorder uses bounded bitrate and falls back when first supported codec fails to initialize", () => {
   class Recorder {
-    static isTypeSupported() { return true; }
+    static isTypeSupported() {
+      return true;
+    }
     constructor(stream, options) {
       if (options.mimeType.includes("vp8")) throw Error("Unavailable encoder");
       this.options = options;

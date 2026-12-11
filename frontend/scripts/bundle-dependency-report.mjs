@@ -23,7 +23,10 @@ function add(groups, name, bytes, modules = 1, missing = 0) {
   groups.set(name, current);
 }
 
-const ranked = groups => [...groups.values()].sort((a, b) => b.renderedBytes - a.renderedBytes || a.group.localeCompare(b.group));
+const ranked = (groups) =>
+  [...groups.values()].sort(
+    (a, b) => b.renderedBytes - a.renderedBytes || a.group.localeCompare(b.group),
+  );
 
 export function analyzeBundle(bundle) {
   const totals = new Map();
@@ -38,10 +41,13 @@ export function analyzeBundle(bundle) {
       add(groups, moduleGroup(id), valid ? length : 0, 1, valid ? 0 : 1);
     }
     const contributors = ranked(groups);
-    for (const group of contributors) add(totals, group.group, group.renderedBytes, group.modules, group.missing);
+    for (const group of contributors)
+      add(totals, group.group, group.renderedBytes, group.modules, group.missing);
     chunks.push({
-      file: chunk.fileName, entry: Boolean(chunk.isEntry),
-      bytes: Buffer.byteLength(chunk.code), gzipBytes: gzipSync(chunk.code).length,
+      file: chunk.fileName,
+      entry: Boolean(chunk.isEntry),
+      bytes: Buffer.byteLength(chunk.code),
+      gzipBytes: gzipSync(chunk.code).length,
       groups: contributors,
     });
   }
@@ -49,7 +55,7 @@ export function analyzeBundle(bundle) {
   return { chunks, groups: ranked(totals) };
 }
 
-const kb = bytes => (bytes / 1000).toFixed(2);
+const kb = (bytes) => (bytes / 1000).toFixed(2);
 
 export function bundleDependencyReport() {
   return {
@@ -58,18 +64,41 @@ export function bundleDependencyReport() {
     // Read output only; do not emit files, change code, or enable sourcemaps.
     writeBundle(_options, bundle) {
       const report = analyzeBundle(bundle);
-      console.log("\nPayTeam dependency report: final chunk sizes and approximate retained module sizes");
-      console.table(report.chunks.filter(chunk => chunk.entry || chunk.bytes >= 20000).map(chunk => ({
-        chunk: chunk.file,
-        "JS kB": kb(chunk.bytes), "Gzip kB": kb(chunk.gzipBytes),
-        "Top contributors (rendered kB)": chunk.groups.slice(0, 6).map(g => `${g.group}: ${kb(g.renderedBytes)}`).join(", "),
-      })));
+      console.log(
+        "\nPayTeam dependency report: final chunk sizes and approximate retained module sizes",
+      );
+      console.table(
+        report.chunks
+          .filter((chunk) => chunk.entry || chunk.bytes >= 20000)
+          .map((chunk) => ({
+            chunk: chunk.file,
+            "JS kB": kb(chunk.bytes),
+            "Gzip kB": kb(chunk.gzipBytes),
+            "Top contributors (rendered kB)": chunk.groups
+              .slice(0, 6)
+              .map((g) => `${g.group}: ${kb(g.renderedBytes)}`)
+              .join(", "),
+          })),
+      );
       console.log("Package/source totals across ALL emitted JS chunks (including lazy chunks):");
-      console.table(report.groups.slice(0, 25).map(g => ({ group: g.group, "Rendered kB": kb(g.renderedBytes), modules: g.modules, "Missing sizes": g.missing })));
-      if (!report.groups.some(g => g.renderedBytes > 0) || report.groups.some(g => g.missing)) {
-        console.warn("Some module-size metadata is unavailable. Do not infer precise package savings from this report.");
+      console.table(
+        report.groups
+          .slice(0, 25)
+          .map((g) => ({
+            group: g.group,
+            "Rendered kB": kb(g.renderedBytes),
+            modules: g.modules,
+            "Missing sizes": g.missing,
+          })),
+      );
+      if (!report.groups.some((g) => g.renderedBytes > 0) || report.groups.some((g) => g.missing)) {
+        console.warn(
+          "Some module-size metadata is unavailable. Do not infer precise package savings from this report.",
+        );
       }
-      console.log("Rendered module sizes are approximate, before final chunk minification; they do not add up to final compressed bytes. Use report-route-bundles.mjs for cold-route JS/CSS totals. No font, image, WASM or API sizes are included.");
+      console.log(
+        "Rendered module sizes are approximate, before final chunk minification; they do not add up to final compressed bytes. Use report-route-bundles.mjs for cold-route JS/CSS totals. No font, image, WASM or API sizes are included.",
+      );
     },
   };
 }

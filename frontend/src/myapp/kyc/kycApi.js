@@ -37,9 +37,13 @@ export const getVerifiedAadhaarDetails = async (signal) => {
 };
 
 export const initiateAadhaarVerification = async (consent = true, consentVersion) => {
-  const response = await api.post("/kyc/digilocker/aadhaar/initiate", {
-    consent,
-  }, { headers: { "X-KYC-Consent-Version": consentVersion } });
+  const response = await api.post(
+    "/kyc/digilocker/aadhaar/initiate",
+    {
+      consent,
+    },
+    { headers: { "X-KYC-Consent-Version": consentVersion } },
+  );
   return response.data;
 };
 
@@ -49,41 +53,50 @@ export const getAadhaarVerificationStatus = async (sessionId) => {
   return response.data;
 };
 
-export const verifyPanDetails = async ({ panNumber, name, dob, consent = true, consentVersion }) => {
+export const verifyPanDetails = async ({
+  panNumber,
+  name,
+  dob,
+  consent = true,
+  consentVersion,
+}) => {
   const response = await api.post(
     "/kyc/pan/verify",
     { panNumber, name, dob, consent },
-    { timeout: 180000, headers: { "X-KYC-Consent-Version": consentVersion } }
+    { timeout: 180000, headers: { "X-KYC-Consent-Version": consentVersion } },
   );
   return response.data;
 };
 
 export const initiatePanVerification = async (consent = true) => {
-  const response = await api.post(
-    "/kyc/digilocker/pan/initiate",
-    { consent },
-    { timeout: 180000 }
-  );
+  const response = await api.post("/kyc/digilocker/pan/initiate", { consent }, { timeout: 180000 });
   return response.data;
 };
 
 // Step 4: Bank Details
 export const verifyBankDetails = async (bankData, consentVersion) => {
   const response = await api.post("/kyc/bank-details/verify", bankData, {
-    timeout: 35000, headers: { "X-KYC-Consent-Version": consentVersion },
-  });
-  return response.data;
-};
-
-export const confirmBankDetails = async (previewToken, consentVersion) => {
-  const response = await api.post("/kyc/bank-details/confirm", { previewToken }, {
+    timeout: 35000,
     headers: { "X-KYC-Consent-Version": consentVersion },
   });
   return response.data;
 };
 
+export const confirmBankDetails = async (previewToken, consentVersion) => {
+  const response = await api.post(
+    "/kyc/bank-details/confirm",
+    { previewToken },
+    {
+      headers: { "X-KYC-Consent-Version": consentVersion },
+    },
+  );
+  return response.data;
+};
+
 export const saveBankDetails = async (bankData, consentVersion) => {
-  const response = await api.put("/kyc/bank-details", bankData, { headers: { "X-KYC-Consent-Version": consentVersion } });
+  const response = await api.put("/kyc/bank-details", bankData, {
+    headers: { "X-KYC-Consent-Version": consentVersion },
+  });
   return response.data;
 };
 
@@ -117,7 +130,6 @@ export const uploadKycMedia = async (file, assetType, consentVersion) => {
   return response.data;
 };
 
-
 // Restore individually uploaded media after a reload (no asset URLs).
 export const getMediaUploadStatus = async () => {
   const response = await api.get("/kyc/media/status");
@@ -149,10 +161,7 @@ export const getSubmissionStatus = async () => {
   return response.data;
 };
 
-export const submitKycApplication = async ({
-  confirm = true,
-  notes = "",
-} = {}) => {
+export const submitKycApplication = async ({ confirm = true, notes = "" } = {}) => {
   const response = await api.post("/kyc/submit", { confirm, notes });
   return response.data;
 };

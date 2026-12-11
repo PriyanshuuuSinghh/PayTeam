@@ -20,11 +20,7 @@ import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
 import { forgotPassword, resetPassword } from "../../myapp/auth/authApi.js";
 
-const SLIDES = [
-  "/slide-utility-pay.jpg",
-  "/slide-merchant-analytics.jpg",
-  "/slide-bulk-batch.jpg",
-];
+const SLIDES = ["/slide-utility-pay.jpg", "/slide-merchant-analytics.jpg", "/slide-bulk-batch.jpg"];
 
 export const ForgotPasswordPage = () => {
   const [searchParams] = useSearchParams();
@@ -90,7 +86,8 @@ export const ForgotPasswordPage = () => {
         setStep(2);
       }
 
-      const message = res?.message || "If recovery is available, check your registered contact for instructions.";
+      const message =
+        res?.message || "If recovery is available, check your registered contact for instructions.";
       setRequestMessage(message);
       toast.info(message);
       setResendCooldown(45);
@@ -120,7 +117,9 @@ export const ForgotPasswordPage = () => {
         setStep(1);
       }
 
-      toast.info(res?.message || "If recovery is available, check your registered contact for instructions.");
+      toast.info(
+        res?.message || "If recovery is available, check your registered contact for instructions.",
+      );
       setResendCooldown(45);
     } catch (err) {
       const parsed = parseApiError(err);
@@ -143,8 +142,7 @@ export const ForgotPasswordPage = () => {
       const err = {
         type: "VALIDATION_ERROR",
         title: "Missing Security Token",
-        message:
-          "Open the reset link from your recovery message, or request a new link.",
+        message: "Open the reset link from your recovery message, or request a new link.",
       };
       setApiError(err);
       toast.error(err.message);
@@ -211,7 +209,6 @@ export const ForgotPasswordPage = () => {
 
       {/* Main Container Card */}
       <div className="relative z-10 w-full max-w-[1100px] xl:max-w-[1160px] rounded-[28px] sm:rounded-[36px] lg:rounded-[40px] shadow-[0_20px_60px_-15px_rgba(56,104,176,0.14),0_10px_30px_-10px_rgba(15,23,42,0.06)] border border-border backdrop-blur-md bg-card flex flex-col lg:flex-row overflow-hidden">
-        
         {/* Left Column: Form Flow */}
         <div className="w-full lg:w-1/2 bg-card flex flex-col justify-center px-6 py-10 sm:px-12 sm:py-14 md:px-14 lg:py-12">
           <div className="w-full max-w-[380px] mx-auto">
@@ -245,14 +242,19 @@ export const ForgotPasswordPage = () => {
                     FORGOT PASSWORD
                   </h1>
                   <p className="text-muted-foreground text-[13px] mt-1.5 leading-relaxed font-normal">
-                    Enter your registered email address or mobile number to request a reset link and verification code.
+                    Enter your registered email address or mobile number to request a reset link and
+                    verification code.
                   </p>
                 </div>
 
                 <form onSubmit={handleRequestOtp} className="space-y-4">
                   {/* API Error Notification */}
                   <ErrorAlert error={apiError} onDismiss={() => setApiError(null)} />
-                  {requestMessage && <p role="status" className="text-sm text-muted-foreground">{requestMessage}</p>}
+                  {requestMessage && (
+                    <p role="status" className="text-sm text-muted-foreground">
+                      {requestMessage}
+                    </p>
+                  )}
 
                   <div>
                     <label
@@ -289,8 +291,10 @@ export const ForgotPasswordPage = () => {
                         <Loader2 className="animate-spin" size={17} />
                         Requesting recovery...
                       </>
+                    ) : resendCooldown > 0 ? (
+                      `Request again in ${resendCooldown}s`
                     ) : (
-                      resendCooldown > 0 ? `Request again in ${resendCooldown}s` : "Request recovery"
+                      "Request recovery"
                     )}
                   </button>
 
@@ -321,7 +325,8 @@ export const ForgotPasswordPage = () => {
                     SET NEW PASSWORD
                   </h1>
                   <p className="text-muted-foreground text-[13px] mt-1.5 leading-relaxed font-normal">
-                    Enter the six-digit code from your recovery message. For local development, use the code shown in the backend terminal.
+                    Enter the six-digit code from your recovery message. For local development, use
+                    the code shown in the backend terminal.
                   </p>
                 </div>
 
@@ -340,22 +345,25 @@ export const ForgotPasswordPage = () => {
                       </label>
                       <button
                         type="button"
-                        onClick={identifier ? handleResend : () => {
-                          setResetToken("");
-                          setOtp("");
-                          setStep(1);
-                          navigate("/forgot-password", { replace: true });
-                        }}
+                        onClick={
+                          identifier
+                            ? handleResend
+                            : () => {
+                                setResetToken("");
+                                setOtp("");
+                                setStep(1);
+                                navigate("/forgot-password", { replace: true });
+                              }
+                        }
                         disabled={resendCooldown > 0 || isLoading}
                         className="text-xs font-medium text-blue-600 hover:text-blue-700 disabled:text-muted-foreground disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
                       >
-                        <RefreshCw
-                          size={12}
-                          className={isLoading ? "animate-spin" : ""}
-                        />
+                        <RefreshCw size={12} className={isLoading ? "animate-spin" : ""} />
                         {resendCooldown > 0
                           ? `Resend in ${resendCooldown}s`
-                          : identifier ? "Request another code" : "Request a new link"}
+                          : identifier
+                            ? "Request another code"
+                            : "Request a new link"}
                       </button>
                     </div>
                     <input
@@ -363,9 +371,7 @@ export const ForgotPasswordPage = () => {
                       type="text"
                       maxLength={6}
                       value={otp}
-                      onChange={(e) =>
-                        setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
-                      }
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
                       placeholder="• • • • • •"
                       className="w-full bg-[#f0f0f2] hover:bg-[#eaebee] focus:bg-white text-[#18181b] tracking-widest text-center placeholder-[#a1a1aa] text-lg font-bold rounded-xl px-4 py-2.5 outline-none transition-all duration-200 border border-border focus:border-ring focus:ring-2 focus:ring-ring/30"
                       disabled={isLoading}
@@ -493,7 +499,8 @@ export const ForgotPasswordPage = () => {
                   PASSWORD CHANGED
                 </h1>
                 <p className="text-muted-foreground text-[13.5px] mt-2 mb-8 leading-relaxed">
-                  Your password has been successfully reset. You can now use your new credentials to sign in to your PayTeam account.
+                  Your password has been successfully reset. You can now use your new credentials to
+                  sign in to your PayTeam account.
                 </p>
 
                 <button
@@ -515,7 +522,9 @@ export const ForgotPasswordPage = () => {
             <div
               key={slide}
               className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-                idx === currentSlide ? "opacity-100 scale-100" : "opacity-0 scale-105 pointer-events-none"
+                idx === currentSlide
+                  ? "opacity-100 scale-100"
+                  : "opacity-0 scale-105 pointer-events-none"
               }`}
             >
               <img
@@ -536,7 +545,8 @@ export const ForgotPasswordPage = () => {
               Secure Next-Gen Merchant Banking
             </h2>
             <p className="text-white/80 text-xs mt-2 max-w-md font-light leading-relaxed">
-              Instant settlements, enterprise KYC verification, and seamless payout rails engineered for scale and ironclad compliance.
+              Instant settlements, enterprise KYC verification, and seamless payout rails engineered
+              for scale and ironclad compliance.
             </p>
 
             {/* Slide dots */}
@@ -560,9 +570,7 @@ export const ForgotPasswordPage = () => {
           {/* Navigation Arrows */}
           <button
             type="button"
-            onClick={() =>
-              setCurrentSlide((prev) => (prev - 1 + SLIDES.length) % SLIDES.length)
-            }
+            onClick={() => setCurrentSlide((prev) => (prev - 1 + SLIDES.length) % SLIDES.length)}
             className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 backdrop-blur-sm text-white/90 flex items-center justify-center transition-all cursor-pointer border border-white/10"
             aria-label="Previous slide"
           >
@@ -570,9 +578,7 @@ export const ForgotPasswordPage = () => {
           </button>
           <button
             type="button"
-            onClick={() =>
-              setCurrentSlide((prev) => (prev + 1) % SLIDES.length)
-            }
+            onClick={() => setCurrentSlide((prev) => (prev + 1) % SLIDES.length)}
             className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 backdrop-blur-sm text-white/90 flex items-center justify-center transition-all cursor-pointer border border-white/10"
             aria-label="Next slide"
           >

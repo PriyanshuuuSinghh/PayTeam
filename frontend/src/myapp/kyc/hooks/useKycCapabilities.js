@@ -29,12 +29,19 @@ export function useKycCapabilities() {
           retryTimer = setTimeout(() => load(attempt + 1), 1000 * (attempt + 1));
           return;
         }
-        setCapabilitiesError(status ? `Provider settings request failed (HTTP ${status}).` : "Could not reach or read the provider settings endpoint.");
+        setCapabilitiesError(
+          status
+            ? `Provider settings request failed (HTTP ${status}).`
+            : "Could not reach or read the provider settings endpoint.",
+        );
         setCapabilitiesState("error");
       }
     };
     void load();
-    return () => { controller.abort(); clearTimeout(retryTimer); };
+    return () => {
+      controller.abort();
+      clearTimeout(retryTimer);
+    };
   }, [capabilitiesRetry]);
   return {
     capabilities,

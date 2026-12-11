@@ -24,7 +24,11 @@ export const fetchBackendUsers = async (params = {}, { signal } = {}) => {
 const instantFundingPath = "/admin/payments/silver-pg5/instant-funding";
 function fundingResponse(response) {
   const value = response?.data?.data;
-  if (response?.data?.success !== true || typeof value?.available !== "string" || !/^\d{1,18}\.\d{2}$/.test(value.available)) {
+  if (
+    response?.data?.success !== true ||
+    typeof value?.available !== "string" ||
+    !/^\d{1,18}\.\d{2}$/.test(value.available)
+  ) {
     throw new Error("Instant funding could not be confirmed.");
   }
   return value;
@@ -36,7 +40,11 @@ export async function fetchInstantFunding(signal) {
 export async function fetchAccountSummary(signal) {
   const { data } = await api.get("/admin/account-summary", { signal });
   const summary = data?.data;
-  if (!["approved", "rejected", "awaitingReview", "total", "active"].every(key => Number.isInteger(summary?.[key]))) {
+  if (
+    !["approved", "rejected", "awaitingReview", "total", "active"].every((key) =>
+      Number.isInteger(summary?.[key]),
+    )
+  ) {
     throw new Error("Invalid account summary");
   }
   return summary;
@@ -45,9 +53,13 @@ export async function fetchAccountSummary(signal) {
 export async function fetchPlatformHealth(signal) {
   const { data } = await api.get("/admin/platform-health", { signal });
   const latency = data?.data?.apiLatency;
-  if (!latency || (latency.p95Ms !== null && !Number.isFinite(latency.p95Ms)) ||
-      !Number.isInteger(latency.sampleCount) || !Number.isInteger(latency.windowMinutes) ||
-      !Array.isArray(latency.history)) {
+  if (
+    !latency ||
+    (latency.p95Ms !== null && !Number.isFinite(latency.p95Ms)) ||
+    !Number.isInteger(latency.sampleCount) ||
+    !Number.isInteger(latency.windowMinutes) ||
+    !Array.isArray(latency.history)
+  ) {
     throw new Error("Invalid platform health response");
   }
   return data.data;
@@ -65,16 +77,21 @@ export async function fetchBusinessPerformance(params, signal) {
 export async function fetchBusinessInsights(params, signal) {
   const { data } = await api.get("/admin/business-insights", { params, signal });
   const insights = data?.data;
-  if (!Number.isInteger(insights?.kycFunnel?.totalCases) || !Number.isInteger(insights.kycFunnel.approvedCases) ||
-      !Array.isArray(insights.kycFunnel.steps) || !Number.isInteger(insights.activeCustomers) ||
-      !Number.isInteger(insights.totalCustomers)) {
+  if (
+    !Number.isInteger(insights?.kycFunnel?.totalCases) ||
+    !Number.isInteger(insights.kycFunnel.approvedCases) ||
+    !Array.isArray(insights.kycFunnel.steps) ||
+    !Number.isInteger(insights.activeCustomers) ||
+    !Number.isInteger(insights.totalCustomers)
+  ) {
     throw new Error("Invalid business insights response");
   }
   return insights;
 }
 
 function isDailyBucket(bucket) {
-  return bucket &&
+  return (
+    bucket &&
     typeof bucket.date === "string" &&
     /^\d{4}-\d{2}-\d{2}$/.test(bucket.date) &&
     Number.isInteger(bucket.requestCount) &&
@@ -82,7 +99,8 @@ function isDailyBucket(bucket) {
     Number.isInteger(bucket.failedCount) &&
     Number.isInteger(bucket.reversedCount) &&
     Number.isInteger(bucket.unresolvedCount) &&
-    typeof bucket.successfulVolumePaise === "string";
+    typeof bucket.successfulVolumePaise === "string"
+  );
 }
 
 export async function fetchAnalyticsSummary(signal, params) {
@@ -116,7 +134,6 @@ export async function fetchAnalyticsUnresolved(signal, params) {
   return data.data;
 }
 
-
 export const fetchBackendDescendantRoles = async ({ signal } = {}) => {
   const response = await api.get("/users/roles/descendants", { signal });
   return response.data;
@@ -148,7 +165,10 @@ export const resetBackendUserPassword = async (id, { newPassword, confirmPasswor
 };
 
 export async function fetchSchemeAssignmentOptions(offset, signal) {
-  const { data } = await api.get("/admin/schemes/assignment-options", { params: { offset }, signal });
+  const { data } = await api.get("/admin/schemes/assignment-options", {
+    params: { offset },
+    signal,
+  });
   return data.data;
 }
 
@@ -159,7 +179,9 @@ export async function fetchCustomerSchemeResolution(id, signal) {
 
 export async function assignCustomerSchemes(customerIds, schemeId) {
   if (customerIds.length === 1) {
-    const { data } = await api.put(`/admin/schemes/customers/${customerIds[0]}/assignment`, { schemeId });
+    const { data } = await api.put(`/admin/schemes/customers/${customerIds[0]}/assignment`, {
+      schemeId,
+    });
     return data.data.changed ? 1 : 0;
   }
   const { data } = await api.put("/admin/schemes/customers/assignments", { customerIds, schemeId });

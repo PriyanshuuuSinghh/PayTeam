@@ -5,7 +5,11 @@ import { setTimeout as delay } from "node:timers/promises";
 // Run with a disposable local deployment and a loopback Chromium DevTools endpoint.
 // Sign in an isolated fixture admin in the selected tab, or supply the fixture login path.
 const origin = new URL(process.env.SCHEME_BROWSER_ORIGIN);
-assert.equal(process.env.SCHEME_BROWSER_ISOLATED, "1", "Use a deployment connected to disposable MySQL");
+assert.equal(
+  process.env.SCHEME_BROWSER_ISOLATED,
+  "1",
+  "Use a deployment connected to disposable MySQL",
+);
 assert.equal(origin.protocol, "http:");
 assert.equal(origin.hostname, "127.0.0.1");
 assert.ok(origin.port);
@@ -14,8 +18,9 @@ assert.ok(Number.isInteger(cdpPort) && cdpPort > 0 && cdpPort < 65536);
 const devtools = `http://127.0.0.1:${cdpPort}`;
 const tab = process.env.SCHEME_BROWSER_LOGIN_PATH
   ? await (await fetch(devtools + "/json/new?about:blank", { method: "PUT" })).json()
-  : (await (await fetch(devtools + "/json/list")).json())
-    .find(item => item.type === "page" && item.url.startsWith(origin.origin + "/"));
+  : (await (await fetch(devtools + "/json/list")).json()).find(
+      (item) => item.type === "page" && item.url.startsWith(origin.origin + "/"),
+    );
 assert.ok(tab, "A Chromium browser tab is required");
 const socket = new WebSocket(tab.webSocketDebuggerUrl);
 await new Promise((resolve, reject) => {
@@ -61,8 +66,12 @@ socket.addEventListener("message", ({ data }) => {
   const { requestId, request, responseStatusCode } = message.params;
   async function respond() {
     if (request.method === "POST" && responseStatusCode) {
-      posts.push({ status: responseStatusCode, key: Object.entries(request.headers)
-        .find(([header]) => header.toLowerCase() === "idempotency-key")?.[1] });
+      posts.push({
+        status: responseStatusCode,
+        key: Object.entries(request.headers).find(
+          ([header]) => header.toLowerCase() === "idempotency-key",
+        )?.[1],
+      });
       if (dropNextResponse) {
         dropNextResponse = false;
         return command("Fetch.failRequest", { requestId, errorReason: "ConnectionClosed" });
@@ -70,17 +79,31 @@ socket.addEventListener("message", ({ data }) => {
     }
     if (request.method === "POST" && denyNextRequest && responseStatusCode === undefined) {
       denyNextRequest = false;
-      return command("Fetch.fulfillRequest", { requestId, responseCode: 403,
+      return command("Fetch.fulfillRequest", {
+        requestId,
+        responseCode: 403,
         responseHeaders: [{ name: "Content-Type", value: "application/json" }],
-        body: Buffer.from(JSON.stringify({ success: false, message: "Scheme creation denied." })).toString("base64") });
+        body: Buffer.from(
+          JSON.stringify({ success: false, message: "Scheme creation denied." }),
+        ).toString("base64"),
+      });
     }
-    return command(responseStatusCode ? "Fetch.continueResponse" : "Fetch.continueRequest", { requestId });
+    return command(responseStatusCode ? "Fetch.continueResponse" : "Fetch.continueRequest", {
+      requestId,
+    });
   }
-  void respond().catch(error => { interceptedError = error; });
+  void respond().catch((error) => {
+    interceptedError = error;
+  });
 });
 
 async function read(expression) {
-  const result = await command("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true });
+  const result = await command("Runtime.evaluate", {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+    userGesture: true,
+  });
   if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description);
   return result.result.value;
 }
@@ -94,17 +117,20 @@ async function waitFor(expression) {
   throw new Error(`Timed out waiting for ${expression}\n${await read("document.body.innerText")}`);
 }
 
-const match = selector => `document.querySelector(${JSON.stringify(selector)})`;
-const click = selector => read(`${match(selector)}.click()`);
+const match = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+const click = (selector) => read(`${match(selector)}.click()`);
 const trigger = '.scheme-manager button[aria-haspopup="dialog"]';
 const modal = 'dialog[aria-label="Create Scheme"][open]';
 const nameField = `${modal} input[name="name"]`;
 const description = `${modal} textarea[name="description"]`;
 const submit = `${modal} button[type="submit"]`;
-const text = value => `document.body.innerText.includes(${JSON.stringify(value)})`;
-const visible = selector => waitFor(`Boolean(${match(selector)})`);
+const text = (value) => `document.body.innerText.includes(${JSON.stringify(value)})`;
+const visible = (selector) => waitFor(`Boolean(${match(selector)})`);
 const submitForm = () => read(`${match(`${modal} form`)}.requestSubmit()`);
-const clickModalButton = label => read(`[...${match(modal)}.querySelectorAll('button')].find(el=>el.textContent.trim() === ${JSON.stringify(label)}).click()`);
+const clickModalButton = (label) =>
+  read(
+    `[...${match(modal)}.querySelectorAll('button')].find(el=>el.textContent.trim() === ${JSON.stringify(label)}).click()`,
+  );
 
 async function fill(selector, value, element = "HTMLInputElement") {
   await read(`(() => {
@@ -116,14 +142,29 @@ async function fill(selector, value, element = "HTMLInputElement") {
 
 async function key(key, code) {
   const keyValue = key === "Escape" ? 27 : 9;
-  await command("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, windowsVirtualKeyCode: keyValue });
-  await command("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: keyValue });
+  await command("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key,
+    code,
+    windowsVirtualKeyCode: keyValue,
+  });
+  await command("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key,
+    code,
+    windowsVirtualKeyCode: keyValue,
+  });
 }
 
 try {
   await command("Network.enable");
   await command("Page.enable");
-  await command("Network.emulateNetworkConditions", { offline: false, latency: 100, downloadThroughput: 500000, uploadThroughput: 125000 });
+  await command("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 100,
+    downloadThroughput: 500000,
+    uploadThroughput: 125000,
+  });
   if (process.env.SCHEME_BROWSER_LOGIN_PATH) {
     const login = new URL(process.env.SCHEME_BROWSER_LOGIN_PATH, origin);
     assert.equal(login.origin, origin.origin);
@@ -141,7 +182,7 @@ try {
   await waitFor(`document.activeElement === ${match(description)}`);
   await submitForm();
   await waitFor(text("Enter a scheme name."));
-  assert.equal(requests.filter(item => item.method === "POST").length, 0);
+  assert.equal(requests.filter((item) => item.method === "POST").length, 0);
   await key("Escape", "Escape");
   await waitFor(`!${match(modal)} && document.activeElement === ${match(trigger)}`);
   assert.equal(await read("location.search.slice(1)"), filters);
@@ -172,12 +213,23 @@ try {
   assert.ok(posts[0].key);
   assert.equal(await read(`${match(nameField)}.readOnly`), true);
   assert.equal(await read(text("Inactive scheme created.")), false);
-  assert.deepEqual(requests.slice(before).map(item => item.method), ["POST"]);
+  assert.deepEqual(
+    requests.slice(before).map((item) => item.method),
+    ["POST"],
+  );
   await click(submit);
   await waitFor(`!${match(modal)}`);
-  await waitFor(`[...document.querySelectorAll(".scheme-table tbody tr")].filter(row=>row.innerText.includes(${JSON.stringify(name)})).length === 1`);
-  assert.deepEqual(posts, [{ status: 201, key: posts[0].key }, { status: 201, key: posts[0].key }]);
-  assert.deepEqual(requests.slice(before).map(item => item.method), ["POST", "POST", "GET"]);
+  await waitFor(
+    `[...document.querySelectorAll(".scheme-table tbody tr")].filter(row=>row.innerText.includes(${JSON.stringify(name)})).length === 1`,
+  );
+  assert.deepEqual(posts, [
+    { status: 201, key: posts[0].key },
+    { status: 201, key: posts[0].key },
+  ]);
+  assert.deepEqual(
+    requests.slice(before).map((item) => item.method),
+    ["POST", "POST", "GET"],
+  );
   assert.equal(await read("location.search.slice(1)"), filters);
   assert.equal(await read("fixtureDocument === document.documentElement"), true);
 
@@ -206,7 +258,12 @@ try {
   await clickModalButton("Discard");
   await waitFor(`!${match(modal)} && location.search.slice(1) === ${JSON.stringify(filters)}`);
 
-  await command("Emulation.setDeviceMetricsOverride", { width: 360, height: 720, deviceScaleFactor: 1, mobile: false });
+  await command("Emulation.setDeviceMetricsOverride", {
+    width: 360,
+    height: 720,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
   await read(`document.querySelector('[aria-label="Switch to dark theme"]')?.click()`);
   await click(trigger);
   await visible(nameField);
@@ -222,10 +279,17 @@ try {
   await clickModalButton("Cancel");
   await clickModalButton("Discard");
   await waitFor(`!${match(modal)}`);
-  console.log("Passed creation URL, modal focus and keyboard, validation, unsaved input and Back, concurrent submissions, committed-response loss and retry, cache refresh, duplicate names, permission error, dark mode and mobile layout.");
+  console.log(
+    "Passed creation URL, modal focus and keyboard, validation, unsaved input and Back, concurrent submissions, committed-response loss and retry, cache refresh, duplicate names, permission error, dark mode and mobile layout.",
+  );
 } finally {
   await command("Fetch.disable").catch(() => {});
   await command("Emulation.clearDeviceMetricsOverride").catch(() => {});
-  await command("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }).catch(() => {});
+  await command("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  }).catch(() => {});
   socket.close();
 }

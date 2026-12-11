@@ -17,7 +17,10 @@ export function resolveRouteRoot(manifest, source) {
     if (chunk.src || !/\.m?js$/.test(chunk.file ?? "")) return false;
     const file = basename(chunk.file);
     const stem = file.slice(0, -extname(file).length);
-    return stem === name || (stem.startsWith(`${name}-`) && /^[A-Za-z0-9_-]+$/.test(stem.slice(name.length + 1)));
+    return (
+      stem === name ||
+      (stem.startsWith(`${name}-`) && /^[A-Za-z0-9_-]+$/.test(stem.slice(name.length + 1)))
+    );
   });
   if (candidates.length === 1) return candidates[0][0];
   if (candidates.length > 1) throw new Error(`Ambiguous build manifest entry: ${source}`);
@@ -27,7 +30,8 @@ export function resolveRouteRoot(manifest, source) {
 // Count the union of static dependencies for entry + route + layout. Other
 // dynamic imports (e.g. MediaPipe camera initialization) are deliberately excluded.
 export function collectRouteFiles(manifest, roots) {
-  const seen = new Set(), files = new Set();
+  const seen = new Set(),
+    files = new Set();
   function visit(key) {
     if (seen.has(key)) return;
     const chunk = manifest[key];
@@ -37,7 +41,7 @@ export function collectRouteFiles(manifest, roots) {
     for (const file of chunk.css ?? []) files.add(file);
     for (const dependency of chunk.imports ?? []) visit(dependency);
   }
-  roots.forEach(root => visit(resolveRouteRoot(manifest, root)));
+  roots.forEach((root) => visit(resolveRouteRoot(manifest, root)));
   return [...files].sort();
 }
 
@@ -66,18 +70,38 @@ const routes = {
 function report() {
   const dist = fileURLToPath(new URL("../dist/", import.meta.url));
   const manifest = JSON.parse(readFileSync(join(dist, ".vite", "manifest.json"), "utf8"));
-  const entries = Object.keys(manifest).filter(key => manifest[key].isEntry);
+  const entries = Object.keys(manifest).filter((key) => manifest[key].isEntry);
   if (!entries.length) throw new Error("No application entry found in the build manifest.");
-  const kb = bytes => (bytes / 1000).toFixed(2);
+  const kb = (bytes) => (bytes / 1000).toFixed(2);
   const row = (route, roots) => {
     const files = collectRouteFiles(manifest, roots);
-    const m = measureFiles(files, file => readFileSync(join(dist, file)));
-    return { route, files: files.length, "JS kB": kb(m.js), "JS gzip kB": kb(m.jsGzip), "CSS kB": kb(m.css), "CSS gzip kB": kb(m.cssGzip), "Total gzip kB": kb(m.jsGzip + m.cssGzip) };
+    const m = measureFiles(files, (file) => readFileSync(join(dist, file)));
+    return {
+      route,
+      files: files.length,
+      "JS kB": kb(m.js),
+      "JS gzip kB": kb(m.jsGzip),
+      "CSS kB": kb(m.css),
+      "CSS gzip kB": kb(m.cssGzip),
+      "Total gzip kB": kb(m.jsGzip + m.cssGzip),
+    };
   };
-  console.table([row("Application entry", entries), ...Object.entries(routes).map(([route, roots]) => row(route, [...entries, ...roots]))]);
-  console.log("Estimated unique static JS/CSS for a cold route load. Excludes fonts, images, later dynamic imports, API traffic and HTTP overhead. Actual network transfers depend on compression and caching.");
+  console.table([
+    row("Application entry", entries),
+    ...Object.entries(routes).map(([route, roots]) => row(route, [...entries, ...roots])),
+  ]);
+  console.log(
+    "Estimated unique static JS/CSS for a cold route load. Excludes fonts, images, later dynamic imports, API traffic and HTTP overhead. Actual network transfers depend on compression and caching.",
+  );
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  try { report(); } catch (error) { console.error(`Bundle report: ${error.message}. Check the current dist/.vite/manifest.json and rebuild if it is missing or stale.`); process.exitCode = 1; }
+  try {
+    report();
+  } catch (error) {
+    console.error(
+      `Bundle report: ${error.message}. Check the current dist/.vite/manifest.json and rebuild if it is missing or stale.`,
+    );
+    process.exitCode = 1;
+  }
 }

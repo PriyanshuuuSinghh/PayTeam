@@ -14,13 +14,22 @@ test("an unmounted Scheme Manager route reports the backend feature-flag cause",
 });
 
 test("structured Scheme Manager errors keep the backend's specific response", () => {
-  assert.equal(schemeManagerError({
-    response: {
-      status: 503,
-      data: { code: "SCHEME_SERVICE_SCHEMA_NOT_READY", message: "Service temporarily unavailable" },
-    },
-  }), "Scheme services are unavailable until the database schema upgrade is applied.");
-  assert.equal(schemeManagerError({
-    response: { status: 403, data: { code: "FORBIDDEN", message: "Admin access required" } },
-  }), "Admin access required");
+  assert.equal(
+    schemeManagerError({
+      response: {
+        status: 503,
+        data: {
+          code: "SCHEME_SERVICE_SCHEMA_NOT_READY",
+          message: "Service temporarily unavailable",
+        },
+      },
+    }),
+    "Scheme services are unavailable until the database schema upgrade is applied.",
+  );
+  assert.equal(
+    schemeManagerError({
+      response: { status: 403, data: { code: "FORBIDDEN", message: "Admin access required" } },
+    }),
+    "Admin access required",
+  );
 });

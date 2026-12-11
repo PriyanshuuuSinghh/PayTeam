@@ -13,9 +13,7 @@ test("a write refreshes only mounted readers in the requested groups", async () 
   });
 
   try {
-    assert.deepEqual(await refreshAdminData("schemes", "schemes"), [
-      { data: "confirmed" },
-    ]);
+    assert.deepEqual(await refreshAdminData("schemes", "schemes"), [{ data: "confirmed" }]);
     assert.deepEqual(calls, ["schemes"]);
   } finally {
     unsubscribeSchemes();

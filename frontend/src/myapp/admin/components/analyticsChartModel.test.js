@@ -9,11 +9,24 @@ import {
   volumeDelta,
 } from "./analyticsChartModel.js";
 
-const day = (date, {
-  requestCount = 0, successfulCount = 0, failedCount = 0, reversedCount = 0,
-  unresolvedCount = 0, successfulVolumePaise = "0",
-} = {}) => ({
-  date, requestCount, successfulCount, failedCount, reversedCount, unresolvedCount, successfulVolumePaise,
+const day = (
+  date,
+  {
+    requestCount = 0,
+    successfulCount = 0,
+    failedCount = 0,
+    reversedCount = 0,
+    unresolvedCount = 0,
+    successfulVolumePaise = "0",
+  } = {},
+) => ({
+  date,
+  requestCount,
+  successfulCount,
+  failedCount,
+  reversedCount,
+  unresolvedCount,
+  successfulVolumePaise,
 });
 
 test("formats principal exactly with Indian digit grouping", () => {
@@ -39,7 +52,13 @@ test("volume geometry puts the period peak at the top and zero on the baseline",
     day("2026-11-22", { successfulVolumePaise: "1000000" }),
     day("2026-11-23", { successfulVolumePaise: "500000" }),
   ];
-  const geometry = buildVolumeBars(series, { width: 600, height: 160, top: 10, bottom: 20, ceiling: 1000000n });
+  const geometry = buildVolumeBars(series, {
+    width: 600,
+    height: 160,
+    top: 10,
+    bottom: 20,
+    ceiling: 1000000n,
+  });
 
   assert.equal(maxVolumePaise(series), 1000000n);
   assert.equal(geometry.bars[0].y, geometry.baseline);
@@ -49,18 +68,33 @@ test("volume geometry puts the period peak at the top and zero on the baseline",
 });
 
 test("an all-zero volume period stays flat on the baseline", () => {
-  const geometry = buildVolumeBars([
-    day("2026-11-21"),
-    day("2026-11-22"),
-  ], { width: 600, height: 160, top: 10, bottom: 20, ceiling: 4n });
+  const geometry = buildVolumeBars([day("2026-11-21"), day("2026-11-22")], {
+    width: 600,
+    height: 160,
+    top: 10,
+    bottom: 20,
+    ceiling: 4n,
+  });
 
   for (const bar of geometry.bars) assert.equal(bar.y, geometry.baseline);
 });
 
 test("compares integer paise and displays positive, negative, flat, and unavailable comparisons", () => {
-  assert.deepEqual(volumeDelta("8425000", "7502226"), { text: "↑ 12.3%", tone: "up", comparable: true });
-  assert.deepEqual(volumeDelta("7502226", "8425000"), { text: "↓ 11.0%", tone: "down", comparable: true });
-  assert.deepEqual(volumeDelta("8425000", "8425000"), { text: "No change", tone: "neutral", comparable: true });
+  assert.deepEqual(volumeDelta("8425000", "7502226"), {
+    text: "↑ 12.3%",
+    tone: "up",
+    comparable: true,
+  });
+  assert.deepEqual(volumeDelta("7502226", "8425000"), {
+    text: "↓ 11.0%",
+    tone: "down",
+    comparable: true,
+  });
+  assert.deepEqual(volumeDelta("8425000", "8425000"), {
+    text: "No change",
+    tone: "neutral",
+    comparable: true,
+  });
   assert.equal(volumeDelta("1", "0").tone, "neutral");
   assert.equal(volumeDelta("1", null).tone, "neutral");
   assert.equal(volumeDelta("9007199254740994", "9007199254740993").text, "↑ <0.1%");

@@ -9,9 +9,7 @@ import {
   setSessionTag,
 } from "../../api/sessionState.js";
 
-const profileFields = [
-  "id", "name", "email", "mobile", "address", "role_id", "role_name", "kyc",
-];
+const profileFields = ["id", "name", "email", "mobile", "address", "role_id", "role_name", "kyc"];
 
 let verification = null;
 let loggingOut = false;
@@ -27,9 +25,7 @@ function publish(next) {
 }
 
 function publicProfile(profile) {
-  return Object.fromEntries(
-    profileFields.map((field) => [field, profile[field]]),
-  );
+  return Object.fromEntries(profileFields.map((field) => [field, profile[field]]));
 }
 
 function signalSessionChange() {
@@ -53,13 +49,16 @@ function scheduleExpiry() {
   if (!started || !session) return;
 
   const remaining = session.expiresAt - Date.now();
-  expiryTimer = setTimeout(() => {
-    if (getSessionSnapshot().session?.expiresAt > Date.now()) {
-      scheduleExpiry();
-      return;
-    }
-    invalidateSession();
-  }, Math.min(Math.max(0, remaining), 2_147_483_647));
+  expiryTimer = setTimeout(
+    () => {
+      if (getSessionSnapshot().session?.expiresAt > Date.now()) {
+        scheduleExpiry();
+        return;
+      }
+      invalidateSession();
+    },
+    Math.min(Math.max(0, remaining), 2_147_483_647),
+  );
 }
 
 export function verifySession() {
@@ -74,11 +73,7 @@ export function verifySession() {
       const { data, session } = await getCurrentUser({ restoreSession: true });
       if (revision !== getSessionRevision()) return null;
 
-      if (
-        !data?.id ||
-        typeof session?.tag !== "string" ||
-        !Number.isFinite(session.expiresAt)
-      ) {
+      if (!data?.id || typeof session?.tag !== "string" || !Number.isFinite(session.expiresAt)) {
         throw new Error("Invalid browser session response");
       }
 

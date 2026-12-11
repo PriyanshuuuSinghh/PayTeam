@@ -35,7 +35,7 @@ api.interceptors.request.use(
   (error) => {
     throw error;
   },
-  { synchronous: true }
+  { synchronous: true },
 );
 
 function rejectStale(config) {
@@ -56,26 +56,16 @@ api.interceptors.response.use(
     rejectStale(error.config);
     const url = error.config?.url;
 
-    if (
-      url &&
-      !publicAuth.has(url) &&
-      !["/auth/me", "/auth/logout"].includes(url)
-    ) {
-      if (
-        error.response?.status === 401 ||
-        error.response?.data?.code === "SESSION_CHANGED"
-      ) {
+    if (url && !publicAuth.has(url) && !["/auth/me", "/auth/logout"].includes(url)) {
+      if (error.response?.status === 401 || error.response?.data?.code === "SESSION_CHANGED") {
         window.dispatchEvent(new Event("payteam:session-invalidated"));
-      } else if (
-        error.response?.status === 403 &&
-        window.location.pathname.startsWith("/admin")
-      ) {
+      } else if (error.response?.status === 403 && window.location.pathname.startsWith("/admin")) {
         window.dispatchEvent(new Event("payteam:session-check"));
       }
     }
 
     return Promise.reject(error);
-  }
+  },
 );
 
 export default api;

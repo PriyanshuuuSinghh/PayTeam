@@ -14,13 +14,21 @@ test("a previous-day read cannot overwrite the new reporting day", async () => {
   const values = [];
   let release;
   let oldSignal;
-  const previous = reader.run((signal) => {
-    oldSignal = signal;
-    return new Promise((resolve) => { release = resolve; });
-  }, (result) => values.push(result.data));
+  const previous = reader.run(
+    (signal) => {
+      oldSignal = signal;
+      return new Promise((resolve) => {
+        release = resolve;
+      });
+    },
+    (result) => values.push(result.data),
+  );
   await Promise.resolve();
 
-  await reader.run(async () => "new day", (result) => values.push(result.data));
+  await reader.run(
+    async () => "new day",
+    (result) => values.push(result.data),
+  );
   release("old day");
   assert.deepEqual(await previous, { aborted: true });
   assert.equal(oldSignal.aborted, true);

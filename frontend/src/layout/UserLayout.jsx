@@ -27,9 +27,7 @@ export function UserLayout() {
   // This is navigation visibility only; payment and KYC guards are unchanged.
   const customerKycApproved = kycResult.data
     ? kycResult.data.view === "approved"
-    : ["approved", "completed", "verified"].includes(
-        String(user?.kyc?.status || "").toLowerCase()
-      );
+    : ["approved", "completed", "verified"].includes(String(user?.kyc?.status || "").toLowerCase());
 
   return (
     <GlassWorkspace customerKycApproved={customerKycApproved}>

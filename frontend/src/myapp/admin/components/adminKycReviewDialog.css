@@ -9,7 +9,9 @@
   color: var(--payteam-text);
 }
 
-.gw-form-dialog:has(> .kyc-review-layout)::backdrop { background: rgb(15 23 42 / 54%); }
+.gw-form-dialog:has(> .kyc-review-layout)::backdrop {
+  background: rgb(15 23 42 / 54%);
+}
 
 .kyc-review-layout {
   --color-slate-200: var(--payteam-border);
@@ -24,17 +26,43 @@
   max-height: calc(var(--kyc-review-height) - 2px);
 }
 
-.kyc-review-header, .kyc-review-footer { flex: none; }
-.kyc-review-body { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+.kyc-review-header,
+.kyc-review-footer {
+  flex: none;
+}
+.kyc-review-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
 
-.kyc-review-attachment { color: var(--payteam-link); }
-.kyc-review-attachment:hover { text-decoration: underline; }
-.kyc-review-attachment:focus-visible { outline: 2px solid var(--payteam-focus); outline-offset: 2px; }
+.kyc-review-attachment {
+  color: var(--payteam-link);
+}
+.kyc-review-attachment:hover {
+  text-decoration: underline;
+}
+.kyc-review-attachment:focus-visible {
+  outline: 2px solid var(--payteam-focus);
+  outline-offset: 2px;
+}
 
-.kyc-review-approve { border: 1px solid var(--payteam-success-action); background: var(--payteam-success-action); color: #fff; }
-.kyc-review-approve:not(:disabled):hover { background: #065f57; }
-.kyc-review-layout button.kyc-review-reject { border: 1px solid var(--payteam-error); background: var(--payteam-surface); color: var(--payteam-error); }
-.kyc-review-reject:not(:disabled):hover { background: var(--payteam-error-bg); }
+.kyc-review-approve {
+  border: 1px solid var(--payteam-success-action);
+  background: var(--payteam-success-action);
+  color: #fff;
+}
+.kyc-review-approve:not(:disabled):hover {
+  background: #065f57;
+}
+.kyc-review-layout button.kyc-review-reject {
+  border: 1px solid var(--payteam-error);
+  background: var(--payteam-surface);
+  color: var(--payteam-error);
+}
+.kyc-review-reject:not(:disabled):hover {
+  background: var(--payteam-error-bg);
+}
 
 @media (max-width: 639px) {
   .gw-form-dialog:has(> .kyc-review-layout) {

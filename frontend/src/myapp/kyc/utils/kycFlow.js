@@ -1,4 +1,3 @@
-
 /**
  * AquaPay KYC Flow Utilities
  *
@@ -21,12 +20,7 @@ export function interpretKycStatus(data) {
     ...new Set(
       (Array.isArray(data.completedSteps) ? data.completedSteps : [])
         .map(Number)
-        .filter(
-          (step) =>
-            Number.isInteger(step) &&
-            step >= 1 &&
-            step <= 7
-        )
+        .filter((step) => Number.isInteger(step) && step >= 1 && step <= 7),
     ),
   ].sort((a, b) => a - b);
 
@@ -41,9 +35,7 @@ export function interpretKycStatus(data) {
   }
 
   if (data.hasCase !== true) {
-    throw new Error(
-      "KYC application status is unavailable. Refresh to try again."
-    );
+    throw new Error("KYC application status is unavailable. Refresh to try again.");
   }
 
   const status = String(data.status || "").toLowerCase();
@@ -79,22 +71,19 @@ export function interpretKycStatus(data) {
   }
 
   if (status !== "pending") {
-    throw new Error(
-      "Unknown KYC status. Contact support before updating your application."
-    );
+    throw new Error("Unknown KYC status. Contact support before updating your application.");
   }
 
   // Prevent inconsistent backend progress from opening the wizard.
   if (completedSteps.includes(7)) {
     throw new Error(
       "KYC progress is inconsistent with the pending status. " +
-      "Refresh or contact support; no changes were made."
+        "Refresh or contact support; no changes were made.",
     );
   }
 
   // Continue from the first incomplete KYC step.
-  const currentStep =
-    KYC_STEPS.find((step) => !completedSteps.includes(step)) || 7;
+  const currentStep = KYC_STEPS.find((step) => !completedSteps.includes(step)) || 7;
 
   return {
     status,
@@ -107,15 +96,11 @@ export function interpretKycStatus(data) {
 /**
  * Restore the merchant's media upload state.
  */
-export function currentMediaState(
-  uploadedTypes = [],
-  isStep5Completed = false
-) {
+export function currentMediaState(uploadedTypes = [], isStep5Completed = false) {
   const uploadedMedia = new Set(uploadedTypes);
 
   const createMediaState = (type, label) => {
-    const isUploaded =
-      isStep5Completed || uploadedMedia.has(type);
+    const isUploaded = isStep5Completed || uploadedMedia.has(type);
 
     return {
       status: isUploaded ? "uploaded" : "idle",

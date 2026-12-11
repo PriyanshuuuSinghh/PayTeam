@@ -5,7 +5,9 @@ export function MetricFreshness({ at, stale }) {
   return (
     <p className={`mt-2 text-xs ${stale ? "font-medium text-amber-800" : "text-slate-500"}`}>
       {stale ? "Stale · " : ""}Updated{" "}
-      <time dateTime={at.toISOString()} title={at.toLocaleString()}>{at.toLocaleTimeString()}</time>
+      <time dateTime={at.toISOString()} title={at.toLocaleString()}>
+        {at.toLocaleTimeString()}
+      </time>
     </p>
   );
 }

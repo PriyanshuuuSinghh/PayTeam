@@ -5,7 +5,9 @@ import { readAttempts, readAttempt, rememberAttempt } from "./paymentAttempts.js
 function memoryStorage() {
   const values = new Map();
   return {
-    get length() { return values.size; },
+    get length() {
+      return values.size;
+    },
     key: (index) => [...values.keys()][index] ?? null,
     getItem: (key) => values.get(key) ?? null,
     setItem: (key, value) => values.set(key, value),
@@ -26,7 +28,10 @@ test("recovering one order preserves other orders and excludes another customer"
   assert.equal(readAttempt(owner, "reference-1", storage).key, "first");
   assert.equal(readAttempt(owner, "missing", storage), null);
   rememberAttempt(owner, null, { key: "first" }, storage);
-  assert.deepEqual(readAttempts(owner, storage).map((item) => item.key), ["second"]);
+  assert.deepEqual(
+    readAttempts(owner, storage).map((item) => item.key),
+    ["second"],
+  );
   assert.equal(readAttempts(other, storage).length, 1);
 });
 
@@ -42,7 +47,14 @@ test("a legacy attempt is migrated without deleting another attempt", () => {
 });
 
 test("storage access failures remain visible rather than pretending recovery succeeded", () => {
-  const storage = { getItem() { throw new Error("storage unavailable"); } };
+  const storage = {
+    getItem() {
+      throw new Error("storage unavailable");
+    },
+  };
   assert.throws(() => readAttempts("owner", storage), /storage unavailable/);
-  assert.throws(() => rememberAttempt(null, { key: "attempt" }, null, storage), /Customer unavailable/);
+  assert.throws(
+    () => rememberAttempt(null, { key: "attempt" }, null, storage),
+    /Customer unavailable/,
+  );
 });

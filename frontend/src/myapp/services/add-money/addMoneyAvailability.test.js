@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { resolveAddMoneyAvailability } from "./addMoneyAvailability.js";
 
-const statuses = ["approved", "loading", "error", "submitted", "under_review", "rejected", "pending", undefined];
+const statuses = [
+  "approved",
+  "loading",
+  "error",
+  "submitted",
+  "under_review",
+  "rejected",
+  "pending",
+  undefined,
+];
 
 test("Add Money is unavailable for every KYC state", () => {
   for (const status of statuses) {

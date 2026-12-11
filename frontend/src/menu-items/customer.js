@@ -1,5 +1,11 @@
 import {
-  ArrowLeftRight, ChartNoAxesCombined, House, IdCard, Settings, UserRound, Wallet,
+  ArrowLeftRight,
+  ChartNoAxesCombined,
+  House,
+  IdCard,
+  Settings,
+  UserRound,
+  Wallet,
 } from "lucide-react";
 
 export const customerLinks = [

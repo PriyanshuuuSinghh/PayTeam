@@ -1,14 +1,20 @@
 export function paymentErrorMessage(error) {
   const code = error?.response?.data?.code;
   if (code === "PG5_POLICY_UNAVAILABLE") return "Payment configuration is temporarily unavailable.";
-  if (code === "PG5_AMOUNT_LIMIT") return "Choose an amount within the permitted transaction limits.";
-  if (code === "PG5_INSTANT_FUNDING_UNAVAILABLE") return "Instant loading is currently unavailable. Choose T+1 instead.";
-  if (code === "PG5_METHOD_PRICING_INCOMPLETE" || code === "PG5_UNIFORM_PRICING_MISMATCH") return "Payment method pricing is temporarily unavailable.";
-  if (code === "PG5_NON_ROUND_AMOUNT_REQUIRED") return "Choose one of the nearby payment amounts first.";
-  if (code === "PG5_PREVIEW_STALE" || code === "PG5_PRICING_CHANGED") return "Pricing or eligibility changed. Review a fresh preview before paying.";
+  if (code === "PG5_AMOUNT_LIMIT")
+    return "Choose an amount within the permitted transaction limits.";
+  if (code === "PG5_INSTANT_FUNDING_UNAVAILABLE")
+    return "Instant loading is currently unavailable. Choose T+1 instead.";
+  if (code === "PG5_METHOD_PRICING_INCOMPLETE" || code === "PG5_UNIFORM_PRICING_MISMATCH")
+    return "Payment method pricing is temporarily unavailable.";
+  if (code === "PG5_NON_ROUND_AMOUNT_REQUIRED")
+    return "Choose one of the nearby payment amounts first.";
+  if (code === "PG5_PREVIEW_STALE" || code === "PG5_PRICING_CHANGED")
+    return "Pricing or eligibility changed. Review a fresh preview before paying.";
   if (code === "PG5_RECONCILIATION_REQUIRED") {
     const messages = {
-      IP_RESTRICTION: "The payment gateway rejected the server IP. Contact support to check its IP allowlist.",
+      IP_RESTRICTION:
+        "The payment gateway rejected the server IP. Contact support to check its IP allowlist.",
       AUTH_REJECTED: "The gateway rejected its API authentication. Contact support.",
       RETURN_URL_REJECTED: "The gateway rejected the configured return URL. Contact support.",
       AMOUNT_REJECTED: "The gateway rejected this amount. Check the allowed limits.",
@@ -19,18 +25,32 @@ export function paymentErrorMessage(error) {
       UNABLE_TO_VERIFY_LEAF_SIGNATURE: "The gateway TLS certificate could not be verified.",
       SELF_SIGNED_CERT_IN_CHAIN: "The gateway TLS certificate could not be verified.",
       REFERENCE_REJECTED: "The gateway rejected the payment reference.",
-      TIMEOUT: "The gateway did not respond in time.", ETIMEDOUT: "The gateway connection timed out.",
-      UND_ERR_CONNECT_TIMEOUT: "The gateway connection timed out.", ECONNREFUSED: "The gateway refused the network connection.", ECONNRESET: "The gateway connection was interrupted.", ENOTFOUND: "The gateway hostname could not be resolved.", EAI_AGAIN: "The gateway hostname could not be resolved.", UND_ERR_SOCKET: "The gateway connection was interrupted.", NON_JSON_RESPONSE: "The gateway returned an unreadable response.", NETWORK_OR_REDIRECT: "The gateway network connection failed."
+      TIMEOUT: "The gateway did not respond in time.",
+      ETIMEDOUT: "The gateway connection timed out.",
+      UND_ERR_CONNECT_TIMEOUT: "The gateway connection timed out.",
+      ECONNREFUSED: "The gateway refused the network connection.",
+      ECONNRESET: "The gateway connection was interrupted.",
+      ENOTFOUND: "The gateway hostname could not be resolved.",
+      EAI_AGAIN: "The gateway hostname could not be resolved.",
+      UND_ERR_SOCKET: "The gateway connection was interrupted.",
+      NON_JSON_RESPONSE: "The gateway returned an unreadable response.",
+      NETWORK_OR_REDIRECT: "The gateway network connection failed.",
     };
     const reason = error.response?.data?.reason;
-    const message = Object.hasOwn(messages, reason) ? messages[reason] : "The gateway could not confirm checkout creation.";
+    const message = Object.hasOwn(messages, reason)
+      ? messages[reason]
+      : "The gateway could not confirm checkout creation.";
     return message + " Your reference is saved. Check its status before retrying.";
   }
-  if (code === "PG5_INITIATION_IN_PROGRESS") return "The provider may still be processing this request. Verify again shortly.";
+  if (code === "PG5_INITIATION_IN_PROGRESS")
+    return "The provider may still be processing this request. Verify again shortly.";
   if (error?.response?.status === 429) return "Please wait before checking again.";
-  if (error?.response?.status === 404 || error?.response?.status === 503) return "Payment service is currently unavailable or the order could not be confirmed.";
+  if (error?.response?.status === 404 || error?.response?.status === 503)
+    return "Payment service is currently unavailable or the order could not be confirmed.";
   if (error?.response?.status === 403) return "An eligible account with approved KYC is required.";
-  if (error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT") return "The API request timed out. If a payment reference is not confirmed, recover the same attempt before paying again.";
-  if (error?.code === "ERR_NETWORK") return "The payment API could not be reached. Check your connection and recover any saved attempt before retrying.";
+  if (error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT")
+    return "The API request timed out. If a payment reference is not confirmed, recover the same attempt before paying again.";
+  if (error?.code === "ERR_NETWORK")
+    return "The payment API could not be reached. Check your connection and recover any saved attempt before retrying.";
   return "The request could not be confirmed. Retry the same payment attempt if one exists.";
 }

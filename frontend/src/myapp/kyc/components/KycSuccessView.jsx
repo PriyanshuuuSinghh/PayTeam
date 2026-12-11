@@ -1,7 +1,12 @@
 import React from "react";
 import { CheckCircle2, Clock, ArrowRight } from "lucide-react";
 
-export function KycSuccessView({ referenceId, onProceedDashboard, onCheckStatus, isCheckingStatus }) {
+export function KycSuccessView({
+  referenceId,
+  onProceedDashboard,
+  onCheckStatus,
+  isCheckingStatus,
+}) {
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 flex items-center justify-center p-4">
       <div className="w-full max-w-lg bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm text-center">
@@ -14,7 +19,8 @@ export function KycSuccessView({ referenceId, onProceedDashboard, onCheckStatus,
           KYC Application Submitted
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed max-w-sm mx-auto">
-          Your customer verification details and documentation have been received and are currently under compliance review.
+          Your customer verification details and documentation have been received and are currently
+          under compliance review.
         </p>
 
         {/* Reference Details Box */}

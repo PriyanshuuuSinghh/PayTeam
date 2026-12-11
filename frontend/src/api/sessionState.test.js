@@ -18,7 +18,12 @@ test("switching browser sessions invalidates late responses and legacy credentia
   assert.equal(getSessionRevision(), activeRequest);
   setSessionTag(null);
   assert.notEqual(getSessionRevision(), activeRequest);
-  const storage = new Map([["accessToken", "token"], ["user", "{}"], ["adminUser", "{}"], ["theme", "dark"]]);
-  clearLegacyBrowserData({ removeItem: key => storage.delete(key) });
+  const storage = new Map([
+    ["accessToken", "token"],
+    ["user", "{}"],
+    ["adminUser", "{}"],
+    ["theme", "dark"],
+  ]);
+  clearLegacyBrowserData({ removeItem: (key) => storage.delete(key) });
   assert.deepEqual([...storage], [["theme", "dark"]]);
 });
