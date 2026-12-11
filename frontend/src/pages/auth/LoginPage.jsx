@@ -7,7 +7,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
-import { authenticateWithMe, verifyLoginOtp, resendLoginOtp } from "../../myapp/auth/authApi.js";
+import { requestLoginOtp, verifyLoginOtp, resendLoginOtp } from "../../myapp/auth/authApi.js";
 import { useAuth } from "../../myapp/auth/useAuth.js";
 import { isAdminRole, isNormalUserRole } from "../../constants/roles";
 import { canOpenCustomerDashboard } from "../../myapp/kyc/utils/kycAccess";
@@ -270,8 +270,8 @@ export const LoginPage = () => {
   };
   const onSubmit = (data) =>
     execute(async () => {
-      const result = await authenticateWithMe({
-        identifier: data.email.trim(),
+      const result = await requestLoginOtp({
+        identifier: data.email,
         password: data.password,
       });
       resetField("password");
