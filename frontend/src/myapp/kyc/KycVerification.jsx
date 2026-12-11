@@ -17,7 +17,7 @@ import Step4BankDetails from "./steps/Step4BankDetails";
 import Step7ReviewSubmit from "./steps/Step7ReviewSubmit";
 import KycSuccessView from "./components/KycSuccessView";
 import KycRejectedView from "./components/KycRejectedView";
-import { interpretKycStatus, currentMediaState } from "./utils/kycFlow";
+import { currentMediaState } from "./utils/kycFlow";
 import { useBasicDetailsOtp } from "./hooks/useBasicDetailsOtp.js";
 import { useKycCapabilities } from "./hooks/useKycCapabilities.js";
 import { useAadhaarVerification } from "./hooks/useAadhaarVerification.js";
@@ -26,13 +26,13 @@ import { kycSteps as steps, initialKycForm } from "./kycConfig.js";
 // KYC Backend API Services
 import {
   getKycStatus,
+  getKycOverview,
   restartRejectedKyc,
   getMediaUploadStatus,
   saveBasicDetails,
   verifyPanDetails,
   verifyBankDetails,
   confirmBankDetails,
-  getBankDetails,
   uploadKycMedia,
   acceptAgreement,
   submitKycApplication,
@@ -140,53 +140,25 @@ export function KycVerificationPage() {
       return;
     }
     let cancelled = false;
+    const controller = new AbortController();
     async function fetchStatus() {
       setIsLoadingKycStatus(true);
       setKycStatusError("");
       try {
-        const response = await getKycStatus(undefined, { includeSubmission: true });
+        const { data, state, submission, loadMedia, media, bank } =
+          await getKycOverview(controller.signal);
         if (cancelled) return;
-        const state = interpretKycStatus(response?.data);
         setKycStatus(state.status);
         setCompletedSteps(state.completedSteps);
         setCurrentStep(state.currentStep || 1);
 
-        if (response?.data?.hasCase === false) {
+        if (data.hasCase === false) {
           setIsSubmitted(false);
           setRejectionReason(null);
           setIsRestartFlow(false);
           return;
         }
 
-        // Read submission and progress from the same backend snapshot.
-        const submission = response.data.submission;
-        if (!submission || String(submission.status).toLowerCase() !== state.status) {
-          throw new Error(
-            "KYC review status changed while loading. Refresh to get the latest result.",
-          );
-        }
-        const loadMedia = state.view === "wizard" && state.completedSteps.includes(4);
-        const [media, bank] = await Promise.all([
-          loadMedia
-            ? getMediaUploadStatus()
-                .then((res) => {
-                  if (!res?.data || String(res.data.status).toLowerCase() !== state.status) {
-                    throw new Error("Media status changed. Refresh to continue safely.");
-                  }
-                  return res.data;
-                })
-                .catch((error) => {
-                  if (error?.response?.status === 404) return null;
-                  throw error;
-                })
-            : Promise.resolve(null),
-          loadMedia
-            ? getBankDetails()
-                .then((res) => res?.data || null)
-                .catch(() => null)
-            : Promise.resolve(null),
-        ]);
-        if (cancelled) return;
         setRejectionReason(state.status === "rejected" ? submission.rejectionReason || null : null);
 
         if (state.view === "approved") {
@@ -251,14 +223,14 @@ export function KycVerificationPage() {
           agreedTerms: state.completedSteps.includes(6),
         }));
         if (state.completedSteps.includes(2)) {
-          await restoreVerifiedAadhaar(response?.data?.aadhaar, () => !cancelled);
+          await restoreVerifiedAadhaar(data.aadhaar, () => !cancelled);
           if (cancelled) return;
         }
         if (state.completedSteps.includes(3)) {
           setPanVerified(true);
           // Rehydrate only verified PAN display data from this merchant's
           // authenticated KYC status. The PAN verification API is unchanged.
-          const verifiedPan = response?.data?.pan;
+          const verifiedPan = data.pan;
           const mask = verifiedPan?.maskedIdentifier;
           const validMask = typeof mask === "string" && /^X{6}[0-9]{3}[A-Z]$/.test(mask);
 
@@ -291,6 +263,7 @@ export function KycVerificationPage() {
     fetchStatus();
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [navigate, restoreVerifiedAadhaar, refreshStatusKey, isAdmin, restartFlagKey]);
 

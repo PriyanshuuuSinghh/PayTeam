@@ -286,4 +286,9 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
   };
 }
 
-export { isValidTimestamp, normalizeDateOfBirth, parseAadhaarXml };
+// Return the validated document data without the XML envelope.
+function validateAadhaarXml(input, { onValidationDiagnostic } = {}) {
+  return parseAadhaarXml(input, { onValidationDiagnostic }).data;
+}
+
+export { isValidTimestamp, normalizeDateOfBirth, parseAadhaarXml, validateAadhaarXml };

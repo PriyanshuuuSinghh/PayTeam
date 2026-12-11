@@ -1,7 +1,7 @@
 import digilockerService from "../digilocker/digilocker.service.js";
 import digilockerModel from "../digilocker/digilocker.model.js";
 import aadhaarIdentityModel from "./aadhaar.model.js";
-import { validateAadhaarXml } from "./aadhaar.validator.js";
+import { validateAadhaarXml } from "./aadhaar.parser.js";
 import { verifyDigiLockerXmlSignature } from "../digilocker/digilocker.signature.js";
 import { getLiveKycConfig } from "../../liveKycConfig.js";
 

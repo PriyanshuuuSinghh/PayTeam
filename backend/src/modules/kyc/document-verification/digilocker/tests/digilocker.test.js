@@ -10,7 +10,7 @@ import { createDigilockerModel } from "../digilocker.model.js";
 import { createDigilockerStateStore } from "../digilockerStateStore.js";
 import { validateCallbackQuery } from "../digilocker.validator.js";
 import { createAadhaarService } from "../../aadhaar/aadhaar.service.js";
-import { validateAadhaarXml } from "../../aadhaar/aadhaar.validator.js";
+import { validateAadhaarXml } from "../../aadhaar/aadhaar.parser.js";
 
 const STATE = "s".repeat(43);
 const SESSION = "a".repeat(43);

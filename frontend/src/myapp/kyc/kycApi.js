@@ -1,4 +1,5 @@
 import api from "../../api/axios";
+import { interpretKycOverview } from "./utils/kycFlow.js";
 
 export const getKycCapabilities = async (signal) => {
   const response = await api.get("/kyc/capabilities", { signal });
@@ -88,8 +89,8 @@ export const confirmBankDetails = async (previewToken, consentVersion) => {
   return response.data;
 };
 
-export const getBankDetails = async () => {
-  const response = await api.get("/kyc/bank-details");
+export const getBankDetails = async (signal) => {
+  const response = await api.get("/kyc/bank-details", { signal });
   return response.data;
 };
 
@@ -119,8 +120,8 @@ export const uploadKycMedia = async (file, assetType, consentVersion) => {
 };
 
 // Restore individually uploaded media after a reload (no asset URLs).
-export const getMediaUploadStatus = async () => {
-  const response = await api.get("/kyc/media/status");
+export const getMediaUploadStatus = async (signal) => {
+  const response = await api.get("/kyc/media/status", { signal });
   return response.data;
 };
 
@@ -148,3 +149,27 @@ export const submitKycApplication = async ({ confirm = true, notes = "" } = {}) 
   const response = await api.post("/kyc/submit", { confirm, notes });
   return response.data;
 };
+
+// Restore progress and submission from one server snapshot. Bank and media are
+// requested only for a pending wizard which has completed Step 4.
+export async function getKycOverview(signal) {
+  const response = await getKycStatus(signal, { includeSubmission: true });
+  const overview = interpretKycOverview(response?.data);
+  if (!overview.loadMedia) return { ...overview, media: null, bank: null };
+
+  const [media, bank] = await Promise.all([
+    getMediaUploadStatus(signal)
+      .then(({ data }) => {
+        if (!data || String(data.status).toLowerCase() !== overview.state.status) {
+          throw new Error("Media status changed. Refresh to continue safely.");
+        }
+        return data;
+      })
+      .catch((error) => {
+        if (error?.response?.status === 404) return null;
+        throw error;
+      }),
+    getBankDetails(signal).then((res) => res?.data || null).catch(() => null),
+  ]);
+  return { ...overview, media, bank };
+}
