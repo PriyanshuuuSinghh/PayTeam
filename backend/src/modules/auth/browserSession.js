@@ -48,7 +48,10 @@ function key(secret) {
 async function withRedis(operation) {
   try {
     return await operation(await redisConnection.getRedisClient());
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError && error.statusCode === 409 && error.code === "SESSION_CHANGED") {
+      throw error;
+    }
     throw new ApiError(503, "Browser session storage is temporarily unavailable", [], "SERVICE_UNAVAILABLE");
   }
 }
@@ -101,9 +104,12 @@ export async function endBrowserSession(req, res) {
   requireBrowserRequest(req);
   const secret = readSecret(req);
   if (secret) {
-    const session = await withRedis(async client => parseRecord(await client.get(key(secret))));
-    if (session) checkTag(req, session, true);
-    await withRedis(client => client.del(key(secret)));
+    await withRedis(async client => {
+      const sessionKey = key(secret);
+      const session = parseRecord(await client.get(sessionKey));
+      if (session) checkTag(req, session, true);
+      await client.del(sessionKey);
+    });
   }
   const { name, options } = cookie();
   res.clearCookie(name, options);

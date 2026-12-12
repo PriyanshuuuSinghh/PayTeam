@@ -28,14 +28,6 @@ const AADHAAR_HANDLER = Object.freeze({
 
 async function retrieveAadhaarDocument({ provider, referenceKey, reportProviderStage, onResponseMeta }) {
   const options = onResponseMeta ? { onResponseMeta } : undefined;
-  await reportProviderStage("provider_user_details", "user_details");
-  const userDetails = await provider.getUserDetails({ reference_key: referenceKey }, options);
-  if (!userDetails || typeof userDetails !== "object" || Array.isArray(userDetails)) {
-    throw new Error("IDTO_INVALID_RESPONSE");
-  }
-  if (userDetails && Object.hasOwn(userDetails, "status") && userDetails.status !== "success") {
-    throw new Error("IDTO_OPERATION_FAILED");
-  }
   await reportProviderStage("provider_fetch_aadhaar", "fetch_aadhaar");
   return provider.fetchAadhaar({ reference_key: referenceKey }, options);
 }

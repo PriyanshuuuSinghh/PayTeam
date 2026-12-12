@@ -10,6 +10,7 @@ const initiateVerification = asyncHandler(async (req, res) => {
     throw new ApiError(httpStatus.UNAUTHORIZED, "Authentication required", [], "UNAUTHORIZED");
   }
   const data = await aadhaarService.initiateVerification(userId, req.validatedInitiation);
+  res.set("Cache-Control", "no-store");
   return res.status(httpStatus.OK).json(
     new ApiResponse(httpStatus.OK, data, "Aadhaar authorization started"),
   );
@@ -26,6 +27,7 @@ const getVerificationStatus = asyncHandler(async (req, res) => {
     throw new ApiError(httpStatus.BAD_REQUEST, "Invalid DigiLocker session ID", [], "INVALID_SESSION_ID");
   }
   const data = await aadhaarService.getVerificationStatus(userId, sessionId);
+  res.set("Cache-Control", "no-store");
   return res.status(httpStatus.OK).json(
     new ApiResponse(httpStatus.OK, data, "Aadhaar verification status retrieved"),
   );

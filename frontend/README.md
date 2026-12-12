@@ -49,7 +49,7 @@ Do not store passwords, OTPs or access tokens in Redux or browser storage. Sessi
 
 ### KYC
 
-KycVerification.jsx coordinates the seven steps. kycConfig.js contains labels and initial form values. useKycCapabilities reads provider availability. useBasicDetailsOtp manages Step 1 OTP requests and verification. useAadhaarVerification manages the DigiLocker popup, provider session and status checks. kycApi.js owns the HTTP calls. Step components render fields and invoke the supplied handlers.
+`KycVerification.jsx` coordinates the seven steps. `kycConfig.js` contains labels and initial form values. `kycApi.js` loads progress, submission status and consent in the combined KYC overview. `useBasicDetailsOtp` manages Step 1 OTP requests and verification. `useAadhaarVerification` manages the same-tab DigiLocker redirect and manual status checks. Components in `steps/` render fields and invoke the supplied handlers.
 
 Only server-confirmed verification advances the flow. Rejected KYC reopens at Step 5 after the backend confirms the restart; all three media uploads must be confirmed again. Never use browser flags as authorization.
 
@@ -61,7 +61,7 @@ The frontend never independently credits a wallet or decides that a payment succ
 
 ### Reads and writes
 
-Use Axios directly through a feature API. Keep form state local. useReadApi cancels replaced reads and prevents late responses from overwriting current data; adminRefresh notifies only mounted readers after relevant confirmed writes. Dashboard, wallet, reports, admin metrics and KYC lists load on entry, filter changes, manual refresh or confirmed writes. No recurring API timer belongs in the shared read hook. Only active DigiLocker and pending payment status checks are bounded. Checkout pricing is read on entry, explicit refresh or server-reported changes. Local OTP/camera timers are not network polling.
+Use Axios directly through a feature API. Keep form state local. useReadApi cancels replaced reads and prevents late responses from overwriting current data; adminRefresh notifies only mounted readers after relevant confirmed writes. Dashboard, wallet, reports, admin metrics and KYC lists load on entry, filter changes, manual refresh or confirmed writes. No recurring API timer belongs in the shared read hook. Pending payment polling is bounded. Checkout pricing is read on entry, explicit refresh or server-reported changes. Local OTP/camera timers are not network polling.
 
 ## Before merging a frontend change
 

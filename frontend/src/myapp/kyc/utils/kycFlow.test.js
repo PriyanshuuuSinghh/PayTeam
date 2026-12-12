@@ -1,6 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { interpretKycOverview } from "./kycFlow.js";
+import { interpretKycOverview, interpretKycStatus } from "./kycFlow.js";
+
+const pending = (completedSteps) => ({ hasCase: true, status: "pending", completedSteps });
+
+test("DigiLocker return displays verified Aadhaar for review before PAN", () => {
+  assert.deepEqual(interpretKycStatus(pending([1, 2]), { reviewAadhaar: true }), {
+    status: "pending", view: "wizard", completedSteps: [1, 2], currentStep: 2,
+  });
+  assert.equal(interpretKycStatus(pending([1, 2])).currentStep, 3);
+  const data = { ...pending([1, 2]), submission: { status: "pending" } };
+  assert.equal(interpretKycOverview(data, { reviewAadhaar: true }).state.currentStep, 2);
+  assert.equal(interpretKycOverview(data).state.currentStep, 3);
+});
+
+test("Aadhaar review marker cannot bypass verification or reopen later progress", () => {
+  const review = { reviewAadhaar: true };
+  assert.equal(interpretKycStatus(pending([]), review).currentStep, 1);
+  assert.equal(interpretKycStatus(pending([2]), review).currentStep, 1);
+  assert.equal(interpretKycStatus(pending([1]), review).currentStep, 2);
+  assert.deepEqual(interpretKycStatus(pending([1]), review).completedSteps, [1]);
+  assert.equal(interpretKycStatus(pending([1, 2, 3]), review).currentStep, 4);
+  assert.equal(interpretKycStatus(pending([1, 2, 4]), review).currentStep, 3);
+  assert.equal(interpretKycStatus({ hasCase: false }, review).currentStep, 1);
+  for (const [status, view] of [["approved", "approved"], ["submitted", "submitted"], ["rejected", "rejected"]]) {
+    assert.equal(interpretKycStatus({ ...pending([1, 2]), status }, review).view, view);
+  }
+});
 
 test("new customers need no additional bank or media reads", () => {
   const overview = interpretKycOverview({ hasCase: false, submission: null });
@@ -32,6 +58,6 @@ test("missing or conflicting submission status fails closed", () => {
   for (const submission of [undefined, null, { status: "approved" }]) {
     assert.throws(() => interpretKycOverview({
       hasCase: true, status: "pending", completedSteps: [1], submission,
-    }), /KYC review status changed/);
+    }, { reviewAadhaar: true }), /KYC review status changed/);
   }
 });

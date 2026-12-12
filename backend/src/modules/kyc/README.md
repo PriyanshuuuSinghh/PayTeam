@@ -70,7 +70,8 @@ PUT /bank-details routes have been removed. Use the consolidated status response
 (data.submission and data.consent), and the bank verify/confirm flow. PAN uses
 direct IDTO verification; the browser trusts the committed Step 3 response.
 Integration readiness is checked on the server; missing approved consent text
-still prevents consent-dependent actions. The normal callback and polling remain.
+still prevents consent-dependent actions. DigiLocker returns in the same tab, and
+the combined KYC overview restores server-confirmed progress.
 
 ## Aadhaar callback URL
 
@@ -80,6 +81,8 @@ Ngrok is not required by the application code; a company-approved stable HTTPS
 staging origin can replace a tunnel. The receiving backend must use the same
 verification session store and provider/security configuration as initiation.
 Confirm provider allowlisting and any payment callback dependencies before switching.
+Set `DIGILOCKER_RETURN_ORIGIN` to the exact frontend origin in `CORS_ORIGINS`.
+If there is only one configured CORS origin, the callback can use it directly.
 Do not expose a development backend handling real identity data without approval.
 Do not disable live-KYC restrictions or XML trust checks to make deployment work.
 
@@ -89,5 +92,5 @@ Run backend `npm test`, frontend `npm test`, `npm run lint` and `npm run build`
 with the project's supported Node version. Test all seven steps with approved
 test identities; test expired/replayed callbacks, provider failures, unauthorized
 requests, consent mismatch, refresh, rejected-case restart, and financial access
-before and after approval. Aadhaar's existing bounded polling remains unchanged.
+before and after approval. Verify the same-tab return and manual status recovery.
 The existing database schema and provider contracts are unchanged in this refactor.

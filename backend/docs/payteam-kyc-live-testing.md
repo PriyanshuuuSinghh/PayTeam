@@ -14,11 +14,15 @@ APP_ENV=development
 IDTO_PROVIDER_MODE=idto
 IDTO_BASE_URL=https://prod.idto.ai
 PUBLIC_BACKEND_URL=https://YOUR_APPROVED_PUBLIC_BACKEND_HOST
+CORS_ORIGINS=http://localhost:5173
+DIGILOCKER_RETURN_ORIGIN=http://localhost:5173
 IDTO_SKIP_XML_SIGNATURE_VERIFICATION=false
 PAYTEAM_AADHAAR_TRUST_MODE=issuer_signature
 IDTO_AADHAAR_XML_TRUSTED_CERT_PATH=C:/private/issuer-aadhaar-signing.crt
 PAYTEAM_LIVE_KYC_ENABLED=true
 ```
+
+The frontend origin above is an example for local development; use the exact approved origin where PayTeam is opened. IDTO performs only initiation, reference exchange and direct Aadhaar XML retrieval. The customer returns in the same tab to `/kyc`, where saved KYC progress is restored without polling.
 
 Unset the flag or set it to false to keep provider routes disabled. Restart the backend after configuration changes. Explicit opt-in with invalid configuration fails startup, rather than silently calling a provider.
 

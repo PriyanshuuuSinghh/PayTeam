@@ -977,7 +977,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
   const terminal = [];
   let stored;
   process.env.APP_ENV = process.env.NODE_ENV = "development";
-  authModel.findUserByIdentifier = async () => activeUser({ mobile_verified_at: null });
+  authModel.findUserByIdentifier = async () => activeUser();
   authModel.createPasswordReset = async (values) => {
     stored = values;
     return new Date();
@@ -991,7 +991,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
     });
 
     assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
-    assert.equal(result.message, "Recovery code generated. Check the backend terminal.");
+    assert.match(result.message, /If the account exists/);
     assert.equal(Object.hasOwn(result, "otp"), false);
     assert.equal(terminal.length, 1);
     assert.match(terminal[0], /^\[PayTeam DEVELOPMENT OTP\] \d{6}$/);
@@ -1016,40 +1016,46 @@ test("development recovery returns only the reset token and logs only the OTP", 
   }
 });
 
-test("recovery explains ineligibility only in development console mode", async (t) => {
-  const previousNodeEnv = process.env.APP_ENV;
-  const originalFind = authModel.findUserByIdentifier;
-  const originalCreate = authModel.createPasswordReset;
-  const originalInfo = console.info;
-  const terminal = [];
-  process.env.APP_ENV = process.env.NODE_ENV = "development";
-  authModel.createPasswordReset = async () => {
-    throw new Error("ineligible accounts must not create credentials");
-  };
-  console.info = (message) => terminal.push(message);
+test("either recovery lookup stays generic for accounts without an eligible verified mobile", async (t) => {
+  const previousEnv = process.env.APP_ENV;
+  t.after(() => { process.env.APP_ENV = process.env.NODE_ENV = previousEnv; });
+  const configured = t.mock.method(recoveryDelivery, "isConfigured", (channel) => channel === "mobile");
+  const deliver = t.mock.method(recoveryDelivery, "sendPasswordReset", async () => {
+    assert.fail("ineligible accounts must not receive SMS");
+  });
+  const create = t.mock.method(authModel, "createPasswordReset", async () => {
+    assert.fail("ineligible accounts must not create credentials");
+  });
+  const find = t.mock.method(authModel, "findUserByIdentifier", async () => null);
 
-  try {
-    t.mock.method(recoveryDelivery, "isConfigured", () => true);
-    const cases = [
-      { account: null, status: 404, message: "No email found." },
-      { account: activeUser({ mobile: null }), status: 403, message: "This account has no registered mobile number for password recovery." },
-    ];
-    for (const { account, status, message } of cases) {
-      authModel.findUserByIdentifier = async () => account;
-      process.env.APP_ENV = process.env.NODE_ENV = "development";
-      await assert.rejects(authService.forgotPassword({ identifier: "user@example.com" }), { statusCode: status, message });
-      process.env.APP_ENV = process.env.NODE_ENV = "production";
-      const result = await authService.forgotPassword({ identifier: "user@example.com" });
-      assert.match(result.message, /If the account exists/);
-      assert.deepEqual(Object.keys(result), ["message"]);
+  for (const environment of ["development", "production"]) {
+    process.env.APP_ENV = process.env.NODE_ENV = environment;
+    let message;
+    for (const account of [
+      null,
+      activeUser({ mobile: null }),
+      activeUser({ mobile_verified_at: null }),
+      activeUser({ status: "blocked" }),
+    ]) {
+      find.mock.mockImplementation(async () => account);
+      for (const [identifier, type] of [["user@example.com", "email"], [activeUser().mobile, "mobile"]]) {
+        const result = await authService.forgotPassword({ identifier, type });
+        assert.deepEqual(find.mock.calls.at(-1).arguments, [identifier, type]);
+        assert.match(result.message, /If the account exists/);
+        message ??= result.message;
+        assert.equal(result.message, message);
+        if (environment === "development") {
+          assert.deepEqual(Object.keys(result), ["message", "developmentResetToken"]);
+          assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
+        } else {
+          assert.deepEqual(Object.keys(result), ["message"]);
+        }
+      }
     }
-    assert.deepEqual(terminal, []);
-  } finally {
-    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
-    authModel.findUserByIdentifier = originalFind;
-    authModel.createPasswordReset = originalCreate;
-    console.info = originalInfo;
   }
+  assert.equal(configured.mock.callCount(), 8);
+  assert.equal(create.mock.callCount(), 0);
+  assert.equal(deliver.mock.callCount(), 0);
 });
 
 test("production recovery delivers credentials without returning or logging either one", async () => {
@@ -1779,7 +1785,8 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
       }
       async function checkGuards(bearer, accepted) {
         assert.equal((await request("/auth/me", { bearer })).status, accepted ? 200 : 401);
-        assert.equal((await request("/users/me", { bearer })).status, accepted ? 200 : 401);
+        assert.equal((await request("/users/me", { bearer })).status, 404);
+        assert.equal((await request("/users/me")).status, 404);
         const normal = await request("/auth/change-password", { bearer, body: {} });
         assert.equal(normal.status, accepted ? 400 : 401);
         const privileged = await request("/admin/platform-health", { bearer });
@@ -1828,11 +1835,20 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
           { ...second, ...browserHeaders, Origin: "http://unapproved.invalid" },
           { ...second, ...browserHeaders, "Sec-Fetch-Site": "cross-site" },
         ]) assert.equal((await post(headers)).status, 403);
-        assert.equal((await post({ ...browserHeaders, Cookie: second.Cookie })).status, 409);
+        const missingTag = await post({ ...browserHeaders, Cookie: second.Cookie });
+        assert.equal(missingTag.status, 409);
+        assert.equal(missingTag.body.code, "SESSION_CHANGED");
+        assert.equal(missingTag.headers.get("set-cookie"), null);
+        const wrongTag = await post({ ...second, ...browserHeaders, "X-PayTeam-Session": "invalid" });
+        assert.equal(wrongTag.status, 409);
+        assert.equal(wrongTag.body.code, "SESSION_CHANGED");
+        assert.equal(wrongTag.headers.get("set-cookie"), null);
+        assert.equal((await request("/auth/me", { headers: second })).status, 200);
         assert.equal((await request("/auth/change-password", { body: {}, headers: second })).status, 403);
         delivery.setLogoutFailure(true);
         const failed = await post({ ...second, ...browserHeaders });
         assert.equal(failed.status, 503);
+        assert.equal(failed.body.code, "SERVICE_UNAVAILABLE");
         assert.equal(failed.headers.get("set-cookie"), null);
         assert.equal((await request("/auth/me", { headers: second })).status, 200);
         delivery.setLogoutFailure(false);

@@ -53,6 +53,14 @@ function KycStepLoading() {
   );
 }
 
+// The callback marker controls navigation only; it cannot complete a KYC step.
+function clearAadhaarReview() {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("review") !== "aadhaar") return;
+  url.searchParams.delete("review");
+  window.history.replaceState(window.history.state, "", url.href);
+}
+
 export function KycVerificationPage() {
   const navigate = useNavigate();
   const [consent, setConsent] = useState(null);
@@ -113,20 +121,17 @@ export function KycVerificationPage() {
   const { uploadStates, setUploadStates, handleFileUpload } =
     useMediaUploads({ consentVersion, formData, setFormData });
   const {
-    authorizationUrl,
-    otpSent,
     sessionStatus,
     aadhaarErrorMessage,
     isInitiatingDigilocker,
     isCheckingAadhaarStatus,
     aadhaarVerified,
     aadhaarVerifiedData,
-    handleTriggerOtp,
+    startAadhaarVerification,
     handleCheckAadhaarStatus,
     restoreVerifiedAadhaar,
   } = useAadhaarVerification({
-    consentVersion,
-    currentStep,
+    consentVersion: hasDisclosure("aadhaar") ? consentVersion : undefined,
     setFormData,
     setCompletedSteps,
     updateUser,
@@ -145,8 +150,9 @@ export function KycVerificationPage() {
       setIsLoadingKycStatus(true);
       setKycStatusError("");
       try {
+        const reviewAadhaar = new URLSearchParams(window.location.search).get("review") === "aadhaar";
         const { data, state, submission, loadMedia, media, bank } =
-          await getKycOverview(controller.signal);
+          await getKycOverview(controller.signal, { reviewAadhaar });
         if (cancelled) return;
         setConsent(data.consent ?? null);
         setKycStatus(state.status);
@@ -265,7 +271,7 @@ export function KycVerificationPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [navigate, restoreVerifiedAadhaar, refreshStatusKey, isAdmin, restartFlagKey]);
+  }, [navigate, restoreVerifiedAadhaar, refreshStatusKey, isAdmin, restartFlagKey, setUploadStates]);
 
   const handleRefreshStatus = () => setRefreshStatusKey((value) => value + 1);
 
@@ -372,7 +378,7 @@ export function KycVerificationPage() {
     // STEP 2 VALIDATION (Aadhaar)
     if (currentStep === 2) {
       if (!aadhaarVerified) {
-        if (otpSent) {
+        if (["pending", "processing"].includes(sessionStatus)) {
           toast.error("Complete DigiLocker authorization and check verification status.");
         } else {
           toast.error("Complete Aadhaar verification before proceeding to Step 3.");
@@ -381,6 +387,7 @@ export function KycVerificationPage() {
       }
       setCompletedSteps((prev) => Array.from(new Set([...prev, 2])));
       toast.success("Step 2 completed. Proceeding to PAN.");
+      clearAadhaarReview();
       setCurrentStep(3);
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
@@ -499,6 +506,7 @@ export function KycVerificationPage() {
       return;
     }
 
+    if (stepId !== 2) clearAadhaarReview();
     setCurrentStep(stepId);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -679,15 +687,11 @@ export function KycVerificationPage() {
 
               {currentStep === 2 && (
                 <Step2AadhaarAuth
-                  formData={formData}
-                  onChange={handleChange}
                   enabled={hasDisclosure("aadhaar")}
                   disclosure={consent?.disclosures?.aadhaar}
-                  authorizationUrl={authorizationUrl}
-                  onTriggerOtp={handleTriggerOtp}
+                  onStartVerification={startAadhaarVerification}
                   isInitiating={isInitiatingDigilocker}
-                  digilockerSessionActive={otpSent}
-                  onCheckStatus={() => handleCheckAadhaarStatus()}
+                  onCheckStatus={handleCheckAadhaarStatus}
                   isCheckingStatus={isCheckingAadhaarStatus}
                   aadhaarVerified={aadhaarVerified}
                   verifiedData={aadhaarVerifiedData}
