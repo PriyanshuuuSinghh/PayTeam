@@ -243,11 +243,11 @@ function mockValidContext() {
 
     async findKycStepForUpdate(connection, caseId, stepNumber) {
       assert.equal(caseId, 13);
-      assert.equal(stepNumber, 3);
+      assert.ok([3, 4].includes(stepNumber));
 
       return {
-        id: 103,
-        status: "completed",
+        id: 100 + stepNumber,
+        status: stepNumber === 3 ? "completed" : "pending",
       };
     },
   };
@@ -257,6 +257,16 @@ const sampleBankDetails = {
   ifscCode: "HDFC0001234",
   accountNumber: "123456789012",
 };
+
+// Synthetic authenticated receipt for persistence-only tests. The separate
+// preview/confirm integration test still exercises the mocked provider.
+function testPreviewToken() {
+  return createBankPreviewToken(52, 13, sampleBankDetails, {
+    accountHolderName: "Test User",
+    bankName: "HDFC Bank",
+    providerReference: "IDTO-TXN-123",
+  });
+}
 
 // ------------------------------------------------------------
 // IFSC and IDTO API mocks
@@ -350,7 +360,6 @@ function mockSuccessfulIdtoVerification() {
 // ------------------------------------------------------------
 
 test("Bank service: saves newly verified bank details", async () => {
-  const restoreIdto = mockSuccessfulIdtoVerification();
   const connection = createMockConnection();
   let insertedDetails;
 
@@ -380,10 +389,7 @@ test("Bank service: saves newly verified bank details", async () => {
   });
 
   try {
-    const result = await bankDetailsService.saveBankDetails(
-      52,
-      sampleBankDetails,
-    );
+    const result = await bankDetailsService.confirmBankDetails(52, testPreviewToken());
 
     assert.equal(result.id, 101);
     assert.equal(result.accountHolderName, "Test User");
@@ -405,13 +411,11 @@ test("Bank service: saves newly verified bank details", async () => {
     assert.equal(connection.calls.rollback, 0);
     assert.equal(connection.calls.release, 1);
   } finally {
-    restoreIdto();
     restoreBankDetailsModel();
   }
 });
 
 test("Bank service: updates existing bank account", async () => {
-  const restoreIdto = mockSuccessfulIdtoVerification();
   const connection = createMockConnection();
   let updatedAccountId;
   let updatedCaseId;
@@ -444,10 +448,7 @@ test("Bank service: updates existing bank account", async () => {
   });
 
   try {
-    const result = await bankDetailsService.saveBankDetails(
-      52,
-      sampleBankDetails,
-    );
+    const result = await bankDetailsService.confirmBankDetails(52, testPreviewToken());
 
     assert.equal(result.id, 77);
     assert.equal(updatedAccountId, 77);
@@ -462,7 +463,6 @@ test("Bank service: updates existing bank account", async () => {
     assert.equal(connection.calls.commit, 1);
     assert.equal(connection.calls.release, 1);
   } finally {
-    restoreIdto();
     restoreBankDetailsModel();
   }
 });
@@ -539,7 +539,6 @@ test("Bank service: rejects inactive users and rolls back", async () => {
 });
 
 test("Bank service: rolls back when database save fails", async () => {
-  const restoreIdto = mockSuccessfulIdtoVerification();
   const connection = createMockConnection();
 
   mockBankDetailsModel({
@@ -560,7 +559,7 @@ test("Bank service: rolls back when database save fails", async () => {
 
   try {
     await assert.rejects(
-      bankDetailsService.saveBankDetails(52, sampleBankDetails),
+      bankDetailsService.confirmBankDetails(52, testPreviewToken()),
       (error) => {
         assert.ok(error instanceof ApiError);
         return true;
@@ -571,7 +570,6 @@ test("Bank service: rolls back when database save fails", async () => {
     assert.equal(connection.calls.rollback, 1);
     assert.equal(connection.calls.release, 1);
   } finally {
-    restoreIdto();
     restoreBankDetailsModel();
   }
 });

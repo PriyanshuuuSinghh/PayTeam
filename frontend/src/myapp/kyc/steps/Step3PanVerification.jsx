@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CreditCard, CheckCircle2 } from "lucide-react";
-import { KycDisclosure, KycUnavailable } from "./KycDisclosure";
+import { KycDisclosure, KycUnavailable } from "../components/KycDisclosure";
 
 export function Step3PanVerification({
   enabled,

@@ -5,9 +5,6 @@ import { validateSubmitKyc } from "./submission.validator.js";
 
 const router = Router();
 
-router.get("/submit", requireAuth, controller.getSubmissionStatus);
-router.get("/submission-status", requireAuth, controller.getSubmissionStatus);
-
 router.post(
   "/submit",
   requireAuth,

@@ -1,9 +1,5 @@
 import api from "../../api/axios";
-
-export const getKycCapabilities = async (signal) => {
-  const response = await api.get("/kyc/capabilities", { signal });
-  return response.data;
-};
+import { interpretKycOverview } from "./utils/kycFlow.js";
 
 // Status
 export const getKycStatus = async (signal, { includeSubmission = false } = {}) => {
@@ -68,11 +64,6 @@ export const verifyPanDetails = async ({
   return response.data;
 };
 
-export const initiatePanVerification = async (consent = true) => {
-  const response = await api.post("/kyc/digilocker/pan/initiate", { consent }, { timeout: 180000 });
-  return response.data;
-};
-
 // Step 4: Bank Details
 export const verifyBankDetails = async (bankData, consentVersion) => {
   const response = await api.post("/kyc/bank-details/verify", bankData, {
@@ -93,15 +84,8 @@ export const confirmBankDetails = async (previewToken, consentVersion) => {
   return response.data;
 };
 
-export const saveBankDetails = async (bankData, consentVersion) => {
-  const response = await api.put("/kyc/bank-details", bankData, {
-    headers: { "X-KYC-Consent-Version": consentVersion },
-  });
-  return response.data;
-};
-
-export const getBankDetails = async () => {
-  const response = await api.get("/kyc/bank-details");
+export const getBankDetails = async (signal) => {
+  const response = await api.get("/kyc/bank-details", { signal });
   return response.data;
 };
 
@@ -131,8 +115,8 @@ export const uploadKycMedia = async (file, assetType, consentVersion) => {
 };
 
 // Restore individually uploaded media after a reload (no asset URLs).
-export const getMediaUploadStatus = async () => {
-  const response = await api.get("/kyc/media/status");
+export const getMediaUploadStatus = async (signal) => {
+  const response = await api.get("/kyc/media/status", { signal });
   return response.data;
 };
 
@@ -156,12 +140,31 @@ export const acceptAgreement = async ({
 };
 
 // Step 7: Final Submission
-export const getSubmissionStatus = async () => {
-  const response = await api.get("/kyc/submission-status");
-  return response.data;
-};
-
 export const submitKycApplication = async ({ confirm = true, notes = "" } = {}) => {
   const response = await api.post("/kyc/submit", { confirm, notes });
   return response.data;
 };
+
+// Restore progress and submission from one server snapshot. Bank and media are
+// requested only for a pending wizard which has completed Step 4.
+export async function getKycOverview(signal) {
+  const response = await getKycStatus(signal, { includeSubmission: true });
+  const overview = interpretKycOverview(response?.data);
+  if (!overview.loadMedia) return { ...overview, media: null, bank: null };
+
+  const [media, bank] = await Promise.all([
+    getMediaUploadStatus(signal)
+      .then(({ data }) => {
+        if (!data || String(data.status).toLowerCase() !== overview.state.status) {
+          throw new Error("Media status changed. Refresh to continue safely.");
+        }
+        return data;
+      })
+      .catch((error) => {
+        if (error?.response?.status === 404 || error?.response?.data?.code === "KYC_INTEGRATION_UNAVAILABLE") return null;
+        throw error;
+      }),
+    getBankDetails(signal).then((res) => res?.data || null).catch(() => null),
+  ]);
+  return { ...overview, media, bank };
+}

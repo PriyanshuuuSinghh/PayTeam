@@ -1,5 +1,5 @@
 import { Building2, CheckCircle2, Pencil, RefreshCw } from "lucide-react";
-import { KycDisclosure, KycUnavailable } from "./KycDisclosure";
+import { KycDisclosure, KycUnavailable } from "../components/KycDisclosure";
 
 export function Step4BankDetails({
   enabled,

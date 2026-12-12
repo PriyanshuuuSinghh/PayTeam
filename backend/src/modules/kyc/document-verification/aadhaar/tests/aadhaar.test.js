@@ -4,8 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { validateAadhaarXml } from "../aadhaar.validator.js";
-import { parseAadhaarXml } from "../aadhaar.parser.js";
+import { validateAadhaarXml, parseAadhaarXml } from "../aadhaar.parser.js";
 import { createAadhaarModel } from "../aadhaar.model.js";
 import aadhaarService from "../aadhaar.service.js";
 import aadhaarController from "../aadhaar.controller.js";

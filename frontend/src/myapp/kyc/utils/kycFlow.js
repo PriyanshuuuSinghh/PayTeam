@@ -115,3 +115,18 @@ export function currentMediaState(uploadedTypes = [], isStep5Completed = false) 
     shop: createMediaState("shop_image", "Commercial Premise Photo"),
   };
 }
+
+// Keep submission and progress consistent before rendering the wizard.
+export function interpretKycOverview(data) {
+  const state = interpretKycStatus(data);
+  const submission = data.submission ?? null;
+  if (data.hasCase && (!submission || String(submission.status).toLowerCase() !== state.status)) {
+    throw new Error("KYC review status changed while loading. Refresh to get the latest result.");
+  }
+  return {
+    data,
+    state,
+    submission,
+    loadMedia: state.view === "wizard" && state.completedSteps.includes(4),
+  };
+}

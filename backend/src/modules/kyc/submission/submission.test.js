@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 
 import { validateSubmitKyc } from "./submission.validator.js";
 import submissionController from "./submission.controller.js";
-import submissionService from "./submission.service.js";
+import submissionService, { buildSubmissionStatus } from "./submission.service.js";
+import statusController from "../status/status.controller.js";
 import submissionModel from "./submission.model.js";
 
 // Helper to mock express req, res, next
@@ -89,14 +90,14 @@ test("submission.validator: accepts empty or valid body", () => {
 // ----------------------------------------------------
 // Controller Tests
 // ----------------------------------------------------
-test("submission.controller: getSubmissionStatus rejects unauthenticated request", async () => {
+test("status.controller: combined status rejects unauthenticated request", async () => {
   let capturedError = null;
   const req = { user: null };
   const res = {};
   const next = (err) => {
     capturedError = err;
   };
-  await submissionController.getSubmissionStatus(req, res, next);
+  await statusController.getKycStatus({ ...req, query: { includeSubmission: "true" } }, res, next);
   assert.equal(capturedError?.code, "UNAUTHORIZED");
 });
 
@@ -114,36 +115,15 @@ test("submission.controller: submitKycApplication rejects unauthenticated reques
 // ----------------------------------------------------
 // Service Tests
 // ----------------------------------------------------
-test("submission.service: getSubmissionStatus detects incomplete steps", async () => {
-  const originalFindActiveUser = submissionModel.findActiveUser;
-  const originalFindCasesByUserId = submissionModel.findCasesByUserId;
-  const originalFindStepsByCaseId = submissionModel.findStepsByCaseId;
-
-  submissionModel.findActiveUser = async () => ({ id: 1, status: "active" });
-  submissionModel.findCasesByUserId = async () => [
+test("submission projection detects incomplete steps", () => {
+  const status = buildSubmissionStatus(
     { id: 25, user_id: 1, status: "pending", steps_completed: 4 },
-  ];
-  submissionModel.findStepsByCaseId = async () => [
-    { step_number: 1, status: "completed" },
-    { step_number: 2, status: "completed" },
-    { step_number: 3, status: "completed" },
-    { step_number: 4, status: "completed" },
-    { step_number: 5, status: "pending" }, // Step 5 incomplete!
-    { step_number: 6, status: "pending" }, // Step 6 incomplete!
-    { step_number: 7, status: "pending" },
-  ];
-
-  try {
-    const status = await submissionService.getSubmissionStatus(1);
-    assert.equal(status.isReadyForSubmission, false);
-    assert.equal(status.incompleteSteps.length, 2);
-    assert.equal(status.incompleteSteps[0].stepNumber, 5);
-    assert.equal(status.incompleteSteps[1].stepNumber, 6);
-  } finally {
-    submissionModel.findActiveUser = originalFindActiveUser;
-    submissionModel.findCasesByUserId = originalFindCasesByUserId;
-    submissionModel.findStepsByCaseId = originalFindStepsByCaseId;
-  }
+    [1, 2, 3, 4, 5, 6, 7].map(step_number => ({
+      step_number, status: step_number <= 4 ? "completed" : "pending",
+    })),
+  );
+  assert.equal(status.isReadyForSubmission, false);
+  assert.deepEqual(status.incompleteSteps.map(step => step.stepNumber), [5, 6]);
 });
 
 test("submission.service: submitKycApplication rejects when steps 1-6 are not completed", async () => {

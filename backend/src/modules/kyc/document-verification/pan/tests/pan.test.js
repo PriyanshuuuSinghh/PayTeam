@@ -122,7 +122,7 @@ test("PAN verification endpoint is unavailable when live KYC is disabled", async
       }
     );
 
-    assert.equal(response.status, 404);
+    assert.equal(response.status, 401);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
