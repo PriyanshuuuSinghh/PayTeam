@@ -4,30 +4,6 @@ import ApiResponse from "../../../utils/ApiResponse.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 
-const saveBankDetails = asyncHandler(async (req, res) => {
-  const userId = req.user?.id;
-
-  if (!userId) {
-    throw new ApiError(
-      httpStatus.UNAUTHORIZED,
-      "Authentication required",
-      [],
-      "UNAUTHORIZED",
-    );
-  }
-
-  const data = await bankDetailsService.saveBankDetails(
-    userId,
-    req.validatedBody,
-  );
-
-  return res
-    .status(httpStatus.OK)
-    .json(
-      new ApiResponse(httpStatus.OK, data, "Bank details saved successfully"),
-    );
-});
-
 const getBankDetails = asyncHandler(async (req, res) => {
   const userId = req.user?.id;
 
@@ -74,11 +50,10 @@ const confirmBankDetails = asyncHandler(async (req, res) => {
     .json(new ApiResponse(httpStatus.OK, data, "Bank details confirmed and saved"));
 });
 
-export { previewBankDetails, confirmBankDetails, saveBankDetails, getBankDetails };
+export { previewBankDetails, confirmBankDetails, getBankDetails };
 
 export default {
   previewBankDetails,
   confirmBankDetails,
-  saveBankDetails,
   getBankDetails,
 };

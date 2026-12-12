@@ -258,7 +258,7 @@ async function lockRecoveryAccount(connection, userId) {
   return account;
 }
 
-function verifiedDestination(account, channel) {
+function recoveryDestination(account, channel) {
   if (account?.status !== "active") return null;
   if (channel === "email" && account.email_verified_at) return account.email;
   if (channel === "mobile" && account.mobile_verified_at) return account.mobile;
@@ -373,7 +373,7 @@ async function createPasswordReset({
     const account = await lockRecoveryAccount(connection, userId);
     if (
       !destination ||
-      verifiedDestination(account, channel) !== destination ||
+      recoveryDestination(account, channel) !== destination ||
       account.token_version !== version
     ) {
       await connection.commit();
@@ -428,7 +428,7 @@ async function lockVerifiedReset(
   if (!token || token.token_version_snapshot !== account.token_version)
     return null;
   const type = token.recovery_channel;
-  const destination = verifiedDestination(account, type);
+  const destination = recoveryDestination(account, type);
   if (
     !destination ||
     !secureHashEquals(

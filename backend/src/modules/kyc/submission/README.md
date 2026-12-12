@@ -1,4 +1,4 @@
-# Step 7 — AquaPay KYC Final Submission Module
+# Step 7 — PayTeam KYC Final Submission Module
 
 This module implements **Step 7** of the Phase 2 KYC onboarding pipeline: **Final Application Submission & Status Confirmation**.
 
@@ -8,35 +8,28 @@ This module implements **Step 7** of the Phase 2 KYC onboarding pipeline: **Fina
 
 | Method | Endpoint | Authorization | Description |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/kyc/submit` | `requireAuth` | Checks submission readiness, pending prerequisite steps, and current status. |
-| `GET` | `/api/kyc/submission-status` | `requireAuth` | Alias for checking current submission status. |
 | `POST` | `/api/kyc/submit` | `requireAuth` | Validates completion of Steps 1–6, completes Step 7, transitions case status to `submitted`, and logs audit trail. |
 
 ---
 
 ## 2. API Specifications
 
-### `GET /api/kyc/submit`
-Fetches whether the application is ready for submission and lists any incomplete steps.
+### `GET /api/kyc/status?includeSubmission=true`
+The consolidated status response includes submission readiness in `data.submission`, alongside progress and consent information.
 
-#### Success Response (`200 OK`)
+#### Submission projection (`data.submission`)
 ```json
 {
-  "statusCode": 200,
-  "data": {
-    "caseId": 25,
-    "status": "pending",
-    "submittedAt": null,
-    "reviewedAt": null,
-    "rejectionReason": null,
-    "steps_completed": 6,
-    "isReadyForSubmission": true,
-    "isSubmitted": false,
-    "incompleteSteps": [],
-    "message": "All prerequisites completed. Ready for final submission."
-  },
-  "message": "KYC submission status retrieved successfully",
-  "success": true
+  "caseId": 25,
+  "status": "pending",
+  "submittedAt": null,
+  "reviewedAt": null,
+  "rejectionReason": null,
+  "steps_completed": 6,
+  "isReadyForSubmission": true,
+  "isSubmitted": false,
+  "incompleteSteps": [],
+  "message": "All prerequisites completed. Ready for final submission."
 }
 ```
 

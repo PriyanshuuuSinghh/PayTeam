@@ -42,51 +42,7 @@ async function releaseConnection(connection, rollback = false) {
   }
 }
 
-async function getSubmissionStatus(userId) {
-  if (!userId) {
-    throw new ApiError(
-      httpStatus.UNAUTHORIZED,
-      "Authentication required",
-      [],
-      "UNAUTHORIZED",
-    );
-  }
-
-  const user = await submissionModel.findActiveUser(userId);
-  if (!user || user.status !== "active") {
-    throw new ApiError(
-      httpStatus.UNAUTHORIZED,
-      "Invalid or inactive user",
-      [],
-      "UNAUTHORIZED",
-    );
-  }
-
-  const cases = await submissionModel.findCasesByUserId(userId);
-  if (!cases || cases.length === 0) {
-    throw new ApiError(
-      httpStatus.NOT_FOUND,
-      "KYC application not found.",
-      [],
-      "KYC_CASE_NOT_FOUND",
-    );
-  }
-
-  if (cases.length > 1) {
-    throw new ApiError(
-      httpStatus.CONFLICT,
-      "Multiple KYC applications found. Contact support.",
-      [],
-      "KYC_CASE_AMBIGUOUS",
-    );
-  }
-
-  const kycCase = cases[0];
-  const steps = await submissionModel.findStepsByCaseId(null, kycCase.id);
-  return buildSubmissionStatus(kycCase, steps);
-}
-
-// Shared read-only projection for the legacy endpoint and the combined overview.
+// Submission readiness projection for the combined overview.
 export function buildSubmissionStatus(kycCase, steps) {
   const completedStepNumbers = new Set(
     steps
@@ -292,14 +248,12 @@ async function submitKycApplication(userId, { notes } = {}) {
 const submissionService = {
   REQUIRED_STEPS,
   STEP_NAMES,
-  getSubmissionStatus,
   submitKycApplication,
 };
 
 export {
   REQUIRED_STEPS,
   STEP_NAMES,
-  getSubmissionStatus,
   submitKycApplication,
 };
 

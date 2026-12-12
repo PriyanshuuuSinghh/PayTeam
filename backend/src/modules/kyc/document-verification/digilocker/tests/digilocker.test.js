@@ -8,11 +8,11 @@ import { createRealDigilockerProvider, ENDPOINTS } from "../digilocker.provider.
 import { createDigilockerService, diagnoseReferenceResponse, validReferenceResponse } from "../digilocker.service.js";
 import { createDigilockerModel } from "../digilocker.model.js";
 import { createDigilockerStateStore } from "../digilockerStateStore.js";
-import { validateCallbackQuery } from "../digilocker.validator.js";
+import { validateCallbackQuery, validateCallbackRequest } from "../digilocker.validator.js";
 import { createAadhaarService, retrieveAadhaarDocument } from "../../aadhaar/aadhaar.service.js";
 import { callback, getKycReturnUrl, callbackError } from "../digilocker.controller.js";
 import digilockerService from "../digilocker.service.js";
-import { validateAadhaarXml } from "../../aadhaar/aadhaar.validator.js";
+import { validateAadhaarXml } from "../../aadhaar/aadhaar.parser.js";
 
 const STATE = "s".repeat(43);
 const SESSION = "a".repeat(43);
@@ -44,6 +44,23 @@ test("callback accepts documented verifier and observed camelCase alias; rejects
     { code: "authorization-code", code_verifier: VERIFIER, state: "bad" },
     { code: "authorization-code", code_verifier: [VERIFIER], state: STATE },
   ]) assert.throws(() => validateCallbackQuery(query), { code: "INVALID_CALLBACK" });
+});
+
+test("callback validation logs counts and known field names without echoing query data", (t) => {
+  const previous = process.env.APP_ENV;
+  t.after(() => { process.env.APP_ENV = previous; });
+  process.env.APP_ENV = "development";
+  const warn = t.mock.method(console, "warn", () => {});
+  const query = { code: "synthetic-code", code_verifier: VERIFIER, state: STATE, [STATE]: "synthetic-value" };
+  validateCallbackRequest({ query }, {}, (error) => {
+    assert.equal(error.code, "INVALID_CALLBACK");
+  });
+  assert.equal(warn.mock.callCount(), 1);
+  const [, diagnostic] = warn.mock.calls[0].arguments;
+  assert.equal(diagnostic.unexpectedParameterCount, 1);
+  assert.equal(diagnostic.present.state, true);
+  const serialized = JSON.stringify(diagnostic);
+  for (const value of Object.values(query)) assert.equal(serialized.includes(value), false);
 });
 
 test("MySQL authorization state binds user, case, verification and session with TTL and single-use consumption", async () => {
@@ -516,10 +533,10 @@ test("development get_reference failure log includes only allowlisted validation
   };
   const responseMetadata = {
     httpStatus: 200,
-    contentType: "application/json",
+    contentType: `application/${rawValues.state}`,
     responseFormat: "json",
-    topLevelPropertyNames: ["status", "reference_key", "expires_at", "chargeble", "user_consent", "tranx_id", "timestamp"],
-    topLevelValueTypes: { status: "string", reference_key: "string", expires_at: "string" },
+    topLevelPropertyNames: ["status", rawValues.state],
+    topLevelValueTypes: { status: "string", [rawValues.state]: "string" },
     expectedFields: {
       reference_key: { present: true, type: "string" },
       expires_at: { present: true, type: "string" },
@@ -899,6 +916,8 @@ test("Aadhaar callback exchanges reference and directly fetches XML before persi
 test("development callback logs bounded Aadhaar XML diagnostics and never logs document contents", async () => {
   const logs = [];
   const calls = [];
+  const xml = UIDAI_FAILURE_XML.replace("<Poi ", `<Poi ${STATE}="synthetic-value" `);
+  assert.notEqual(xml, UIDAI_FAILURE_XML);
   const logger = { error: (...args) => logs.push(args) };
   const provider = {
     mode: "idto",
@@ -909,9 +928,9 @@ test("development callback logs bounded Aadhaar XML diagnostics and never logs d
         httpStatus: 200,
         contentType: "application/xml",
         responseFormat: "xml",
-        contentLengthBytes: Buffer.byteLength(UIDAI_FAILURE_XML),
+        contentLengthBytes: Buffer.byteLength(xml),
       });
-      return UIDAI_FAILURE_XML;
+      return xml;
     },
   };
   const stateStore = {
@@ -1164,8 +1183,6 @@ test("identity persistence failure rolls back verification and KYC progress tran
   assert.equal(calls.includes("commit"), false);
   assert.equal(calls.includes("progress-update"), false);
 });
-
-
 test("DigiLocker return is fixed to the allowlisted frontend KYC page", () => {
   const dev = { APP_ENV: "development", CORS_ORIGINS: "http://localhost:5173" };
   assert.equal(getKycReturnUrl(dev), "http://localhost:5173/kyc?review=aadhaar");
@@ -1176,8 +1193,8 @@ test("DigiLocker return is fixed to the allowlisted frontend KYC page", () => {
   assert.throws(() => getKycReturnUrl({ ...prod, CORS_ORIGINS: "https://payteam.example,https://other.example" }), { code: "SERVICE_UNAVAILABLE" });
   assert.throws(() => getKycReturnUrl({ ...dev, APP_ENV: "production" }), { code: "SERVICE_UNAVAILABLE" });
   assert.throws(() => getKycReturnUrl({ ...dev, CORS_ORIGINS: "http://localhost:5173/path" }), { code: "SERVICE_UNAVAILABLE" });
+  assert.throws(() => getKycReturnUrl({ APP_ENV: "development" }), { code: "SERVICE_UNAVAILABLE" });
 });
-
 
 test("Aadhaar browser callback redirects after verification and never forwards callback credentials", async (t) => {
   const previous = process.env.DIGILOCKER_RETURN_ORIGIN;
@@ -1198,6 +1215,16 @@ test("Aadhaar browser callback redirects after verification and never forwards c
   });
   const req = { headers: { accept: "text/html" }, validatedCallback };
   const headers = {};
+  process.env.DIGILOCKER_RETURN_ORIGIN = "https://outside.example";
+  await assert.rejects(new Promise((resolve, reject) => {
+    callback(req, {
+      set() {},
+      redirect: resolve,
+    }, reject);
+  }), { code: "SERVICE_UNAVAILABLE" });
+  assert.equal(complete.mock.callCount(), 0);
+
+  process.env.DIGILOCKER_RETURN_ORIGIN = "https://payteam.example";
   const success = await new Promise((resolve, reject) => {
     callback(req, {
       set(name, value) { headers[name] = value; },
@@ -1219,5 +1246,19 @@ test("Aadhaar browser callback redirects after verification and never forwards c
 
   callbackError(error, { headers: { accept: "application/json" } }, {}, (actual) => {
     assert.equal(actual, error);
+  });
+
+  process.env.DIGILOCKER_RETURN_ORIGIN = "https://outside.example";
+  const json = await new Promise((resolve, reject) => {
+    callback({ ...req, headers: { accept: "application/json" } }, {
+      set() {},
+      status(status) {
+        assert.equal(status, 200);
+        return { json: resolve };
+      },
+    }, reject);
+  });
+  assert.deepEqual(json.data, {
+    verificationType: "aadhaar", verificationStatus: "verified", stepNumber: 2, steps_completed: 2,
   });
 });

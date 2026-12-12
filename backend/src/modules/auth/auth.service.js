@@ -201,29 +201,28 @@ async function getCurrentUser(userId, version) {
   return safeUser(user);
 }
 
-async function forgotPassword({ identifier, type }) {
-  const localDevelopment = recoveryDelivery.usesDevelopmentConsole(type);
-  const genericResponse = () => ({
+async function forgotPassword({ identifier, type = "email" }) {
+  const channel = "mobile";
+  const localDevelopment = recoveryDelivery.usesDevelopmentConsole(channel);
+  const genericResponse = (token) => ({
     message: RECOVERY_MESSAGE,
-    ...(localDevelopment && { developmentResetToken: crypto.randomBytes(32).toString("base64url") }),
+    ...(localDevelopment && { developmentResetToken: token ?? crypto.randomBytes(32).toString("base64url") }),
   });
 
   // In development, recoveryDelivery logs the OTP locally.
   // In other environments, a configured provider is required.
-  if (!localDevelopment && !recoveryDelivery.isConfigured(type)) {
-    return { message: RECOVERY_MESSAGE };
+  if (!localDevelopment && !recoveryDelivery.isConfigured(channel)) {
+    return genericResponse();
   }
 
-  const lookupIdentifier =
-    type === "mobile" ? normalizeMobile(identifier) : identifier;
-
   const user = await withAuthDependency(() =>
-    authModel.findUserByIdentifier(lookupIdentifier, type),
+    authModel.findUserByIdentifier(identifier, type),
   );
 
-  const destination = type === "email" ? user?.email : user?.mobile;
-  if (!destination || user.status !== "active" ||
-      !(type === "email" ? user.email_verified_at : user.mobile_verified_at)) return genericResponse();
+  if (user?.status !== "active" || !user.mobile || !user.mobile_verified_at) {
+    return genericResponse();
+  }
+  const destination = user.mobile;
 
   const config = getAuthConfig();
 
@@ -238,7 +237,7 @@ async function forgotPassword({ identifier, type }) {
   const expiresAt = await withAuthDependency(() =>
     authModel.createPasswordReset({
       userId: user.id,
-      channel: type,
+      channel,
       destination,
       version: user.token_version,
       tokenHash,
@@ -252,7 +251,7 @@ async function forgotPassword({ identifier, type }) {
   try {
     await recoveryDelivery.sendPasswordReset({
       destination,
-      type,
+      type: channel,
       token,
       otp,
       expiresAt,
@@ -262,10 +261,7 @@ async function forgotPassword({ identifier, type }) {
     return genericResponse();
   }
 
-  return {
-    message: RECOVERY_MESSAGE,
-    ...(localDevelopment ? { developmentResetToken: token } : {}),
-  };
+  return genericResponse(token);
 }
 
 async function resetPassword({ token, otp, password }) {

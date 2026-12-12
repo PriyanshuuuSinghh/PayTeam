@@ -144,7 +144,7 @@ test("status controller opts in explicitly, uses authenticated identity and disa
     });
   }
   const combined = await request({ includeSubmission: "true", userId: "99" });
-  assert.deepEqual(combined, { headers: { "Cache-Control": "no-store" }, data: { hasCase: false, submission: null } });
+  assert.deepEqual(combined, { headers: { "Cache-Control": "no-store" }, data: { hasCase: false, submission: null, consent: { consentVersion: null, disclosures: null, mediaRetention: null, videoConsentScript: null } } });
   const legacy = await request({ includeSubmission: "false" });
   assert.deepEqual(legacy.data, { hasCase: false });
   assert.deepEqual(calls, [["52", includeSubmission], ["52"]]);

@@ -9,7 +9,7 @@ import {
 
 // A redirect is not proof of verification. Only authenticated backend reads can confirm it.
 export function useAadhaarVerification({
-  capabilities,
+  consentVersion,
   setFormData,
   setCompletedSteps,
   updateUser,
@@ -131,7 +131,7 @@ export function useAadhaarVerification({
   }, [syncAadhaarVerifiedName, setCompletedSteps]);
 
   const handleCheckAadhaarStatus = useCallback(async () => {
-    if (!capabilities.aadhaar || requestRef.current || aadhaarVerified) return;
+    if (requestRef.current || aadhaarVerified) return;
     const request = {};
     requestRef.current = request;
     const isCurrent = () => requestRef.current === request;
@@ -148,17 +148,18 @@ export function useAadhaarVerification({
         setIsCheckingAadhaarStatus(false);
       }
     }
-  }, [capabilities.aadhaar, aadhaarVerified, readStatus]);
+  }, [aadhaarVerified, readStatus]);
 
   const startAadhaarVerification = async () => {
-    if (!capabilities.aadhaar || requestRef.current || aadhaarVerified) return;
+    if (!consentVersion || requestRef.current || aadhaarVerified ||
+        ["pending", "processing"].includes(sessionStatus)) return;
     const request = {};
     requestRef.current = request;
     const isCurrent = () => requestRef.current === request;
     setIsInitiatingDigilocker(true);
     setAadhaarErrorMessage("");
     try {
-      const response = await initiateAadhaarVerification(true, capabilities.consentVersion);
+      const response = await initiateAadhaarVerification(true, consentVersion);
       if (!isCurrent()) return;
       const url = new URL(response?.data?.authorizationUrl);
       const live = url.protocol === "https:" && url.hostname === "digilocker.idto.ai" && !url.port;
@@ -169,6 +170,7 @@ export function useAadhaarVerification({
         throw new Error("Unexpected DigiLocker authorization response");
       }
       window.location.assign(url.href);
+      setSessionStatus("pending");
     } catch (error) {
       if (!isCurrent()) return;
       setSessionStatus("failed");

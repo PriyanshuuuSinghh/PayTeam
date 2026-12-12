@@ -11,11 +11,10 @@ const HTML_SUCCESS_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8">
 
 // Only a server-configured, allowlisted frontend origin may receive the browser.
 function getKycReturnUrl(env = process.env, failed = false) {
-  const development = getAppConfig(env).environment === "development";
-  const allowed = (env.CORS_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean);
-  if (!allowed.length && development) allowed.push("http://localhost:5173");
-  const origin = env.DIGILOCKER_RETURN_ORIGIN?.trim() || (allowed.length === 1 ? allowed[0] : "");
   try {
+    const development = getAppConfig(env).environment === "development";
+    const allowed = (env.CORS_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean);
+    const origin = env.DIGILOCKER_RETURN_ORIGIN?.trim() || (allowed.length === 1 ? allowed[0] : "");
     const url = new URL(origin);
     const local = development && url.protocol === "http:" &&
       ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
@@ -45,10 +44,13 @@ const callback = asyncHandler(async (req, res) => {
   // Validate the browser return destination before consuming one-time state.
   const returnUrl = isHtml ? getKycReturnUrl() : null;
   const data = await digilockerService.completeCallback(req.validatedCallback, { correlationId });
-  if (isHtml && data.verificationType === "aadhaar" && data.verificationStatus === "verified") {
-    return res.redirect(303, returnUrl);
+  if (isHtml) {
+    if (data.verificationStatus !== "verified") {
+      return res.redirect(303, getKycReturnUrl(process.env, true));
+    }
+    if (data.verificationType === "aadhaar") return res.redirect(303, returnUrl);
+    return res.status(httpStatus.OK).send(HTML_SUCCESS_PAGE);
   }
-  if (isHtml) return res.status(httpStatus.OK).send(HTML_SUCCESS_PAGE);
   return res.status(httpStatus.OK).json(
     new ApiResponse(httpStatus.OK, { verificationType: data.verificationType, verificationStatus: data.verificationStatus, stepNumber: data.stepNumber, steps_completed: data.steps_completed }, "DigiLocker verification completed"),
   );

@@ -3,6 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import httpStatus from "../../../utils/httpStatus.js";
 import statusService from "./status.service.js";
+import { getKycConsent } from "../liveKycConfig.js";
 
 const getKycStatus = asyncHandler(async (req, res) => {
   const userId = req.user?.id;
@@ -23,7 +24,7 @@ const getKycStatus = asyncHandler(async (req, res) => {
     : await statusService.getKycStatus(userId);
   return res
     .status(httpStatus.OK)
-    .json(new ApiResponse(httpStatus.OK, data, "KYC status retrieved successfully"));
+    .json(new ApiResponse(httpStatus.OK, includeSubmission ? { ...data, consent: getKycConsent() } : data, "KYC status retrieved successfully"));
 });
 
 const getVerifiedAadhaarDetails = asyncHandler(async (req, res) => {

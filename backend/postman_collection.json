@@ -66,17 +66,57 @@
       "type": "string"
     },
     {
-      "key": "digilockerAadhaarState",
-      "value": "",
-      "type": "string"
-    },
-    {
-      "key": "digilockerPanState",
-      "value": "",
-      "type": "string"
-    },
-    {
       "key": "resetToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "consentVersion",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "digilockerSessionId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testPan",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testPanName",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testPanDob",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testBankAccount",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "testIfsc",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "bankPreviewToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "agreementCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "agreementVersion",
       "value": "",
       "type": "string"
     }
@@ -92,8 +132,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/health",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "health"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
             }
           }
         }
@@ -138,8 +183,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "login"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
             }
           }
         }
@@ -188,8 +239,13 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
             }
           }
         },
@@ -205,8 +261,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
             }
           }
         },
@@ -222,8 +283,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/{{agentUserId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users", "{{agentUserId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{agentUserId}}"
+              ]
             }
           }
         },
@@ -252,8 +319,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/users/{{agentUserId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users", "{{agentUserId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{agentUserId}}"
+              ]
             }
           }
         }
@@ -298,8 +371,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "login"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
             }
           }
         },
@@ -315,8 +394,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/me",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "me"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
             }
           }
         },
@@ -356,8 +441,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/forgot-password",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "forgot-password"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "forgot-password"
+              ]
             }
           }
         },
@@ -382,8 +473,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/reset-password",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "reset-password"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "reset-password"
+              ]
             }
           }
         }
@@ -393,7 +490,7 @@
       "name": "05. KYC Pipeline — Overall Status",
       "item": [
         {
-          "name": "GET KYC Status & Saved Progress",
+          "name": "GET KYC overview, submission and consent",
           "request": {
             "method": "GET",
             "header": [
@@ -403,11 +500,37 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/kyc/status",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "status"]
+              "raw": "{{baseUrl}}/api/kyc/status?includeSubmission=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "status"
+              ],
+              "query": [
+                {
+                  "key": "includeSubmission",
+                  "value": "true"
+                }
+              ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const consent = pm.response.json().data?.consent;",
+                  "    pm.collectionVariables.set('consentVersion', consent?.consentVersion || '');",
+                  "}"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -439,8 +562,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/basic-details",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "basic-details"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "basic-details"
+              ]
             }
           }
         },
@@ -464,8 +593,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/basic-details/request-otp",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "basic-details", "request-otp"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "basic-details",
+                "request-otp"
+              ]
             }
           }
         },
@@ -494,8 +630,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/basic-details/verify-otp",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "basic-details", "verify-otp"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "basic-details",
+                "verify-otp"
+              ]
             }
           }
         }
@@ -505,30 +648,7 @@
       "name": "07. KYC Step 2 — Aadhaar Document Verification (DigiLocker)",
       "item": [
         {
-          "name": "POST 1. Initiate Aadhaar Verification (Captures state)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const res = pm.response.json();",
-                  "if (res.data && res.data.authorizationUrl) {",
-                  "    try {",
-                  "        const parsed = new URL(res.data.authorizationUrl);",
-                  "        const state = parsed.searchParams.get(\"state\");",
-                  "        if (state) {",
-                  "            pm.collectionVariables.set(\"digilockerAadhaarState\", state);",
-                  "            console.log(\"Captured digilockerAadhaarState:\", state);",
-                  "        }",
-                  "    } catch (e) {",
-                  "        console.error(\"Could not parse state from URL:\", e);",
-                  "    }",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "name": "POST Initiate Aadhaar verification",
           "request": {
             "method": "POST",
             "header": [
@@ -539,6 +659,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-KYC-Consent-Version",
+                "value": "{{consentVersion}}"
               }
             ],
             "body": {
@@ -552,51 +676,84 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/digilocker/aadhaar/initiate",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "digilocker", "aadhaar", "initiate"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "digilocker",
+                "aadhaar",
+                "initiate"
+              ]
+            },
+            "description": "Review the approved disclosure first. Open the returned authorizationUrl in the browser; allow IDTO to redirect to the configured callback. Do not construct callback parameters."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set('digilockerSessionId', pm.response.json().data.sessionId);",
+                  "}"
+                ]
+              }
             }
-          }
+          ]
         },
         {
-          "name": "GET 2. DigiLocker Mock Authorize (Sandbox Simulator)",
+          "name": "GET Aadhaar status",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/api/kyc/digilocker/mock-authorize?state={{digilockerAadhaarState}}&document=ADHAR",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "digilocker", "mock-authorize"],
+              "raw": "{{baseUrl}}/api/kyc/digilocker/aadhaar/status?sessionId={{digilockerSessionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "digilocker",
+                "aadhaar",
+                "status"
+              ],
               "query": [
                 {
-                  "key": "state",
-                  "value": "{{digilockerAadhaarState}}"
-                },
-                {
-                  "key": "document",
-                  "value": "ADHAR"
+                  "key": "sessionId",
+                  "value": "{{digilockerSessionId}}"
                 }
               ]
             }
           }
         },
         {
-          "name": "GET 3. DigiLocker Callback for Aadhaar (Completes Step 2)",
+          "name": "GET verified Aadhaar display details",
           "request": {
             "method": "GET",
-            "header": [],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/api/kyc/digilocker/callback?code=aquapay-mock-adhar-v1&state={{digilockerAadhaarState}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "digilocker", "callback"],
-              "query": [
-                {
-                  "key": "code",
-                  "value": "aquapay-mock-adhar-v1"
-                },
-                {
-                  "key": "state",
-                  "value": "{{digilockerAadhaarState}}"
-                }
+              "raw": "{{baseUrl}}/api/kyc/aadhaar/details",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "aadhaar",
+                "details"
               ]
             }
           }
@@ -604,33 +761,10 @@
       ]
     },
     {
-      "name": "08. KYC Step 3 — PAN Document Verification (DigiLocker)",
+      "name": "08. KYC Step 3 — PAN Verification (IDTO)",
       "item": [
         {
-          "name": "POST 1. Initiate PAN Verification (Captures state)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const res = pm.response.json();",
-                  "if (res.data && res.data.authorizationUrl) {",
-                  "    try {",
-                  "        const parsed = new URL(res.data.authorizationUrl);",
-                  "        const state = parsed.searchParams.get(\"state\");",
-                  "        if (state) {",
-                  "            pm.collectionVariables.set(\"digilockerPanState\", state);",
-                  "            console.log(\"Captured digilockerPanState:\", state);",
-                  "        }",
-                  "    } catch (e) {",
-                  "        console.error(\"Could not parse PAN state from URL:\", e);",
-                  "    }",
-                  "}"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ],
+          "name": "POST Verify PAN",
           "request": {
             "method": "POST",
             "header": [
@@ -641,11 +775,15 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-KYC-Consent-Version",
+                "value": "{{consentVersion}}"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"consent\": true\n}",
+              "raw": "{\n  \"panNumber\": \"{{testPan}}\",\n  \"name\": \"{{testPanName}}\",\n  \"dob\": \"{{testPanDob}}\",\n  \"consent\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -653,52 +791,15 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/api/kyc/digilocker/pan/initiate",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "digilocker", "pan", "initiate"]
-            }
-          }
-        },
-        {
-          "name": "GET 2. DigiLocker Mock Authorize for PAN (Sandbox Simulator)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/kyc/digilocker/mock-authorize?state={{digilockerPanState}}&document=PAN",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "digilocker", "mock-authorize"],
-              "query": [
-                {
-                  "key": "state",
-                  "value": "{{digilockerPanState}}"
-                },
-                {
-                  "key": "document",
-                  "value": "PAN"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "GET 3. DigiLocker Callback for PAN (Completes Step 3)",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/kyc/digilocker/callback?code=aquapay-mock-pan-v1&state={{digilockerPanState}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "digilocker", "callback"],
-              "query": [
-                {
-                  "key": "code",
-                  "value": "aquapay-mock-pan-v1"
-                },
-                {
-                  "key": "state",
-                  "value": "{{digilockerPanState}}"
-                }
+              "raw": "{{baseUrl}}/api/kyc/pan/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "pan",
+                "verify"
               ]
             }
           }
@@ -709,9 +810,9 @@
       "name": "09. KYC Step 4 — Bank Account Details",
       "item": [
         {
-          "name": "PUT 1. Save Bank Details (Encrypted in DB, Completes Step 4)",
+          "name": "POST Verify bank account and review preview",
           "request": {
-            "method": "PUT",
+            "method": "POST",
             "header": [
               {
                 "key": "Authorization",
@@ -720,11 +821,15 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-KYC-Consent-Version",
+                "value": "{{consentVersion}}"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"accountHolderName\": \"Rohan Sharma\",\n  \"accountNumber\": \"9182736450192\",\n  \"ifscCode\": \"HDFC0001234\",\n  \"bankName\": \"HDFC Bank\"\n}",
+              "raw": "{\n  \"accountNumber\": \"{{testBankAccount}}\",\n  \"ifscCode\": \"{{testIfsc}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -732,14 +837,87 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/api/kyc/bank-details",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "bank-details"]
+              "raw": "{{baseUrl}}/api/kyc/bank-details/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "bank-details",
+                "verify"
+              ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    pm.collectionVariables.set('bankPreviewToken', pm.response.json().data.previewToken);",
+                  "} else { pm.collectionVariables.unset('bankPreviewToken'); }"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "GET 2. Retrieve Saved Bank Details (Masked)",
+          "name": "POST Confirm reviewed bank account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-KYC-Consent-Version",
+                "value": "{{consentVersion}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"previewToken\": \"{{bankPreviewToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/kyc/bank-details/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "bank-details",
+                "confirm"
+              ]
+            },
+            "description": "Confirm only after reviewing the returned account holder and bank name."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.unset('bankPreviewToken');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET saved bank details",
           "request": {
             "method": "GET",
             "header": [
@@ -750,8 +928,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/bank-details",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "bank-details"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "bank-details"
+              ]
             }
           }
         }
@@ -768,6 +952,10 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{userToken}}"
+              },
+              {
+                "key": "X-KYC-Consent-Version",
+                "value": "{{consentVersion}}"
               }
             ],
             "body": {
@@ -787,8 +975,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/media/upload",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "media", "upload"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "upload"
+              ]
             }
           }
         },
@@ -800,6 +995,10 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{userToken}}"
+              },
+              {
+                "key": "X-KYC-Consent-Version",
+                "value": "{{consentVersion}}"
               }
             ],
             "body": {
@@ -819,8 +1018,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/media/upload",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "media", "upload"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "upload"
+              ]
             }
           }
         },
@@ -832,6 +1038,10 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{userToken}}"
+              },
+              {
+                "key": "X-KYC-Consent-Version",
+                "value": "{{consentVersion}}"
               }
             ],
             "body": {
@@ -851,8 +1061,76 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/media/upload",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "media", "upload"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET media status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/kyc/media/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "status"
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST Restart rejected KYC",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{userToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/kyc/media/restart",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "restart"
+              ]
             }
           }
         }
@@ -873,10 +1151,31 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/agreement",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "agreement"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "agreement"
+              ]
             }
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const agreement = pm.response.json().data;",
+                  "    pm.collectionVariables.set('agreementCode', agreement.agreementCode);",
+                  "    pm.collectionVariables.set('agreementVersion', agreement.agreementVersion);",
+                  "}"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "POST 2. Accept Agent Agreement (Completes Step 6)",
@@ -894,7 +1193,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"accepted\": true,\n  \"agreementCode\": \"AQUAPAY_AGENT_AGREEMENT\",\n  \"agreementVersion\": \"v1.0\"\n}",
+              "raw": "{\n  \"accepted\": true,\n  \"agreementCode\": \"{{agreementCode}}\",\n  \"agreementVersion\": \"{{agreementVersion}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -903,8 +1202,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/agreement/accept",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "agreement", "accept"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "agreement",
+                "accept"
+              ]
             }
           }
         }
@@ -914,7 +1220,7 @@
       "name": "12. KYC Step 7 — Final Review & Submission",
       "item": [
         {
-          "name": "GET 1. Check Submission Readiness & Incomplete Steps",
+          "name": "GET readiness and submission status",
           "request": {
             "method": "GET",
             "header": [
@@ -924,31 +1230,26 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/kyc/submit",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "submit"]
+              "raw": "{{baseUrl}}/api/kyc/status?includeSubmission=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "status"
+              ],
+              "query": [
+                {
+                  "key": "includeSubmission",
+                  "value": "true"
+                }
+              ]
             }
           }
         },
         {
-          "name": "GET 2. Check Submission Status (Alias: /submission-status)",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{userToken}}"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/kyc/submission-status",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "submission-status"]
-            }
-          }
-        },
-        {
-          "name": "POST 3. Submit KYC Application for Review (Completes Step 7)",
+          "name": "POST Submit KYC for review",
           "request": {
             "method": "POST",
             "header": [
@@ -963,7 +1264,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"confirm\": true,\n  \"notes\": \"All verification documents, biometric declarations, and banking details submitted.\"\n}",
+              "raw": "{\n  \"confirm\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -972,13 +1273,19 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/submit",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "submit"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "submit"
+              ]
             }
           }
         },
         {
-          "name": "GET 4. Verify Final KYC Status (Status: submitted)",
+          "name": "GET final KYC status",
           "request": {
             "method": "GET",
             "header": [
@@ -989,8 +1296,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/status",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "status"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "status"
+              ]
             }
           }
         }

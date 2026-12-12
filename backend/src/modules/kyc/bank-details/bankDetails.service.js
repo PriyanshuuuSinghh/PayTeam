@@ -254,13 +254,6 @@ async function confirmBankDetails(userId, previewToken) {
   return persistVerifiedBankDetails(userId, preview.bankDetails, preview.verification, preview.caseId);
 }
 
-async function saveBankDetails(userId, bankDetails) {
-  // Preserve existing authenticated API behavior for other callers.
-  const caseId = process.env.PAYTEAM_LIVE_KYC_ENABLED === "true" ? await findEligibleBankCase(userId) : undefined;
-  const verification = await verifyBankAccountWithIdto(bankDetails);
-  return persistVerifiedBankDetails(userId, bankDetails, verification, caseId);
-}
-
 async function persistVerifiedBankDetails(userId, bankDetails, verification, expectedCaseId) {
   let connection;
 
@@ -277,30 +270,12 @@ async function persistVerifiedBankDetails(userId, bankDetails, verification, exp
     // Re-check the user's KYC case after IDTO verification.
     const { kycCase } = await findBankDetailsContext(connection, userId);
 
-    if (expectedCaseId !== undefined) {
-      if (String(kycCase.id) !== String(expectedCaseId)) {
-        throw new ApiError(409, "KYC case changed. Verify your bank account again.", [], "BANK_PREVIEW_INVALID");
-      }
-      // The user/case row is locked in this transaction. A concurrent confirm
-      // or replay cannot overwrite a previously completed Step 4.
-      await assertBankStepAvailable(connection, kycCase.id);
+    if (String(kycCase.id) !== String(expectedCaseId)) {
+      throw new ApiError(409, "KYC case changed. Verify your bank account again.", [], "BANK_PREVIEW_INVALID");
     }
-
-    // Require PAN verification (Step 3) before bank verification (Step 4).
-    const panStep = await bankDetailsModel.findKycStepForUpdate(
-      connection,
-      kycCase.id,
-      3,
-    );
-
-    if (!panStep || panStep.status !== "completed") {
-      throw new ApiError(
-        httpStatus.CONFLICT,
-        "Complete PAN verification before submitting bank details.",
-        [],
-        "PAN_PREREQUISITE_NOT_COMPLETED",
-      );
-    }
+    // Recheck both steps under lock; a concurrent confirm or replay cannot
+    // overwrite a previously completed Step 4.
+    await assertBankStepAvailable(connection, kycCase.id);
 
     const existingAccount =
       await bankDetailsModel.findBankAccountByCaseIdForUpdate(
@@ -445,10 +420,9 @@ async function getBankDetails(userId) {
 const bankDetailsService = {
   previewBankDetails,
   confirmBankDetails,
-  saveBankDetails,
   getBankDetails,
 };
 
-export { previewBankDetails, confirmBankDetails, saveBankDetails, getBankDetails };
+export { previewBankDetails, confirmBankDetails, getBankDetails };
 
 export default bankDetailsService;

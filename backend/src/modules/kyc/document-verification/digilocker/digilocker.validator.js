@@ -88,16 +88,14 @@ function callbackDiagnostic(query) {
   )) invalidFields.push("state");
   if (present.clientId && typeof query.clientId !== "string") invalidFields.push("clientId");
 
-  const unexpectedNames = keys
-    .filter((key) => !CALLBACK_FIELDS.has(key))
-    .map((key) => /^[A-Za-z0-9_.-]{1,64}$/.test(key) ? key : "<invalid-name>");
+  const unexpectedParameterCount = keys.filter((key) => !CALLBACK_FIELDS.has(key)).length;
   const missingFields = ["code", "state"].filter((field) => !present[field]);
   if (verifierCount === 0) missingFields.push("code_verifier");
   const duplicateFields = keys.filter((field) => CALLBACK_FIELDS.has(field) && Array.isArray(query?.[field]));
   if (hasCamelVerifier && hasSnakeVerifier) duplicateFields.push("codeVerifier/code_verifier");
   const outcome = !isObject
     ? "invalid_query_shape"
-    : unexpectedNames.length > 0 || missingFields.length > 0 || verifierCount !== 1
+    : unexpectedParameterCount > 0 || missingFields.length > 0 || verifierCount !== 1
       ? "invalid_parameter_set"
       : invalidFields.length > 0 || duplicateFields.length > 0
         ? "invalid_parameter_value"
@@ -105,10 +103,9 @@ function callbackDiagnostic(query) {
 
   return {
     outcome,
-    parameterNames: keys.map((key) => /^[A-Za-z0-9_.-]{1,64}$/.test(key) ? key : "<invalid-name>"),
     present,
     missingFields,
-    unexpectedNames,
+    unexpectedParameterCount,
     invalidFieldNames: invalidFields,
     duplicateFields,
   };

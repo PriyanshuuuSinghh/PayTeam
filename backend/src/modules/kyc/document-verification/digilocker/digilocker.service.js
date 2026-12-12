@@ -181,10 +181,18 @@ const DIAGNOSTIC_CODE = /^[a-z][a-z0-9_]{0,79}$/;
 const DIAGNOSTIC_STATUS = new Set(["success", "failure", "unknown", "missing"]);
 const AADHAAR_IDENTIFIER_FORMATS = new Set(["full_12_digits", "masked_last_four", "invalid"]);
 const DIAGNOSTIC_NOT_EVALUATED = new Set(["not_applicable", "not_in_xml", "not_evaluated"]);
+const DIAGNOSTIC_XML_NAMES = new Set([
+  "Certificate", "CertificateData", "PullDocResponse", "ResponseStatus", "DocDetails",
+  "DataContent", "IssuedBy", "Organization", "KycRes", "UidData", "Poi", "Poa", "Pht",
+  "Signature", "type", "status", "ret", "ts", "err", "uid", "name", "dob", "gender",
+  "careof", "house", "street", "lm", "loc", "vtc", "subdist", "dist", "state", "country",
+  "pc", "po",
+]);
+const DIAGNOSTIC_CONTENT_TYPES = new Set(["application/json", "application/xml", "text/xml"]);
 const MAX_DIAGNOSTIC_CONTENT_BYTES = 2 * 1024 * 1024;
 
 function safeDiagnosticName(value) {
-  return typeof value === "string" && DIAGNOSTIC_NAME.test(value) ? value : "[invalid-name]";
+  return DIAGNOSTIC_XML_NAMES.has(value) ? value : "[unknown-name]";
 }
 
 function safeDiagnosticKey(value, allowPath = false) {
@@ -195,7 +203,7 @@ function safeDiagnosticKey(value, allowPath = false) {
 }
 
 function safeDiagnosticNames(value, max = 24) {
-  return Array.isArray(value) ? value.slice(0, max).map(safeDiagnosticName) : [];
+  return Array.isArray(value) ? value.slice(0, max).filter((name) => DIAGNOSTIC_XML_NAMES.has(name)) : [];
 }
 
 function safeDiagnosticBooleanOrMarker(value) {
@@ -453,6 +461,7 @@ function createDigilockerService({
 
 function logFailure(logger, env, error, context) {
   if (env.APP_ENV !== "development") return;
+  const contentType = context.responseMetadata?.contentType;
   logger.error("[PayTeam DigiLocker] callback failure", {
     correlationId: context.correlationId,
     stage: context.stage,
@@ -460,10 +469,8 @@ function logFailure(logger, env, error, context) {
     httpStatus: context.responseMetadata?.httpStatus ?? error?.statusCode ?? null,
     errorCode: safeFailureCode(error),
     stackLocation: stackLocation(error),
-    contentType: context.responseMetadata?.contentType ?? null,
+    contentType: DIAGNOSTIC_CONTENT_TYPES.has(contentType) ? contentType : null,
     responseFormat: context.responseMetadata?.responseFormat ?? null,
-    topLevelPropertyNames: context.responseMetadata?.topLevelPropertyNames ?? [],
-    topLevelValueTypes: context.responseMetadata?.topLevelValueTypes ?? {},
     expectedFields: context.responseMetadata?.expectedFields ?? {},
     contentLengthBytes: context.responseMetadata?.contentLengthBytes ?? null,
     referenceValidation: context.referenceValidation ?? null,
