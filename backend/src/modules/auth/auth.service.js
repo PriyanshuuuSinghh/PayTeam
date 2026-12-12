@@ -204,38 +204,25 @@ async function getCurrentUser(userId, version) {
 async function forgotPassword({ identifier, type = "email" }) {
   const channel = "mobile";
   const localDevelopment = recoveryDelivery.usesDevelopmentConsole(channel);
-  const genericResponse = { message: RECOVERY_MESSAGE };
+  const genericResponse = (token) => ({
+    message: RECOVERY_MESSAGE,
+    ...(localDevelopment && { developmentResetToken: token ?? crypto.randomBytes(32).toString("base64url") }),
+  });
 
   // In development, recoveryDelivery logs the OTP locally.
   // In other environments, a configured provider is required.
   if (!localDevelopment && !recoveryDelivery.isConfigured(channel)) {
-    return genericResponse;
+    return genericResponse();
   }
 
   const user = await withAuthDependency(() =>
     authModel.findUserByIdentifier(identifier, type),
   );
 
-  if (!user) {
-    if (localDevelopment) {
-      if (type === "mobile") {
-        throw new ApiError(404, "No mobile number found.", "RECOVERY_MOBILE_NOT_FOUND");
-      }
-      throw new ApiError(404, "No email found.", "RECOVERY_EMAIL_NOT_FOUND");
-    }
-    return genericResponse;
+  if (user?.status !== "active" || !user.mobile || !user.mobile_verified_at) {
+    return genericResponse();
   }
-
   const destination = user.mobile;
-  if (!destination || user.status !== "active") {
-    if (localDevelopment) {
-      const message = user.status !== "active"
-        ? "This account is inactive."
-        : "This account has no registered mobile number for password recovery.";
-      throw new ApiError(403, message, "RECOVERY_ACCOUNT_INELIGIBLE");
-    }
-    return genericResponse;
-  }
 
   const config = getAuthConfig();
 
@@ -259,12 +246,7 @@ async function forgotPassword({ identifier, type = "email" }) {
       otpTtlMinutes: RESET_OTP_TTL_MINUTES,
     }),
   );
-  if (!expiresAt) {
-    if (localDevelopment) {
-      throw new ApiError(409, "Account details changed. Request a new OTP.", "RECOVERY_ACCOUNT_CHANGED");
-    }
-    return genericResponse;
-  }
+  if (!expiresAt) return genericResponse();
 
   try {
     await recoveryDelivery.sendPasswordReset({
@@ -276,15 +258,10 @@ async function forgotPassword({ identifier, type = "email" }) {
     });
   } catch {
     await authModel.invalidatePasswordReset(tokenHash).catch(() => {});
-    if (localDevelopment) {
-      throw new ApiError(503, "Could not generate a recovery OTP. Try again.", "SERVICE_UNAVAILABLE");
-    }
-    return genericResponse;
+    return genericResponse();
   }
 
-  return localDevelopment
-    ? { message: "Recovery code generated. Check the backend terminal.", developmentResetToken: token }
-    : genericResponse;
+  return genericResponse(token);
 }
 
 async function resetPassword({ token, otp, password }) {

@@ -94,10 +94,6 @@ function createDigilockerMockProvider({ env = process.env } = {}) {
         expires_at: "2099-01-01T00:00:00.000Z",
       };
     },
-    getUserDetails: async ({ reference_key: referenceKey } = {}) => {
-      if (!MOCK_REFERENCES.has(referenceKey)) throw new Error("Invalid mock reference key");
-      return { status: "success" };
-    },
     fetchAadhaar: async ({ reference_key: referenceKey } = {}) => {
       const document = MOCK_REFERENCES.get(referenceKey);
       if (document?.verificationType !== "aadhaar") throw new Error("Aadhaar document is unavailable");

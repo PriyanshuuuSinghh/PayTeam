@@ -11,6 +11,7 @@ router.get(
   "/digilocker/callback",
   validateCallbackRequest,
   digilockerController.callback,
+  digilockerController.callbackError,
 );
 
 if (digilockerProvider.mode === "mock") {

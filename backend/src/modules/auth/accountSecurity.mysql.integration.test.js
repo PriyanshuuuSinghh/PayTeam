@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { test } from "node:test";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtemp, readdir, readFile } from "node:fs/promises";
@@ -110,6 +111,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
   await seed(db);
 
   const { default: pool } = await import("../../config/db.js");
+  const { default: authModel } = await import("./auth.model.js");
   const { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } = await import("../../config/auth.js");
   const { default: recoveryDelivery } = await import("./recoveryDelivery.js");
   process.env.APP_ENV = process.env.NODE_ENV = "development";
@@ -148,24 +150,19 @@ test("S06 migrations and account security routes on disposable MySQL", {
   }
   const admin = bearer(await readUser(1));
   const patch = (body, token = admin) => request("/users/2", { method: "PATCH", bearer: token, body });
+  let recoveryMessage;
   async function issue(identifier) {
     delivered = undefined;
     const result = await request("/auth/forgot-password", { body: { identifier } });
     assert.equal(result.status, 200);
-    if (!delivered) {
-      assert.equal(result.body.data, null);
-      return null;
-    }
+    assert.match(result.body.message, /If the account exists/);
+    recoveryMessage ??= result.body.message;
+    assert.equal(result.body.message, recoveryMessage);
+    assert.match(result.body.data.resetToken, /^[A-Za-z0-9_-]{43}$/);
+    if (!delivered) return null;
     assert.equal(result.body.data.resetToken, delivered.token);
     assert.equal(delivered.type, "mobile");
     return { token: delivered.token, otp: delivered.otp };
-  }
-  async function rejectRecoveryRequest(identifier, status, code) {
-    delivered = undefined;
-    const result = await request("/auth/forgot-password", { body: { identifier } });
-    assert.equal(result.status, status);
-    assert.equal(result.body.code, code);
-    assert.equal(delivered, undefined);
   }
   const consume = (credential, newPassword = "Replacement-fixture-password") =>
     request("/auth/reset-password", { body: { ...credential, password: newPassword } });
@@ -181,8 +178,8 @@ test("S06 migrations and account security routes on disposable MySQL", {
 
   await t.test("normalized no-op and failed privileged updates preserve verification and pending reset", async (sub) => {
     const before = await readUser();
-    await rejectRecoveryRequest("missing@example.test", 404, "RECOVERY_EMAIL_NOT_FOUND");
-    await rejectRecoveryRequest("9876543210", 404, "RECOVERY_MOBILE_NOT_FOUND");
+    assert.equal(await issue("missing@example.test"), null);
+    assert.equal(await issue("9876543210"), null);
     const credential = await issue(before.email);
     assert.ok(credential);
     assert.equal((await patch({ email: " OWNER@example.test ", mobile: "09999999992" })).status, 200);
@@ -242,9 +239,12 @@ test("S06 migrations and account security routes on disposable MySQL", {
     assert.ok(afterMobile.email_verified_at);
     assert.equal(afterMobile.mobile_verified_at, null);
     await rejectReset(mobileRecovery);
-    assert.ok(await issue(afterMobile.email));
-    assert.equal(delivered.destination, afterMobile.mobile);
+    assert.equal(await issue(afterMobile.email), null);
+    assert.equal(await issue(afterMobile.mobile), null);
+    assert.deepEqual(await recoveryRows(), []);
     assert.deepEqual(notices[1], { type: "mobile", destination: before.mobile, committedContact: afterMobile.mobile });
+    // Establish verified-mobile fixture state for the remaining recovery cases.
+    await db.query("UPDATE users SET mobile_verified_at = NOW() WHERE id = 2");
   });
 
   await t.test("recovery rejects disabled, expired, moved, stale-version and reused credentials", async () => {
@@ -252,7 +252,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
     let credential = await issue(user.email);
     assert.ok(credential);
     await db.query("UPDATE users SET status = 'blocked' WHERE id = 2");
-    await rejectRecoveryRequest(user.email, 403, "RECOVERY_ACCOUNT_INELIGIBLE");
+    assert.equal(await issue(user.email), null);
     await rejectReset(credential);
     await db.query("UPDATE users SET status = 'active' WHERE id = 2");
     await db.query("UPDATE auth_password_reset_tokens SET expires_at = UTC_TIMESTAMP() WHERE user_id = 2 AND recovery_channel IS NOT NULL");
@@ -261,6 +261,11 @@ test("S06 migrations and account security routes on disposable MySQL", {
     credential = await issue(user.email);
     await db.query("UPDATE users SET token_version = token_version + 1 WHERE id = 2");
     await rejectReset(credential);
+    credential = await issue(user.email);
+    // Simulate lost verification without changing the number, version or token.
+    await db.query("UPDATE users SET mobile_verified_at = NULL WHERE id = 2");
+    await rejectReset(credential);
+    await db.query("UPDATE users SET mobile_verified_at = NOW() WHERE id = 2");
     credential = await issue(user.email);
     // Simulate external account drift without changing the version or marking used.
     await db.query("UPDATE users SET mobile = '+919999999996' WHERE id = 2");
@@ -271,6 +276,40 @@ test("S06 migrations and account security routes on disposable MySQL", {
     const results = await Promise.all([consume(credential), consume(credential)]);
     assert.deepEqual(results.map(r => r.status).sort(), [200, 400]);
     assert.deepEqual(await recoveryRows(), []);
+  });
+
+  await t.test("existing email-channel resets require the original verified email and remain single-use", async () => {
+    const user = await readUser();
+    assert.ok(user.email_verified_at && user.mobile_verified_at);
+    const token = randomBytes(32).toString("base64url");
+    const otp = "123456";
+    const expiresAt = await authModel.createPasswordReset({
+      userId: user.id,
+      channel: "email",
+      destination: user.email,
+      version: user.token_version,
+      tokenHash: createHash("sha256").update(token).digest("hex"),
+      otpHash: createHmac("sha256", getAuthConfig().secret)
+        .update(`payteam:password-reset:otp:${token}:${otp}`).digest("hex"),
+      ttlMinutes: 15,
+      otpTtlMinutes: 5,
+    });
+    assert.ok(expiresAt);
+    try {
+      await db.query("UPDATE users SET email_verified_at = NULL WHERE id = 2");
+      await rejectReset({ token, otp });
+      await db.execute("UPDATE users SET email = ?, email_verified_at = ? WHERE id = 2", [
+        "legacy-drift@example.test", user.email_verified_at,
+      ]);
+      await rejectReset({ token, otp });
+      await db.execute("UPDATE users SET email = ?, mobile_verified_at = NULL WHERE id = 2", [user.email]);
+      assert.equal((await consume({ token, otp })).status, 200);
+      await rejectReset({ token, otp });
+    } finally {
+      await db.execute("UPDATE users SET email = ?, email_verified_at = ?, mobile_verified_at = ? WHERE id = 2", [
+        user.email, user.email_verified_at, user.mobile_verified_at,
+      ]);
+    }
   });
 
   await t.test("admin reset and authenticated password change revoke recovery and keep S01", async () => {

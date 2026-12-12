@@ -29,6 +29,8 @@ test("authenticated Aadhaar initiation uses req.user.id and ignores client-suppl
   const response = {
     statusCode: null,
     payload: null,
+    headers: {},
+    set(name, value) { this.headers[name] = value; return this; },
     status(code) { this.statusCode = code; return this; },
     json(payload) { this.payload = payload; return this; },
   };
@@ -43,6 +45,7 @@ test("authenticated Aadhaar initiation uses req.user.id and ignores client-suppl
     });
     assert.deepEqual(captured, ["52", { consent: true }]);
     assert.equal(response.statusCode, 200);
+    assert.equal(response.headers["Cache-Control"], "no-store");
   } finally {
     aadhaarService.initiateVerification = original;
   }

@@ -147,9 +147,9 @@ export const submitKycApplication = async ({ confirm = true, notes = "" } = {}) 
 
 // Restore progress and submission from one server snapshot. Bank and media are
 // requested only for a pending wizard which has completed Step 4.
-export async function getKycOverview(signal) {
+export async function getKycOverview(signal, options) {
   const response = await getKycStatus(signal, { includeSubmission: true });
-  const overview = interpretKycOverview(response?.data);
+  const overview = interpretKycOverview(response?.data, options);
   if (!overview.loadMedia) return { ...overview, media: null, bank: null };
 
   const [media, bank] = await Promise.all([

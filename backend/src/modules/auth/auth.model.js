@@ -251,7 +251,7 @@ async function findResetTokenCandidate(connection, tokenHash) {
 
 async function lockRecoveryAccount(connection, userId) {
   const [[account]] = await connection.execute(
-    `SELECT id, status, token_version, email, mobile, email_verified_at
+    `SELECT id, status, token_version, email, mobile, email_verified_at, mobile_verified_at
        FROM users WHERE id = ? FOR UPDATE`,
     [userId],
   );
@@ -261,7 +261,7 @@ async function lockRecoveryAccount(connection, userId) {
 function recoveryDestination(account, channel) {
   if (account?.status !== "active") return null;
   if (channel === "email" && account.email_verified_at) return account.email;
-  if (channel === "mobile") return account.mobile;
+  if (channel === "mobile" && account.mobile_verified_at) return account.mobile;
   return null;
 }
 
