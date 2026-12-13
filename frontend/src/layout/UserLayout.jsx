@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { useOutlet, useLocation } from "react-router-dom";
 import GlassWorkspace from "./workspace/GlassWorkspace";
 import { useAuth } from "../myapp/auth/useAuth.js";
 import { getKycStatus } from "../myapp/kyc/kycApi.js";
@@ -85,9 +85,13 @@ export function UserLayout() {
     return () => window.removeEventListener("payteam:customer-activity-denied", revalidateSummary);
   }, [overviewEnabled, refresh, replaceData]);
 
+  // Resolve the matched route now. The exiting animation must retain its
+  // previous route element rather than render a live Outlet for the next URL.
+  const outlet = useOutlet({ ...kycResult, summary });
+
   return (
     <GlassWorkspace customerKycApproved={customerKycApproved}>
-      <Outlet context={{ ...kycResult, summary }} />
+      {outlet}
     </GlassWorkspace>
   );
 }

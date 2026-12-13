@@ -14,8 +14,8 @@ export const registerCustomer = async (details) => {
   return response.data;
 };
 
-export const getCurrentUser = async ({ restoreSession = false } = {}) =>
-  (await api.get("/auth/me", { payteamRestoreSession: restoreSession })).data;
+export const getCurrentUser = async ({ restoreSession = false, signal } = {}) =>
+  (await api.get("/auth/me", { payteamRestoreSession: restoreSession, signal })).data;
 
 export const requestLoginOtp = async ({ identifier, password }) => {
   const { data: response } = await api.post("/auth/login", { identifier, password });
