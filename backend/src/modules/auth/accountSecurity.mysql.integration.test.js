@@ -73,7 +73,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
     await connection.execute(
       "INSERT INTO users (id, name, email, mobile, role_id, scheme_id, parent_id, password_hash, email_verified_at, mobile_verified_at) VALUES " +
       "(1, 'Admin', 'admin@example.test', '+919999999991', 1, NULL, NULL, ?, NOW(), NOW())," +
-      "(2, 'Customer', 'owner@example.test', '+919999999992', 2, 1, 1, ?, NOW(), NOW())," +
+      "(2, 'Customer', 'owner@example.test', '+919999999992', 2, 1, NULL, ?, NOW(), NOW())," +
       "(3, 'Other', 'other@example.test', '+919999999993', 2, 1, 1, ?, NOW(), NOW())",
       [hash, hash, hash],
     );

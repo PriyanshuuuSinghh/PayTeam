@@ -649,3 +649,34 @@ test("account status rejects blocked and unchanged states before writing", async
     } finally { mock.restore(); }
   }
 });
+
+
+test("account status writes customer state and audit event before commit", async () => {
+  const mock = mockUpdateUserDependencies({
+    currentUser: { id: 10, status: "active" },
+    updatedUser: { id: 10, status: "inactive" },
+  });
+  const original = userModel.updateCustomerStatus;
+  try {
+    userModel.updateCustomerStatus = async (id, status, connection) => {
+      assert.equal(id, 10);
+      assert.equal(status, "inactive");
+      assert.equal(connection, mock.connection);
+      mock.calls.push("status");
+      return true;
+    };
+    mock.connection.execute = async (sql, params) => {
+      assert.match(sql, /INSERT INTO account_security_events/);
+      assert.deepEqual(params, [1, 10, "account_deactivated"]);
+      mock.calls.push("audit");
+      return [{ affectedRows: 1 }];
+    };
+    assert.deepEqual(await updateUserService.setUserAccountStatus({
+      actorId: 1, targetUserId: "10", status: "inactive",
+    }), { id: 10, status: "inactive" });
+    assert.deepEqual(mock.calls, ["begin", "status", "audit", "commit", "release"]);
+  } finally {
+    userModel.updateCustomerStatus = original;
+    mock.restore();
+  }
+});
