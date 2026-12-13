@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
-import api from "../../../api/axios";
+import { requestAdminAccountOtp, resendAdminAccountOtp, verifyAdminAccountOtp } from "../../auth/authApi.js";
 import { Button } from "../../../components/ui/button";
 import {
   Dialog,
@@ -11,6 +11,12 @@ import {
   DialogTitle,
 } from "../../../components/ui/dialog";
 import { Input } from "../../../components/ui/input";
+
+const otpActions = {
+  request: requestAdminAccountOtp,
+  resend: resendAdminAccountOtp,
+  verify: verifyAdminAccountOtp,
+};
 
 const profileFields = [
   ["name", "Full name", "text", 100],
@@ -79,7 +85,7 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
 
   useEffect(() => {
     if (!challenge) return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [challenge]);
 
@@ -107,13 +113,13 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
     setError("");
     if (action === "resend") setOtp("");
     try {
-      const { data } = await api.post("/auth/admin-account/" + purpose + "/" + action, payload);
+      const data = await otpActions[action](purpose, payload);
       if (action === "verify") {
         onClose();
         toast.success(password ? "Password changed." : "Profile details updated.");
-        onSaved(data.data);
+        onSaved(data);
       } else {
-        acceptChallenge(data.data, payload.changes);
+        acceptChallenge(data, payload.changes);
       }
     } catch (failure) {
       const response = failure.response?.data;
