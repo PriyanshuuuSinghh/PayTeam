@@ -171,17 +171,11 @@ async function getUserById(userId) {
   return customer;
 }
 
-async function getDescendantRoles(actorId) {
-  const actor = await getActor(actorId);
-  return getUserModel.findDescendantRoles(actor.id);
-}
-
 const getUserService = {
   getUsers,
   getUserById,
-  getDescendantRoles,
 };
 
-export { getUsers, getUserById, getDescendantRoles };
+export { getUsers, getUserById };
 
 export default getUserService;

@@ -18,78 +18,6 @@ async function findUserForAuth(userId, connection) {
   return rows[0] || null;
 }
 
-async function findRoleByIdOrName(roleInput, connection) {
-  if (roleInput === undefined || roleInput === null) {
-    return null;
-  }
-
-  const input = String(roleInput).trim();
-
-  if (!input) {
-    return null;
-  }
-
-  const db = getDb(connection);
-
-  // Numeric input is treated as a role ID.
-  if (/^\d+$/.test(input) && Number(input) > 0) {
-    const [rows] = await db.execute(
-      `SELECT id, name, slug
-       FROM roles
-       WHERE id = ?
-       LIMIT 1`,
-      [Number(input)],
-    );
-
-    return rows[0] || null;
-  }
-
-  // Non-numeric input can match either role name or slug.
-  const [rows] = await db.execute(
-    `SELECT id, name, slug
-     FROM roles
-     WHERE LOWER(name) = LOWER(?)
-        OR LOWER(slug) = LOWER(?)
-     LIMIT 1`,
-    [input, input],
-  );
-
-  return rows[0] || null;
-}
-
-async function checkRoleHierarchy(parentRoleId, childRoleId, connection) {
-  const db = getDb(connection);
-
-  // A role cannot create another user with the same role.
-  if (Number(parentRoleId) === Number(childRoleId)) {
-    return false;
-  }
-
-  const [rows] = await db.execute(
-    `
-    WITH RECURSIVE descendants AS (
-      SELECT child_role_id
-      FROM role_hierarchy
-      WHERE parent_role_id = ?
-
-      UNION DISTINCT
-
-      SELECT rh.child_role_id
-      FROM role_hierarchy rh
-      INNER JOIN descendants d
-        ON rh.parent_role_id = d.child_role_id
-    )
-    SELECT 1
-    FROM descendants
-    WHERE child_role_id = ?
-    LIMIT 1
-    `,
-    [parentRoleId, childRoleId],
-  );
-
-  return rows.length > 0;
-}
-
 async function checkDuplicateUser(
   { email, mobile, excludeUserId },
   connection,
@@ -269,8 +197,6 @@ async function initKycCaseForUser({ userId, actorId }, connection) {
 
 const userModel = {
   findUserForAuth,
-  findRoleByIdOrName,
-  checkRoleHierarchy,
   checkDuplicateUser,
   insertUser,
   updateUserFields,
@@ -282,8 +208,6 @@ const userModel = {
 
 export {
   findUserForAuth,
-  findRoleByIdOrName,
-  checkRoleHierarchy,
   checkDuplicateUser,
   insertUser,
   updateUserFields,

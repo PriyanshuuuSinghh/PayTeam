@@ -196,3 +196,5 @@ The filter applies to the users visible to the authenticated caller. Non-admin u
 - KYC status filters must be validated against the supported status values before being used in database queries.
 - Business type options should be validated by the backend against the business types approved for the application. Frontend dropdown validation alone is not sufficient.
 - Keep this README synchronized with the actual route, controller, service, model, and database implementations.
+
+The old `/api/users/roles/descendants` endpoint is retired. The customer directory uses the existing `customers=directory` filter and no role lookup.

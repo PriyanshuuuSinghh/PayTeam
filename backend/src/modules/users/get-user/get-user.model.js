@@ -69,27 +69,6 @@ async function findActorRole(actorId) {
   return rows[0] || null;
 }
 
-async function findDescendantRoles(actorId) {
-  const [rows] = await pool.execute(
-    `WITH RECURSIVE descendants AS (
-       SELECT rh.child_role_id AS role_id
-       FROM users actor
-       JOIN role_hierarchy rh ON rh.parent_role_id = actor.role_id
-       WHERE actor.id = ? AND actor.status = 'active'
-       UNION DISTINCT
-       SELECT rh.child_role_id
-       FROM role_hierarchy rh
-       JOIN descendants d ON rh.parent_role_id = d.role_id
-     )
-     SELECT DISTINCT r.id, r.name, r.slug
-     FROM descendants d
-     JOIN roles r ON r.id = d.role_id
-     ORDER BY r.id`,
-    [actorId],
-  );
-  return rows;
-}
-
 // Get all users (Admin view) with optional KYC status filter.
 // Get all users (Admin view) with optional KYC status and search filters.
 async function findAllUsers(options = {}) {
@@ -312,7 +291,6 @@ async function findChildByIdAndParentId(childId, parentId) {
 
 export {
   findActorRole,
-  findDescendantRoles,
   findUsersInDescendantScope,
   findAllUsers,
   findAllUsersPaginated,
@@ -324,7 +302,6 @@ export {
 
 export default {
   findActorRole,
-  findDescendantRoles,
   findUsersInDescendantScope,
   findAllUsers,
   findAllUsersPaginated,

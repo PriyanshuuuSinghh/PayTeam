@@ -64,12 +64,5 @@ const getUserById = asyncHandler(async (req, res) => {
   );
 });
 
-const getDescendantRoles = asyncHandler(async (req, res) => {
-  const roles = await service.getDescendantRoles(getActorId(req));
-  return res.status(httpStatus.OK).json(
-    new ApiResponse(httpStatus.OK, roles, "Permitted roles fetched successfully"),
-  );
-});
-
-export { getUsers, getUserById, getDescendantRoles };
-export default { getUsers, getUserById, getDescendantRoles };
+export { getUsers, getUserById };
+export default { getUsers, getUserById };
