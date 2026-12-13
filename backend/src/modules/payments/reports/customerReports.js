@@ -19,17 +19,22 @@ function integer(value, fallback, allowed) {
   if (typeof value !== "string" || !/^\d{1,7}$/.test(value) || !allowed(Number(value))) throw bad("Invalid pagination");
   return Number(value);
 }
-export function parseReportQuery(report, query = {}) {
-  if (!REPORTS.has(report) || Object.keys(query).some(key => !["from", "to", "q", "status", "kind", "page", "pageSize", "export"].includes(key))) throw bad("Invalid report filters");
+export function parseReportQuery(report, query = {}, { admin = false } = {}) {
+  const allowed = ["from", "to", "q", "status", "kind", "page", "pageSize", "export"];
+  if (admin) allowed.push("method", "trend");
+  if (!REPORTS.has(report) || Object.keys(query).some(key => !allowed.includes(key))) throw bad("Invalid report filters");
   const from = day(query.from), to = day(query.to);
   if (to < from || to - from >= 366 * DAY) throw bad("Select an inclusive date range of at most 366 days");
   const q = query.q ?? "", status = query.status ?? "all", kind = query.kind ?? "all";
-  if (typeof q !== "string" || q.length > 120 || !STATUSES.has(status) || !["all", "pg", "payout"].includes(kind) || (report !== "all" && kind !== "all")) throw bad("Invalid report filters");
+  if (typeof q !== "string" || q.length > 120 || !STATUSES.has(status) || !["all", "pg", "payout", ...(admin ? ["bbps", "offline"] : [])].includes(kind) || (report !== "all" && kind !== "all")) throw bad("Invalid report filters");
   if (query.export !== undefined && query.export !== "1") throw bad("Invalid export request");
   const exportAll = query.export === "1";
   const page = integer(query.page, 1, n => n >= 1 && n <= 100000);
   const pageSize = integer(query.pageSize, 10, n => [10,25,50,100].includes(n));
-  return { report, from: sqlDate(from - IST), to: sqlDate(to + DAY - IST), q: q.trim(), status, kind, page, pageSize, exportAll };
+  const method = query.method ?? "all";
+  if (!["all", "UPI", "Bank Transfer"].includes(method)) throw bad("Invalid payment method");
+  if (query.trend !== undefined && (query.trend !== "1" || exportAll)) throw bad("Invalid trend request");
+  return { report, from: sqlDate(from - IST), to: sqlDate(to + DAY - IST), q: q.trim(), status, kind, page, pageSize, exportAll, method, trend: query.trend === "1" };
 }
 
 // Decimal strings stay exact; wallet movement is derived only from posted ledger entries.
@@ -43,11 +48,21 @@ const count = value => {
   return n;
 };
 
-export function createCustomerReportsReader({ db, gatewayCodes }) {
+export function createCustomerReportsReader(options) {
+  return createReportsReader(options, false);
+}
+
+// Scope is fixed by the server factory, never by a request parameter.
+export function createAdminReportsReader(options) {
+  return createReportsReader(options, true);
+}
+
+function createReportsReader({ db, gatewayCodes }, admin) {
   if (!Array.isArray(gatewayCodes) || !gatewayCodes.length) throw new Error("Report gateway catalogue missing");
   const placeholders = gatewayCodes.map(() => "?").join(", ");
-  return async function readCustomerReports({ userId, report, query }) {
-    const f = parseReportQuery(report, query);
+  return async function readReports({ userId, report, query }) {
+    const f = parseReportQuery(report, query, { admin });
+    if (!admin) {
     if (typeof userId !== "string" || !/^[1-9]\d{0,19}$/.test(userId)) throw new ApiError(403, "Customer access required");
     // Same active US role / approved KYC / scheme / wallet prerequisites as the
     // existing customer payment repository. No userId is accepted from the URL.
@@ -57,11 +72,15 @@ export function createCustomerReportsReader({ db, gatewayCodes }) {
       WHERE u.id=CAST(? AS UNSIGNED) AND u.status='active' AND u.scheme_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM kyc_cases k WHERE k.user_id=u.id AND k.status='approved') LIMIT 1`, [userId]);
     if (!access.length) throw new ApiError(403, "An active customer with approved KYC, an assigned scheme and a wallet is required");
+    }
     // No confirmed BBPS or offline-credit-card reporting source on this branch.
     // Do not misclassify card-bill-2 or report unknown data as zero transactions.
-    if (report === "bbps" || report === "offline") return { available:false, coverage:[], stats:null, rows:[], page:f.page, pageSize:f.pageSize };
+    if (["bbps", "offline"].includes(report) || ["bbps", "offline"].includes(f.kind)) return { available:false, coverage:[], stats:null, rows:[], page:f.page, pageSize:f.pageSize };
 
     const sources = [], args = [];
+    const ownerScope = admin ? "" : "p.user_id=CAST(? AS UNSIGNED) AND ";
+    const customerJoin = admin ? " JOIN users u ON u.id=p.user_id JOIN roles cr ON cr.id=u.role_id AND cr.slug='US'" : "";
+    const customerColumns = admin ? ", CAST(u.id AS CHAR) AS customerId, u.name AS customerName" : "";
     const pg = report === "pg" || (report === "all" && f.kind !== "payout");
     const payout = report === "payout" || (report === "all" && f.kind !== "pg");
     if (pg) {
@@ -71,10 +90,9 @@ export function createCustomerReportsReader({ db, gatewayCodes }) {
         CAST(p.status AS CHAR) AS rawStatus, p.reconciliation_required AS needsReconciliation,
         CASE WHEN p.status IN ('FAILED','REVERSED') THEN 'FAILED'
              WHEN p.status='SUCCESS' AND p.reconciliation_required=0 THEN 'SUCCESS' ELSE 'PENDING' END AS status,
-        'Add Money' AS service
-        FROM payment_transactions p WHERE p.user_id=CAST(? AS UNSIGNED)
-          AND p.gateway_code IN (${placeholders}) AND p.created_at>=? AND p.created_at<?`);
-      args.push(userId,...gatewayCodes,f.from,f.to);
+        'Add Money' AS service${customerColumns}
+        FROM payment_transactions p${customerJoin} WHERE ${ownerScope}p.gateway_code IN (${placeholders}) AND p.created_at>=? AND p.created_at<?`);
+      args.push(...(admin ? [] : [userId]),...gatewayCodes,f.from,f.to);
     }
     if (payout) {
       sources.push(`SELECT 'payout' AS kind, p.id, p.user_id, p.request_id AS requestId,
@@ -83,16 +101,39 @@ export function createCustomerReportsReader({ db, gatewayCodes }) {
         CAST(p.status AS CHAR) AS rawStatus, p.reconciliation_required AS needsReconciliation,
         CASE WHEN p.status IN ('FAILED','CANCELLED') THEN 'FAILED'
              WHEN p.status='SUCCESS' AND p.reconciliation_required=0 THEN 'SUCCESS' ELSE 'PENDING' END AS status,
-        'Payout' AS service
-        FROM payouts p WHERE p.user_id=CAST(? AS UNSIGNED) AND p.created_at>=? AND p.created_at<?`);
-      args.push(userId,f.from,f.to);
+        'Payout' AS service${customerColumns}
+        FROM payouts p${customerJoin} WHERE ${ownerScope}p.created_at>=? AND p.created_at<?`);
+      args.push(...(admin ? [] : [userId]),f.from,f.to);
     }
     const filters = [];
     if (f.status !== "all") { filters.push("status=?"); args.push(f.status); }
+    if (f.method === "UPI") filters.push("kind='pg' AND UPPER(paymentMethod)='UPI'");
+    if (f.method === "Bank Transfer") filters.push("kind='payout'");
     if (f.q) {
-      filters.push(`INSTR(LOWER(CONCAT_WS(' ',requestId,providerReference,bankReference,gateway,paymentMethod,service,CAST(amountPaise/100 AS DECIMAL(24,2)))),LOWER(?))>0`);
+      const customerSearch = admin ? ",customerId,customerName" : "";
+      filters.push(`INSTR(LOWER(CONCAT_WS(' ',requestId,providerReference,bankReference,gateway,paymentMethod,service,CAST(amountPaise/100 AS DECIMAL(24,2))${customerSearch})),LOWER(?))>0`);
       args.push(f.q);
     }
+    const filteredRows = `WITH report_rows AS (${sources.join(" UNION ALL ")}),
+      filtered AS (SELECT * FROM report_rows ${filters.length ? "WHERE "+filters.join(" AND ") : ""})`;
+    const coverage = [...(pg ? ["pg"] : []), ...(payout ? ["payout"] : [])];
+
+    if (f.trend) {
+      const [daily] = await db.execute(`${filteredRows}
+        SELECT DATE_FORMAT(DATE_ADD(createdAt, INTERVAL 330 MINUTE), '%Y-%m-%d') AS date,
+          COUNT(*) AS successful
+        FROM filtered WHERE status='SUCCESS'
+        GROUP BY date ORDER BY date`, args);
+      const counts = new Map(daily.map(row => [row.date, count(row.successful)]));
+      const points = [];
+      const end = day(query.to);
+      for (let time = day(query.from); time <= end; time += DAY) {
+        const date = new Date(time).toISOString().slice(0, 10);
+        points.push({ date, successful: counts.get(date) ?? 0 });
+      }
+      return { available: true, coverage, daily: points };
+    }
+
     // Read counts and page rows from one statement / snapshot. Apply wallet
     // lookup only to returned rows, and only for the All Reports projection.
     const wallet = report === "all" ? `CAST((SELECT SUM(l.balance_after-l.balance_before) FROM wallet_ledger_entries l
@@ -100,8 +141,7 @@ export function createCustomerReportsReader({ db, gatewayCodes }) {
         AND ((r.kind='pg' AND l.payment_id=r.id) OR (r.kind='payout' AND l.payout_id=r.id))) AS CHAR)` : "NULL";
     const limit = f.exportAll ? REPORT_EXPORT_LIMIT : f.pageSize;
     const offset = f.exportAll ? 0 : (f.page-1)*f.pageSize;
-    const [records] = await db.execute(`WITH report_rows AS (${sources.join(" UNION ALL ")}),
-      filtered AS (SELECT * FROM report_rows ${filters.length ? "WHERE "+filters.join(" AND ") : ""}),
+    const [records] = await db.execute(`${filteredRows},
       stats AS (SELECT COUNT(*) AS total, COALESCE(SUM(status='SUCCESS'),0) AS successful,
         COALESCE(SUM(status='PENDING'),0) AS pending, COALESCE(SUM(status='FAILED'),0) AS failed,
         CAST(COALESCE(SUM(amountPaise),0) AS CHAR) AS totalPaise FROM filtered),
@@ -109,7 +149,7 @@ export function createCustomerReportsReader({ db, gatewayCodes }) {
       SELECT s.*, r.kind, CAST(r.id AS CHAR) AS id, r.requestId, r.gateway, r.providerReference,
         r.bankReference, r.paymentMethod, r.service, CAST(r.amountPaise AS CHAR) AS amountPaise,
         r.rawStatus, r.status, r.needsReconciliation, DATE_FORMAT(r.createdAt,'%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt,
-        ${wallet} AS walletDelta FROM stats s LEFT JOIN page_rows r ON TRUE
+        ${wallet} AS walletDelta${admin ? ", r.customerId, r.customerName" : ""} FROM stats s LEFT JOIN page_rows r ON TRUE
         ORDER BY r.createdAt DESC,r.kind,r.id DESC`, [...args,limit,offset]);
     const first = records[0];
     if (!first) throw new Error("Report summary unavailable");
@@ -121,7 +161,8 @@ export function createCustomerReportsReader({ db, gatewayCodes }) {
       paymentMethod:row.paymentMethod, service:row.service, amount:amount(row.amountPaise),
       rawStatus:row.rawStatus, status:row.status, needsReconciliation:Boolean(row.needsReconciliation), createdAt:row.createdAt,
       ...(report === "all" ? { walletDelta:row.walletDelta } : {}),
+      ...(admin ? { customerId: row.customerId, customerName: row.customerName } : {}),
     }));
-    return { available:true, coverage:[...(pg?["pg"]:[]),...(payout?["payout"]:[])], stats, rows, page:f.page, pageSize:f.pageSize };
+    return { available:true, coverage, stats, rows, page:f.page, pageSize:f.pageSize };
   };
 }
