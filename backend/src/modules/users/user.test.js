@@ -242,9 +242,6 @@ test("get-user service: admin gets all users, non-admin gets only created users"
   const originalFindActorRole = getUserModel.findActorRole;
   const originalFindAllUsers = getUserModel.findAllUsers;
   const originalFindChildrenByParentId = getUserModel.findChildrenByParentId;
-  const originalFindUserById = getUserModel.findUserById;
-  const originalFindChildByIdAndParentId = getUserModel.findChildByIdAndParentId;
-  const originalFindDescendantUserById = getUserModel.findDescendantUserById;
   const originalCanCreateRole = authorizationService.canCreateRole;
 
   try {
@@ -267,15 +264,6 @@ test("get-user service: admin gets all users, non-admin gets only created users"
       return [{ id: 20, name: "User 20", parent_id: parentId }];
     };
 
-    getUserModel.findUserById = async (id) => {
-      called = `findUserById_${id}`;
-      return { id, name: `User ${id}` };
-    };
-
-    getUserModel.findDescendantUserById = async (childId, parentId) => {
-      called = `findDescendant_${childId}_under_${parentId}`;
-      return { id: childId, parent_id: parentId };
-    };
     authorizationService.canCreateRole = async () => true;
 
     // 1. Admin gets all users
@@ -296,23 +284,71 @@ test("get-user service: admin gets all users, non-admin gets only created users"
     assert.equal(called, "findChildren_5");
     assert.equal(nonAdminUsers.length, 1);
 
-    // 3. Admin gets any user by ID
-    const userForAdmin = await getUserService.getUserById(1, 99);
-    assert.equal(called, "findUserById_99");
-    assert.equal(userForAdmin.id, 99);
-
-    // 4. Non-admin gets child user by ID
-    const userForNonAdmin = await getUserService.getUserById(5, 20);
-    assert.equal(called, "findDescendant_20_under_5");
-    assert.equal(userForNonAdmin.id, 20);
   } finally {
     getUserModel.findActorRole = originalFindActorRole;
     getUserModel.findAllUsers = originalFindAllUsers;
     getUserModel.findChildrenByParentId = originalFindChildrenByParentId;
-    getUserModel.findUserById = originalFindUserById;
-    getUserModel.findChildByIdAndParentId = originalFindChildByIdAndParentId;
-    getUserModel.findDescendantUserById = originalFindDescendantUserById;
     authorizationService.canCreateRole = originalCanCreateRole;
+  }
+});
+
+test("customer detail route uses active-admin authorization", async () => {
+  const { default: router } = await import("./get-user/get-user.routes.js");
+  const { requireActiveAdmin, requireAuth } = await import("../../middlewares/auth.middleware.js");
+  const detailRoute = router.stack.find(layer => layer.route?.path === "/:id").route;
+  const handlers = detailRoute.stack.map(layer => layer.handle);
+  assert.ok(handlers.includes(requireActiveAdmin));
+  assert.ok(!handlers.includes(requireAuth));
+});
+
+test("customer detail validates IDs and performs one customer lookup without hierarchy", async () => {
+  const { default: model } = await import("./get-user/get-user.model.js");
+  const { getUserById } = await import("./get-user/get-user.service.js");
+  const original = model.findCustomerById;
+  const calls = [];
+  const customer = { id: 99, role_slug: "US", parent_id: null, kyc: { status: "approved" } };
+  try {
+    model.findCustomerById = async id => {
+      calls.push(id);
+      return id === 99 ? customer : null;
+    };
+    for (const id of [undefined, "", "0", "-1", "1.5", "1e2", "0x10", " 99 ", "9007199254740992"]) {
+      await assert.rejects(getUserById(id), { statusCode: 400, code: "VALIDATION_ERROR" });
+    }
+    assert.deepEqual(calls, []);
+    assert.deepEqual(await getUserById("99"), customer);
+    assert.deepEqual(calls, [99]);
+    await assert.rejects(getUserById("100"), { statusCode: 404, code: "NOT_FOUND" });
+    assert.deepEqual(calls, [99, 100]);
+  } finally {
+    model.findCustomerById = original;
+  }
+});
+
+test("customer detail model restricts the SQL to US and preserves the profile projection", async () => {
+  const { default: pool } = await import("../../config/db.js");
+  const { default: model } = await import("./get-user/get-user.model.js");
+  const original = pool.execute;
+  let calls = 0;
+  try {
+    pool.execute = async (sql, params) => {
+      calls++;
+      assert.match(sql, /WHERE u\.id = \? AND r\.slug = 'US'/);
+      assert.deepEqual(params, [99]);
+      assert.match(sql, /w\.mainbalance AS main_wallet_balance/);
+      assert.doesNotMatch(sql, /password_hash|WITH RECURSIVE/);
+      return [[{ id: 99, role_slug: "US", parent_id: null, kyc_case_id: 7,
+        kyc_status: "approved", kyc_steps_completed: 7, kyc_business_type: "Sole Proprietorship",
+        main_wallet_balance: "10.00" }]];
+    };
+    const customer = await model.findCustomerById(99);
+    assert.equal(calls, 1);
+    assert.equal(customer.kyc.case_id, 7);
+    assert.equal(customer.kyc.status, "approved");
+    assert.equal(customer.main_wallet_balance, "10.00");
+    assert.equal(customer.kyc_case_id, undefined);
+  } finally {
+    pool.execute = original;
   }
 });
 

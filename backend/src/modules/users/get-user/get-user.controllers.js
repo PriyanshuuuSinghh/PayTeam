@@ -57,8 +57,7 @@ const getUsers = asyncHandler(async (req, res) => {
 
 
 const getUserById = asyncHandler(async (req, res) => {
-  const actorId = getActorId(req);
-  const user = await service.getUserById(actorId, req.params.id);
+  const user = await service.getUserById(req.params.id);
 
   return res.status(httpStatus.OK).json(
     new ApiResponse(httpStatus.OK, user, "User details fetched successfully")

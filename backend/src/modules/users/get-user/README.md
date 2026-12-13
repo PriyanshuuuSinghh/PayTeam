@@ -9,17 +9,17 @@ This module provides user retrieval endpoints for the AQUAPAY fintech platform. 
 | Method | Endpoint | Authorization | Description |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/users` | Bearer Token (`requireAuth`) | List all users for Admin or list child users for non-admin users. Supports the `kyc_status` filter. |
-| `GET` | `/api/users/:id` | Bearer Token (`requireAuth`) | Get a user by ID, including the simplified KYC status and progress information. |
+| `GET` | `/api/users/:id` | Active administrator (`requireActiveAdmin`) | Get a customer by ID, including KYC progress and profile details. |
 
 ---
 
 ## 2. Access Control & Authorization Rules
 
-The endpoint retrieves the authenticated user's role and applies the following authorization logic:
+The directory endpoint retains its existing authorization until its separate review. The detail endpoint uses `requireActiveAdmin` to verify session/token version, active status and admin role in one account lookup. Its service validates the positive decimal ID and performs one customer-only lookup (`roles.slug = US`); no descendant authorization is used.
 
 ```mermaid
 flowchart TD
-    Req["Request: GET /api/users or /api/users/:id"] --> Auth["requireAuth validates JWT"]
+    Req["Request: GET /api/users (directory only)"] --> Auth["requireAuth validates JWT"]
     Auth --> ActorRole["Lookup caller role: findActorRole"]
     ActorRole --> IsAdmin{"Is caller Admin? role_id = 1 or role_slug = AD"}
     IsAdmin -- YES --> AdminView["Admin View: Full system access"]
@@ -29,12 +29,12 @@ flowchart TD
 ### Admin Access (`role_id: 1` / `role_slug: 'AD'`)
 
 - **`GET /api/users`**: Returns all registered users across the system. Supports filtering by KYC status using `?kyc_status=`. Supported statuses are `pending`, `submitted`, `under_review`, `approved`, and `rejected`.
-- **`GET /api/users/:id`**: Returns the user with the matching ID, or `404 Not Found` if the user does not exist.
+- **`GET /api/users/:id`**: Returns a customer with the matching ID, or `404 Not Found` for a missing/non-customer target. Invalid IDs return `400`.
 
 ### Non-Admin Access (Sub Admin, MD, Distributor, Retailer, etc.)
 
 - **`GET /api/users`**: Returns only child users directly created by the authenticated caller (`WHERE parent_id = caller.id`).
-- **`GET /api/users/:id`**: Returns a user only if that user was created by the authenticated caller (`WHERE id = ? AND parent_id = caller.id`).
+- **`GET /api/users/:id`**: Non-admin callers receive `403 Forbidden`. Customers use `/api/auth/me` for their own profile.
 - **Retailers (`RT`)**: If a retailer has no child users, `GET /api/users` returns an empty array (`[]`).
 
 ### KYC Permissions Policy
@@ -46,7 +46,7 @@ flowchart TD
 
 ## 3. Headers & Authentication
 
-All requests require a valid JWT access token passed through the `Authorization` header.
+Requests require a valid browser session or JWT access token passed through the `Authorization` header. The detail route additionally requires an active administrator.
 
 ```http
 Authorization: Bearer <valid_jwt_token>
@@ -118,14 +118,17 @@ Authorization: Bearer <valid_jwt_token>
     "city": "Mumbai",
     "pincode": "400001",
     "status": "active",
-    "role_id": 7,
-    "role_name": "Distributor",
-    "role_slug": "DT",
+    "role_id": 2,
+    "role_name": "User",
+    "role_slug": "US",
     "company_id": 1,
     "company_name": "AquaPay Financial",
-    "parent_id": 5,
-    "parent_name": "Rajesh Kumar",
+    "parent_id": null,
+    "parent_name": null,
+    "last_login_at": null,
+    "main_wallet_balance": "0.00",
     "kyc": {
+      "case_id": 7,
       "status": "pending",
       "steps_completed": 0,
       "business_type": "Private Limited Company"
@@ -180,8 +183,8 @@ The filter applies to the users visible to the authenticated caller. Non-admin u
 1. **Sensitive fields excluded:** Password hashes, password-recovery tokens, and internal database-only fields must not be exposed in user retrieval responses.
 2. **Explicit SQL columns:** Database queries use explicit column names and table aliases to avoid ambiguous-column errors, particularly when joining the `users` table to itself.
 3. **User ID validation:** User IDs must be positive safe integers. Invalid IDs, including decimals, non-numeric values, and non-positive numbers, return `400 Bad Request`.
-4. **Authorization enforcement:** Non-admin callers can access only users directly created by them. Knowing another user's ID does not grant access.
-5. **Minimal KYC response:** User retrieval responses expose only `status`, `steps_completed`, and `business_type` under `kyc`. Internal case identifiers, step-level records, timestamps, failure codes, and rejection details are not part of this response.
+4. **Authorization enforcement:** The detail route is admin-only and customer-scoped. Knowing another user's ID does not grant access. The directory authorization is unchanged.
+5. **Minimal KYC response:** The detail response retains `status`, `steps_completed`, `business_type`, and `case_id` when a case exists. Step-level records and identity documents are not returned.
 6. **KYC approval protection:** Reading user information does not change KYC state or grant permission to approve or reject an application.
 
 ---

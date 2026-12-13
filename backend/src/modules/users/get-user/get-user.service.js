@@ -156,60 +156,19 @@ async function getUsers(actorId, options = {}) {
   );
 }
 
-async function getUserById(actorId, userId) {
-  const actor = await getActor(actorId);
-
-  const childId = Number(userId);
-
-  if (!userId || !Number.isSafeInteger(childId) || childId <= 0) {
-    throw new ApiError(
-      httpStatus.BAD_REQUEST,
-      "Invalid user ID",
-      [],
-      "VALIDATION_ERROR",
-    );
+// The route has already authenticated an active administrator.
+async function getUserById(userId) {
+  const id = Number(userId);
+  if (!/^[1-9]\d*$/.test(String(userId)) || !Number.isSafeInteger(id)) {
+    throw new ApiError(400, "Invalid user ID", [], "VALIDATION_ERROR");
   }
 
-  if (isAdmin(actor)) {
-    const user = await getUserModel.findUserById(childId);
-
-    if (!user) {
-      throw new ApiError(
-        httpStatus.NOT_FOUND,
-        "User not found",
-        [],
-        "NOT_FOUND",
-      );
-    }
-
-    return user;
+  const customer = await getUserModel.findCustomerById(id);
+  if (!customer) {
+    throw new ApiError(404, "Customer not found", [], "NOT_FOUND");
   }
 
-  const child = await getUserModel.findDescendantUserById(
-    childId,
-    actor.id,
-  );
-
-  if (!child) {
-    throw new ApiError(
-      httpStatus.NOT_FOUND,
-      "Child user not found or not created by you",
-      [],
-      "NOT_FOUND",
-    );
-  }
-
-  const rolePermitted = await authorizationService.canCreateRole(actor.role_id, child.role_id);
-  if (!rolePermitted) {
-    throw new ApiError(
-      httpStatus.NOT_FOUND,
-      "User not found or outside your authorized hierarchy",
-      [],
-      "NOT_FOUND",
-    );
-  }
-
-  return child;
+  return customer;
 }
 
 async function getDescendantRoles(actorId) {

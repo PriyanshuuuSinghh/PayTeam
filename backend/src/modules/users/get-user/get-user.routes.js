@@ -1,6 +1,6 @@
 import { Router } from "express";
 import * as controller from "./get-user.controllers.js";
-import { requireAuth } from "../../../middlewares/auth.middleware.js";
+import { requireAuth, requireActiveAdmin } from "../../../middlewares/auth.middleware.js";
 
 const router = Router();
 
@@ -15,7 +15,7 @@ router.get("/", requireAuth, controller.getUsers);
 router.get("/:id", (req, res, next) => {
   if (req.params.id.toLowerCase() === "me") return next("route");
   next();
-}, requireAuth, controller.getUserById);
+}, requireActiveAdmin, controller.getUserById);
 
 export { router };
 export default router;

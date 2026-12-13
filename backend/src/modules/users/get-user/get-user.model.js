@@ -249,14 +249,14 @@ async function findAllUsersPaginated(options = {}) {
   };
 }
 
-async function findUserById(userId) {
+async function findCustomerById(userId) {
   const adminProfileProjection = USER_PROJECTION.replace(
     "u.updated_at",
     "u.updated_at, u.last_login_at, w.mainbalance AS main_wallet_balance",
   );
   const [rows] = await pool.execute(
     `${adminProfileProjection}
-     WHERE u.id = ?
+     WHERE u.id = ? AND r.slug = 'US'
      LIMIT 1`,
     [userId],
   );
@@ -310,32 +310,15 @@ async function findChildByIdAndParentId(childId, parentId) {
   return formatUserRow(rows[0]);
 }
 
-async function findDescendantUserById(childId, parentId) {
-  const [rows] = await pool.execute(
-    `WITH RECURSIVE scope AS (
-       SELECT id FROM users WHERE id = ?
-       UNION DISTINCT
-       SELECT child.id FROM users child JOIN scope parent ON child.parent_id = parent.id
-     )
-     ${USER_PROJECTION}
-     JOIN scope ON scope.id = u.id
-     WHERE u.id = ? AND u.id <> ?
-     LIMIT 1`,
-    [parentId, childId, parentId],
-  );
-  return formatUserRow(rows[0]);
-}
-
 export {
   findActorRole,
   findDescendantRoles,
   findUsersInDescendantScope,
   findAllUsers,
   findAllUsersPaginated,
-  findUserById,
+  findCustomerById,
   findChildrenByParentId,
   findChildByIdAndParentId,
-  findDescendantUserById,
   formatUserRow,
 };
 
@@ -345,9 +328,8 @@ export default {
   findUsersInDescendantScope,
   findAllUsers,
   findAllUsersPaginated,
-  findUserById,
+  findCustomerById,
   findChildrenByParentId,
   findChildByIdAndParentId,
-  findDescendantUserById,
   formatUserRow,
 };
