@@ -22,7 +22,7 @@ async function updateUser({ actorId, targetUserId, fields }) {
 
   const targetId = Number(targetUserId);
 
-  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+  if (!/^[1-9]\d*$/.test(String(targetUserId)) || !Number.isSafeInteger(targetId)) {
     throw new ApiError(
       httpStatus.BAD_REQUEST,
       "Invalid user ID",
@@ -34,6 +34,7 @@ async function updateUser({ actorId, targetUserId, fields }) {
   const connection = await pool.getConnection();
   const notices = [];
   let updatedUser;
+  let changed = false;
 
   try {
     await connection.beginTransaction();
@@ -65,13 +66,13 @@ async function updateUser({ actorId, targetUserId, fields }) {
     }
 
     // Recovery issuance, consumption and password writes take this same user lock.
-    const current = await userModel.lockUserContacts(targetId, connection);
+    const current = await userModel.lockCustomerContacts(targetId, connection);
     if (!current) {
       throw new ApiError(httpStatus.NOT_FOUND, "User not found", [], "NOT_FOUND");
     }
 
     const changes = { ...fields };
-    const contactChanges = [];
+    let contactsChanged = false;
 
     for (const [type, normalize] of [
       ["email", normalizeEmail],
@@ -84,7 +85,7 @@ async function updateUser({ actorId, targetUserId, fields }) {
         delete changes[type];
       } else {
         changes[type] = normalized;
-        contactChanges.push(type);
+        contactsChanged = true;
 
         if (current[`${type}_verified_at`]) {
           notices.push({ type, destination: current[type] });
@@ -92,7 +93,7 @@ async function updateUser({ actorId, targetUserId, fields }) {
       }
     }
 
-    if (contactChanges.length) {
+    if (contactsChanged) {
       const email = changes.email ?? current.email;
       const mobile = changes.mobile ?? current.mobile;
       const duplicate = await userModel.checkDuplicateUser(
@@ -113,17 +114,11 @@ async function updateUser({ actorId, targetUserId, fields }) {
     }
 
     if (Object.keys(changes).length) {
-      const updated = await userModel.updateUserFields(
-        targetId,
-        changes,
-        connection,
-      );
-
-      if (contactChanges.length) {
-        if (!updated) {
-          throw new Error("Contact update did not affect one user");
-        }
-
+      changed = await userModel.updateUserFields(targetId, changes, connection);
+      if (contactsChanged && !changed) {
+        throw new Error("Contact update did not affect one user");
+      }
+      if (contactsChanged) {
         await invalidateUserResetCredentials(connection, targetId);
         await recordAccountSecurityEvent(connection, {
           actorId: actor.id,
@@ -159,7 +154,7 @@ async function updateUser({ actorId, targetUserId, fields }) {
 
   connection.release();
 
-  await invalidateUsersDirectoryCache();
+  if (changed) await invalidateUsersDirectoryCache();
   await Promise.allSettled(
     notices.map((notice) => recoveryDelivery.sendContactChanged(notice)),
   );

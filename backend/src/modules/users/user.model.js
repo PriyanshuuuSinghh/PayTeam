@@ -213,10 +213,10 @@ async function findUserSafeById(userId, connection, { current = false } = {}) {
   return rows[0] || null;
 }
 
-async function lockUserContacts(userId, connection) {
+async function lockCustomerContacts(userId, connection) {
   const [[user]] = await connection.execute(
     `SELECT id, email, mobile, email_verified_at, mobile_verified_at
-       FROM users WHERE id = ? FOR UPDATE`,
+       FROM users WHERE id = ? AND role_id = 2 FOR UPDATE`,
     [userId],
   );
   return user;
@@ -267,7 +267,7 @@ const userModel = {
   insertUser,
   updateUserFields,
   findUserSafeById,
-  lockUserContacts,
+  lockCustomerContacts,
   initKycCaseForUser,
 };
 
