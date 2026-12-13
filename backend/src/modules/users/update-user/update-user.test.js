@@ -3,7 +3,7 @@ import { test } from "node:test";
 import pool from "../../../config/db.js";
 import userModel from "../user.model.js";
 import updateUserService from "./update-user.service.js";
-import { validateUpdateUser } from "./update-user.validator.js";
+import { validateUpdateUser, validateAccountStatus } from "./update-user.validator.js";
 
 function runValidator(body) {
   const req = { body };
@@ -612,4 +612,40 @@ test("update-user model: locks only customer targets", async () => {
   };
   assert.deepEqual(await userModel.lockCustomerContacts(10, connection), { id: 10 });
   assert.equal(calls, 1);
+});
+
+
+test("account status accepts only a single active/inactive field", () => {
+  for (const status of ["active", "inactive"]) {
+    const req = { body: { status } };
+    validateAccountStatus(req, {}, error => assert.equal(error, undefined));
+    assert.deepEqual(req.validatedBody, { status });
+  }
+  for (const body of [undefined, [], {}, { status: "blocked" }, { status: "active", role_id: 1 }]) {
+    validateAccountStatus({ body }, {}, error => assert.equal(error.statusCode, 400));
+  }
+});
+
+test("account status model updates customer only and increments token version", async () => {
+  const connection = {
+    async execute(sql, params) {
+      assert.match(sql, /token_version = token_version \+ 1/);
+      assert.match(sql, /WHERE id = \? AND role_id = 2/);
+      assert.deepEqual(params, ["inactive", 10]);
+      return [{ affectedRows: 1 }];
+    },
+  };
+  assert.equal(await userModel.updateCustomerStatus(10, "inactive", connection), true);
+});
+
+test("account status rejects blocked and unchanged states before writing", async () => {
+  for (const status of ["blocked", "active"]) {
+    const mock = mockUpdateUserDependencies({ currentUser: { id: 10, status } });
+    try {
+      await assert.rejects(updateUserService.setUserAccountStatus({
+        actorId: 1, targetUserId: 10, status: "active",
+      }), { statusCode: 409, code: status === "blocked" ? "ACCOUNT_BLOCKED" : "STATUS_UNCHANGED" });
+      assert.deepEqual(mock.calls, ["begin", "rollback", "release"]);
+    } finally { mock.restore(); }
+  }
 });

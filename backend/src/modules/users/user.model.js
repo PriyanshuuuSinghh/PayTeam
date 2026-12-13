@@ -215,13 +215,21 @@ async function findUserSafeById(userId, connection, { current = false } = {}) {
 
 async function lockCustomerContacts(userId, connection) {
   const [[user]] = await connection.execute(
-    `SELECT id, email, mobile, email_verified_at, mobile_verified_at
+    `SELECT id, status, email, mobile, email_verified_at, mobile_verified_at
        FROM users WHERE id = ? AND role_id = 2 FOR UPDATE`,
     [userId],
   );
   return user;
 }
 
+
+async function updateCustomerStatus(userId, status, connection) {
+  const [result] = await connection.execute(
+    "UPDATE users SET status = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND role_id = 2",
+    [status, userId],
+  );
+  return Number(result.affectedRows) === 1;
+}
 
 async function initKycCaseForUser({ userId, actorId }, connection) {
   const db = getDb(connection);
@@ -268,6 +276,7 @@ const userModel = {
   updateUserFields,
   findUserSafeById,
   lockCustomerContacts,
+  updateCustomerStatus,
   initKycCaseForUser,
 };
 

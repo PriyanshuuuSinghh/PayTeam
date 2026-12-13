@@ -89,5 +89,15 @@ function validateUpdateUser(req, res, next) {
   return next();
 }
 
-export { validateUpdateUser };
+function validateAccountStatus(req, res, next) {
+  const body = req.body;
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      Object.keys(body).length !== 1 || !["active", "inactive"].includes(body.status)) {
+    return next(new ApiError(400, "Only status (active or inactive) is accepted", [], "VALIDATION_ERROR"));
+  }
+  req.validatedBody = { status: body.status };
+  return next();
+}
+
+export { validateUpdateUser, validateAccountStatus };
 export default { validateUpdateUser };

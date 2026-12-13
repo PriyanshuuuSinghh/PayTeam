@@ -68,3 +68,7 @@ Fields omitted from the request remain unchanged. Fields outside the allowed lis
 - Uses a database transaction for the update operation.
 
 Contact changes clear verification timestamps, increment token version, invalidate outstanding password-recovery credentials and record a security event. Unchanged normalized contacts are not written again. Verified old destinations receive change notices where configured.
+
+## Customer account status
+
+`PATCH /api/users/:id/status` accepts exactly `{ "status": "active" }` or `{ "status": "inactive" }`. Only an active administrator can change a customer account. Blocked and unchanged states return 409. The update increments the token version, records a security event and invalidates the directory cache after commit.

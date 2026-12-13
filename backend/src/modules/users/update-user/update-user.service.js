@@ -163,37 +163,51 @@ async function updateUser({ actorId, targetUserId, fields }) {
 }
 
 async function setUserAccountStatus({ actorId, targetUserId, status }) {
-  if (!actorId) throw new ApiError(httpStatus.UNAUTHORIZED, "Authentication required", [], "UNAUTHORIZED");
-  if (!["active", "inactive"].includes(status)) throw new ApiError(httpStatus.BAD_REQUEST, "Status must be active or inactive", [], "VALIDATION_ERROR");
+  if (!actorId) throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
+  if (!["active", "inactive"].includes(status)) {
+    throw new ApiError(400, "Status must be active or inactive", [], "VALIDATION_ERROR");
+  }
   const targetId = Number(targetUserId);
-  if (!Number.isSafeInteger(targetId) || targetId <= 0) throw new ApiError(httpStatus.BAD_REQUEST, "Invalid user ID", [], "VALIDATION_ERROR");
+  if (!/^[1-9]\d*$/.test(String(targetUserId)) || !Number.isSafeInteger(targetId)) {
+    throw new ApiError(400, "Invalid user ID", [], "VALIDATION_ERROR");
+  }
 
   const connection = await pool.getConnection();
   let updatedUser;
   try {
     await connection.beginTransaction();
     const actor = await userModel.findUserForAuth(actorId, connection);
-    if (!actor) throw new ApiError(httpStatus.UNAUTHORIZED, "Active authenticated user not found", [], "UNAUTHORIZED");
-    if (Number(actor.role_id) !== 1) throw new ApiError(httpStatus.FORBIDDEN, "Only administrators can change account status", [], "FORBIDDEN");
-    if (String(actor.id) === String(targetId)) throw new ApiError(httpStatus.FORBIDDEN, "Administrators cannot change their own account status", [], "FORBIDDEN");
+    if (!actor) throw new ApiError(401, "Active authenticated user not found", [], "UNAUTHORIZED");
+    if (Number(actor.role_id) !== 1 || String(actor.id) === String(targetId)) {
+      throw new ApiError(403, "Only administrators can change customer account status", [], "FORBIDDEN");
+    }
 
-    const [[target]] = await connection.execute(
-      "SELECT id, status FROM users WHERE id = ? FOR UPDATE", [targetId],
-    );
-    if (!target) throw new ApiError(httpStatus.NOT_FOUND, "User not found", [], "NOT_FOUND");
-    if (target.status === "blocked") throw new ApiError(httpStatus.CONFLICT, "Blocked accounts cannot be reactivated through this action", [], "ACCOUNT_BLOCKED");
-    if (target.status === status) throw new ApiError(httpStatus.CONFLICT, `Account is already ${status}`, [], "STATUS_UNCHANGED");
+    const customer = await userModel.lockCustomerContacts(targetId, connection);
+    if (!customer) throw new ApiError(404, "Customer not found", [], "NOT_FOUND");
+    if (customer.status === "blocked") {
+      throw new ApiError(409, "Blocked accounts cannot be reactivated through this action", [], "ACCOUNT_BLOCKED");
+    }
+    if (customer.status === status) {
+      throw new ApiError(409, `Account is already ${status}`, [], "STATUS_UNCHANGED");
+    }
 
-    const [result] = await connection.execute(
-      "UPDATE users SET status = ?, token_version = token_version + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-      [status, targetId],
-    );
-    if (Number(result.affectedRows) !== 1) throw new Error("Account status update did not affect one user");
-    await recordAccountSecurityEvent(connection, { actorId: actor.id, targetId, eventType: status === "inactive" ? "account_deactivated" : "account_reactivated" });
+    if (!await userModel.updateCustomerStatus(targetId, status, connection)) {
+      throw new Error("Account status update did not affect one customer");
+    }
+    await recordAccountSecurityEvent(connection, {
+      actorId: actor.id,
+      targetId,
+      eventType: status === "inactive" ? "account_deactivated" : "account_reactivated",
+    });
     updatedUser = await userModel.findUserSafeById(targetId, connection);
     await connection.commit();
   } catch (error) {
-    try { await connection.rollback(); connection.release(); } catch { connection.destroy(); }
+    try {
+      await connection.rollback();
+      connection.release();
+    } catch {
+      connection.destroy();
+    }
     throw error;
   }
   connection.release();

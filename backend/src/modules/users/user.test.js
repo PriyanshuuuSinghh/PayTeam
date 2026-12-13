@@ -387,12 +387,12 @@ test("admin password reset is restricted to Admin and returns no password materi
     getConnection: model.getConnection,
     findActiveUserForUpdate: model.findActiveUserForUpdate,
     findTargetForUpdate: model.findTargetForUpdate,
-    isDescendant: model.isDescendant,
     updatePasswordHash: model.updatePasswordHash,
     recordAccountSecurityEvent: model.recordAccountSecurityEvent,
     hash: bcrypt.hash,
   };
   let actorRoleId = 2;
+  let targetRoleId = 2;
   let writtenHash;
   const calls = [];
   try {
@@ -403,8 +403,7 @@ test("admin password reset is restricted to Admin and returns no password materi
       release: () => calls.push("release"),
     });
     model.findActiveUserForUpdate = async (_connection, actorId) => ({ id: actorId, role_id: actorRoleId, status: "active" });
-    model.findTargetForUpdate = async (_connection, targetId) => ({ id: targetId, role_id: 8, parent_id: 20, status: "active" });
-    model.isDescendant = async () => true;
+    model.findTargetForUpdate = async (_connection, targetId) => ({ id: targetId, role_id: targetRoleId, parent_id: null, status: "active" });
     bcrypt.hash = async (password) => {
       assert.equal(password, "NewSecurePassword123");
       return "bcrypt-hash-only";
@@ -420,13 +419,20 @@ test("admin password reset is restricted to Admin and returns no password materi
     };
 
     await assert.rejects(
-      service.resetSubordinatePassword({ actorId: 20, targetUserId: 52, newPassword: "NewSecurePassword123" }),
+      service.resetCustomerPassword({ actorId: 20, targetUserId: 52, newPassword: "NewSecurePassword123" }),
       (error) => error.statusCode === 403 && error.code === "FORBIDDEN",
     );
     assert.equal(calls.includes("commit"), false);
 
     actorRoleId = 1;
-    const result = await service.resetSubordinatePassword({ actorId: 1, targetUserId: 52, newPassword: "NewSecurePassword123" });
+    targetRoleId = 1;
+    await assert.rejects(
+      service.resetCustomerPassword({ actorId: 1, targetUserId: 52, newPassword: "NewSecurePassword123" }),
+      { statusCode: 404, code: "NOT_FOUND" },
+    );
+    assert.equal(writtenHash, undefined);
+    targetRoleId = 2;
+    const result = await service.resetCustomerPassword({ actorId: 1, targetUserId: 52, newPassword: "NewSecurePassword123" });
     assert.deepEqual(result, { message: "User password reset successfully" });
     assert.equal(writtenHash, "bcrypt-hash-only");
     assert.equal(JSON.stringify(result).includes("NewSecurePassword123"), false);
@@ -437,7 +443,6 @@ test("admin password reset is restricted to Admin and returns no password materi
     model.getConnection = originals.getConnection;
     model.findActiveUserForUpdate = originals.findActiveUserForUpdate;
     model.findTargetForUpdate = originals.findTargetForUpdate;
-    model.isDescendant = originals.isDescendant;
     model.updatePasswordHash = originals.updatePasswordHash;
     model.recordAccountSecurityEvent = originals.recordAccountSecurityEvent;
     bcrypt.hash = originals.hash;
