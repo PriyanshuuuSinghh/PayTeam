@@ -32,9 +32,11 @@ test("healthy sessions do not refetch the profile on focus or visibility", async
     toast: { dismiss() {}, warning(message) { warnings.push(message); }, info() {}, error() {} },
     async getCurrentUser() {
       reads++;
-      if (unavailable) throw { response: { status: 503 } };
+      if (unavailable) throw Object.assign(new Error("Unavailable"), { response: { status: 503 } });
       if (replaced || Date.now() >= session.idleExpiresAt)
-        throw { response: { status: 401, data: { code: replaced ? "SESSION_REPLACED" : "UNAUTHORIZED" } } };
+        throw Object.assign(new Error("Unauthorized"), {
+          response: { status: 401, data: { code: replaced ? "SESSION_REPLACED" : "UNAUTHORIZED" } },
+        });
       return { data: { id: 1 }, session: { ...session } };
     },
     async reportActivity(ageMs) {
@@ -48,7 +50,9 @@ test("healthy sessions do not refetch the profile on focus or visibility", async
   const original = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   for (const [key, value] of Object.entries(globals))
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  let stop;
   t.after(() => {
+    stop?.();
     for (const [key, descriptor] of Object.entries(original)) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else delete globalThis[key];
@@ -73,8 +77,7 @@ test("healthy sessions do not refetch the profile on focus or visibility", async
   try { controller = await import("./session.js"); }
   finally { hooks.deregister(); }
 
-  const stop = controller.startSession();
-  t.after(stop);
+  stop = controller.startSession();
   const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
   await settle();
   assert.equal(auth.status, "authenticated");
