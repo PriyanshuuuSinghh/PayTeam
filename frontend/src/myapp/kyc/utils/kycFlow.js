@@ -97,6 +97,14 @@ export function interpretKycStatus(data, { reviewAadhaar = false } = {}) {
   };
 }
 
+// Reuse server-confirmed approval from /auth/me for workspace display only.
+// Pending/rejected/missing profiles still require a fresh status read.
+export function approvedKycFromProfile(kyc) {
+  const status = String(kyc?.status || "").trim().toLowerCase();
+  if (!["approved", "completed", "verified"].includes(status)) return null;
+  return interpretKycStatus({ ...kyc, hasCase: true, status });
+}
+
 /**
  * Restore the merchant's media upload state.
  */

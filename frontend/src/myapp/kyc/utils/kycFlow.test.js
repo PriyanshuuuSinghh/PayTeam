@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { interpretKycOverview, interpretKycStatus } from "./kycFlow.js";
+import { approvedKycFromProfile, interpretKycOverview, interpretKycStatus } from "./kycFlow.js";
 
 const pending = (completedSteps) => ({ hasCase: true, status: "pending", completedSteps });
 
@@ -59,5 +59,23 @@ test("missing or conflicting submission status fails closed", () => {
     assert.throws(() => interpretKycOverview({
       hasCase: true, status: "pending", completedSteps: [1], submission,
     }, { reviewAadhaar: true }), /KYC review status changed/);
+  }
+});
+
+
+test("approved authenticated profile supplies workspace KYC without a status read", () => {
+  const profile = { status: "approved", steps_completed: 7, completedSteps: [1, 2, 3, 4, 5, 6, 7], currentStep: null };
+  assert.deepEqual(approvedKycFromProfile(profile), {
+    status: "approved", view: "approved", completedSteps: [1, 2, 3, 4, 5, 6, 7], currentStep: null,
+  });
+  for (const status of ["completed", "verified"]) {
+    assert.equal(approvedKycFromProfile({ ...profile, status }).view, "approved");
+  }
+});
+
+test("incomplete, rejected or missing profiles cannot bypass the workspace status read", () => {
+  for (const profile of [null, undefined, {}, { status: "pending", completedSteps: [1, 2] },
+    { status: "submitted" }, { status: "under_review" }, { status: "rejected" }, { status: "unknown" }]) {
+    assert.equal(approvedKycFromProfile(profile), null);
   }
 });

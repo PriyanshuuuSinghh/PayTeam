@@ -460,10 +460,11 @@ export default function UserDashboard() {
             failed: false,
           });
         }
-      } catch {
+      } catch (error) {
         if (active()) {
+          const restricted = [401, 403].includes(error.response?.status);
           setSnapshot((previous) => ({
-            ...previousForSession(previous),
+            ...(restricted ? {} : previousForSession(previous)),
             sessionTag,
             revision,
             loading: false,
