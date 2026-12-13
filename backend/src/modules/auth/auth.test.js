@@ -11,6 +11,7 @@ import redisConnection from "../../config/redis.js";
 import authModel from "./auth.model.js";
 import authController from "./auth.controller.js";
 import authService from "./auth.service.js";
+import { refreshBrowserActivity } from "./browserSession.js";
 import recoveryDelivery from "./recoveryDelivery.js";
 import app from "../../app.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../config/auth.js";
@@ -108,18 +109,41 @@ function mockLoginOtp(t) {
   };
   t.mock.method(authModel, "getLoginOtpStore", () => challenges);
   t.mock.method(redisConnection, "getRedisClient", async () => ({
-    async set(key, value, options) {
-      assert.ok(options.NX);
-      assert.equal(options.EX, 3600);
-      assert.match(key, /:browser-session:[a-f0-9]{64}$/);
-      if (sessions.has(key)) return null;
-      sessions.set(key, value);
-      return "OK";
-    },
     async get(key) { return sessions.get(key) ?? null; },
+    async mGet(keys) { return keys.map(key => sessions.get(key) ?? null); },
     async del(key) {
       if (failLogout) throw new Error("local test Redis error");
       return Number(sessions.delete(key));
+    },
+    async eval(_script, { keys: [sessionKey, activeKey, previousKey], arguments: args }) {
+      assert.match(sessionKey, /:browser-session:[a-f0-9]{64}$/);
+      assert.match(activeKey, /:active-browser-session:[1-9]\d*$/);
+      if (args.length === 2) {
+        const [value, ttl] = args;
+        assert.equal(ttl, "300000");
+        if (sessions.has(sessionKey)) return 0;
+        sessions.set(sessionKey, value);
+        sessions.set(activeKey, sessionKey);
+        if (previousKey && previousKey !== sessionKey) sessions.delete(previousKey);
+        return 1;
+      }
+      if (args.length === 3) {
+        const [timestamp, tag, remaining] = args;
+        const now = Number(timestamp);
+        const session = JSON.parse(sessions.get(sessionKey) ?? "null");
+        if (!session || session.tag !== tag || session.idleExpiresAt <= now || session.expiresAt <= now) return 0;
+        const active = sessions.get(activeKey);
+        if (!active) return 0;
+        if (active !== sessionKey) return -1;
+        const deadline = Math.min(session.expiresAt, now + Number(remaining));
+        session.idleExpiresAt = Math.max(session.idleExpiresAt, deadline);
+        sessions.set(sessionKey, JSON.stringify(session));
+        return session.idleExpiresAt;
+      }
+      assert.equal(args.length, 0);
+      if (failLogout) throw new Error("local test Redis error");
+      if (sessions.get(activeKey) === sessionKey) sessions.delete(activeKey);
+      return Number(sessions.delete(sessionKey));
     },
   }));
   return {
@@ -1795,7 +1819,7 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
 
       const oldToken = await login(target, oldPassword);
       await checkGuards(oldToken, true);
-      const browser = await browserLogin(target, oldPassword);
+      let browser = await browserLogin(target, oldPassword);
       assert.equal((await request("/admin/platform-health", { headers: browser })).status, target === admin ? 200 : 403);
       if (path === "change-password") {
         const preflight = (Origin) => fetch(base + "/auth/logout", {
@@ -1828,8 +1852,35 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
           subject: target.id, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h",
         });
         await checkGuards(legacy, false);
+        const activity = headers => request("/auth/activity", {
+          body: { ageMs: 0 }, headers: { ...headers, ...browserHeaders },
+        });
+        assert.equal((await activity(browser)).status, 200);
+        const pending = await challenge(target, oldPassword);
+        const wrongOtp = await request("/auth/login/verify-otp", {
+          body: { ...pending, otp: "000000" }, headers: browserHeaders,
+        });
+        assert.equal(wrongOtp.status, 401);
+        assert.equal((await request("/auth/me", { headers: browser })).status, 200);
+
         const second = await browserLogin(target, oldPassword);
         const post = (headers) => request("/auth/logout", { body: {}, headers });
+        const replaced = await request("/auth/me", { headers: browser });
+        assert.equal(replaced.status, 401);
+        assert.equal(replaced.body.code, "SESSION_REPLACED");
+        const oldActivity = await activity(browser);
+        assert.equal(oldActivity.status, 401);
+        assert.equal(oldActivity.body.code, "SESSION_REPLACED");
+        // Simulate a request that passed authentication just before the new login.
+        await assert.rejects(refreshBrowserActivity({
+          get: () => browser.Cookie,
+          user: { id: target.id },
+          browserSession: { tag: browser["X-PayTeam-Session"] },
+          body: { ageMs: 0 },
+        }), { statusCode: 401, code: "SESSION_REPLACED" });
+        assert.equal((await post({ ...browser, ...browserHeaders })).status, 204);
+        assert.equal((await activity(second)).status, 200);
+
         for (const headers of [
           second,
           { ...second, ...browserHeaders, Origin: "http://unapproved.invalid" },
@@ -1856,7 +1907,7 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
         assert.equal(loggedOut.status, 204);
         assert.match(loggedOut.headers.get("set-cookie"), /^payteam_session=;/);
         assert.equal((await request("/auth/me", { headers: second })).status, 401);
-        assert.equal((await request("/auth/me", { headers: browser })).status, 200);
+        assert.equal((await request("/auth/me", { headers: browser })).status, 401);
 
         const beforeSwitch = await browserLogin(admin, oldPassword);
         const switched = await browserLogin(customer, oldPassword, beforeSwitch.Cookie);
@@ -1876,6 +1927,7 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
         });
         assert.equal(unsupported.status, 403);
         assert.equal(unsupported.headers.get("set-cookie"), null);
+        browser = await browserLogin(target, oldPassword);
       }
       const outstanding = await challenge(target, oldPassword);
       const actorToken = path === "admin-reset" ? await login(admin, oldPassword) : oldToken;

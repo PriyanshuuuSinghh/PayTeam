@@ -33,6 +33,7 @@ router.post(
   controller.resetPassword
 );
 router.get("/me", requireCurrentUser, controller.getCurrentUser);
+router.post("/activity", requireAuth, controller.recordActivity);
 router.post("/logout", controller.logout);
 router.post(
   "/change-password",
