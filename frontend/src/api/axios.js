@@ -58,11 +58,19 @@ api.interceptors.response.use(
 
     if (url && !publicAuth.has(url) && !["/auth/me", "/auth/logout"].includes(url)) {
       const code = error.response?.data?.code;
+      if (url === "/payments/customer/activity" && error.response?.status === 403) {
+        window.dispatchEvent(new Event("payteam:customer-activity-denied"));
+      }
       if (error.response?.status === 401 || code === "SESSION_CHANGED") {
         window.dispatchEvent(
           new CustomEvent("payteam:session-invalidated", { detail: { code } }),
         );
-      } else if (error.response?.status === 403 && window.location.pathname.startsWith("/admin")) {
+      } else if (
+        error.response?.status === 403 &&
+        (code === "PG5_CUSTOMER_INELIGIBLE" || window.location.pathname.startsWith("/admin"))
+      ) {
+        // A denied financial read can mean the previously confirmed KYC
+        // profile is stale. Revalidate once through the existing session flow.
         window.dispatchEvent(new Event("payteam:session-check"));
       }
     }

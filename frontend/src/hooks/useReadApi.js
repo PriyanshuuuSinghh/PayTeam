@@ -78,7 +78,7 @@ export function useReadApi({ key, load, enabled = true, group }) {
         identity,
         data,
         error: undefined,
-        updatedAt: Date.now(),
+        updatedAt: data === undefined ? undefined : Date.now(),
         fetching: false,
       });
     },

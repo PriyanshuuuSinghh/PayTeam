@@ -169,6 +169,15 @@ export function KycVerificationPage() {
         setRejectionReason(state.status === "rejected" ? submission.rejectionReason || null : null);
 
         if (state.view === "approved") {
+          updateUser({
+            kyc: {
+              ...storedUser?.kyc,
+              status: state.status,
+              completedSteps: state.completedSteps,
+              steps_completed: state.completedSteps.length,
+              currentStep: state.currentStep,
+            },
+          });
           if (restartFlagKey) localStorage.removeItem(restartFlagKey);
           navigate("/user/dashboard", { replace: true });
           return;
