@@ -11,7 +11,7 @@ import {
 } from "../ui/dropdown-menu";
 import "./customer-workspace-interactions.css";
 
-export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSignOut }) {
+export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSignOut, admin = false }) {
   const navigate = useNavigate();
   const displayName = name?.trim() || "My account";
   const initials = displayName
@@ -25,7 +25,7 @@ export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSign
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger
         type="button"
-        className="gw-round ptg-account-trigger"
+        className={`gw-round ptg-account-trigger${admin ? " gw-admin-profile" : ""}`}
         aria-label="Account menu"
       >
         <UserRound aria-hidden="true" />
@@ -43,12 +43,12 @@ export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSign
             </span>
             <span className="ptg-account-copy">
               <strong>{displayName}</strong>
-              <small>PayTeam account</small>
+              <small>{admin ? "PayTeam administrator" : "PayTeam account"}</small>
             </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator className="ptg-account-divider" />
-        <DropdownMenuItem className="ptg-account-item" onClick={() => navigate("/user/profile")}>
+        <DropdownMenuItem className="ptg-account-item" onClick={() => navigate(admin ? "/admin/profile" : "/user/profile")}>
           <UserRound aria-hidden="true" /> My profile
         </DropdownMenuItem>
         {onToggleTheme && (
