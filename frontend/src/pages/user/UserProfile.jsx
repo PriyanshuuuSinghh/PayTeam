@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useReadApi } from "../../hooks/useReadApi.js";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -38,7 +38,7 @@ export function AdminProfile({ targetUserId }) {
       responseData(
         targetUserId
           ? await fetchBackendUserById(targetUserId, { signal })
-          : await getCurrentUser(),
+          : await getCurrentUser({ signal }),
       ),
     group: "customers",
   });
@@ -50,35 +50,20 @@ export default function UserProfile({ targetUserId, resource }) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const id = targetUserId || params.id;
-  const { user: authenticatedUser, verifySession } = useAuth();
-  const [localProfile, setProfile] = useState(null);
-  const [localLoading, setLoading] = useState(true);
-  const [localError, setError] = useState("");
-  const usingCache = Boolean(resource);
-  const profile = usingCache ? resource.data : localProfile;
-  const loading = usingCache ? resource.loading : localLoading;
-  const error = usingCache
-    ? resource.error && (resource.error.response?.data?.message || "Could not load this profile.")
-    : localError;
+  const { user: authenticatedUser, sessionTag, verifySession } = useAuth();
+  // AdminProfile supplies its own reader; never start a second request for it.
+  const localResource = useReadApi({
+    key: ["profile", sessionTag, id ?? "me"],
+    enabled: !resource && Boolean(sessionTag),
+    load: async ({ signal }) =>
+      responseData(id ? await fetchBackendUserById(id, { signal }) : await getCurrentUser({ signal })),
+  });
+  const profileResource = resource ?? localResource;
+  const { data: profile, loading } = profileResource;
+  const error = profileResource.error &&
+    (profileResource.error.response?.data?.message || "Could not load this profile.");
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [adminAction, setAdminAction] = useState(null);
-
-  const loadProfile = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const response = id ? await fetchBackendUserById(id) : await getCurrentUser();
-      setProfile(responseData(response));
-    } catch (requestError) {
-      setError(requestError?.response?.data?.message || "Could not load this profile.");
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    if (!usingCache) loadProfile();
-  }, [loadProfile, usingCache]);
 
   if (loading)
     return (
@@ -106,8 +91,7 @@ export default function UserProfile({ targetUserId, resource }) {
       window.dispatchEvent(new Event("payteam:session-invalidated"));
       return;
     }
-    if (resource) void resource.refresh();
-    else void loadProfile();
+    void profileResource.refresh();
     void verifySession();
   }
   const directoryBase = location.pathname.startsWith("/admin/users/")

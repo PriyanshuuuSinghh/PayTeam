@@ -4,7 +4,6 @@ import { useSelector } from "react-redux";
 import {
   startSession,
   onUserActivity,
-  verifySession,
 } from "./myapp/auth/session.js";
 import { ThemeContext } from "./context/ThemeContext";
 import AppRoutes from "./routes/AppRoutes";
@@ -30,11 +29,11 @@ const inputEvents = [
 
 function SessionActivity() {
   useIdleTimer({
-    timeout: 1 * 60 * 1000,
+    // Observe input only. The server-confirmed deadline in session.js owns expiry.
+    timeout: 5 * 60 * 1000,
     events: inputEvents,
     eventsThrottle: 0,
     onAction: onUserActivity,
-    onIdle: verifySession,
   });
   return null;
 }
