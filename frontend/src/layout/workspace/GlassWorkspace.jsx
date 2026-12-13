@@ -207,7 +207,7 @@ export default function GlassWorkspace({
         userName={user?.name}
         theme={theme}
         toggleTheme={toggleTheme}
-        logout={logout}
+        logout={admin ? adminLogout : logout}
         openMenu={() => setDialog("nav")}
         openSearch={openSearch}
       />

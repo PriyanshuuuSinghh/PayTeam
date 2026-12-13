@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { LogOut, Menu, Moon, Search, Sun, UserRound } from "lucide-react";
+import { LogOut, Menu, Moon, Search, Sun } from "lucide-react";
 import CustomerAccountMenu from "../../components/workspace/CustomerAccountMenu";
 
 export function WorkspaceBrand({ admin, verification = false }) {
@@ -89,23 +89,13 @@ export default function WorkspaceHeader({
         <span>Search workspace...</span>
         <kbd aria-hidden="true">Ctrl + K</kbd>
       </button>
-      {admin ? (
-        <Link
-          className="gw-round gw-admin-profile"
-          to="/admin/profile"
-          aria-label="My profile"
-          title="My profile"
-        >
-          <UserRound />
-        </Link>
-      ) : (
-        <CustomerAccountMenu
-          name={userName}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onSignOut={logout}
-        />
-      )}
+      <CustomerAccountMenu
+        admin={admin}
+        name={userName}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onSignOut={logout}
+      />
     </header>
   );
 }
