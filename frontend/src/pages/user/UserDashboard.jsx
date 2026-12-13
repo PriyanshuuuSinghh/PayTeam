@@ -1,5 +1,3 @@
-import { getSessionTag, getSessionRevision } from "../../api/sessionState";
-import { useAuth } from "../../myapp/auth/useAuth.js";
 import React, { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
@@ -24,8 +22,6 @@ import { services } from "../../myapp/services/serviceCatalog.js";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import { resolveAddMoneyAvailability } from "../../myapp/services/add-money/addMoneyAvailability";
-import { getDashboardOverview } from "../../myapp/dashboard/dashboardApi.js";
-import { mapDashboardOverview } from "../../myapp/dashboard/dashboardOverview";
 import { TrendChart, MonthSummary } from "../../myapp/dashboard/DashboardCharts.jsx";
 export { smoothPath } from "../../myapp/dashboard/DashboardCharts.jsx";
 
@@ -401,82 +397,17 @@ export default function UserDashboard() {
         : result.data?.status || "error";
   const kyc = { status };
   const navigate = useNavigate();
-  const { sessionTag } = useAuth();
-  const [snapshot, setSnapshot] = useState(null);
-  const [refreshRequest, setRefreshRequest] = useState(0);
   const [action, setAction] = useState(null);
-  const currentSnapshot =
-    status === "approved" &&
-    sessionTag &&
-    sessionTag === getSessionTag() &&
-    snapshot?.sessionTag === sessionTag &&
-    snapshot.revision === getSessionRevision()
-      ? snapshot
-      : null;
-  const financials = currentSnapshot?.financials ?? unavailableFinancials;
-  const refresh =
-    status === "approved"
-      ? {
-          failed: currentSnapshot?.failed ?? false,
-          updatedAt: currentSnapshot?.updatedAt,
-          loading: !currentSnapshot || Boolean(currentSnapshot.loading),
-          retry: () => setRefreshRequest((value) => value + 1),
-        }
-      : null;
-
-  useEffect(() => {
-    if (status !== "approved" || !sessionTag) return;
-
-    const controller = new AbortController();
-    const revision = getSessionRevision();
-    const active = () =>
-      !controller.signal.aborted &&
-      getSessionTag() === sessionTag &&
-      getSessionRevision() === revision;
-
-    const previousForSession = (previous) =>
-      previous?.sessionTag === sessionTag && previous.revision === revision ? previous : {};
-
-    setSnapshot((previous) => ({
-      ...previousForSession(previous),
-      sessionTag,
-      revision,
-      loading: true,
-      failed: false,
-    }));
-
-    async function loadDashboard() {
-      try {
-        const response = await getDashboardOverview(controller.signal);
-        const financials = mapDashboardOverview(response);
-
-        if (active()) {
-          setSnapshot({
-            sessionTag,
-            revision,
-            financials,
-            updatedAt: Date.now(),
-            loading: false,
-            failed: false,
-          });
-        }
-      } catch (error) {
-        if (active()) {
-          const restricted = [401, 403].includes(error.response?.status);
-          setSnapshot((previous) => ({
-            ...(restricted ? {} : previousForSession(previous)),
-            sessionTag,
-            revision,
-            loading: false,
-            failed: true,
-          }));
-        }
+  const summary = result.summary;
+  const financials = status === "approved" ? summary.data ?? unavailableFinancials : unavailableFinancials;
+  const refresh = status === "approved"
+    ? {
+        failed: summary.failed,
+        updatedAt: summary.updatedAt,
+        loading: summary.fetching,
+        retry: summary.refresh,
       }
-    }
-
-    void loadDashboard();
-    return () => controller.abort();
-  }, [status, sessionTag, refreshRequest]);
+    : null;
 
   const location = useLocation();
   useEffect(() => {

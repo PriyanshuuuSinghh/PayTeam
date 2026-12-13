@@ -58,6 +58,9 @@ api.interceptors.response.use(
 
     if (url && !publicAuth.has(url) && !["/auth/me", "/auth/logout"].includes(url)) {
       const code = error.response?.data?.code;
+      if (url === "/payments/customer/activity" && error.response?.status === 403) {
+        window.dispatchEvent(new Event("payteam:customer-activity-denied"));
+      }
       if (error.response?.status === 401 || code === "SESSION_CHANGED") {
         window.dispatchEvent(
           new CustomEvent("payteam:session-invalidated", { detail: { code } }),

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mapDashboardOverview } from "./dashboardOverview.js";
+import { isOverviewPage, mapDashboardOverview, shouldRefreshOverview } from "./dashboardOverview.js";
 import { mapTransactionRow } from "../transactions/transactionHistory.js";
 const overview = () => ({
   balance: "0.00",
@@ -83,4 +83,27 @@ test("invalid response is rejected instead of inventing zeros", () => {
   const data = overview();
   data.balance = null;
   assert.throws(() => mapDashboardOverview(data), /Invalid dashboard amount/);
+});
+
+
+test("only dashboard, transactions and wallet share the overview", () => {
+  for (const path of ["/user/dashboard", "/user/transactions", "/user/wallet/"]) {
+    assert.equal(isOverviewPage(path), true);
+  }
+  for (const path of ["/user/payments/add-money", "/user/payments/invoice", "/user/payments/dmt", "/user/profile", "/kyc", "/admin/dashboard"]) {
+    assert.equal(isOverviewPage(path), false);
+  }
+});
+
+test("navigation reuses fresh data, refreshes stale or failed data, and avoids overlapping reads", () => {
+  const now = 100_000;
+  const current = { updatedAt: now - 29_999, fetching: false, failed: false };
+  const from = "/user/dashboard", to = "/user/transactions";
+  assert.equal(shouldRefreshOverview(from, to, current, now), false);
+  assert.equal(shouldRefreshOverview(from, to, { ...current, updatedAt: now - 30_000 }, now), true);
+  assert.equal(shouldRefreshOverview(from, to, { ...current, failed: true }, now), true);
+  assert.equal(shouldRefreshOverview(from, to, { ...current, updatedAt: undefined }, now), true);
+  assert.equal(shouldRefreshOverview(from, to, { ...current, fetching: true, failed: true }, now), false);
+  assert.equal(shouldRefreshOverview(from, from, { ...current, failed: true }, now), false);
+  assert.equal(shouldRefreshOverview("/user/payments/invoice", to, { ...current, failed: true }, now), false);
 });
