@@ -2,7 +2,7 @@ import authService from "./auth.service.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 import ApiError from "../../utils/ApiError.js";
 import { isDevelopmentEnvironment } from "../../config/env.js";
-import { isBrowserRequest, requireBrowserRequest, startBrowserSession, endBrowserSession } from "./browserSession.js";
+import { isBrowserRequest, requireBrowserRequest, startBrowserSession, endBrowserSession, refreshBrowserActivity } from "./browserSession.js";
 
 const register = asyncHandler(async (req, res) => {
   const data = await authService.register(req.validatedBody);
@@ -17,6 +17,11 @@ const verifyLoginOtp = asyncHandler(async (req, res) => {
   const data = browser ? null : result;
   res.set("Cache-Control", "no-store");
   res.status(200).json({ success: true, message: "Login successful", data });
+});
+
+export const recordActivity = asyncHandler(async (req, res) => {
+  const idleExpiresAt = await refreshBrowserActivity(req);
+  res.set("Cache-Control", "no-store").json({ success: true, data: { idleExpiresAt } });
 });
 
 export const logout = asyncHandler(async (req, res) => {

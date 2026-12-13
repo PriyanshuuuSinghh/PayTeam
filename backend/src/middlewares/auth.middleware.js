@@ -58,7 +58,11 @@ async function resolveCredentials(req) {
   if (req.get("authorization") !== undefined) return verifiedBearer(req);
   const session = await resolveBrowserSession(req);
   if (!session) throw unauthorized();
-  req.browserSession = { tag: session.tag, expiresAt: session.expiresAt };
+  req.browserSession = {
+    tag: session.tag,
+    expiresAt: session.expiresAt,
+    idleExpiresAt: session.idleExpiresAt,
+  };
   return session;
 }
 

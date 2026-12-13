@@ -1,6 +1,6 @@
 import { toast } from "sonner";
 import { store, replaceSession } from "../../store/index.js";
-import { getCurrentUser, logoutBrowser } from "./authApi.js";
+import { getCurrentUser, logoutBrowser, reportActivity } from "./authApi.js";
 import {
   clearLegacyBrowserData,
   getSessionRevision,
@@ -9,12 +9,32 @@ import {
   setSessionTag,
 } from "../../api/sessionState.js";
 
-const profileFields = ["id", "name", "email", "mobile", "address", "role_id", "role_name", "kyc"];
+const profileFields = [
+  "id",
+  "name",
+  "email",
+  "mobile",
+  "address",
+  "role_id",
+  "role_name",
+  "kyc",
+];
 
 let verification = null;
 let loggingOut = false;
 let lastVerificationAt = 0;
+const REPORT_INTERVAL = 30_000;
+const WARNING_MS = 30_000;
+const IDLE_MS = 300_000;
+const WARNING_ID = "payteam-idle-warning";
+
+let activityChannel;
 let expiryTimer;
+let reportTimer;
+let pendingInputAt = 0;
+let lastReportAt = 0;
+let idleDeadline = 0;
+let trackedTag = null;
 let started = false;
 function getSessionSnapshot() {
   return store.getState().auth;
@@ -25,7 +45,9 @@ function publish(next) {
 }
 
 function publicProfile(profile) {
-  return Object.fromEntries(profileFields.map((field) => [field, profile[field]]));
+  return Object.fromEntries(
+    profileFields.map((field) => [field, profile[field]]),
+  );
 }
 
 function signalSessionChange() {
@@ -37,31 +59,104 @@ function signalSessionChange() {
 }
 
 function clearSession(status = "anonymous") {
-  clearTimeout(expiryTimer);
+  resetActivity();
   verification = null;
   setSessionTag(null);
   publish({ status });
 }
 
-function scheduleExpiry() {
+function resetActivity() {
   clearTimeout(expiryTimer);
-  const { session } = getSessionSnapshot();
-  if (!started || !session) return;
-
-  const remaining = session.expiresAt - Date.now();
-  expiryTimer = setTimeout(
-    () => {
-      if (getSessionSnapshot().session?.expiresAt > Date.now()) {
-        scheduleExpiry();
-        return;
-      }
-      invalidateSession();
-    },
-    Math.min(Math.max(0, remaining), 2_147_483_647),
-  );
+  clearTimeout(reportTimer);
+  reportTimer = undefined;
+  pendingInputAt = 0;
+  lastReportAt = 0;
+  idleDeadline = 0;
+  trackedTag = null;
+  toast.dismiss(WARNING_ID);
 }
 
-export function verifySession() {
+function setDeadline(tag, deadline) {
+  const session = getSessionSnapshot().session;
+  if (!started || !session || session.tag !== tag || !Number.isFinite(deadline))
+    return;
+  if (trackedTag !== tag) resetActivity();
+  trackedTag = tag;
+  idleDeadline = Math.min(session.expiresAt, Math.max(idleDeadline, deadline));
+  scheduleExpiry();
+}
+
+function scheduleExpiry() {
+  clearTimeout(expiryTimer);
+  if (!started || !trackedTag || loggingOut) return;
+  const remaining = idleDeadline - Date.now();
+  if (remaining <= 0) {
+    // Another tab may have renewed the session while this tab was asleep.
+    // Clear local access and check /me without renewing or deleting anything.
+    invalidateSession();
+    return;
+  }
+
+  if (remaining > WARNING_MS) {
+    toast.dismiss(WARNING_ID);
+    expiryTimer = setTimeout(scheduleExpiry, remaining - WARNING_MS);
+    return;
+  }
+
+  const seconds = Math.ceil(remaining / 1000);
+  const hardLimit = idleDeadline === getSessionSnapshot().session?.expiresAt;
+  const message = hardLimit
+    ? `Session ends in ${seconds}s. Sign in again to continue.`
+    : `Signing out in ${seconds}s. Interact with the page to stay signed in.`;
+  toast.warning(message, { id: WARNING_ID, duration: Infinity });
+  expiryTimer = setTimeout(scheduleExpiry, Math.min(1000, remaining));
+}
+
+async function flushActivity() {
+  clearTimeout(reportTimer);
+  reportTimer = undefined;
+  if (!pendingInputAt || !trackedTag || loggingOut) return;
+  const now = Date.now();
+  const ageMs = now - pendingInputAt;
+  pendingInputAt = 0;
+  if (now >= idleDeadline || ageMs < 0 || ageMs >= IDLE_MS) return;
+
+  const tag = trackedTag;
+  const revision = getSessionRevision();
+  lastReportAt = now;
+  try {
+    const deadline = await reportActivity(ageMs);
+    if (revision !== getSessionRevision() || tag !== trackedTag || loggingOut)
+      return;
+    setDeadline(tag, deadline);
+    activityChannel?.postMessage({ tag, deadline });
+  } catch {
+    // Axios handles authentication failures. Keep the last confirmed
+    // deadline and the rate limit during transport failures.
+  }
+}
+
+export function onUserActivity(event) {
+  if (!event?.isTrusted || document.hidden || !trackedTag || loggingOut) return;
+  const now = Date.now();
+  if (now >= idleDeadline) {
+    invalidateSession();
+    return;
+  }
+  pendingInputAt = now;
+  const wait = lastReportAt + REPORT_INTERVAL - now;
+  if (
+    wait <= 0 ||
+    (idleDeadline - now <= WARNING_MS && now - lastReportAt >= 1000)
+  ) {
+    void flushActivity();
+  } else if (reportTimer === undefined) {
+    // Include the final input even if the user stops before the next interval.
+    reportTimer = setTimeout(flushActivity, wait);
+  }
+}
+
+export function verifySession(invalidationCode) {
   if (loggingOut) return Promise.resolve(null);
   if (verification) return verification;
 
@@ -73,11 +168,16 @@ export function verifySession() {
       const { data, session } = await getCurrentUser({ restoreSession: true });
       if (revision !== getSessionRevision()) return null;
 
-      if (!data?.id || typeof session?.tag !== "string" || !Number.isFinite(session.expiresAt)) {
+      if (
+        !data?.id ||
+        typeof session?.tag !== "string" ||
+        !Number.isFinite(session.expiresAt) ||
+        !Number.isFinite(session.idleExpiresAt)
+      ) {
         throw new Error("Invalid browser session response");
       }
 
-      if (session.expiresAt <= Date.now()) {
+      if (Math.min(session.expiresAt, session.idleExpiresAt) <= Date.now()) {
         clearSession();
         return null;
       }
@@ -85,12 +185,23 @@ export function verifySession() {
       const user = publicProfile(data);
       setSessionTag(session.tag);
       publish({ status: "authenticated", user, session });
-      scheduleExpiry();
+      setDeadline(session.tag, session.idleExpiresAt);
       return user;
     } catch (error) {
       if (revision === getSessionRevision()) {
         const denied = [401, 403].includes(error.response?.status);
+        const replaced =
+          error.response?.data?.code === "SESSION_REPLACED" ||
+          invalidationCode === "SESSION_REPLACED";
         clearSession(denied ? "anonymous" : "unavailable");
+        if (denied && replaced) {
+          toast.info(
+            "You were signed out because your account was signed in on another device.",
+            {
+              id: "payteam-session-replaced",
+            },
+          );
+        }
       }
       return null;
     } finally {
@@ -102,10 +213,10 @@ export function verifySession() {
   return request;
 }
 
-function invalidateSession() {
+function invalidateSession(event) {
   if (loggingOut) return;
   clearSession("checking");
-  void verifySession();
+  void verifySession(event?.detail?.code);
 }
 
 export function acceptLogin() {
@@ -124,7 +235,9 @@ export async function logout() {
     signalSessionChange();
     window.location.replace("/login");
   } catch {
-    toast.error("Could not confirm sign-out. Check your connection and try again.");
+    toast.error(
+      "Could not confirm sign-out. Check your connection and try again.",
+    );
   } finally {
     loggingOut = false;
     scheduleExpiry();
@@ -150,6 +263,11 @@ export function updateSessionUser(fields, tag, revision) {
 
 export function startSession() {
   started = true;
+  if (typeof BroadcastChannel === "function") {
+    activityChannel = new BroadcastChannel("payteam-idle");
+    activityChannel.onmessage = ({ data }) =>
+      setDeadline(data?.tag, data?.deadline);
+  }
 
   for (const storageName of ["localStorage", "sessionStorage"]) {
     try {
@@ -160,7 +278,15 @@ export function startSession() {
   }
 
   function recheck() {
-    if (document.hidden || getSessionSnapshot().status === "anonymous") return;
+    if (document.hidden) {
+      void flushActivity();
+      return;
+    }
+    if (getSessionSnapshot().status === "anonymous") return;
+    if (trackedTag && Date.now() >= idleDeadline) {
+      invalidateSession();
+      return;
+    }
     if (Date.now() - lastVerificationAt >= 60_000) {
       void verifySession();
     }
@@ -171,7 +297,7 @@ export function startSession() {
   }
 
   function onPageShow(event) {
-    if (event.persisted) void verifySession();
+    if (event.persisted) invalidateSession();
   }
 
   function onOnline() {
@@ -185,6 +311,7 @@ export function startSession() {
   const events = [
     ["focus", recheck],
     ["pageshow", onPageShow],
+    ["pagehide", flushActivity],
     ["online", onOnline],
     ["storage", onStorage],
     ["payteam:session-check", onSecurityCheck],
@@ -201,7 +328,9 @@ export function startSession() {
 
   return () => {
     started = false;
-    clearTimeout(expiryTimer);
+    resetActivity();
+    activityChannel?.close();
+    activityChannel = undefined;
 
     for (const [event, handler] of events) {
       window.removeEventListener(event, handler);

@@ -39,6 +39,11 @@ export const verifyLoginOtp = async ({ loginToken, otp }) => {
     throw new Error(response.data?.message || "OTP verification failed");
 };
 
+export async function reportActivity(ageMs) {
+  const response = await api.post("/auth/activity", { ageMs });
+  return response.data.data.idleExpiresAt;
+}
+
 export const logoutBrowser = async () => {
   const response = await api.post("/auth/logout");
   if (response.status !== 204) throw new Error("Server did not confirm logout");
