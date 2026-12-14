@@ -901,12 +901,10 @@
   from {
     opacity: 0;
     transform: translateY(7px);
-    filter: blur(3px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: none;
   }
 }
 @keyframes gw-draw {
@@ -935,7 +933,7 @@
   .gw-analytics,
   .gw-shortcuts,
   .gw-table-panel {
-    animation: gw-enter 600ms backwards;
+    animation: gw-enter 525ms var(--pt-motion-ease) backwards;
   }
   .gw-metric:nth-child(2) {
     animation-delay: 25ms;
@@ -1002,7 +1000,6 @@
       transform 275ms cubic-bezier(0.2, 0.8, 0.2, 1),
       background 225ms ease,
       box-shadow 225ms ease;
-    will-change: transform;
   }
 
   .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav a:hover,
@@ -1079,7 +1076,6 @@
       background 275ms ease,
       box-shadow 275ms ease,
       color 225ms ease;
-    will-change: transform;
     backface-visibility: hidden;
   }
 

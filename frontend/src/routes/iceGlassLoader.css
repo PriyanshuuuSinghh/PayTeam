@@ -71,10 +71,9 @@
 .pt-ice-loader__bar::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -25% 0;
   border-radius: inherit;
   background: var(--ice-reflection);
-  background-size: 100% 200%;
   animation: pt-ice-light 1.25s ease-in-out infinite;
   animation-delay: inherit;
   pointer-events: none;
@@ -113,8 +112,8 @@
 }
 
 @keyframes pt-ice-light {
-  0%, 100% { background-position: 0 100%; opacity: 0.4; }
-  50% { background-position: 0 0; opacity: 1; }
+  0%, 100% { transform: translateY(24%); opacity: 0.4; }
+  50% { transform: translateY(-24%); opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

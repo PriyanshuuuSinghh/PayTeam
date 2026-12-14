@@ -51,7 +51,8 @@ function OtpDialog({
       return;
     }
     setClosing(true);
-    exitTimer.current = setTimeout(onBack, 250);
+    // Keep the fallback aligned with the CSS exit duration (300ms).
+    exitTimer.current = setTimeout(onBack, 300);
   };
   useEffect(() => () => clearTimeout(exitTimer.current), []);
   useEffect(() => {
@@ -139,7 +140,7 @@ function OtpDialog({
             <div className="pt-otp-progress" aria-hidden="true">
               <span
                 style={{
-                  width: `${Math.min(100, Math.max(0, (remaining / Math.max(duration, 1)) * 100))}%`,
+                  transform: `scaleX(${Math.min(1, Math.max(0, remaining / Math.max(duration, 1)))})`,
                 }}
               />
             </div>

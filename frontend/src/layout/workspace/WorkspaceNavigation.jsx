@@ -49,7 +49,7 @@ export default function WorkspaceNavigation({
                   ? `admin-workspace-${selectionId || "selection"}`
                   : "workspace-selection"
             }
-            transition={{ duration: reduced ? 0 : 0.26 }}
+            transition={{ duration: reduced ? 0 : 0.325, ease: [0.22, 1, 0.36, 1] }}
           />
         )}
         {Icon && (
