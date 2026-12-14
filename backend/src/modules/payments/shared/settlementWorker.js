@@ -3,7 +3,7 @@ import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 
 // Runs only in the PayTeam API process. No customer session or browser is needed.
 // Each refresh and release reuses the repository's transactional/owner-scoped lifecycle.
-export function createPg5SettlementWorker({ repository, service, intervalMs = 30000, retryDelayMs = 300000, gatewayCode = null, canVerify = () => true, now = Date.now, onError = console.error }) {
+export function createPayinSettlementWorker({ repository, service, intervalMs = 30000, retryDelayMs = 300000, gatewayCode = null, canVerify = () => true, now = Date.now, onError = console.error }) {
   if (!Number.isInteger(intervalMs) || intervalMs < 10) throw new Error("Invalid PG5 worker interval");
   if (!Number.isInteger(retryDelayMs) || retryDelayMs < 10) throw new Error("Invalid verification retry delay");
   const cursors = { verify: "0", release: "0" };

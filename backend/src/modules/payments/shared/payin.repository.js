@@ -99,7 +99,7 @@ function buildPg5Calculation(schemeId, serviceId, operatorId, row, requestedAmou
   };
 }
 
-function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVER_PG_5", overviewAcrossGateways = false } = {}) {
+function createPayinRepository(db, { env = process.env, gatewayCode = "SILVER_PG_5", overviewAcrossGateways = false } = {}) {
   const gateway = getPayinGateway(gatewayCode);
   if (!gateway) throw unavailable();
   const { code: GATEWAY, service: SERVICE, endpoint } = gateway;
@@ -670,4 +670,4 @@ function createSilverPg5Repository(db, { env = process.env, gatewayCode = "SILVE
   }
   return Object.freeze({ customerFor, calculate, listOffers, listPublishedStandardRates, overview, findByKey, findOwned, create, saveInitiation, markUncertain, applyVerifiedStatus, getInstantFunding, releaseT1, listProviderSettlementJobs, releaseProviderT1 });
 }
-export { createSilverPg5Repository, formatPaise, buildPg5Calculation, fields as paymentProjectionFields };
+export { createPayinRepository, formatPaise, buildPg5Calculation, fields as paymentProjectionFields };

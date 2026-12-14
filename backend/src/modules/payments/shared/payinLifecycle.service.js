@@ -12,7 +12,7 @@ const unavailable = () => new ApiError(503, "Payment service is temporarily unav
 const uncertain = () => new ApiError(503, "Payment outcome is not confirmed. Do not create a replacement order; check the existing transaction", [], "PG5_RECONCILIATION_REQUIRED");
 const noPayment = () => new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
 
-function createSilverPg5Service({ repository, calculator = repository, provider, requestId = randomUUID, env = process.env, gatewayCode = "SILVER_PG_5" }) {
+function createPayinLifecycle({ repository, calculator = repository, provider, requestId = randomUUID, env = process.env, gatewayCode = "SILVER_PG_5" }) {
   const gateway = getPayinGateway(gatewayCode);
   if (!gateway) throw unavailable();
   const GATEWAY = gateway.code;
@@ -237,4 +237,4 @@ function project(row, replayed = false, includeCheckout = false) {
     createdAt: row.created_at ?? null,
     reconciliation_required: Boolean(Number(row.reconciliation_required)), replayed };
 }
-export { createSilverPg5Service, project as projectPayment };
+export { createPayinLifecycle, project as projectPayment };

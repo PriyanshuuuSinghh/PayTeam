@@ -550,8 +550,8 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   });
 
   await t.test("PG5 instant and both T+1 paths keep their timing and credit amount, with no automatic grant", async () => {
-    const { createSilverPg5Repository } = await import("../../shared/payin.repository.js");
-    const pg5 = createSilverPg5Repository(db);
+    const { createPayinRepository } = await import("../../shared/payin.repository.js");
+    const pg5 = createPayinRepository(db);
     const userId = "9";
     const owner = await newWallet(userId);
     async function hostedPayment(requestId, settlementType, providerSettled) {
@@ -634,8 +634,8 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   });
 
   await t.test("PG5 credits contend with payout release and leave room to restore held funds at the storage ceiling", async () => {
-    const { createSilverPg5Repository } = await import("../../shared/payin.repository.js");
-    const pg5 = createSilverPg5Repository(db);
+    const { createPayinRepository } = await import("../../shared/payin.repository.js");
+    const pg5 = createPayinRepository(db);
     async function topUp(requestId, paise, userId = "2") {
       await db.execute(`INSERT INTO payment_transactions (request_id, idempotency_key, idempotency_payload_hash, user_id,
         scheme_id, scheme_version_id, gateway_code, requested_amount_paise, payable_amount_paise, wallet_credit_paise,

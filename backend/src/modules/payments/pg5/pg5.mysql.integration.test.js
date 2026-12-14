@@ -104,13 +104,13 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/return",
   });
   defaultPool = (await import("../../../config/db.js")).default;
-  const { createSilverPg5Repository } = await import("../shared/payin.repository.js");
-  const { createSilverPg5Service } = await import("../shared/payinLifecycle.service.js");
+  const { createPayinRepository } = await import("../shared/payin.repository.js");
+  const { createPayinLifecycle } = await import("../shared/payinLifecycle.service.js");
   const { createSilverPg5Provider } = await import("./pg5.provider.js");
   db = mysql.createPool({ ...options, database: schema, connectionLimit: 6 });
   const [[poolSchema]] = await db.query("SELECT DATABASE() AS name");
   assert.equal(poolSchema.name, schema, "Pool must use only the isolated fixture");
-  const repository = createSilverPg5Repository(db);
+  const repository = createPayinRepository(db);
   const calculator = repository;
 
   await db.execute("UPDATE payment_gateway_configs SET enabled = 1, callback_auth_confirmed = 1 WHERE gateway_code = ?", [GATEWAY]);
@@ -161,7 +161,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     await sleep(30);
     return Response.json({ ...order, service: "PG5_FIXTURE_ONLY", charges: "1.00", settlement_amount: "99.00", utr: "FIXTURE-UTR", mode: "UPI" });
   }});
-  const service = createSilverPg5Service({ repository, calculator, provider });
+  const service = createPayinLifecycle({ repository, calculator, provider });
   const input = (userId) => ({ userId, amount: "100.00", idempotencyKey: randomUUID() });
   const ref = (payment,userId) => ({ requestId: payment.request_id,userId });
   async function read(userId, paymentId) {

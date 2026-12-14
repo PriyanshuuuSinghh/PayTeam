@@ -1,19 +1,19 @@
 import ApiError from "../../utils/ApiError.js";
 import { isDeepStrictEqual } from "node:util";
 import { gatewayCodes, getPayinGateway, gatewayReady, withPayinMinimum } from "./payinGateways.js";
-import { createSilverPg5Repository, paymentProjectionFields } from "./shared/payin.repository.js";
-import { createSilverPg5Service, projectPayment } from "./shared/payinLifecycle.service.js";
+import { createPayinRepository, paymentProjectionFields } from "./shared/payin.repository.js";
+import { createPayinLifecycle, projectPayment } from "./shared/payinLifecycle.service.js";
 import { createCustomerActivityReader } from "./shared/customerActivity.js";
-import { createPg5SettlementWorker } from "./shared/settlementWorker.js";
+import { createPayinSettlementWorker } from "./shared/settlementWorker.js";
 
 // The existing PG5 factory is a gateway-scoped shared lifecycle, not a second engine.
 function createPayinContexts(db, { env = process.env } = {}) {
   env = withPayinMinimum(env);
   return new Map(gatewayCodes.map(code => {
     const gateway = getPayinGateway(code);
-    const repository = createSilverPg5Repository(db, { env, gatewayCode: code, overviewAcrossGateways: code === "SILVER_PG_5" });
+    const repository = createPayinRepository(db, { env, gatewayCode: code, overviewAcrossGateways: code === "SILVER_PG_5" });
     const provider = gateway.provider({ env });
-    const service = createSilverPg5Service({ repository, provider, env, gatewayCode: code });
+    const service = createPayinLifecycle({ repository, provider, env, gatewayCode: code });
     return [code, { repository, service, gateway, provider }];
   }));
 }
@@ -112,7 +112,7 @@ function createPayinWorker(db, { env = process.env } = {}) {
   // Each gateway has its own cursor and provider token. The same worker factory
   // and atomic settlement functions are used. Outstanding orders keep being
   // reconciled even when their gateway is disabled for new payments.
-  const workers = [...createPayinContexts(db, { env }).values()].map(({ repository, service, gateway, provider }) => createPg5SettlementWorker({ repository, service, gatewayCode: gateway.code, canVerify: () => provider.canVerify?.() !== false }));
+  const workers = [...createPayinContexts(db, { env }).values()].map(({ repository, service, gateway, provider }) => createPayinSettlementWorker({ repository, service, gatewayCode: gateway.code, canVerify: () => provider.canVerify?.() !== false }));
   return { start() { for (const worker of workers) worker.start(); }, async stop() { await Promise.all(workers.map(worker => worker.stop())); } };
 }
 export { createPayinService, createPayinWorker };

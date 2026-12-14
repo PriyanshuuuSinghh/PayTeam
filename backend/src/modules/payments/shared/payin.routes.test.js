@@ -7,7 +7,7 @@ import jwt from "jsonwebtoken";
 import authModel from "../../auth/auth.model.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../../config/auth.js";
 import { errorHandler } from "../../../middlewares/error.middleware.js";
-import { createSilverPg5Router, createPg5Throttle } from "./payin.routes.js";
+import { createPayinRouter, createPayinThrottle } from "./payin.routes.js";
 
 test("PG5 routes require JWT, accept amount and settlement type, and use owner-scoped verification", async () => {
   const calls = [];
@@ -22,7 +22,7 @@ test("PG5 routes require JWT, accept amount and settlement type, and use owner-s
   const oldActive = authModel.isUserActive;
   authModel.isUserActive = async () => true;
   const app = express(); app.use(express.json());
-  app.use("/api/payments", createSilverPg5Router({ service, throttle: async () => {} }));
+  app.use("/api/payments", createPayinRouter({ service, throttle: async () => {} }));
   app.use(errorHandler);
   const server = app.listen(0, "127.0.0.1");
   try {
@@ -63,7 +63,7 @@ test("PG5 routes require JWT, accept amount and settlement type, and use owner-s
 
 test("PG5 throttle uses atomic Redis cooldowns and fails closed", async () => {
   const calls = [], seen = new Set();
-  const throttle = createPg5Throttle({ getPrefix: () => "payteam:test", getClient: async () => ({ async set(key, value, options) {
+  const throttle = createPayinThrottle({ getPrefix: () => "payteam:test", getClient: async () => ({ async set(key, value, options) {
     calls.push([key, value, options]); if (seen.has(key)) return null; seen.add(key); return "OK";
   } }) });
   await throttle("52", "initiate");
@@ -71,6 +71,6 @@ test("PG5 throttle uses atomic Redis cooldowns and fails closed", async () => {
   await throttle("52", "refresh"); await throttle("99", "refresh");
   assert.deepEqual(calls[0], ["payteam:test:pg5:cooldown:initiate:52", "1", { NX: true, EX: 3 }]);
   assert.equal(calls[2][2].EX, 10);
-  const broken = createPg5Throttle({ getClient: async () => { throw Error("secret detail"); } });
+  const broken = createPayinThrottle({ getClient: async () => { throw Error("secret detail"); } });
   await assert.rejects(broken("52", "refresh"), { statusCode: 503, code: "PG5_UNAVAILABLE" });
 });

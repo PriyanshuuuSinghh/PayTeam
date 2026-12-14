@@ -6,8 +6,8 @@ import { createSilverPg5Provider } from "../pg5/pg5.provider.js";
 import { createSilverPg1Provider } from "../pg1/pg1.provider.js";
 import { createSilverPg2Provider } from "../pg2/pg2.provider.js";
 import { createSilverPg3Provider } from "../nixaPayin.provider.js";
-import { createSilverPg5Repository, buildPg5Calculation } from "./payin.repository.js";
-import { createSilverPg5Service } from "./payinLifecycle.service.js";
+import { createPayinRepository, buildPg5Calculation } from "./payin.repository.js";
+import { createPayinLifecycle } from "./payinLifecycle.service.js";
 import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 
 const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token",
@@ -157,7 +157,7 @@ function fixture({ activePayoutReservations = [], startingBalance = "10.00", eli
     return { execute, async beginTransaction() { snapshot = structuredClone(state); trace.push({ sql: "BEGIN" }); },
       async commit() { trace.push({ sql: "COMMIT" }); }, async rollback() { state = snapshot; trace.push({ sql: "ROLLBACK" }); }, release, destroy: release };
   } };
-  const repository = createSilverPg5Repository(db,{env:policyEnv,gatewayCode});
+  const repository = createPayinRepository(db,{env:policyEnv,gatewayCode});
   const calculator = { async calculate(args) {
     if (args.context.settlementType !== undefined) return repository.calculate(args);
     assert.deepEqual(args, { customerId: userId, serviceCode: "ADD_MONEY", requestedAmount: "100.00", context: { gatewayCode: "SILVER_PG_5" } });
@@ -178,7 +178,7 @@ function fixture({ activePayoutReservations = [], startingBalance = "10.00", eli
     return new Response(JSON.stringify({ ...evidence, amount: formatStoredAmount(state.payment.payable_amount_paise), status, service: gatewayCode === "SILVER_PG_1" ? settings.NIXASOFT_SILVER_PG_1_STATUS_SERVICE : gatewayCode === "SILVER_PG_2" ? settings.NIXASOFT_SILVER_PG_2_STATUS_SERVICE : gatewayCode === "SILVER_PG_3" ? "Silver-3" : env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE,
       mode: paymentMode, ...statusDetails, settlement_amount: settlementAmount === undefined ? (state.payment.calculation_snapshot.fundingPolicy ? formatStoredAmount(state.payment.payable_amount_paise) : "97.00") : settlementAmount }));
   } });
-  const service = createSilverPg5Service({ repository, calculator, provider, requestId: () => requestId,
+  const service = createPayinLifecycle({ repository, calculator, provider, requestId: () => requestId,
     env: { ...settings, ...policyEnv }, gatewayCode });
   return { service, repository, network, trace, state: () => state };
 }
@@ -649,7 +649,7 @@ test("paused Premium never creates or resumes checkout, even with a previously s
     async customerFor() { assert.fail("Paused gateway must not start pricing"); }
   };
   const provider = { async assertReady() { assert.fail("Paused gateway must not initiate"); } };
-  const service = createSilverPg5Service({ repository, provider, gatewayCode:"PREMIUM_PG_3", env:{} });
+  const service = createPayinLifecycle({ repository, provider, gatewayCode:"PREMIUM_PG_3", env:{} });
   const request = {userId,amount:"11.00",idempotencyKey,settlementType:"INSTANT",pricingFingerprint:"a".repeat(64)};
   await assert.rejects(service.initiate(request),{code:"PG5_UNAVAILABLE"});
   row = { id:"1",user_id:userId,request_id:requestId,gateway_code:"PREMIUM_PG_3",status:"PENDING",

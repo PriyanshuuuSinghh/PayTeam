@@ -2,7 +2,7 @@ import { pg5Failure } from "./pg5Diagnostics.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createPg5SettlementWorker } from "./settlementWorker.js";
+import { createPayinSettlementWorker } from "./settlementWorker.js";
 
 async function until(predicate) {
   const end = Date.now() + 3000;
@@ -16,7 +16,7 @@ test("worker releases due T+1 first, verifies provider orders, isolates per-orde
     async releaseProviderT1(row) { calls.push(["release",row.requestId]); },
   };
   const service = { async refresh(row) { calls.push(["verify",row.requestId]); if(row.requestId === "pending-1") throw Object.assign(Error("sensitive payload"), {code:"PG5_RECONCILIATION_REQUIRED"}); } };
-  const worker = createPg5SettlementWorker({repository,service,intervalMs:100,onError:(...args)=>errors.push(args)});
+  const worker = createPayinSettlementWorker({repository,service,intervalMs:100,onError:(...args)=>errors.push(args)});
   t.after(()=>worker.stop()); worker.start(); worker.start();
   await until(()=>calls.length>=3); await worker.stop();
   assert.deepEqual(calls.slice(0,3),[["release","due-1"],["verify","pending-1"],["verify","pending-2"]]);
@@ -33,7 +33,7 @@ test("cursor progresses through a full batch even on unresolved jobs; sweeps do 
     return [{id:"11",userId:"52",requestId:"11"}];
   },async releaseProviderT1(){throw Error("unexpected release");}};
   const service={async refresh(row){ active++;maxActive=Math.max(active,maxActive);try{await sleep(2);seen.push(row.requestId);throw Error("unresolved");}finally{active--;}}};
-  const worker=createPg5SettlementWorker({repository,service,intervalMs:10,onError:()=>{}});
+  const worker=createPayinSettlementWorker({repository,service,intervalMs:10,onError:()=>{}});
   t.after(()=>worker.stop());worker.start(); await until(()=>seen.includes("11")); await worker.stop();
   assert.deepEqual(cursors.slice(0,2),["0","10"]);assert.equal(maxActive,1);assert.equal(active,0);
 });
@@ -41,7 +41,7 @@ test("cursor progresses through a full batch even on unresolved jobs; sweeps do 
 test("restart scans persisted work again; stopping waits for an in-flight operation", async t=>{
   let unblock,started=0,finished=0;const gate=new Promise(resolve=>{unblock=resolve;});
   const repository={async listProviderSettlementJobs(kind){return kind === "release" ? [{id:"1",requestId:"due"}] : [];},async releaseProviderT1(){started++;await gate;finished++;}};
-  const worker=createPg5SettlementWorker({repository,service:{async refresh(){}},intervalMs:100,onError:()=>{}});
+  const worker=createPayinSettlementWorker({repository,service:{async refresh(){}},intervalMs:100,onError:()=>{}});
   t.after(async()=>{unblock();await worker.stop();});worker.start();await until(()=>started===1);
   let stopped=false;const stopping=worker.stop().then(()=>{stopped=true;});await sleep(10);assert.equal(stopped,false);
   unblock();await stopping;assert.equal(finished,1);worker.start();await until(()=>finished===2);await worker.stop();
@@ -62,7 +62,7 @@ test("failed verification is grouped and backed off; other orders and releases c
     calls.push(row.requestId);
     if (row.requestId.startsWith("bad")) throw Object.assign(new Error("private"), { code: "PG5_RECONCILIATION_REQUIRED" });
   } };
-  const worker = createPg5SettlementWorker({ repository, service, intervalMs: 20, retryDelayMs: 100, gatewayCode: "SILVER_PG_5", now: () => clock, onError: (...args) => errors.push(args) });
+  const worker = createPayinSettlementWorker({ repository, service, intervalMs: 20, retryDelayMs: 100, gatewayCode: "SILVER_PG_5", now: () => clock, onError: (...args) => errors.push(args) });
   t.after(() => worker.stop()); worker.start();
   await until(() => sweeps >= 3 && calls.filter(x => x === "healthy").length >= 3);
   assert.equal(calls.filter(x => x === "bad-1").length, 1);
@@ -96,7 +96,7 @@ test("worker groups verification failures by safe internal cause, never raw mess
       verificationStage: row.requestId === "one" ? "provider_status" : "apply_verified_status",
     });
   }};
-  const worker = createPg5SettlementWorker({ repository, service, intervalMs: 100, onError: (...args) => errors.push(args) });
+  const worker = createPayinSettlementWorker({ repository, service, intervalMs: 100, onError: (...args) => errors.push(args) });
   t.after(() => worker.stop()); worker.start(); await until(() => errors.length === 2); await worker.stop();
   assert.deepEqual(errors.map(([, item]) => [item.cause, item.stage, item.count]), [
     ["PG5_STATUS_SERVICE_MISMATCH", "provider_status", 1],
@@ -113,7 +113,7 @@ test("worker separates provider HTTP and network diagnostics without leaking raw
     code:"PG5_RECONCILIATION_REQUIRED",verificationCause:"PG1_PROVIDER_OUTCOME_UNKNOWN",verificationStage:"provider_status",
     verificationDiagnostic:row.requestId==="one"?{reason:"IP_RESTRICTION",httpStatus:403,providerStatus:"ERR",message:"secret"}:{reason:"TIMEOUT",httpStatus:"secret",providerStatus:"secret"}
   });}};
-  const worker=createPg5SettlementWorker({repository,service,intervalMs:100,onError:(...args)=>errors.push(args)});
+  const worker=createPayinSettlementWorker({repository,service,intervalMs:100,onError:(...args)=>errors.push(args)});
   t.after(()=>worker.stop());worker.start();await until(()=>errors.length===2);await worker.stop();
   assert.deepEqual(errors.map(([,v])=>[v.reason,v.httpStatus,v.providerStatus,v.count]),[["IP_RESTRICTION",403,"ERR",1],["TIMEOUT",undefined,undefined,1]]);
   assert.ok(!JSON.stringify(errors).includes("secret"));
@@ -132,7 +132,7 @@ test("worker reports release lookup and wallet posting stages without raw databa
       throw pg5Failure(Object.assign(Error("private wallet parameters"), { code: "ER_SIGNAL_EXCEPTION" }), "wallet_posting");
     },
   };
-  const worker = createPg5SettlementWorker({ repository, service: { async refresh() {} }, intervalMs: 20, onError: (_label, fields) => logs.push(fields) });
+  const worker = createPayinSettlementWorker({ repository, service: { async refresh() {} }, intervalMs: 20, onError: (_label, fields) => logs.push(fields) });
   t.after(() => worker.stop()); worker.start(); await until(() => logs.length >= 2); await worker.stop();
   assert.deepEqual(logs.slice(0, 2).map(({ stage, code }) => ({ stage, code })), [
     { stage: "job_query", code: "ER_LOCK_DEADLOCK" }, { stage: "wallet_posting", code: "ER_SIGNAL_EXCEPTION" },

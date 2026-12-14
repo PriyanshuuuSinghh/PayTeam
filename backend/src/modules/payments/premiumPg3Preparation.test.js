@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../auth/setupEnv.js";
-import { createSilverPg5Repository } from "./shared/payin.repository.js";
+import { createPayinRepository } from "./shared/payin.repository.js";
 import { createPayinService, applicableStandardRates } from "./payin.service.js";
 import { gatewayCodes, getPayinGateway } from "./payinGateways.js";
 
@@ -36,7 +36,7 @@ function fixture({ configured = 1, databaseEnabled = 0 } = {}) {
   return { async getConnection() { return connection; } };
 }
 test("prepared Premium 3 exposes distinct published rates but cannot create a payable calculation", async () => {
-  const repository = createSilverPg5Repository(fixture(), { env, gatewayCode: "PREMIUM_PG_3" });
+  const repository = createPayinRepository(fixture(), { env, gatewayCode: "PREMIUM_PG_3" });
   const offers = await repository.listOffers("1", { preparationOnly: true });
   assert.equal(offers.length, 2);
   assert.equal(offers[0].minimum, "100.00");
@@ -47,10 +47,10 @@ test("prepared Premium 3 exposes distinct published rates but cannot create a pa
 });
 test("prepared rates are hidden if scheme is unpublished or gateway is not explicitly disabled", async () => {
   for (const db of [fixture({ configured: 0 }), fixture({ databaseEnabled: 1 })]) {
-    const repository = createSilverPg5Repository(db, { env, gatewayCode: "PREMIUM_PG_3" });
+    const repository = createPayinRepository(db, { env, gatewayCode: "PREMIUM_PG_3" });
     assert.deepEqual(await repository.listOffers("1", { preparationOnly: true }), []);
   }
-  const repository = createSilverPg5Repository(fixture(), { env: { ...env, NIXASOFT_PREMIUM_PG3_ENABLED: "true" }, gatewayCode: "PREMIUM_PG_3" });
+  const repository = createPayinRepository(fixture(), { env: { ...env, NIXASOFT_PREMIUM_PG3_ENABLED: "true" }, gatewayCode: "PREMIUM_PG_3" });
   assert.deepEqual(await repository.listOffers("1", { preparationOnly: true }), []);
 });
 test("paused Premium gateway is absent from customer offers and cannot preview a payment", async () => {
