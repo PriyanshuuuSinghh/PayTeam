@@ -83,7 +83,7 @@ function createPayinLifecycle({ repository, calculator = repository, provider, r
     return allowed ? result : { ...result, payment_url: null, canResumeCheckout: false };
   }
   async function replayCheckout(row, includeCheckout) {
-    if (row.status === "PENDING" && row.payment_link && checkoutAllowed(row)) {
+    if (row.status === "PENDING" && row.payment_link && !Number(row.reconciliation_required) && checkoutAllowed(row)) {
       await repository.customerFor(row.user_id);
       try {
         await provider.assertReady();
@@ -246,7 +246,7 @@ function project(row, replayed = false, includeCheckout = false) {
   }
   return { checkoutIssued, transactionId: row.id, providerOrderId: row.provider_order_id ?? null, bankReference: row.utr ?? null,
       request_id: row.request_id, gateway: row.gateway_code, status: row.status,
-    payment_url: includeCheckout && row.status === "PENDING" ? row.payment_link : null,
+    payment_url: includeCheckout && row.status === "PENDING" && !Number(row.reconciliation_required) ? row.payment_link : null,
     amount: formatPaise(row.payable_amount_paise), requestedAmount: formatPaise(row.requested_amount_paise),
     walletCredit: formatPaise(row.wallet_credit_paise), cashback: formatPaise(row.cashback_paise),
     rewardPoints: String(row.reward_points), coinsEarned: String(row.coins_earned ?? "0.000000"), currency: row.currency,

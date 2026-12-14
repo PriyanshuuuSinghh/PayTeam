@@ -26,3 +26,9 @@ test("transaction history binds the authenticated owner to all three sources and
   assert.equal(page.items[2].amount, "1.25");
   await assert.rejects(createTransactionHistory({ db })({ userId: "42", offset: -1 }));
 });
+
+test("history rejects overflowing owner IDs and pagination before querying", async () => {
+  const list = createTransactionHistory({ db: { execute() { assert.fail("Unexpected query"); } } });
+  await assert.rejects(list({ userId: "18446744073709551616" }));
+  await assert.rejects(list({ userId: "42", offset: Number.MAX_SAFE_INTEGER }));
+});

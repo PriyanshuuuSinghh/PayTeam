@@ -886,3 +886,14 @@ test("pay-in credit leaves wallet capacity to refund active payout reservations"
   await assert.rejects(f.service.getStatus({ userId: "99", requestId }, f.state().payment), { code: "PG5_NOT_FOUND" });
   assert.equal(f.network.length, 1);
 });
+
+ test("legacy order under reconciliation cannot return a checkout URL on replay", async () => {
+  const f = fixture();
+  await f.service.initiate(input);
+  f.state().payment.reconciliation_required = 1;
+  const replay = await f.service.initiate(input);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.payment_url, null);
+  assert.equal(replay.reconciliation_required, true);
+  assert.equal(f.network.length, 1);
+});

@@ -30,7 +30,8 @@ export async function readRecentPayouts(db, userId) {
 
 export function createTransactionHistory({ db = pool } = {}) {
   return async function list({ userId, offset = 0 }) {
-    if (!/^[1-9]\d{0,19}$/.test(String(userId)) || !Number.isSafeInteger(offset) || offset < 0) {
+    if (!/^[1-9]\d{0,19}$/.test(String(userId)) || BigInt(userId) > 18446744073709551615n ||
+        !Number.isSafeInteger(offset) || offset < 0 || offset > Number.MAX_SAFE_INTEGER - PAGE_SIZE) {
       throw invalid("Invalid transaction history request");
     }
     // The payout tables use independent ID sequences. Source and ID together
