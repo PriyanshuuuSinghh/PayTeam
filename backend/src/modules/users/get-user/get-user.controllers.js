@@ -1,4 +1,5 @@
 import service from "./get-user.service.js";
+import { attachDirectorySelfies } from "../../admin/kyc/adminKyc.service.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import ApiError from "../../../utils/ApiError.js";
@@ -23,7 +24,7 @@ function getActorId(req) {
 
 const getUsers = asyncHandler(async (req, res) => {
   const actorId = getActorId(req);
-  const { kyc_status, kycStatus, search, roleId, limit, page, pageSize, status, customers, from, to } = req.query || {};
+  const { kyc_status, kycStatus, search, roleId, limit, page, pageSize, status, customers, from, to, includeSelfies } = req.query || {};
 
   const result = await service.getUsers(actorId, {
     kycStatus: kyc_status || kycStatus,
@@ -38,19 +39,17 @@ const getUsers = asyncHandler(async (req, res) => {
     to,
   });
 
-  let message = "Users fetched successfully";
-
-  const resultItems = Array.isArray(result) ? result : result.items;
-  if (resultItems.length === 0) {
-    const isAdmin = req.user?.role_id === 1 || req.user?.role_slug === "AD";
-
-    message = isAdmin
-      ? "No users found"
-      : "You haven't created any users yet";
-  }
+  // getUsers has already checked active administrator access for this mode.
+  // Sign after the cache read, so temporary private URLs never enter Redis.
+  const data = customers === "directory" && includeSelfies === "1" &&
+    !Array.isArray(result) && result.pagination
+    ? await attachDirectorySelfies(result)
+    : result;
+  const items = Array.isArray(data) ? data : data.items;
+  const message = items.length ? "Users fetched successfully" : "No users found";
 
   return res.status(httpStatus.OK).json(
-    new ApiResponse(httpStatus.OK, result, message),
+    new ApiResponse(httpStatus.OK, data, message),
   );
 });
 

@@ -154,19 +154,51 @@ async function getKycReviewSummary([submitted, inReview], { start, end }) {
 }
 
 /**
- * Fetch one KYC application with applicant details.
+ * Read at most two eligible selfies from the user's latest KYC case.
+ * Two results mean the selfie is ambiguous. Storage keys stay internal.
  */
-async function findLatestKycCaseByUserId(userId) {
+async function findActiveSelfiesByUserId(userId) {
   const [rows] = await pool.execute(
-    `SELECT id AS case_id, user_id
-       FROM kyc_cases
-      WHERE user_id = ?
-      ORDER BY created_at DESC, id DESC
-      LIMIT 1`,
+    `SELECT id, case_id, asset_type, storage_provider, storage_key, mime_type, status
+       FROM media_assets
+      WHERE case_id = (
+        SELECT id FROM kyc_cases
+         WHERE user_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT 1
+      )
+        AND asset_type = 'selfie'
+        AND status IN ('uploaded', 'verified')
+        AND mime_type IN ('image/jpeg', 'image/png', 'image/webp')
+      LIMIT 2`,
     [userId],
   );
 
-  return rows[0] || null;
+  return rows;
+}
+
+// Select eligible selfies only from each requested customer's latest case.
+// Include every match so the service can reject ambiguous uploads.
+export async function findDirectorySelfies(userIds) {
+  if (!userIds.length) return [];
+  const placeholders = userIds.map(() => "?").join(", ");
+  const [rows] = await pool.execute(
+    `SELECT u.id AS user_id, m.id, m.case_id, m.asset_type,
+            m.storage_provider, m.storage_key, m.mime_type, m.status
+       FROM users u
+       JOIN roles r ON r.id = u.role_id AND r.slug = 'US'
+       JOIN media_assets m ON m.case_id = (
+         SELECT k.id FROM kyc_cases k
+          WHERE k.user_id = u.id
+          ORDER BY k.created_at DESC, k.id DESC LIMIT 1
+       )
+      WHERE u.id IN (${placeholders})
+        AND m.asset_type = 'selfie'
+        AND m.status IN ('uploaded', 'verified')
+        AND m.mime_type IN ('image/jpeg', 'image/png', 'image/webp')`,
+    userIds,
+  );
+  return rows;
 }
 
 async function findKycCaseById(caseId) {
@@ -414,7 +446,7 @@ const adminKycModel = {
   findKycApplications,
   countKycApplications,
   findKycCaseById,
-  findLatestKycCaseByUserId,
+  findActiveSelfiesByUserId,
   findKycStepsByCaseId,
   findVerificationsByCaseId,
   findBankDetailsByCaseId,
@@ -432,7 +464,7 @@ export {
   findKycApplications,
   countKycApplications,
   findKycCaseById,
-  findLatestKycCaseByUserId,
+  findActiveSelfiesByUserId,
   findKycStepsByCaseId,
   findVerificationsByCaseId,
   findBankDetailsByCaseId,

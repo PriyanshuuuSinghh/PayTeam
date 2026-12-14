@@ -97,7 +97,7 @@ export function AppRoutes() {
       <Route
         path="/login"
         element={
-          <Suspense fallback={<p role="status">Loading sign in…</p>}>
+          <Suspense fallback={<RouteSkeleton fullPage message="Loading sign in…" />}>
             <LoginPage />
           </Suspense>
         }
@@ -105,7 +105,7 @@ export function AppRoutes() {
       <Route
         path="/register"
         element={
-          <Suspense fallback={<p role="status">Loading registration…</p>}>
+          <Suspense fallback={<RouteSkeleton fullPage message="Loading registration…" />}>
             <RegisterPage />
           </Suspense>
         }
@@ -120,7 +120,7 @@ export function AppRoutes() {
       <Route
         path="/forgot-password"
         element={
-          <Suspense fallback={<p role="status">Loading password recovery…</p>}>
+          <Suspense fallback={<RouteSkeleton fullPage message="Loading password recovery…" />}>
             <ForgotPasswordPage />
           </Suspense>
         }
@@ -128,7 +128,7 @@ export function AppRoutes() {
       <Route
         path="/reset-password"
         element={
-          <Suspense fallback={<p role="status">Loading password recovery…</p>}>
+          <Suspense fallback={<RouteSkeleton fullPage message="Loading password recovery…" />}>
             <ForgotPasswordPage />
           </Suspense>
         }
@@ -161,7 +161,7 @@ export function AppRoutes() {
           <Route
             path="/user/profile"
             element={
-              <Suspense fallback={<p role="status">Loading profile…</p>}>
+              <Suspense fallback={<RouteSkeleton message="Loading profile…" />}>
                 <UserProfile />
               </Suspense>
             }
@@ -169,7 +169,7 @@ export function AppRoutes() {
           <Route
             path="/user/settings"
             element={
-              <Suspense fallback={<p role="status">Loading settings…</p>}>
+              <Suspense fallback={<RouteSkeleton message="Loading settings…" />}>
                 <UserSettings />
               </Suspense>
             }

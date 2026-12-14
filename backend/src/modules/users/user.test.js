@@ -907,3 +907,79 @@ test("get-user service: rejects invalid KYC status without querying users", asyn
     getUserModel.findChildrenByParentId = originalFindChildrenByParentId;
   }
 });
+
+test("get-user service rejects malformed pagination and filters before listing records", async (t) => {
+  const model = (await import("./get-user/get-user.model.js")).default;
+  const service = (await import("./get-user/get-user.service.js")).default;
+  t.mock.method(model, "findActorRole", async () => ({ id: 1, role_id: 1, role_slug: "AD" }));
+  const find = t.mock.method(model, "findAllUsers", async () => []);
+  const paginated = t.mock.method(model, "findAllUsersPaginated", async () => []);
+  const scoped = t.mock.method(model, "findUsersInDescendantScope", async () => []);
+
+  for (const value of [["1"], {}, true, null, "1e0", "0x1", " 1 ", "1.0", "9007199254740992"]) {
+    for (const options of [{ page: value }, { page: 1, pageSize: value }]) {
+      await assert.rejects(service.getUsers(1, options), { statusCode: 400, code: "VALIDATION_ERROR" });
+    }
+  }
+  for (const options of [
+    { page: Number.MAX_SAFE_INTEGER, pageSize: 100 },
+    { search: ["name"] }, { roleId: ["2"] }, { roleId: "0x2" },
+  ]) {
+    await assert.rejects(service.getUsers(1, options), { statusCode: 400, code: "VALIDATION_ERROR" });
+  }
+  assert.equal(find.mock.callCount(), 0);
+  assert.equal(paginated.mock.callCount(), 0);
+  assert.equal(scoped.mock.callCount(), 0);
+});
+
+test("get-user model applies status filters on unpaginated directory reads", async (t) => {
+  const pool = (await import("../../config/db.js")).default;
+  const model = (await import("./get-user/get-user.model.js")).default;
+  const execute = t.mock.method(pool, "execute", async (sql, params) => {
+    assert.match(sql, /u\.status = \?/);
+    assert.equal(params.at(-1), "inactive");
+    return [[]];
+  });
+
+  await model.findAllUsers({ status: "inactive" });
+  await model.findUsersInDescendantScope(1, 2, { status: "inactive" });
+  await model.findChildrenByParentId(5, { status: "inactive" });
+  assert.equal(execute.mock.callCount(), 3);
+});
+
+test("directory cache loads only the requested page and never duplicates a successful database read", async () => {
+  const { loadCachedPage } = await import("./get-user/usersDirectoryCache.js");
+  const stored = new Map();
+  const reads = [];
+  const result = { items: [], pagination: { totalPages: 10 } };
+  const client = {
+    get: async (key) => stored.get(key) ?? null,
+    set: async (key, value, options) => {
+      assert.equal(options.EX, 30);
+      stored.set(key, value);
+    },
+  };
+  const options = {
+    scope: { actorId: 1, roleId: 1 }, filters: {}, page: 2, pageSize: 20,
+    getClient: async () => client,
+    loadPage: async (page) => { reads.push(page); return result; },
+  };
+
+  assert.deepEqual(await loadCachedPage(options), result);
+  assert.deepEqual(await loadCachedPage(options), result);
+  assert.deepEqual(reads, [2]);
+
+  stored.clear();
+  client.set = async () => { throw new Error("Redis write failed"); };
+  assert.deepEqual(await loadCachedPage(options), result);
+  assert.deepEqual(reads, [2, 2]);
+
+  assert.deepEqual(await loadCachedPage({
+    ...options, getClient: async () => { throw new Error("Redis unavailable"); },
+  }), result);
+  assert.deepEqual(reads, [2, 2, 2]);
+
+  await assert.rejects(loadCachedPage({
+    ...options, loadPage: async () => { throw new Error("Database unavailable"); },
+  }), /Database unavailable/);
+});

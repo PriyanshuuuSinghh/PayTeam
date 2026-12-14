@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import RouteSkeleton from "../../routes/RouteSkeleton";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import { useAdminDashboard } from "../../myapp/admin/hooks/useAdminDashboard";
 import { loadAdminUserTable } from "../../myapp/admin/adminPageLoaders";
@@ -131,13 +132,7 @@ export default function AdminDashboardPage() {
 
   return (
     <>
-      <Suspense
-        fallback={
-          <p role="status" className="gw-panel">
-            Loading admin page…
-          </p>
-        }
-      >
+      <Suspense fallback={<RouteSkeleton message="Loading admin page…" />}>
         <>
           <AdminUserTable
             key={preferredSchemeId || "directory"}

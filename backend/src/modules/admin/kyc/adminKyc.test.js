@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import adminKycModel from "./adminKyc.model.js";
+import adminKycService from "./adminKyc.service.js";
+import { getKycApplicationsController } from "./adminKyc.controller.js";
 import {
   getKycApplications,
   getKycDocumentAccess,
+  getUserSelfieDocumentAccess,
   approveKycApplication,
   rejectKycApplication,
 } from "./adminKyc.service.js";
@@ -287,6 +290,48 @@ test("adminKyc.service: rejects invalid page limits", async () => {
   }
 });
 
+test("adminKyc.service: rejects malformed and unsafe query values before database reads", async (t) => {
+  const find = t.mock.method(adminKycModel, "findKycApplications", async () => []);
+  const count = t.mock.method(adminKycModel, "countKycApplications", async () => 0);
+
+  for (const field of ["page", "limit", "userId"]) {
+    for (const value of [["1"], {}, true, null, "1e0", "0x1", " 1 ", "1.0", "9007199254740992"]) {
+      await assert.rejects(getKycApplications({ [field]: value }), {
+        statusCode: 400,
+        code: "VALIDATION_ERROR",
+      });
+    }
+  }
+
+  await assert.rejects(
+    getKycApplications({ page: Number.MAX_SAFE_INTEGER, limit: 100 }),
+    { statusCode: 400, code: "VALIDATION_ERROR" },
+  );
+  assert.equal(find.mock.callCount(), 0);
+  assert.equal(count.mock.callCount(), 0);
+
+  const result = await getKycApplications({ page: "2", limit: "10", userId: "52" });
+  assert.equal(result.pagination.page, 2);
+  assert.equal(result.pagination.limit, 10);
+  assert.equal(find.mock.calls[0].arguments[0].filters.userId, 52);
+});
+
+test("adminKyc.controller: application listing disables response caching", async (t) => {
+  const result = { applications: [], pagination: { total: 0 } };
+  t.mock.method(adminKycService, "getKycApplications", async () => result);
+  const headers = {};
+  const response = {
+    set(name, value) { headers[name] = value; return this; },
+    status(code) { assert.equal(code, 200); return this; },
+    json(body) { assert.equal(body.data, result); return this; },
+  };
+
+  await getKycApplicationsController({ query: {} }, response, (error) => {
+    assert.fail(error);
+  });
+  assert.equal(headers["Cache-Control"], "no-store");
+});
+
 test("adminKyc.service: calculates pagination correctly", async () => {
   const originalFind = adminKycModel.findKycApplications;
   const originalCount = adminKycModel.countKycApplications;
@@ -434,6 +479,10 @@ test("adminKyc.service: rejects invalid case and asset IDs", async (t) => {
     [14, 1.5],
     ["", 16],
     [14, ""],
+    ["1e1", 16],
+    ["0xE", 16],
+    [14, ["16"]],
+    [true, 16],
   ];
 
   for (const [caseId, assetId] of invalidInputs) {
@@ -444,6 +493,38 @@ test("adminKyc.service: rejects invalid case and asset IDs", async (t) => {
   }
 
   assert.equal(lookupCalled, false);
+});
+
+test("adminKyc.service: selfie access uses one scoped lookup and refuses ambiguous uploads", async (t) => {
+  const asset = {
+    id: 16, case_id: 14, asset_type: "selfie", status: "uploaded",
+    mime_type: "image/jpeg", storage_provider: "cloudinary", storage_key: "test/selfie",
+  };
+  let rows = [];
+  const lookup = t.mock.method(adminKycModel, "findActiveSelfiesByUserId", async (userId) => {
+    assert.equal(userId, 52);
+    return rows;
+  });
+  const documentLookup = t.mock.method(adminKycModel, "findMediaAssetForAdmin", async () => {
+    assert.fail("Selfie access must not query the same asset again");
+  });
+  let signed = 0;
+  mockCloudinary(t, () => { signed += 1; return "https://example.test/private-selfie"; });
+
+  assert.equal(await getUserSelfieDocumentAccess("52"), null);
+  rows = [asset, { ...asset, id: 17 }];
+  assert.equal(await getUserSelfieDocumentAccess("52"), null);
+  assert.equal(signed, 0);
+
+  rows = [asset];
+  const result = await getUserSelfieDocumentAccess("52");
+  assert.equal(result.assetId, 16);
+  assert.equal(result.caseId, 14);
+  assert.equal(result.documentUrl, "https://example.test/private-selfie");
+  assert.equal(Object.hasOwn(result, "storage_key"), false);
+  assert.equal(signed, 1);
+  assert.equal(lookup.mock.callCount(), 3);
+  assert.equal(documentLookup.mock.callCount(), 0);
 });
 
 test("adminKyc.service: returns 404 when document does not belong to the case", async (t) => {

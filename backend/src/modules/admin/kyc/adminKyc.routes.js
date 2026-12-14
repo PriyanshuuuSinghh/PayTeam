@@ -13,8 +13,7 @@ const router = Router();
 // Fetch all KYC applications
 router.get(
   "/",
-  requireAuth,
-  requireAdmin,
+  requireActiveAdmin,
   adminKycController.getKycApplicationsController,
 );
 
@@ -33,24 +32,21 @@ router.get(
 // Resolve a customer's active KYC selfie through the secure document flow.
 router.get(
   "/users/:userId/selfie",
-  requireAuth,
-  requireAdmin,
+  requireActiveAdmin,
   adminKycController.getUserSelfieDocumentAccessController,
 );
 
 // Fetch details of one KYC application
 router.get(
   "/:caseId",
-  requireAuth,
-  requireAdmin,
+  requireActiveAdmin,
   adminKycController.getKycApplicationDetailsController,
 );
 
 // Generate temporary secure access to a KYC document
 router.get(
   "/:caseId/documents/:assetId",
-  requireAuth,
-  requireAdmin,
+  requireActiveAdmin,
   adminKycController.getKycDocumentAccessController,
 );
 

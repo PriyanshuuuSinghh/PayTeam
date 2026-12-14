@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import RouteSkeleton from "../../../routes/RouteSkeleton";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { getAdminUserSelfie } from "../services/adminKycApi";
 import { Search, Download, Settings, Filter, Phone, Mail, RefreshCw } from "lucide-react";
@@ -24,7 +25,7 @@ const CUSTOMER_STAT_STYLES = [
   },
 ];
 
-function CustomerSelfieAvatar({ userId, name }) {
+function CustomerSelfieAvatar({ userId, name, selfieUrl }) {
   const initials = (name || "?")
     .trim()
     .split(/\s+/)
@@ -36,10 +37,10 @@ function CustomerSelfieAvatar({ userId, name }) {
   const selfie = useReadApi({
     key: ["selfie", String(userId)],
     load: ({ signal }) => getAdminUserSelfie(userId, signal),
-    enabled: userId != null,
+    enabled: userId != null && selfieUrl === undefined,
   });
   const [imageFailed, setImageFailed] = useState(false);
-  const photoUrl = selfie.data?.documentUrl;
+  const photoUrl = selfieUrl === undefined ? selfie.data?.documentUrl : selfieUrl;
 
   useEffect(() => {
     setImageFailed(false);
@@ -57,6 +58,7 @@ function CustomerSelfieAvatar({ userId, name }) {
           alt=""
           referrerPolicy="no-referrer"
           decoding="async"
+          loading="lazy"
           className="absolute inset-0 h-full w-full object-cover"
           onError={() => setImageFailed(true)}
         />
@@ -499,10 +501,7 @@ export function AdminUserTable({
               {isLoadingUsers ? (
                 <tr>
                   <td colSpan="7" className="text-center py-12 text-slate-400">
-                    <div className="flex items-center justify-center gap-2">
-                      <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
-                      <span className="text-xs">Loading customer records…</span>
-                    </div>
+                    <RouteSkeleton compact message="Loading customer records…" />
                   </td>
                 </tr>
               ) : loadError ? (
@@ -562,7 +561,7 @@ export function AdminUserTable({
                       {/* Customer & contact */}
                       <td className="py-4 pl-13 pr-11 align-middle">
                         <div className="flex min-w-0 items-center gap-3">
-                          <CustomerSelfieAvatar userId={m.id} name={m.name} />
+                          <CustomerSelfieAvatar userId={m.id} name={m.name} selfieUrl={m.selfieUrl} />
                           <div className="min-w-0">
                             <div className="flex min-w-0 items-center gap-2">
                               <span className="truncate font-bold text-slate-900 text-sm">

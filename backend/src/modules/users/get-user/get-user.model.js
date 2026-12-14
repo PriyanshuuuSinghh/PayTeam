@@ -90,8 +90,7 @@ async function findDescendantRoles(actorId) {
   return rows;
 }
 
-// Get all users (Admin view) with optional KYC status filter.
-// Get all users (Admin view) with optional KYC status and search filters.
+// Unpaginated admin directory with optional filters.
 async function findAllUsers(options = {}) {
   let query = USER_PROJECTION;
   const conditions = [];
@@ -112,6 +111,11 @@ async function findAllUsers(options = {}) {
   if (options.roleId) {
     conditions.push(`u.role_id = ?`);
     params.push(options.roleId);
+  }
+
+  if (options.status) {
+    conditions.push("u.status = ?");
+    params.push(options.status);
   }
 
   if (options.search) {
@@ -143,6 +147,10 @@ async function findAllUsers(options = {}) {
 async function findUsersInDescendantScope(actorId, roleId, options = {}) {
   const conditions = ["u.role_id = ?", "scope.id <> ?"];
   const params = [actorId, roleId, actorId];
+  if (options.status) {
+    conditions.push("u.status = ?");
+    params.push(options.status);
+  }
   if (options.kycStatus) {
     conditions.push("k.status = ?");
     params.push(options.kycStatus);
@@ -197,19 +205,26 @@ async function findAllUsersPaginated(options = {}) {
   }
 
   const where = conditions.length ? ` WHERE ${conditions.join(" AND ")}` : "";
-  const [countRows] = await pool.execute(
-    `SELECT COUNT(DISTINCT u.id) AS total
-     FROM users u
-     JOIN roles r ON r.id = u.role_id
-     LEFT JOIN companies c ON c.id = u.company_id
-     LEFT JOIN users p ON p.id = u.parent_id
-     LEFT JOIN kyc_cases k ON k.user_id = u.id${where}`,
+  const limit = options.pageSize;
+  const offset = (options.page - 1) * limit;
+
+  // Only join KYC for the count when the filter actually needs it.
+  const countKycJoin = options.kycStatus ? " LEFT JOIN kyc_cases k ON k.user_id = u.id" : "";
+  const countQuery = pool.execute(
+    `SELECT COUNT(${options.kycStatus ? "DISTINCT u.id" : "*"}) AS total
+     FROM users u JOIN roles r ON r.id = u.role_id${countKycJoin}${where}`,
     params,
   );
-  const total = Number(countRows[0]?.total || 0);
-  let summary = null;
-  if (options.page === 1 && Number(options.roleId) === 2) {
-    const [summaryRows] = await pool.execute(
+  // Preserve every existing response field; the wallet join contributes none.
+  const projection = USER_PROJECTION.replace("LEFT JOIN user_wallets w ON w.user_id = u.id", "");
+  const pageQuery = pool.execute(
+    `${projection}${where}
+     ORDER BY u.created_at ASC, u.id ASC
+     LIMIT ? OFFSET ?`,
+    [...params, limit, offset],
+  );
+  const summaryQuery = options.page === 1 && Number(options.roleId) === 2
+    ? pool.execute(
       `SELECT
          COUNT(DISTINCT u.id) AS total,
          COUNT(DISTINCT CASE WHEN u.status = 'active' THEN u.id END) AS active,
@@ -220,22 +235,18 @@ async function findAllUsersPaginated(options = {}) {
        WHERE u.role_id = 2 AND EXISTS (
          SELECT 1 FROM roles customer_role WHERE customer_role.id = u.role_id AND customer_role.slug = 'US'
        )`,
-    );
-    summary = {
-      total: Number(summaryRows[0]?.total || 0),
-      active: Number(summaryRows[0]?.active || 0),
-      underReview: Number(summaryRows[0]?.underReview || 0),
-      verified: Number(summaryRows[0]?.verified || 0),
-    };
-  }
-  const limit = options.pageSize;
-  const offset = (options.page - 1) * limit;
-  const [rows] = await pool.execute(
-    `${USER_PROJECTION}${where}
-     ORDER BY u.created_at ASC, u.id ASC
-     LIMIT ? OFFSET ?`,
-    [...params, limit, offset],
-  );
+    ) : Promise.resolve([[]]);
+
+  const [[countRows], [rows], [summaryRows]] = await Promise.all([
+    countQuery, pageQuery, summaryQuery,
+  ]);
+  const total = Number(countRows[0]?.total || 0);
+  const summary = options.page === 1 && Number(options.roleId) === 2 ? {
+    total: Number(summaryRows[0]?.total || 0),
+    active: Number(summaryRows[0]?.active || 0),
+    underReview: Number(summaryRows[0]?.underReview || 0),
+    verified: Number(summaryRows[0]?.verified || 0),
+  } : null;
 
   return {
     items: rows.map(formatUserRow),
@@ -266,14 +277,17 @@ async function findUserById(userId) {
   return user;
 }
 
-// Get children created by a parent.
-
-// Get children created by a parent with optional KYC status and search filters.
+// List only users created by the authenticated parent.
 async function findChildrenByParentId(parentId, options = {}) {
   let query = `${USER_PROJECTION}
     WHERE u.parent_id = ?`;
 
   const params = [parentId];
+
+  if (options.status) {
+    query += " AND u.status = ?";
+    params.push(options.status);
+  }
 
   if (options.kycStatus) {
     query += ` AND k.status = ?`;
