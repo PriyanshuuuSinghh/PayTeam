@@ -6,6 +6,8 @@ import {
   invoicePath,
   invoiceIsFinal,
   invoiceCanVerify,
+  assertInvoiceResponse,
+  invoiceVerificationRetryAt,
   invoiceLines,
   invoiceNotice,
   invoiceDocument,
@@ -207,4 +209,17 @@ test("pending and failed invoices never substitute local IDs or claim wallet cre
   const failed = invoiceDocument({ ...base, status: "FAILED", providerOrderId: "PG-FAIL-1" });
   assert.equal(failed.gatewayId, "PG-FAIL-1");
   assert.equal(failed.status, "FAILED");
+});
+
+ test("invoice response belongs to the requested order and retry waits for the server deadline", () => {
+  const row = { ...base, status: "INITIATED", verificationRetryAfterSeconds: 90 };
+  assert.equal(assertInvoiceResponse(row, base.request_id), row);
+  assert.throws(() => assertInvoiceResponse(row, "different-order"), /Invalid payment status response/);
+  assert.throws(() => assertInvoiceResponse(null, base.request_id), /Invalid payment status response/);
+  assert.equal(invoiceCanVerify(null), false);
+  assert.equal(invoiceVerificationRetryAt(row, 1000), 91000);
+  for (const seconds of [undefined, 0, -1, 121, "90", NaN]) {
+    assert.equal(invoiceVerificationRetryAt({ ...row, verificationRetryAfterSeconds: seconds }, 1000), 0);
+  }
+  assert.equal(invoiceVerificationRetryAt({ ...row, status: "SUCCESS", walletCredited: true }, 1000), 0);
 });

@@ -54,7 +54,23 @@ export const invoicePath = (reference) =>
   "/user/payments/invoice?requestId=" + encodeURIComponent(reference);
 export const invoiceIsFinal = (payment) => invoiceStatus(payment) !== "PENDING";
 export const invoiceCanVerify = (payment) =>
-  !invoiceIsFinal(payment) && ["INITIATED", "PENDING"].includes(payment.status);
+  Boolean(payment) && !invoiceIsFinal(payment) && ["INITIATED", "PENDING"].includes(payment.status);
+
+// Validate the identity of both ordinary reads and verification responses.
+export function assertInvoiceResponse(payment, reference, message = "Invalid payment status response") {
+  if (!payment || payment.request_id !== reference || typeof payment.status !== "string") {
+    throw new Error(message);
+  }
+  return payment;
+}
+
+// Only honor the bounded recovery hint from a verified API response.
+export function invoiceVerificationRetryAt(payment, now = Date.now()) {
+  const seconds = payment?.verificationRetryAfterSeconds;
+  return invoiceCanVerify(payment) && Number.isInteger(seconds) && seconds > 0 && seconds <= 120
+    ? now + seconds * 1000
+    : 0;
+}
 
 export function invoiceLines(payment) {
   const status = invoiceStatus(payment);

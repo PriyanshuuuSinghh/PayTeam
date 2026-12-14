@@ -18,6 +18,8 @@ import {
   invoicePath,
   invoiceIsFinal,
   invoiceCanVerify,
+  assertInvoiceResponse,
+  invoiceVerificationRetryAt,
   gatewayName,
 } from "./payinInvoice";
 import {
@@ -266,7 +268,8 @@ function PaymentWorkspace({ owner, customer }) {
     const session = current.current;
     let timer,
       stopped = false,
-      firstRead = true;
+      firstRead = true,
+      verifyAfter = 0;
     const automaticCheckDeadline = Date.now() + 120_000;
     const active = () => !stopped && sameSession(session);
     async function load() {
@@ -286,22 +289,18 @@ function PaymentWorkspace({ owner, customer }) {
         }
         let value = await getPayment(requestId, controller.signal);
         if (!active() || lock.current) return;
-        if (!value || value.request_id !== requestId || typeof value.status !== "string")
-          throw new Error("Invalid invoice response");
+        value = assertInvoiceResponse(value, requestId, "Invalid invoice response");
         // Do one immediate provider verification on entry. Afterwards read only the
         // persisted status; the backend worker continues checking without this page.
-        if (firstRead && invoiceCanVerify(value)) {
+        if (firstRead && Date.now() >= verifyAfter && invoiceCanVerify(value)) {
           firstRead = false;
           setData(value);
           try {
-            const verified = await verifyPayment(requestId, controller.signal);
-            if (
-              !verified ||
-              verified.request_id !== requestId ||
-              typeof verified.status !== "string"
-            )
-              throw new Error("Invalid verification response");
-            value = verified;
+            value = assertInvoiceResponse(
+              await verifyPayment(requestId, controller.signal), requestId, "Invalid verification response"
+            );
+            verifyAfter = invoiceVerificationRetryAt(value);
+            firstRead = verifyAfter > 0;
           } catch (failure) {
             if (active())
               setError(
@@ -312,9 +311,8 @@ function PaymentWorkspace({ owner, customer }) {
             return;
           }
         }
-        // A deferred check has not contacted the provider. Try once when the
-        // server's recovery window has elapsed rather than losing the first check.
-        firstRead = Boolean(value.verificationRetryAfterSeconds > 0);
+        // Read-only GET responses do not reset the server's recovery deadline.
+        // Do not send verification requests repeatedly while the order is too new.
         if (!active() || lock.current) return;
         setData((previous) =>
           value.status === "INITIATED" &&
@@ -331,8 +329,12 @@ function PaymentWorkspace({ owner, customer }) {
       } catch (failure) {
         if (active()) setError(errorText(failure));
       } finally {
-        if (active() && again && Date.now() < automaticCheckDeadline)
-          timer = setTimeout(load, 15000);
+        if (active() && again && Date.now() < automaticCheckDeadline) {
+          const delay = firstRead && verifyAfter > Date.now()
+            ? Math.min(15000, verifyAfter - Date.now())
+            : 15000;
+          timer = setTimeout(load, Math.max(1, delay));
+        }
       }
     }
     void load();
@@ -533,9 +535,7 @@ function PaymentWorkspace({ owner, customer }) {
       const value = invoiceCanVerify(data)
         ? await verifyPayment(requestId)
         : await getPayment(requestId);
-      if (!value || value.request_id !== requestId || typeof value.status !== "string") {
-        throw new Error("Invalid payment status response");
-      }
+      assertInvoiceResponse(value, requestId);
       if (!sameSession(session)) return;
       setData(value);
       if (invoiceIsFinal(value) && readAttempt(key, requestId)?.requestId === requestId)

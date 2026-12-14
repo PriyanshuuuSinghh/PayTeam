@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createPg1CallbackThrottle } from "./pg1.callback.routes.js";
 import { parsePg1Callback, callbackOperator, recordPg1Callback, verifiedPg1StatusOperator } from "./pg1.callback.js";
 const body={status:"SUCCESS",requestId:"synthetic-request",orderId:"synthetic-order",amount:"1001.00",
   charges:"3.00",settlement_amount:"998.00",utr:"synthetic-utr",payment_mode:"CARD",network:"VISA",subtype:"consumer",
@@ -43,4 +44,23 @@ test("unsigned callback cannot authorize a method; only trusted status details c
   assert.equal(verifiedPg1StatusOperator({...full,methodDetails:{...full.methodDetails,subtype:null}},snapshot),null);
   assert.equal(verifiedPg1StatusOperator({...full,settlementAmount:"997.00"},snapshot),null);
   assert.equal(verifiedPg1StatusOperator({...evidence,paymentMode:"UPI"},snapshot),"UPI");
+});
+
+ test("callback receipt limiter bounds shared work and fails closed", async () => {
+  let count = 599;
+  const throttle = createPg1CallbackThrottle({
+    getPrefix: () => "payteam:test",
+    getClient: async () => ({ async eval(script, options) {
+      assert.match(script, /INCR/);
+      assert.match(script, /EXPIRE/);
+      assert.deepEqual(options, { keys: ["payteam:test:payin:pg1:callback:receipts"], arguments: ["60"] });
+      return ++count;
+    } }),
+  });
+  await throttle();
+  await assert.rejects(throttle(), { statusCode: 429, code: "PG1_CALLBACK_RATE_LIMITED" });
+  const offline = createPg1CallbackThrottle({ getClient: async () => { throw Error("private storage failure"); } });
+  await assert.rejects(offline(), { statusCode: 503, code: "PG1_CALLBACK_UNAVAILABLE" });
+  const invalid = createPg1CallbackThrottle({ getPrefix: () => "payteam:test", getClient: async () => ({ eval: async () => null }) });
+  await assert.rejects(invalid(), { statusCode: 503 });
 });
