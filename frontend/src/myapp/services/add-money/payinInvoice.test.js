@@ -8,6 +8,7 @@ import {
   invoiceCanVerify,
   assertInvoiceResponse,
   invoiceVerificationRetryAt,
+  invoiceReadDelay,
   invoiceLines,
   invoiceNotice,
   invoiceDocument,
@@ -222,4 +223,12 @@ test("pending and failed invoices never substitute local IDs or claim wallet cre
     assert.equal(invoiceVerificationRetryAt({ ...row, verificationRetryAfterSeconds: seconds }, 1000), 0);
   }
   assert.equal(invoiceVerificationRetryAt({ ...row, status: "SUCCESS", walletCredited: true }, 1000), 0);
+});
+
+test("invoice reads are bounded and respect a deferred verification deadline", () => {
+  assert.equal(invoiceReadDelay(120000, 0, 0), 30000);
+  assert.equal(invoiceReadDelay(120000, 12000, 0), 12000);
+  assert.equal(invoiceReadDelay(120000, 0, 100000), null);
+  assert.equal(invoiceReadDelay(120000, 0, 120000), null);
+  assert.equal(invoiceReadDelay(120000, 120000, 110000), 10000);
 });

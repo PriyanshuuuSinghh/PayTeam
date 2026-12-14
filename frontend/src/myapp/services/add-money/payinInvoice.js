@@ -72,6 +72,14 @@ export function invoiceVerificationRetryAt(payment, now = Date.now()) {
     : 0;
 }
 
+// Match the worker's nominal 30-second sweep rather than reading twice as often.
+export function invoiceReadDelay(deadline, verifyAfter = 0, now = Date.now()) {
+  const remaining = deadline - now;
+  if (remaining <= 0) return null;
+  const delay = verifyAfter > now ? Math.min(30000, verifyAfter - now) : 30000;
+  return delay <= remaining ? delay : null;
+}
+
 export function invoiceLines(payment) {
   const status = invoiceStatus(payment);
   const settlement = invoiceSettlement(payment);

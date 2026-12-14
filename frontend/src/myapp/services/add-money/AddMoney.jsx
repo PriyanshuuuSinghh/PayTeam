@@ -459,8 +459,8 @@ function PaymentWorkspace({ owner, customer }) {
       assertInvoiceResponse(value, requestId);
       if (!sameSession(session)) return;
       setData(value);
-      if (invoiceIsFinal(value) && readAttempt(key, requestId)?.requestId === requestId)
-        remember(null);
+      const saved = invoiceIsFinal(value) ? readAttempt(key, requestId) : null;
+      if (saved?.requestId === requestId) remember(null, saved);
     });
   function startSeparatePayment() {
     if (lock.current) return;

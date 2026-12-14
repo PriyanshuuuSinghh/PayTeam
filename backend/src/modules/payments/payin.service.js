@@ -74,7 +74,11 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
         const modes = await selected.repository.listOffers(userId);
         if (modes.length) {
           const live = modes;
-          const standard = live.every(mode => mode.methods.length === 5) ? live : await selected.repository.listPublishedStandardRates(userId);
+          // A non-uniform mode with fewer/more than five methods can never
+          // produce the complete standard display. Avoid the extra SQL read.
+          const complete = live.every(mode => mode.methods.length === 5);
+          const displayPossible = live.every(mode => mode.methods.length === 5 || mode.uniformPricing === true);
+          const standard = complete ? live : displayPossible ? await selected.repository.listPublishedStandardRates(userId) : [];
           const applicable = applicableStandardRates(standard, live);
           return {
             gatewayCode: code, name: selected.gateway.displayName ?? selected.gateway.service,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getPaymentOverview, getPayment, verifyPayment } from "./payinApi.js";
-import { invoiceCanVerify, invoiceIsFinal, invoiceStatus, assertInvoiceResponse, invoiceVerificationRetryAt } from "./payinInvoice.js";
+import { invoiceCanVerify, invoiceIsFinal, invoiceStatus, assertInvoiceResponse, invoiceVerificationRetryAt, invoiceReadDelay } from "./payinInvoice.js";
 import { readAttempt } from "./paymentAttempts.js";
 import { paymentErrorMessage as errorText } from "./paymentErrors.js";
 
@@ -16,7 +16,7 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
     setData(null);
     setOverview(null);
     setError("");
-    if (!owner || (requestId && !invoiceRoute) || (invoiceRoute && !requestId)) return;
+    if (!owner || (!history && !requestId) || (requestId && !invoiceRoute) || (invoiceRoute && !requestId)) return;
     const controller = new AbortController();
     const session = current.current;
     let timer,
@@ -84,17 +84,15 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
             : value,
         );
         setError("");
-        if (invoiceIsFinal(value) && readAttempt(key, requestId)?.requestId === requestId)
-          remember(null);
+        const saved = invoiceIsFinal(value) ? readAttempt(key, requestId) : null;
+        if (saved?.requestId === requestId) remember(null, saved);
         again = invoiceCanVerify(value) || invoiceStatus(value) === "PENDING";
       } catch (failure) {
         if (canPublish()) setError(errorText(failure));
       } finally {
-        if (active() && again && Date.now() < automaticCheckDeadline) {
-          const delay = firstRead && verifyAfter > Date.now()
-            ? Math.min(15000, verifyAfter - Date.now())
-            : 15000;
-          timer = setTimeout(load, Math.max(1, delay));
+        if (active() && again) {
+          const delay = invoiceReadDelay(automaticCheckDeadline, firstRead ? verifyAfter : 0);
+          if (delay !== null) timer = setTimeout(load, delay);
         }
       }
     }
