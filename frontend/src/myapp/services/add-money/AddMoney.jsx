@@ -146,7 +146,7 @@ function PaymentWorkspace({ owner, customer }) {
     current.current.token === session.token &&
     getSessionTag() === session.token &&
     current.current.requestId === session.requestId;
-  function remember(next, target = readAttempt(key, requestId)) {
+  function remember(next, target = null) {
     rememberAttempt(key, next, target);
     setAttempt(readAttempt(key, requestId));
   }

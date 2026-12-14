@@ -271,6 +271,7 @@ test("only verified success posts shared scheme wallet credit and coins once", a
   const f = fixture(); await f.service.initiate(input);
   const [a, b] = await Promise.all([f.service.refresh({ userId, requestId }), f.service.refresh({ userId, requestId })]);
   assert.equal(a.status, "SUCCESS"); assert.equal(b.status, "SUCCESS"); assert.equal(f.state().balance, "102.00");
+  assert.equal(f.network.length, 2, "one checkout and one shared status request");
   assert.equal(f.network.filter(call => call.url.endsWith("check-status")).length, 1);
   assert.deepEqual(f.state().ledger.map(x => x.slice(1, 5)), [["CREDIT", "92.00", "10.00", "102.00"]]);
   assert.equal(f.state().ledger[0][6], createHash("sha256").update(`${requestId}:add-money`).digest("hex"));
