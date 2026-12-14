@@ -121,15 +121,23 @@ function createReportsReader({ db, gatewayCodes }, admin) {
     if (f.trend) {
       const [daily] = await db.execute(`${filteredRows}
         SELECT DATE_FORMAT(DATE_ADD(createdAt, INTERVAL 330 MINUTE), '%Y-%m-%d') AS date,
-          COUNT(*) AS successful
-        FROM filtered WHERE status='SUCCESS'
+          COUNT(*) AS total,
+          COALESCE(SUM(status='SUCCESS'),0) AS successful,
+          COALESCE(SUM(status='PENDING'),0) AS pending,
+          COALESCE(SUM(status='FAILED'),0) AS failed
+        FROM filtered
         GROUP BY date ORDER BY date`, args);
-      const counts = new Map(daily.map(row => [row.date, count(row.successful)]));
+      const counts = new Map(daily.map(row => [row.date, {
+        total: count(row.total), successful: count(row.successful),
+        pending: count(row.pending), failed: count(row.failed),
+      }]));
       const points = [];
       const end = day(query.to);
       for (let time = day(query.from); time <= end; time += DAY) {
         const date = new Date(time).toISOString().slice(0, 10);
-        points.push({ date, successful: counts.get(date) ?? 0 });
+        points.push({ date, ...(counts.get(date) ?? {
+          total: 0, successful: 0, pending: 0, failed: 0,
+        }) });
       }
       return { available: true, coverage, daily: points };
     }

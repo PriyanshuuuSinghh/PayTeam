@@ -70,14 +70,19 @@ test("admin reports use customer-role scope, without altering customer report au
   await assert.rejects(reader({ report: "all", query: { ...query, userId: "42" } }), { statusCode: 400 });
 });
 
-test("admin trend uses successful records and fills empty IST days", async () => {
+test("admin trend counts all statuses and fills empty IST days", async () => {
   const reader = createAdminReportsReader({ gatewayCodes, db: { async execute(sql) {
     assert.ok(sql.includes("DATE_ADD(createdAt, INTERVAL 330 MINUTE)"));
-    assert.ok(sql.includes("WHERE status='SUCCESS'"));
-    return [[{ date: "2026-12-02", successful: "3" }]];
+    assert.ok(sql.includes("SUM(status='SUCCESS')"));
+    assert.ok(sql.includes("SUM(status='PENDING')"));
+    assert.ok(sql.includes("SUM(status='FAILED')"));
+    assert.ok(!sql.includes("FROM filtered WHERE status='SUCCESS'"));
+    return [[{ date: "2026-12-02", total: "6", successful: "3", pending: "2", failed: "1" }]];
   } } });
   const data = await reader({ report: "pg", query: { from: "2026-12-01", to: "2026-12-03", trend: "1" } });
   assert.deepEqual(data.daily, [
-    { date: "2026-12-01", successful: 0 }, { date: "2026-12-02", successful: 3 }, { date: "2026-12-03", successful: 0 },
+    { date: "2026-12-01", total: 0, successful: 0, pending: 0, failed: 0 },
+    { date: "2026-12-02", total: 6, successful: 3, pending: 2, failed: 1 },
+    { date: "2026-12-03", total: 0, successful: 0, pending: 0, failed: 0 },
   ]);
 });

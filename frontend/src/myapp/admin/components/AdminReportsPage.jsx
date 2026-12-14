@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import api from "../../../api/axios";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { useAuth } from "../../auth/useAuth.js";
@@ -29,7 +29,7 @@ const reportTypes = [
   { label: "Offline Credit Card Report", key: "offline" },
 ];
 const metrics = [
-  { label: "Total Transactions", icon: Wallet },
+  { label: "Total Transactions", icon: Wallet, tone: "hero" },
   { label: "Successful", icon: Check, tone: "success" },
   { label: "Pending", icon: Clock3, tone: "warning" },
   { label: "Failed", icon: X, tone: "danger" },
@@ -45,7 +45,10 @@ async function readReport(report, params, signal) {
   if (!data || typeof data.available !== "boolean") throw new Error("Invalid report response");
   if (data.available && params.trend === "1") {
     if (!Array.isArray(data.daily) || !data.daily.every(point =>
-      typeof point.date === "string" && Number.isSafeInteger(point.successful) && point.successful >= 0
+      typeof point.date === "string" &&
+      ["total", "successful", "pending", "failed"].every(key =>
+        Number.isSafeInteger(point[key]) && point[key] >= 0
+      ) && point.total === point.successful + point.pending + point.failed
     )) throw new Error("Invalid trend response");
   } else if (!Array.isArray(data.rows) || (data.available &&
     !["total", "successful", "pending", "failed"].every(key =>
@@ -94,6 +97,79 @@ function Metric({ label, icon: Icon, tone, value, loading }) {
   );
 }
 
+const trendSeries = [
+  { key: "total", label: "Total Transactions", color: "#2576ee" },
+  { key: "successful", label: "Successful", color: "#0b9d83" },
+  { key: "pending", label: "Pending", color: "#d99413" },
+  { key: "failed", label: "Failed", color: "#e34d69" },
+];
+
+function FrostedTrendChart({ points }) {
+  const id = useId();
+  const [selected, setSelected] = useState(null);
+  const width = 1000, left = 60, right = 970, top = 16, bottom = 202;
+  const step = Math.max(1, Math.ceil(Math.max(...points.map(p => p.total), 1) / 4));
+  const max = step * 4;
+  const x = i => points.length === 1 ? (left + right) / 2 : left + (right - left) * i / (points.length - 1);
+  const y = value => bottom - (bottom - top) * value / max;
+  const path = key => points.map((p, i) => (i ? "L" : "M") + x(i) + " " + y(p[key])).join(" ");
+  const active = selected == null ? null : points[selected];
+  const label = date => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(date + "T00:00:00Z"));
+  return (
+    <div className="pt-frosted-chart">
+      {points.every(p => p.total === 0) && <p className="pt-trend-zero">No transactions in this period.</p>}
+      <div className="pt-trend-canvas">
+        <svg viewBox={`0 0 ${width} 232`} role="img" aria-label="Daily transaction counts by status">
+          <defs>
+            {trendSeries.slice(0, 2).map(series => (
+              <linearGradient key={series.key} id={id + series.key} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={series.color} stopOpacity=".28" />
+                <stop offset="100%" stopColor={series.color} stopOpacity=".02" />
+              </linearGradient>
+            ))}
+          </defs>
+          {Array.from({ length: 5 }, (_, i) => (
+            <g key={i}>
+              <line x1={left} x2={right} y1={y(i * step)} y2={y(i * step)} className="pt-trend-gridline" />
+              <text x={left - 10} y={y(i * step) + 4} textAnchor="end">{formatCount(i * step)}</text>
+            </g>
+          ))}
+          {points.length > 1 && trendSeries.slice(0, 2).map(series => (
+            <path key={series.key} d={path(series.key) + ` L${x(points.length - 1)} ${bottom} L${x(0)} ${bottom} Z`} fill={`url(#${id + series.key})`} />
+          ))}
+          {active && <line x1={x(selected)} x2={x(selected)} y1={top} y2={bottom} className="pt-trend-guide" />}
+          {trendSeries.map(series => (
+            <g key={series.key}>
+              <path d={path(series.key)} fill="none" stroke={series.color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              {points.map((p, i) => <circle key={p.date} cx={x(i)} cy={y(p[series.key])} r={selected === i ? 5 : 3} fill="var(--payteam-surface)" stroke={series.color} strokeWidth="2" />)}
+            </g>
+          ))}
+          {points.map((p, i) => (i === 0 || i === points.length - 1 || i % Math.ceil(points.length / 8) === 0) && (
+            <text key={p.date} x={x(i)} y={bottom + 20} textAnchor="middle">{label(p.date)}</text>
+          ))}
+        </svg>
+        <div className="pt-trend-targets" onMouseLeave={() => setSelected(null)}>
+          {points.map((p, i) => (
+            <button key={p.date} type="button" style={{ left: x(i) / width * 100 + "%" }}
+              aria-label={label(p.date) + ": " + trendSeries.map(s => s.label + " " + p[s.key]).join(", ")}
+              onMouseEnter={() => setSelected(i)} onFocus={() => setSelected(i)}
+              onBlur={() => setSelected(null)} onClick={() => setSelected(i)} />
+          ))}
+        </div>
+        {active && (
+          <div className="pt-trend-tooltip" style={{ left: Math.min(76, Math.max(2, x(selected) / width * 100 - 10)) + "%" }} role="status">
+            <strong>{label(active.date)}</strong>
+            {trendSeries.map(s => <span key={s.key}><i style={{ background: s.color }} />{s.label}<b>{formatCount(active[s.key])}</b></span>)}
+          </div>
+        )}
+      </div>
+      <div className="pt-trend-legend">
+        {trendSeries.map(s => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}
+      </div>
+    </div>
+  );
+}
+
 function TransactionTrend({ report, sessionKey, enabled }) {
   const [range, setRange] = useState(chartRanges[0]);
   const dates = trendDates(range);
@@ -103,13 +179,12 @@ function TransactionTrend({ report, sessionKey, enabled }) {
     enabled,
   });
   const points = query.failed ? [] : query.data?.daily ?? [];
-  const max = Math.max(1, ...points.map(point => point.successful));
   return (
     <section className="pt-panel pt-trend" aria-label="Transaction trend">
       <header className="pt-panel-heading">
         <div>
           <h2>Transaction Trend</h2>
-          <p>Successful transaction count · {range} (IST)</p>
+          <p>Transaction counts by current status · {range} (IST)</p>
         </div>
         <select
           aria-label="Transaction trend period"
@@ -122,17 +197,7 @@ function TransactionTrend({ report, sessionKey, enabled }) {
         </select>
       </header>
       {points.length ? (
-        <div className="pt-trend-bars" role="img" aria-label="Daily successful transaction counts">
-          {points.map(point => (
-            <div key={point.date} className="pt-trend-day" title={point.date + ": " + point.successful + " successful"}>
-              <span>{point.successful}</span>
-              <div className="pt-trend-track">
-                <div style={{ height: (100 * point.successful / max) + "%" }} />
-              </div>
-              <small>{point.date.slice(5)}</small>
-            </div>
-          ))}
-        </div>
+        <FrostedTrendChart key={report + range} points={points} />
       ) : (
         <div className="pt-chart-empty">
           <BarChart3 size={26} aria-hidden="true" />
