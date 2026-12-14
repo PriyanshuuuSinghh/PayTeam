@@ -5,7 +5,6 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router-do
 import { useAuth } from "../../auth/useAuth.js";
 import {
   getPaymentGateways,
-  previewPayment,
   initiatePayment,
   getPayment,
   verifyPayment,
@@ -30,6 +29,7 @@ import { GatewaySkeletonCards, GatewayRates } from "./GatewayCards.jsx";
 import { ReviewAmounts, PaymentInvoice, downloadReceipt } from "./PaymentInvoice.jsx";
 import { readAttempts, readAttempt, rememberAttempt } from "./paymentAttempts.js";
 import { usePaymentDetails } from "./usePaymentDetails.js";
+import { usePaymentPreview } from "./usePaymentPreview.js";
 import "./addMoney.css";
 
 const route = "/user/payments/add-money";
@@ -161,10 +161,9 @@ function PaymentWorkspace({ owner, customer }) {
     const session = current.current;
     const active = () => !controller.signal.aborted && sameSession(session);
     let inFlight = false;
-    let completedAt = 0;
     setGateways(null);
-    async function load(force = false) {
-      if (!active() || inFlight || lock.current || (!force && Date.now() - completedAt < 500))
+    async function load() {
+      if (!active() || inFlight || lock.current)
         return;
       inFlight = true;
       ratesBusy.current = true;
@@ -215,15 +214,14 @@ function PaymentWorkspace({ owner, customer }) {
         }
       } finally {
         inFlight = false;
-        completedAt = Date.now();
         if (active()) {
           ratesBusy.current = false;
           setRatesRefreshing(false);
         }
       }
     }
-    refreshRates.current = () => load(true);
-    void load(true);
+    refreshRates.current = load;
+    void load();
     return () => {
       controller.abort();
       refreshRates.current = null;
@@ -562,72 +560,11 @@ function PaymentWorkspace({ owner, customer }) {
         : previewFailed
           ? previewState.message
           : "Calculating the latest charges…";
-  // Only the current selection may publish a server quote. Never create a
-  // payment automatically. Debounce typing and respect the preview cooldown.
-  useEffect(() => {
-    if (!previewEligible || quoteReady || locked || !sessionTag) return;
-    const controller = new AbortController();
-    const session = current.current;
-    const selection = previewSelectionKey;
-    const active = () => {
-      const latest = latestRates.current;
-      const mode = latest.gateways
-        ?.find((item) => item.gatewayCode === latest.gatewayCode && item.available !== false)
-        ?.modes.find((item) => item.settlementType === latest.settlementType);
-      return (
-        !controller.signal.aborted &&
-        sameSession(session) &&
-        !lock.current &&
-        !ratesBusy.current &&
-        selection ===
-          JSON.stringify([latest.gatewayCode, latest.settlementType, latest.amount, mode ?? null])
-      );
-    };
-    setPreviewState({ key: selection, status: "pending", message: "" });
-    let retryTimer;
-    async function fetchQuote(retried = false) {
-      if (!active()) return;
-      try {
-        const value = await previewPayment(amount, settlementType, controller.signal, gatewayCode);
-        if (!active()) return;
-        if (
-          value?.gatewayCode !== gatewayCode ||
-          value?.settlementType !== settlementType ||
-          typeof value.amount !== "string" ||
-          !withinAmountLimits(value.amount, selectedMode) ||
-          Number(value.amount) !== Number(amount) ||
-          typeof value.pricingFingerprint !== "string" ||
-          !/^[a-f0-9]{64}$/.test(value.pricingFingerprint) ||
-          !Array.isArray(value.methods) ||
-          !value.methods.length
-        ) {
-          throw new Error("Invalid pricing preview");
-        }
-        setQuote(value);
-        setRatesNotice("");
-        setPreviewState({ key: selection, status: "ready", message: "", sessionTag });
-      } catch (failure) {
-        if (!active()) return;
-        // A superseded preview may already have consumed the one-second Redis cooldown.
-        if (!retried && failure?.response?.status === 429) {
-          retryTimer = setTimeout(() => {
-            void fetchQuote(true);
-          }, 1050);
-          return;
-        }
-        setQuote(null);
-        setPreviewState({ key: selection, status: "error", message: errorText(failure) });
-      }
-    }
-    const timer = setTimeout(() => {
-      void fetchQuote();
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-      clearTimeout(retryTimer);
-      controller.abort();
-    };
-  }, [previewEligible, quoteReady, locked, sessionTag, previewSelectionKey, previewRetry, key]);
+  usePaymentPreview({
+    previewEligible, quoteReady, locked, sessionTag, previewSelectionKey, previewRetry, key,
+    current, latestRates, sameSession, lock, ratesBusy, amount, settlementType, gatewayCode,
+    selectedMode, setPreviewState, setQuote, setRatesNotice,
+  });
   useEffect(() => {
     if (!showTopup) {
       previousStep.current = null;
