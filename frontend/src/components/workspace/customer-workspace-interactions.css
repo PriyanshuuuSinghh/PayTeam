@@ -122,42 +122,59 @@
   }
 }
 
-/* Names exist only during a customer sidebar toggle. Header, account menu,
-   mobile drawer and admin workspace remain outside these snapshot transitions. */
+/* Resolve the final grid layout once, then animate captured regions without
+   repeatedly laying out live tables, charts or glass panels. */
 @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
-  :root:has(.gw:not(.gw-admin-shell) > .gw-frame[data-ptg-sidebar-transition]) {
+  :root:has(.gw-frame[data-ptg-sidebar-transition], .gw-admin-shell[data-ptg-sidebar-transition]) {
     view-transition-name: none;
   }
-  .gw:not(.gw-admin-shell) > .gw-frame[data-ptg-sidebar-transition] > .gw-sidebar {
-    view-transition-name: ptg-customer-sidebar;
+  :is(.gw-frame, .gw-admin-shell)[data-ptg-sidebar-transition] > .gw-sidebar {
+    view-transition-name: ptg-workspace-sidebar;
   }
-  .gw:not(.gw-admin-shell) > .gw-frame[data-ptg-sidebar-transition] > .gw-main {
-    view-transition-name: ptg-customer-content;
+  :is(.gw-frame, .gw-admin-shell)[data-ptg-sidebar-transition] > .gw-main {
+    view-transition-name: ptg-workspace-content;
   }
-  ::view-transition-group(ptg-customer-sidebar),
-  ::view-transition-group(ptg-customer-content) {
-    animation-duration: 275ms;
-    animation-timing-function: cubic-bezier(0.2, 0.75, 0.25, 1);
+  :is(.gw-frame, .gw-admin-shell)[data-ptg-sidebar-transition]
+    > :is(.gw-admin-tools, .gw-customer-tools) > .gw-search {
+    view-transition-name: ptg-workspace-search;
+  }
+  /* Capture the fully rendered new sidebar rather than a partially faded label. */
+  .gw-admin-shell[data-ptg-sidebar-transition] > .gw-sidebar
+    :is(.gw-nav-label, .gw-admin-nav-heading, .gw-brand > span:last-child, .gw-admin-collapse svg, .gw-active-pill) {
+    animation: none;
+  }
+  ::view-transition-group(ptg-workspace-sidebar),
+  ::view-transition-group(ptg-workspace-content),
+  ::view-transition-group(ptg-workspace-search) {
+    animation-duration: 440ms;
+    animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1);
     overflow: clip;
   }
-  ::view-transition-image-pair(ptg-customer-sidebar),
-  ::view-transition-image-pair(ptg-customer-content) {
+  ::view-transition-group(ptg-workspace-search) {
+    z-index: 2;
+  }
+  ::view-transition-image-pair(ptg-workspace-sidebar),
+  ::view-transition-image-pair(ptg-workspace-content),
+  ::view-transition-image-pair(ptg-workspace-search) {
     isolation: isolate;
     overflow: clip;
   }
-  ::view-transition-old(ptg-customer-sidebar),
-  ::view-transition-new(ptg-customer-sidebar),
-  ::view-transition-old(ptg-customer-content),
-  ::view-transition-new(ptg-customer-content) {
-    /* Reveal/crop the captured surface instead of stretching text and icons. */
+  ::view-transition-old(ptg-workspace-sidebar),
+  ::view-transition-new(ptg-workspace-sidebar),
+  ::view-transition-old(ptg-workspace-content),
+  ::view-transition-new(ptg-workspace-content),
+  ::view-transition-old(ptg-workspace-search),
+  ::view-transition-new(ptg-workspace-search) {
+    /* Keep text at its natural scale as the region grows or shrinks. */
     width: 100%;
     height: 100%;
     object-fit: none;
     object-position: left top;
-    animation-duration: 225ms;
-    animation-timing-function: ease-out;
+    animation-duration: 440ms;
+    animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1);
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .gw:not(.gw-admin-shell) > :is(.gw-frame, .gw-frame.gw-compact),
   .ptg-account-menu[data-slot="dropdown-menu-content"] {

@@ -24,10 +24,9 @@ export default function WorkspaceSidebar({ admin, collapsed, setCollapsed, logou
 
   function toggleSidebar(event) {
     const toggle = () => setCollapsed((value) => !value);
-    const frame = event.currentTarget.closest(".gw-frame");
+    const frame = event.currentTarget.closest(admin ? ".gw-admin-shell" : ".gw-frame");
 
     if (
-      admin ||
       !frame ||
       reduced ||
       !document.startViewTransition ||
@@ -38,7 +37,7 @@ export default function WorkspaceSidebar({ admin, collapsed, setCollapsed, logou
       return;
     }
 
-    // Animate only the two affected regions, never the whole viewport.
+    // Capture the sidebar, content and moving toolbar controls, not the whole viewport.
     if (frame.hasAttribute("data-ptg-sidebar-transition")) return;
     frame.setAttribute("data-ptg-sidebar-transition", "");
     const cleanup = () => frame.removeAttribute("data-ptg-sidebar-transition");
