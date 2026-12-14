@@ -12,15 +12,18 @@ const unavailable = () => new ApiError(503, "Payment service is temporarily unav
 const uncertain = () => new ApiError(503, "Payment outcome is not confirmed. Do not create a replacement order; check the existing transaction", [], "PG5_RECONCILIATION_REQUIRED");
 const noPayment = () => new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
 
-function createPayinLifecycle({ repository, calculator = repository, provider, requestId = randomUUID, env = process.env, gatewayCode = "SILVER_PG_5" }) {
+function createPayinLifecycle({ repository, calculator = repository, provider, requestId = randomUUID, env = process.env, gatewayCode = "SILVER_PG_5", inFlightVerification = new Map() }) {
   const gateway = getPayinGateway(gatewayCode);
   if (!gateway) throw unavailable();
   const GATEWAY = gateway.code;
   const policyEnv = payinPolicyEnv(GATEWAY, env);
-  async function get(userId, reference) {
+  async function get(userId, reference, ownedRow) {
     validateOwner(userId);
     if (typeof reference !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)) throw new ApiError(400, "Invalid payment reference");
-    const row = await repository.findOwned(userId, reference);
+    // Only the server-side dispatcher can supply a previously selected row.
+    // Verify its identity before using it; money writes still reread under lock.
+    if (ownedRow !== undefined && (ownedRow?.user_id !== userId || ownedRow.request_id !== reference || ownedRow.gateway_code !== GATEWAY)) throw noPayment();
+    const row = ownedRow ?? await repository.findOwned(userId, reference);
     if (!row) throw noPayment();
     return row;
   }
@@ -137,7 +140,7 @@ function createPayinLifecycle({ repository, calculator = repository, provider, r
       const code = typeof error?.code === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.code) ? error.code : "PG5_UNCLASSIFIED_ERROR";
       console.error("[PayTeam pay-in initiation]", { gatewayCode: GATEWAY,
         requestId: creation.payment.request_id, stage, code,
-        ...(["SilverPg5Error", "NixaPayinError", "SilverPg2Error", "SilverPg1Error"].includes(error?.name) ? error.details : {}),
+        ...safeProviderDiagnostic(error?.details),
       });
       // Order was committed before the network call. Never automatically re-send
       // an ambiguous initiation; an order may already exist at NixaSoft.
@@ -150,11 +153,25 @@ function createPayinLifecycle({ repository, calculator = repository, provider, r
       throw failure;
     }
   }
-  async function getStatus({ userId, requestId }) {
-    return view(await get(userId, requestId));
+  async function getStatus({ userId, requestId }, ownedRow) {
+    return view(await get(userId, requestId, ownedRow));
   }
-  async function refresh({ userId, requestId }) {
-    const row = await get(userId, requestId);
+  async function refresh({ userId, requestId }, ownedRow) {
+    const row = await get(userId, requestId, ownedRow);
+    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status)) return view(row);
+    const key = JSON.stringify([GATEWAY, userId, requestId]);
+    const existing = inFlightVerification.get(key);
+    if (existing) return existing;
+    const pending = verifyPayment(userId, row);
+    inFlightVerification.set(key, pending);
+    try {
+      return await pending;
+    } finally {
+      if (inFlightVerification.get(key) === pending) inFlightVerification.delete(key);
+    }
+  }
+  async function verifyPayment(userId, row) {
+    const requestId = row.request_id;
     if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status)) return view(row);
     if (provider.canVerify?.() === false) return view(row);
     const recovering = row.status === "INITIATED" && !row.provider_order_id;

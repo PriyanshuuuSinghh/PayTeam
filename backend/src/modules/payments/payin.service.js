@@ -6,14 +6,18 @@ import { createPayinLifecycle, projectPayment } from "./shared/payinLifecycle.se
 import { createCustomerActivityReader } from "./shared/customerActivity.js";
 import { createPayinSettlementWorker } from "./shared/settlementWorker.js";
 
-// The existing PG5 factory is a gateway-scoped shared lifecycle, not a second engine.
+// API and worker contexts in this process share only in-flight verification promises.
+const verificationByDatabase = new WeakMap();
+
 function createPayinContexts(db, { env = process.env } = {}) {
   env = withPayinMinimum(env);
+  if (!verificationByDatabase.has(db)) verificationByDatabase.set(db, new Map());
+  const inFlightVerification = verificationByDatabase.get(db);
   return new Map(gatewayCodes.map(code => {
     const gateway = getPayinGateway(code);
     const repository = createPayinRepository(db, { env, gatewayCode: code, overviewAcrossGateways: code === "SILVER_PG_5" });
     const provider = gateway.provider({ env });
-    const service = createPayinLifecycle({ repository, provider, env, gatewayCode: code });
+    const service = createPayinLifecycle({ repository, provider, env, gatewayCode: code, inFlightVerification });
     return [code, { repository, service, gateway, provider }];
   }));
 }
@@ -50,20 +54,21 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
   async function ownedContext(userId, requestId) {
     validateOwner(userId);
     if (typeof requestId !== "string" || !/^[A-Za-z0-9._:-]{8,64}$/.test(requestId)) throw new ApiError(400, "Invalid payment reference");
-    const [[row]] = await db.execute("SELECT gateway_code FROM payment_transactions WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND request_id=? LIMIT 1", [userId, requestId]);
+    const [[row]] = await db.execute(`SELECT ${paymentProjectionFields} FROM payment_transactions
+      WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND request_id=? LIMIT 1`, [userId, requestId]);
     const selected = row && contexts.get(row.gateway_code);
     if (!selected) throw notFound();
-    return selected;
+    return { selected, row };
   }
   const readActivity = createCustomerActivityReader({ db, gatewayCodes, paymentFields: paymentProjectionFields, projectPayment, authorize: userId => context().repository.customerFor(userId) });
   return Object.freeze({
     activity: readActivity,
     async listGateways({ userId }) {
       validateOwner(userId);
-      // Explicitly enforce customer eligibility even if all gateways are disabled.
-      await context().repository.customerFor(userId);
-      // PayTeam bounded offer reads: only two gateways at once on the shared pool.
-      const ready = gatewayCodes.filter(code => gatewayReady(code, env));
+      // Each offer read validates eligibility under a shared lock. If no
+      // gateway is ready, retain the explicit eligibility check.
+      const ready = gatewayCodes.filter(code => gatewayReady(code, withPayinMinimum(env)));
+      if (!ready.length) await context().repository.customerFor(userId);
       const readOffer = async code => {
         const selected = context(code);
         const modes = await selected.repository.listOffers(userId);
@@ -92,7 +97,7 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
     },
     async preview({ gatewayCode, ...input }) {
       const selected = context(gatewayCode);
-      if (!gatewayReady(selected.gateway.code, env)) throw unavailable();
+      if (!gatewayReady(selected.gateway.code, withPayinMinimum(env))) throw unavailable();
       const quote = await selected.service.preview(input);
       return { ...quote, gatewayCode: selected.gateway.code };
     },
@@ -104,8 +109,14 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
       return selected.service.initiate(input);
     },
     overview(input) { return context().service.overview(input); },
-    async getStatus(input) { return (await ownedContext(input.userId, input.requestId)).service.getStatus(input); },
-    async refresh(input) { return (await ownedContext(input.userId, input.requestId)).service.refresh(input); },
+    async getStatus(input) {
+      const { selected, row } = await ownedContext(input.userId, input.requestId);
+      return selected.service.getStatus(input, row);
+    },
+    async refresh(input) {
+      const { selected, row } = await ownedContext(input.userId, input.requestId);
+      return selected.service.refresh(input, row);
+    },
   });
 }
 function createPayinWorker(db, { env = process.env } = {}) {

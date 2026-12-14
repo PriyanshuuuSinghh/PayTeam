@@ -8,6 +8,8 @@ import { createSilverPg2Provider } from "../pg2/pg2.provider.js";
 import { createSilverPg3Provider } from "../nixaPayin.provider.js";
 import { createPayinRepository, buildPg5Calculation } from "./payin.repository.js";
 import { createPayinLifecycle } from "./payinLifecycle.service.js";
+import { createPayinService } from "../payin.service.js";
+import { getPayinGateway } from "../payinGateways.js";
 import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 
 const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token",
@@ -189,7 +191,7 @@ function fixture({ activePayoutReservations = [], startingBalance = "10.00", eli
   } });
   const service = createPayinLifecycle({ repository, calculator, provider, requestId: () => requestId,
     env: { ...settings, ...policyEnv }, gatewayCode });
-  return { service, repository, network, trace, state: () => state };
+  return { service, repository, db, network, trace, state: () => state };
 }
 
 test("persists an eligible scheme-priced order before calling PG5; TXN remains pending", async () => {
@@ -269,6 +271,7 @@ test("only verified success posts shared scheme wallet credit and coins once", a
   const f = fixture(); await f.service.initiate(input);
   const [a, b] = await Promise.all([f.service.refresh({ userId, requestId }), f.service.refresh({ userId, requestId })]);
   assert.equal(a.status, "SUCCESS"); assert.equal(b.status, "SUCCESS"); assert.equal(f.state().balance, "102.00");
+  assert.equal(f.network.filter(call => call.url.endsWith("check-status")).length, 1);
   assert.deepEqual(f.state().ledger.map(x => x.slice(1, 5)), [["CREDIT", "92.00", "10.00", "102.00"]]);
   assert.equal(f.state().ledger[0][6], createHash("sha256").update(`${requestId}:add-money`).digest("hex"));
   assert.equal(f.state().points.length, 0);
@@ -868,4 +871,18 @@ test("pay-in credit leaves wallet capacity to refund active payout reservations"
   assert.equal(reads.length, 1);
   assert.match(reads[0].sql, /FOR SHARE$/);
   assert.deepEqual(reads[0].args, ["31", "32", "33", "34", "35", "36", "7"]);
+});
+
+ test("pay-in dispatcher reads the owned payment once and rejects foreign rows", async () => {
+  const f = fixture();
+  await f.service.initiate(input);
+  const contexts = new Map([["SILVER_PG_5", { gateway: getPayinGateway("SILVER_PG_5"), repository: f.repository, service: f.service }]]);
+  const dispatcher = createPayinService(f.db, { contexts });
+  const before = f.trace.length;
+  assert.equal((await dispatcher.getStatus({ userId, requestId })).status, "PENDING");
+  assert.equal(f.trace.length - before, 1);
+  assert.match(f.trace.at(-1).sql, /WHERE user_id=.*request_id=\? LIMIT 1/);
+  await assert.rejects(dispatcher.getStatus({ userId: "99", requestId }), { code: "PG5_NOT_FOUND" });
+  await assert.rejects(f.service.getStatus({ userId: "99", requestId }, f.state().payment), { code: "PG5_NOT_FOUND" });
+  assert.equal(f.network.length, 1);
 });
