@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { X509Certificate } from "node:crypto";
 import { getDigilockerCallbackUrl, isDevelopmentEnvironment } from "../../config/env.js";
+import { getKycStorageProvider, getR2Config } from "../../config/r2.js";
 
 const steps = ["aadhaar", "pan", "bank", "media"];
 const validVersion = v => typeof v === "string" && /^[A-Za-z0-9._-]{1,50}$/.test(v);
@@ -26,6 +27,29 @@ const developmentDocument = Object.freeze({
     content: "I confirm that I am an authorized test participant, that the identity and bank details I submitted are my own, and that I consent to the information and media being reviewed for this development test. I understand that this is a test acknowledgement, not a production customer agreement, and that submission does not authorize payments or financial services.",
   }),
 });
+
+const r2DevelopmentDocument = Object.freeze({
+  ...developmentDocument,
+  version: "dev-v2",
+  disclosures: Object.freeze({
+    ...developmentDocument.disclosures,
+    media: "Development test: I authorize PayTeam to collect my selfie, shop photo and recorded video with audio and store them using private Cloudflare R2 uploads for KYC review.",
+  }),
+  mediaRetention: "Uploaded media is stored in the configured private Cloudflare R2 bucket. Automatic deletion is not implemented; authorized test operators must manage retention and cleanup. Do not submit another person's documents or images.",
+});
+
+function isMediaStorageReady(env) {
+  try {
+    if (getKycStorageProvider(env) === "r2") {
+      getR2Config(env);
+      return true;
+    }
+    return ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"].every(key =>
+      env[key]?.trim() && !/replace|change.?me|placeholder|example/i.test(env[key]));
+  } catch {
+    return false;
+  }
+}
 
 function verifyCertificate(path) {
   const certificate = new X509Certificate(readFileSync(path));
@@ -54,14 +78,14 @@ export function readLiveKycConfig(env = process.env, read = readFileSync, checkC
   // An existing approved document can still be used explicitly. Normal development
   // requires no external disclosure file. Never silently replace an invalid override.
   const documentPath = env.PAYTEAM_KYC_DISCLOSURES_PATH?.trim();
-  let doc = developmentDocument;
+  let doc = getKycStorageProvider(env) === "r2" ? r2DevelopmentDocument : developmentDocument;
   if (documentPath) {
     try { doc = JSON.parse(read(documentPath, "utf8")); } catch { throw new Error("PayTeam KYC disclosure override is missing or invalid"); }
   }
   if (!validVersion(doc?.version) || !validText(doc?.disclosures?.aadhaar)) throw new Error("Approved Aadhaar disclosure and version are required");
   const disclosures = Object.freeze(Object.fromEntries(steps.filter(key => validText(doc.disclosures?.[key])).map(key => [key, doc.disclosures[key].trim()])));
   const mediaReady = Boolean(disclosures.media && validText(doc.mediaRetention) && validText(doc.videoConsentScript) &&
-    ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"].every(key => env[key]?.trim() && !/replace|change.?me|placeholder|example/i.test(env[key])));
+    isMediaStorageReady(env));
   const a = doc.agreement;
   const expectedAgreementCode = documentPath ? "PAYTEAM_CUSTOMER_AGREEMENT" : DEVELOPMENT_AGREEMENT_CODE;
   const agreement = a?.code === expectedAgreementCode && validVersion(a.version) && typeof a.title === "string" && a.title.trim() && a.title.length <= 200 && validText(a.content)

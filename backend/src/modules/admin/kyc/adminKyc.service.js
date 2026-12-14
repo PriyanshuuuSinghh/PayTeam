@@ -3,6 +3,7 @@ import adminKycModel from "./adminKyc.model.js";
 import ApiError from "../../../utils/ApiError.js";
 import { getKolkataDayWindow, parseMetricRecordWindow } from "../../../utils/metricRecordWindow.js";
 import getCloudinary from "../../../config/cloudinary.js";
+import { signR2Object } from "../../../config/r2.js";
 
 const DEFAULT_STATUSES = ["submitted", "under_review"];
 const [SUBMITTED, IN_REVIEW] = DEFAULT_STATUSES;
@@ -244,7 +245,7 @@ async function getKycDocumentAccess(caseId, assetId) {
     );
   }
 
-  if (asset.storage_provider !== "cloudinary") {
+  if (!["cloudinary", "r2"].includes(asset.storage_provider)) {
     throw new ApiError(
       400,
       "Unsupported document storage provider",
@@ -270,17 +271,20 @@ async function getKycDocumentAccess(caseId, assetId) {
   let documentUrl;
 
   try {
-    const cloudinary = getCloudinary();
-
-    documentUrl = cloudinary.utils.private_download_url(
-      asset.storage_key,
-      mediaFormat.format,
-      {
-        resource_type: mediaFormat.resourceType,
-        type: "authenticated",
-        expires_at: expiresAt,
-      },
-    );
+    if (asset.storage_provider === "r2") {
+      documentUrl = await signR2Object(asset.storage_key, DOCUMENT_URL_TTL_SECONDS);
+    } else {
+      const cloudinary = getCloudinary();
+      documentUrl = cloudinary.utils.private_download_url(
+        asset.storage_key,
+        mediaFormat.format,
+        {
+          resource_type: mediaFormat.resourceType,
+          type: "authenticated",
+          expires_at: expiresAt,
+        },
+      );
+    }
   } catch {
     throw new ApiError(
       503,

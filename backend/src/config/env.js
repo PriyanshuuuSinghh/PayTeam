@@ -1,6 +1,7 @@
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
+import { getKycStorageProvider, getR2Config } from "./r2.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -134,6 +135,9 @@ function validateProductionIntegrations(env = process.env) {
   for (const name of ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"]) {
     requiredString(env, name);
   }
+
+  // Keep legacy Cloudinary credentials during the migration for existing evidence.
+  if (getKycStorageProvider(env) === "r2") getR2Config(env);
 
   if ((env.IDTO_PROVIDER_MODE?.trim() || "idto") === "idto") {
     for (const name of ["IDTO_BASE_URL", "IDTO_CLIENT_ID", "IDTO_API_KEY"]) {

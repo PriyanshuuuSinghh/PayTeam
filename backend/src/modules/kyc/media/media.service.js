@@ -1,6 +1,7 @@
 ﻿import crypto from "node:crypto";
 import * as mediaModel from "./media.model.js";
 import getCloudinary from "../../../config/cloudinary.js";
+import { getKycStorageProvider, uploadR2Object, deleteR2Object } from "../../../config/r2.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 
@@ -315,6 +316,21 @@ async function cleanupCloudinaryAsset(
   }
 }
 
+async function cleanupStorageAsset(provider, key, resourceType) {
+  if (!key) return;
+  if (provider === "cloudinary") {
+    await cleanupCloudinaryAsset(key, resourceType);
+    return;
+  }
+  if (provider === "r2") {
+    try {
+      await deleteR2Object(key);
+    } catch (error) {
+      logMediaFailure("R2 cleanup", error);
+    }
+  }
+}
+
 /**
  * Upload a KYC media asset.
  *
@@ -332,16 +348,23 @@ async function uploadMedia(userId, assetType, file) {
   // Initial ownership and eligibility check.
   const caseId = await verifyUploadEligibility(userId);
 
-  let cloudinaryResult;
+  let storageProvider;
+  let storageKey;
 
   try {
-    cloudinaryResult = await uploadToCloudinary(
-      file,
-      rules,
-      caseId,
-    );
+    storageProvider = getKycStorageProvider();
+    if (storageProvider === "r2") {
+      storageKey = `payteam/kyc/${caseId}/${assetType}/${crypto.randomUUID()}`;
+      await uploadR2Object(storageKey, file);
+    } else {
+      const result = await uploadToCloudinary(file, rules, caseId);
+      storageKey = result?.public_id;
+    }
   } catch (error) {
-    logMediaFailure("Cloudinary upload", error);
+    logMediaFailure("media upload", error);
+    if (storageProvider === "r2" && storageKey) {
+      await cleanupStorageAsset(storageProvider, storageKey, rules.resourceType);
+    }
 
     throw new ApiError(
       httpStatus.SERVICE_UNAVAILABLE,
@@ -351,7 +374,7 @@ async function uploadMedia(userId, assetType, file) {
     );
   }
 
-  if (!cloudinaryResult?.public_id) {
+  if (!storageKey) {
     throw new ApiError(
       httpStatus.SERVICE_UNAVAILABLE,
       "Media storage did not return a valid upload reference.",
@@ -360,12 +383,13 @@ async function uploadMedia(userId, assetType, file) {
     );
   }
 
-  const connection = await mediaModel.getConnection();
-
+  let connection;
   let rollback = false;
   let databaseSaved = false;
+  let commitAttempted = false;
 
   try {
+    connection = await mediaModel.getConnection();
     await connection.beginTransaction();
 
     // Recheck eligibility before database insertion.
@@ -389,8 +413,8 @@ async function uploadMedia(userId, assetType, file) {
       {
         caseId,
         assetType,
-        storageProvider: "cloudinary",
-        storageKey: cloudinaryResult.public_id,
+        storageProvider,
+        storageKey,
         mimeType: file.detectedMimeType,
         fileSizeBytes: file.size,
       },
@@ -428,13 +452,14 @@ async function uploadMedia(userId, assetType, file) {
         caseId,
       );
 
+    commitAttempted = true;
     await connection.commit();
     databaseSaved = true;
 
     return {
       id: mediaId,
       assetType,
-      storageProvider: "cloudinary",
+      storageProvider,
       mimeType: file.detectedMimeType,
       fileSizeBytes: file.size,
       status: "uploaded",
@@ -455,11 +480,12 @@ async function uploadMedia(userId, assetType, file) {
   } finally {
     await releaseConnection(connection, rollback);
 
-    if (!databaseSaved) {
-      await cleanupCloudinaryAsset(
-        cloudinaryResult.public_id,
-        rules.resourceType,
-      );
+    if (!databaseSaved && !commitAttempted) {
+      await cleanupStorageAsset(storageProvider, storageKey, rules.resourceType);
+    } else if (!databaseSaved) {
+      // A failed commit response is not proof of rollback. Preserve evidence
+      // until an authorized operator reconciles the database and object.
+      console.error("[PayTeam Media] Uncertain commit; uploaded asset retained for reconciliation.");
     }
   }
 }
@@ -581,7 +607,7 @@ async function restartRejectedKyc(userId) {
     }
 
     // Invalidate media from earlier submissions.
-    // Records and Cloudinary assets are preserved.
+    // Records and stored assets are preserved.
     const invalidatedMediaCount =
       await mediaModel.invalidatePreviousMedia(
         connection,
