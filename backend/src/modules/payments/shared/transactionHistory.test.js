@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTransactionHistory } from "./transactionHistory.js";
+import { createTransactionHistory, readRecentPayouts } from "./transactionHistory.js";
 
 test("transaction history binds the authenticated owner to all three sources and pages the combined records", async () => {
   const calls = [];
@@ -31,4 +31,17 @@ test("history rejects overflowing owner IDs and pagination before querying", asy
   const list = createTransactionHistory({ db: { execute() { assert.fail("Unexpected query"); } } });
   await assert.rejects(list({ userId: "18446744073709551616" }));
   await assert.rejects(list({ userId: "42", offset: Number.MAX_SAFE_INTEGER }));
+});
+
+test("dashboard recent payouts bound each source before merging the latest three", async () => {
+  const rows = [{ id: "9", source: "DMT_WALLET", amountPaise: "100" }];
+  const db = { async execute(sql, params) {
+    assert.deepEqual(params, ["42", "42"]);
+    assert.equal((sql.match(/ORDER BY p\.created_at DESC, p\.id DESC LIMIT 3/g) ?? []).length, 2);
+    assert.match(sql, /ORDER BY createdAt DESC, source, CAST\(id AS UNSIGNED\) DESC LIMIT 3/);
+    assert.doesNotMatch(sql, /JOIN dmt_payout_dispatch_details/);
+    assert.match(sql, /transferAmountPaise AS amountPaise/);
+    return [rows];
+  } };
+  assert.deepEqual(await readRecentPayouts(db, "42"), rows);
 });

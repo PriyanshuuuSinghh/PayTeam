@@ -8,22 +8,28 @@ function decimal(paise) {
   return `${value / 100n}.${String(value % 100n).padStart(2, "0")}`;
 }
 
-function payoutHistoryRows(includeLegacy = false) {
-  return `SELECT 'DMT_WALLET' AS source, CAST(p.id AS CHAR) AS id, p.request_id AS requestId,
+function payoutHistoryRows(includeLegacy = false, recentOnly = false) {
+  const wallet = `SELECT 'DMT_WALLET' AS source, CAST(p.id AS CHAR) AS id, p.request_id AS requestId,
     p.status, CAST(COALESCE(p.total_debit_paise,p.amount_paise) AS CHAR) AS amountPaise,
     CAST(p.amount_paise AS CHAR) AS transferAmountPaise, p.created_at AS createdAt
     FROM payouts p ${includeLegacy ? "" : "JOIN dmt_payout_dispatch_details d ON d.payout_id=p.id AND d.user_id=p.user_id"}
-    WHERE p.user_id=CAST(? AS UNSIGNED)
-    UNION ALL
-    SELECT 'DMT_DEVELOPMENT' AS source, CAST(p.id AS CHAR) AS id, p.request_id AS requestId,
+    WHERE p.user_id=CAST(? AS UNSIGNED)`;
+  const development = `SELECT 'DMT_DEVELOPMENT' AS source, CAST(p.id AS CHAR) AS id, p.request_id AS requestId,
     p.status, CAST(p.amount_paise+p.fee_paise AS CHAR) AS amountPaise,
     CAST(p.amount_paise AS CHAR) AS transferAmountPaise, p.created_at AS createdAt
     FROM dmt_dev_unfunded_payouts p WHERE p.user_id=CAST(? AS UNSIGNED)`;
+  // Each source contributes at most three candidates to the combined top three.
+  // Within a source, numeric ID is the same tie-breaker used by the outer query.
+  if (recentOnly) {
+    const topThree = sql => `(${sql} ORDER BY p.created_at DESC, p.id DESC LIMIT 3)`;
+    return `${topThree(wallet)} UNION ALL ${topThree(development)}`;
+  }
+  return `${wallet} UNION ALL ${development}`;
 }
 
 export async function readRecentPayouts(db, userId) {
   const [rows] = await db.execute(`SELECT source, id, requestId, status, transferAmountPaise AS amountPaise, createdAt
-    FROM (${payoutHistoryRows(true)}) history
+    FROM (${payoutHistoryRows(true, true)}) history
     ORDER BY createdAt DESC, source, CAST(id AS UNSIGNED) DESC LIMIT 3`, [userId, userId]);
   return rows;
 }
