@@ -354,7 +354,7 @@ async function uploadMedia(userId, assetType, file) {
   try {
     storageProvider = getKycStorageProvider();
     if (storageProvider === "r2") {
-      storageKey = `kyc/payteam-${assetType}-${crypto.randomUUID()}`;
+      storageKey = `payteam/kyc/${assetType}-${crypto.randomUUID()}`;
       await uploadR2Object(storageKey, file);
     } else {
       const result = await uploadToCloudinary(file, rules, caseId);
