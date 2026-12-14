@@ -73,6 +73,15 @@ function fixture({ activePayoutReservations = [], startingBalance = "10.00", eli
       return [pricingEligible ? [{ serviceId: "31", operatorId: "32" }] : []];
     }
     if (normalized.startsWith("SELECT CAST(version.id AS CHAR) AS versionId")) {
+      if (normalized.includes("mapping.operator_id IN (")) {
+        const operators = hostedOperators ?? [{ operatorId: "32", operatorCode: "UPI" }];
+        assert.deepEqual(args, ["31", ...operators.map(op => op.operatorId), "7"]);
+        assert.match(normalized, /FOR SHARE$/);
+        return [operators.map(op => ({ ...pricingRow, serviceCode, operatorId: op.operatorId,
+          operatorCode: op.operatorCode, instantCharge: { type: "percentage", value: "1" },
+          ...(hostedOperators && policyEnv.APP_ENV === "development" ? { approved: 0, commission: { type: "disabled" } } : {}),
+          ...(differingRates && op.operatorId === "33" ? { charge: { type: "flat", value: "7.00" } } : {}) }))];
+      }
       if (hostedOperators && trace.some(item => item.sql?.includes("op.code <> 'PG5_CHECKOUT'"))) {
         const op=hostedOperators.find(item=>item.operatorId===args[1]);
         assert.ok(op);
@@ -846,3 +855,17 @@ test("pay-in credit leaves wallet capacity to refund active payout reservations"
    await assert.rejects(uncertain.service.initiate(input), { code: "PG5_RECONCILIATION_REQUIRED" });
    assert.equal((await uncertain.service.getStatus({ userId, requestId })).checkoutIssued, false);
  });
+
+ test("hosted preview reads five published operator prices in one locked query", async () => {
+  const hostedOperators = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"].map((operatorCode, i) => ({
+    serviceId: "31", operatorId: String(32 + i), operatorCode, operatorName: operatorCode,
+  }));
+  const f = fixture({ hostedOperators, policyEnv: { ...productionPolicyEnv,
+    PAYTEAM_PG5_PROVIDER_MODE_MAP: JSON.stringify(Object.fromEntries(hostedOperators.map(op => [op.operatorCode, op.operatorCode]))) } });
+  const preview = await f.service.preview({ userId, amount: "101.00", settlementType: "INSTANT" });
+  assert.equal(preview.methods.length, 5);
+  const reads = f.trace.filter(item => item.sql.includes("FROM scheme_versions AS version"));
+  assert.equal(reads.length, 1);
+  assert.match(reads[0].sql, /FOR SHARE$/);
+  assert.deepEqual(reads[0].args, ["31", "32", "33", "34", "35", "36", "7"]);
+});

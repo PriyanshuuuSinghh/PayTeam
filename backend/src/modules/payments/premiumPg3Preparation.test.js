@@ -25,10 +25,11 @@ function fixture({ configured = 1, databaseEnabled = 0 } = {}) {
         return [databaseEnabled === 0 ? operators.map((code, i) => ({ serviceId: "6", operatorId: String(i + 1), operatorCode: code, operatorName: code })) : []];
       }
       if (sql.includes("FROM scheme_versions AS version")) {
-        const code = operators[Number(args[1]) - 1];
-        return [[{ versionId: "7", versionNumber: 2, serviceCode: "Diamond 4", operatorCode: code, approved: 1, configured,
+        assert.deepEqual(args, ["6", "1", "2", "5"]);
+        assert.match(sql, /FOR SHARE/);
+        return [operators.map((code, i) => ({ versionId: "7", versionNumber: 2, serviceCode: "Diamond 4", operatorId: String(i + 1), operatorCode: code, approved: 1, configured,
           charge: { type: "percentage", value: code === "VISA" ? "1.5000" : "2.0000" },
-          cashback: { type: "disabled" }, instantCharge: { type: "percentage", value: "0.5000" }, coinsMultiplier: "1.0000" }]];
+          cashback: { type: "disabled" }, instantCharge: { type: "percentage", value: "0.5000" }, coinsMultiplier: "1.0000" }))];
       }
       assert.fail("Unexpected database query");
     },

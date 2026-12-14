@@ -3,10 +3,12 @@ import pool from "../../config/db.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
 
-async function findPublishedPricing(connection, schemeId, serviceId, operatorId, { lock = false } = {}) {
+async function readPublishedPricing(connection, schemeId, serviceId, operatorIds, { lock = false, batch = false } = {}) {
+  const operatorFilter = batch ? `IN (${operatorIds.map(() => ID).join(", ")})` : `= ${ID}`;
+  const limit = batch ? operatorIds.length + 1 : 2;
   const [rows] = await connection.execute(`
     SELECT CAST(version.id AS CHAR) AS versionId, version.version_number AS versionNumber,
-      service.code AS serviceCode, op.code AS operatorCode,
+      service.code AS serviceCode, op.code AS operatorCode,${batch ? " CAST(mapping.operator_id AS CHAR) AS operatorId," : ""}
       ${effectiveServiceStatusSql("service", "link", "availability")} AS configured,
       (service.status = 1 AND mapping.status = 1 AND op.status = 1) AS approved,
       pricing.charge, pricing.cashback, pricing.commission,
@@ -16,15 +18,35 @@ async function findPublishedPricing(connection, schemeId, serviceId, operatorId,
     LEFT JOIN services AS service ON service.id = link.service_id
     LEFT JOIN scheme_service_availability AS availability ON availability.scheme_id=version.scheme_id
       AND availability.service_id=link.service_id
-    LEFT JOIN service_operators AS mapping ON mapping.service_id = link.service_id AND mapping.operator_id = ${ID}
+    LEFT JOIN service_operators AS mapping ON mapping.service_id = link.service_id AND mapping.operator_id ${operatorFilter}
     LEFT JOIN operators AS op ON op.id = mapping.operator_id
     LEFT JOIN scheme_operator_pricing AS pricing ON pricing.scheme_version_id = version.id
       AND pricing.service_id = link.service_id AND pricing.operator_id = mapping.operator_id
     WHERE version.scheme_id = ${ID} AND version.status = 'published'
       AND version.published_at IS NOT NULL AND version.published_by IS NOT NULL
-    LIMIT 2${lock ? " FOR SHARE" : ""}
-  `, [serviceId, operatorId, schemeId]);
+    LIMIT ${limit}${lock ? " FOR SHARE" : ""}
+  `, [serviceId, ...operatorIds, schemeId]);
+  return rows;
+}
+
+async function findPublishedPricing(connection, schemeId, serviceId, operatorId, options) {
+  const rows = await readPublishedPricing(connection, schemeId, serviceId, [operatorId], options);
   return rows.length === 1 ? rows[0] : null;
+}
+
+// Preserve the single-published-version contract and reject missing/duplicate
+// operators rather than silently building a partial pricing matrix.
+async function findPublishedPricingBatch(connection, schemeId, serviceId, operatorIds, { lock = false } = {}) {
+  const ids = new Set(operatorIds);
+  if (!ids.size || ids.size !== operatorIds.length || ids.size > 100) return null;
+  const rows = await readPublishedPricing(connection, schemeId, serviceId, operatorIds, { lock, batch: true });
+  if (rows.length !== ids.size || new Set(rows.map(row => row.versionId)).size !== 1) return null;
+  const result = new Map();
+  for (const row of rows) {
+    if (!ids.has(row.operatorId) || result.has(row.operatorId)) return null;
+    result.set(row.operatorId, row);
+  }
+  return result;
 }
 
 async function insertQuote(connection, id, customerId, snapshot) {
@@ -59,4 +81,4 @@ async function acceptQuote(connection, quoteId) {
   return result.affectedRows === 1;
 }
 
-export { findPublishedPricing, insertQuote, findQuote, acceptQuote };
+export { findPublishedPricing, findPublishedPricingBatch, insertQuote, findQuote, acceptQuote };

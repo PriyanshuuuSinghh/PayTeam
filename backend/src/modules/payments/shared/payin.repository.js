@@ -8,7 +8,7 @@ import { parsePricing } from "../../scheme-management/schemePricing.validator.js
 import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
 import { HOSTED_POLICY, LEGACY_HOSTED_POLICY, validateHostedSelection, storedHostedCalculation, readCheckoutPolicy, enforceAmountLimits, assertMappedMethods, assertUniformPricing, resolveVerifiedMethod, useDeferredStandardPricing, assertStandardMethods, readGatewayCheckoutPolicy, assertSilverSettlementContract } from "./checkoutPolicy.js";
 import { availableFunding, finishInstant, recordT1Funding, validateFundingReference } from "./funding.js";
-import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
+import { findPublishedPricing, findPublishedPricingBatch } from "../../scheme-management/pricingQuote.model.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "../payinGateways.js";
 import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
 import { verifiedPg1StatusOperator } from "../pg1/pg1.callback.js";
@@ -184,10 +184,14 @@ function createPayinRepository(db, { env = process.env, gatewayCode = "SILVER_PG
       ${deferred ? "AND op.code IN (?, ?, ?, ?, ?)" : ""}
       ORDER BY op.id LIMIT 101 FOR SHARE`, [SERVICE, GATEWAY, endpoint, schemeId, ...(deferred ? PAYIN_OPERATOR_CODES : [])]);
     if (!rows.length || rows.length > 100) throw pricingChanged();
+    const serviceId = rows[0].serviceId;
+    if (rows.some(row => row.serviceId !== serviceId)) throw pricingChanged();
+    const prices = await findPublishedPricingBatch(connection, schemeId, serviceId, rows.map(row => row.operatorId), { lock: true });
+    if (!prices) throw pricingChanged();
     let version = null;
     const methods = [];
     for (const entry of rows) {
-      const row = await findPublishedPricing(connection, schemeId, entry.serviceId, entry.operatorId, { lock: true });
+      const row = prices.get(entry.operatorId);
       if (!row || (!includeStaged && Number(row.approved) !== 1) || Number(row.configured) !== 1 || row.serviceCode !== SERVICE || row.operatorCode !== entry.operatorCode) throw pricingChanged();
       const identity = { id: String(row.versionId), number: row.versionNumber };
       if (version && version.id !== identity.id) throw pricingChanged();

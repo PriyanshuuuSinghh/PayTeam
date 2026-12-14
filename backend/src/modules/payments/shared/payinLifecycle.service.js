@@ -29,7 +29,9 @@ function createPayinLifecycle({ repository, calculator = repository, provider, r
   }
   async function eligibleCalculation(userId, requestedAmount, settlementType) {
     if (gateway.checkoutPaused) throw unavailable();
-    await repository.customerFor(userId);
+    // The default repository calculator validates eligibility under a shared lock.
+    // Injected calculators still require the explicit eligibility guard.
+    if (calculator !== repository) await repository.customerFor(userId);
     const calculation = await calculator.calculate({ customerId: userId, serviceCode: "ADD_MONEY", requestedAmount, context: { gatewayCode: GATEWAY, ...(settlementType === undefined ? {} : { settlementType }) } });
     if (calculation?.selectedGateway?.code !== GATEWAY || calculation.selectedGateway.operationallyAvailable !== true ||
         calculation.currency !== "INR" || calculation.requestedAmount !== requestedAmount) throw unavailable();
