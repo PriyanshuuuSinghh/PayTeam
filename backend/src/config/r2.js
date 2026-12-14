@@ -1,18 +1,10 @@
-// No SDK is loaded until R2 is used; the legacy provider remains readable.
+// Initialize the R2 SDK only when storage is used.
 const REQUIRED = [
   "CLOUDFLARE_R2_ACCESS_KEY_ID",
   "CLOUDFLARE_R2_SECRET_ACCESS_KEY",
   "CLOUDFLARE_R2_ENDPOINT",
   "CLOUDFLARE_R2_BUCKET_NAME",
 ];
-
-export function getKycStorageProvider(env = process.env) {
-  const provider = env.KYC_STORAGE_PROVIDER?.trim() || "cloudinary";
-  if (!["cloudinary", "r2"].includes(provider)) {
-    throw new Error("KYC_STORAGE_PROVIDER must be cloudinary or r2");
-  }
-  return provider;
-}
 
 export function getR2Config(env = process.env, { requirePrivate = true } = {}) {
   const missing = REQUIRED.filter((name) => !env[name]?.trim());
@@ -91,3 +83,6 @@ export async function signR2Object(key, expiresIn) {
     Key: key,
   }), { expiresIn });
 }
+
+// A single storage client interface also permits isolated unit tests.
+export const r2Storage = { upload: uploadR2Object, remove: deleteR2Object, sign: signR2Object };

@@ -7,7 +7,7 @@ import {
   approveKycApplication,
   rejectKycApplication,
 } from "./adminKyc.service.js";
-import getCloudinary from "../../../config/cloudinary.js";
+import { r2Storage } from "../../../config/r2.js";
 
 // ---------------------------------------------------------
 // HELPERS — DOCUMENT ACCESS TESTS
@@ -29,22 +29,8 @@ function mockMediaAsset(t, asset) {
   return () => capturedArguments;
 }
 
-function mockCloudinary(t, implementation) {
-  // Test credentials only. No real Cloudinary request is made.
-  process.env.CLOUDINARY_CLOUD_NAME = "aquapay-test-cloud";
-  process.env.CLOUDINARY_API_KEY = "123456789";
-  process.env.CLOUDINARY_API_SECRET = "aquapay-test-secret";
-
-  const cloudinary = getCloudinary();
-  const original = cloudinary.utils.private_download_url;
-
-  cloudinary.utils.private_download_url = implementation;
-
-  t.after(() => {
-    cloudinary.utils.private_download_url = original;
-  });
-
-  return cloudinary;
+function mockR2(t, implementation) {
+  t.mock.method(r2Storage, "sign", implementation);
 }
 
 function assertApiError(error, statusCode, code) {
@@ -352,16 +338,16 @@ test("adminKyc.service: generates secure document access successfully", async (t
     id: 16,
     case_id: 14,
     asset_type: "shop_image",
-    storage_provider: "cloudinary",
+    storage_provider: "r2",
     storage_key: "aquapay/kyc/test-document",
     mime_type: "image/jpeg",
     status: "uploaded",
   });
 
-  let capturedCloudinaryArguments = null;
+  let capturedR2Arguments = null;
 
-  mockCloudinary(t, (...args) => {
-    capturedCloudinaryArguments = args;
+  mockR2(t, (...args) => {
+    capturedR2Arguments = args;
     return "https://example.test/temporary-document";
   });
 
@@ -392,14 +378,9 @@ test("adminKyc.service: generates secure document access successfully", async (t
   assert.ok(expiryTimestamp >= before + 300);
   assert.ok(expiryTimestamp <= after + 300);
 
-  assert.deepEqual(capturedCloudinaryArguments, [
+  assert.deepEqual(capturedR2Arguments, [
     "aquapay/kyc/test-document",
-    "jpg",
-    {
-      resource_type: "image",
-      type: "authenticated",
-      expires_at: expiryTimestamp,
-    },
+    300,
   ]);
 
   // Internal storage details must never appear in the API result.
@@ -481,7 +462,7 @@ test("adminKyc.service: rejects unsupported MIME types", async (t) => {
   mockMediaAsset(t, {
     id: 16,
     case_id: 14,
-    storage_provider: "cloudinary",
+    storage_provider: "r2",
     storage_key: "aquapay/kyc/test-document",
     mime_type: "application/pdf",
   });
@@ -496,7 +477,7 @@ test("adminKyc.service: rejects missing storage keys", async (t) => {
   mockMediaAsset(t, {
     id: 16,
     case_id: 14,
-    storage_provider: "cloudinary",
+    storage_provider: "r2",
     storage_key: null,
     mime_type: "image/jpeg",
   });
@@ -507,17 +488,17 @@ test("adminKyc.service: rejects missing storage keys", async (t) => {
   );
 });
 
-test("adminKyc.service: converts Cloudinary errors into a safe 503 response", async (t) => {
+test("adminKyc.service: converts R2 errors into a safe 503 response", async (t) => {
   mockMediaAsset(t, {
     id: 16,
     case_id: 14,
-    storage_provider: "cloudinary",
+    storage_provider: "r2",
     storage_key: "aquapay/kyc/test-document",
     mime_type: "image/jpeg",
   });
 
-  mockCloudinary(t, () => {
-    throw new Error("Internal Cloudinary error with sensitive details");
+  mockR2(t, () => {
+    throw new Error("Internal R2 error with sensitive details");
   });
 
   await assert.rejects(
@@ -531,7 +512,7 @@ test("adminKyc.service: converts Cloudinary errors into a safe 503 response", as
       );
 
       assert.equal(
-        error.message.includes("Internal Cloudinary error"),
+        error.message.includes("Internal R2 error"),
         false,
       );
 

@@ -1,7 +1,7 @@
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
-import { getKycStorageProvider, getR2Config } from "./r2.js";
+import { getR2Config } from "./r2.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -132,12 +132,10 @@ function validateProductionIntegrations(env = process.env) {
     throw new Error("CORS_ORIGINS must contain the HTTPS PayTeam frontend origins in production");
   }
 
-  for (const name of ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"]) {
-    requiredString(env, name);
+  getR2Config(env);
+  if (env.CLOUDFLARE_R2_PUBLIC_URL?.trim()) {
+    throw new Error("Production KYC storage must not use a configured public R2 URL");
   }
-
-  // Keep legacy Cloudinary credentials during the migration for existing evidence.
-  if (getKycStorageProvider(env) === "r2") getR2Config(env);
 
   if ((env.IDTO_PROVIDER_MODE?.trim() || "idto") === "idto") {
     for (const name of ["IDTO_BASE_URL", "IDTO_CLIENT_ID", "IDTO_API_KEY"]) {

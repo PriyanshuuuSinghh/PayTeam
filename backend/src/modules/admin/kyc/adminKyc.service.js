@@ -2,8 +2,7 @@
 import adminKycModel from "./adminKyc.model.js";
 import ApiError from "../../../utils/ApiError.js";
 import { getKolkataDayWindow, parseMetricRecordWindow } from "../../../utils/metricRecordWindow.js";
-import getCloudinary from "../../../config/cloudinary.js";
-import { signR2Object } from "../../../config/r2.js";
+import { r2Storage } from "../../../config/r2.js";
 
 const DEFAULT_STATUSES = ["submitted", "under_review"];
 const [SUBMITTED, IN_REVIEW] = DEFAULT_STATUSES;
@@ -35,14 +34,10 @@ const APPROVABLE_STATUSES = ["submitted", "under_review"];
 const REJECTABLE_STATUSES = ["submitted", "under_review"];
 const MAX_REJECTION_REASON_LENGTH = 500;
 
-const MEDIA_FORMATS = {
-  "image/jpeg": { resourceType: "image", format: "jpg" },
-  "image/png": { resourceType: "image", format: "png" },
-  "image/webp": { resourceType: "image", format: "webp" },
-  "video/mp4": { resourceType: "video", format: "mp4" },
-  "video/quicktime": { resourceType: "video", format: "mov" },
-  "video/webm": { resourceType: "video", format: "webm" },
-};
+const MEDIA_FORMATS = new Set([
+  "image/jpeg", "image/png", "image/webp",
+  "video/mp4", "video/quicktime", "video/webm",
+]);
 
 function parsePositiveId(value, fieldName) {
   const parsed = Number(value);
@@ -245,7 +240,7 @@ async function getKycDocumentAccess(caseId, assetId) {
     );
   }
 
-  if (!["cloudinary", "r2"].includes(asset.storage_provider)) {
+  if (asset.storage_provider !== "r2") {
     throw new ApiError(
       400,
       "Unsupported document storage provider",
@@ -254,9 +249,7 @@ async function getKycDocumentAccess(caseId, assetId) {
     );
   }
 
-  const mediaFormat = MEDIA_FORMATS[asset.mime_type];
-
-  if (!mediaFormat || !asset.storage_key) {
+  if (!MEDIA_FORMATS.has(asset.mime_type) || !asset.storage_key) {
     throw new ApiError(
       400,
       "Unsupported or invalid document format",
@@ -271,20 +264,7 @@ async function getKycDocumentAccess(caseId, assetId) {
   let documentUrl;
 
   try {
-    if (asset.storage_provider === "r2") {
-      documentUrl = await signR2Object(asset.storage_key, DOCUMENT_URL_TTL_SECONDS);
-    } else {
-      const cloudinary = getCloudinary();
-      documentUrl = cloudinary.utils.private_download_url(
-        asset.storage_key,
-        mediaFormat.format,
-        {
-          resource_type: mediaFormat.resourceType,
-          type: "authenticated",
-          expires_at: expiresAt,
-        },
-      );
-    }
+    documentUrl = await r2Storage.sign(asset.storage_key, DOCUMENT_URL_TTL_SECONDS);
   } catch {
     throw new ApiError(
       503,

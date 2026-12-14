@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readLiveKycConfig, getKycConsent } from "./liveKycConfig.js";
 
 // Configuration tests only; these are never used as live credentials or consent text.
-const env = { PAYTEAM_LIVE_KYC_ENABLED:"true", APP_ENV:"development", IDTO_PROVIDER_MODE:"idto", IDTO_SKIP_XML_SIGNATURE_VERIFICATION:"false", IDTO_CLIENT_ID:"test", IDTO_API_KEY:"test", IDTO_BASE_URL:"https://prod.idto.ai", PUBLIC_BACKEND_URL:"https://test.example", IDTO_AADHAAR_XML_TRUSTED_CERT_PATH:"test.crt", PAYTEAM_KYC_DISCLOSURES_PATH:"test.json", CLOUDINARY_CLOUD_NAME:"test", CLOUDINARY_API_KEY:"test", CLOUDINARY_API_SECRET:"test" };
+const env = { PAYTEAM_LIVE_KYC_ENABLED:"true", APP_ENV:"development", IDTO_PROVIDER_MODE:"idto", IDTO_SKIP_XML_SIGNATURE_VERIFICATION:"false", IDTO_CLIENT_ID:"test", IDTO_API_KEY:"test", IDTO_BASE_URL:"https://prod.idto.ai", PUBLIC_BACKEND_URL:"https://test.example", IDTO_AADHAAR_XML_TRUSTED_CERT_PATH:"test.crt", PAYTEAM_KYC_DISCLOSURES_PATH:"test.json", CLOUDFLARE_R2_ACCESS_KEY_ID: "synthetic-key", CLOUDFLARE_R2_SECRET_ACCESS_KEY: "synthetic-secret", CLOUDFLARE_R2_ENDPOINT: "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com", CLOUDFLARE_R2_BUCKET_NAME: "payteam-test", CLOUDFLARE_R2_KYC_APPROVED: "true" };
 const text = "Configuration validation test content only.";
 const doc = {version:"v1", disclosures:{aadhaar:text,pan:text,bank:text,media:text},mediaRetention:text,videoConsentScript:text,agreement:{code:"PAYTEAM_CUSTOMER_AGREEMENT",version:"v1",title:text,content:text}};
 const read = d => () => JSON.stringify(d);
@@ -14,7 +14,7 @@ test("rejects unapproved hosts, insecure callbacks, and absent credentials",()=>
 test("default issuer signature mode requires a trusted certificate",()=>assert.throws(()=>readLiveKycConfig(env,read(doc),()=>{throw Error("bad");}),/trusted Aadhaar signing certificate/));
 test("Aadhaar requires its own approved disclosure and version",()=>{for(const d of [{...doc,version:""},{...doc,disclosures:{}}])assert.throws(()=>readLiveKycConfig(env,read(d),cert),/disclosure/);});
 test("Aadhaar can activate before later steps are configured",()=>{
-  const result=readLiveKycConfig({...env,CLOUDINARY_API_KEY:"",CLOUDINARY_API_SECRET:"",CLOUDINARY_CLOUD_NAME:""},read({version:"v1",disclosures:{aadhaar:text}}),cert);
+  const result=readLiveKycConfig({...env,CLOUDFLARE_R2_ACCESS_KEY_ID:"",CLOUDFLARE_R2_SECRET_ACCESS_KEY:"",CLOUDFLARE_R2_ENDPOINT:""},read({version:"v1",disclosures:{aadhaar:text}}),cert);
   assert.equal(result.aadhaar,true); assert.equal(result.pan,false); assert.equal(result.bank,false); assert.equal(result.media,false); assert.equal(result.agreement,null);
 });
 test("missing media settings disable only media",()=>{for(const d of [{...doc,mediaRetention:""},{...doc,videoConsentScript:""},{...doc,disclosures:{...doc.disclosures,media:""}}]) {const result=readLiveKycConfig(env,read(d),cert);assert.equal(result.aadhaar,true);assert.equal(result.media,false);assert.equal(result.pan,true);}});
@@ -45,8 +45,8 @@ test("development uses built-in notices without an external file", () => {
   assert.match(config.agreement.content, /not a production customer agreement/);
   assert.match(config.mediaRetention, /Automatic deletion is not implemented/);
 });
-test("built-in notices do not bypass Cloudinary credential requirements", () => {
-  for (const key of ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"]) {
+test("built-in notices do not bypass R2 credential requirements", () => {
+  for (const key of ["CLOUDFLARE_R2_ACCESS_KEY_ID", "CLOUDFLARE_R2_SECRET_ACCESS_KEY", "CLOUDFLARE_R2_ENDPOINT", "CLOUDFLARE_R2_BUCKET_NAME", "CLOUDFLARE_R2_KYC_APPROVED"]) {
     const config = readLiveKycConfig({...env, PAYTEAM_KYC_DISCLOSURES_PATH:"", [key]:""}, undefined, cert);
     assert.equal(config.media, false);
     assert.equal(config.pan, true);
@@ -64,7 +64,7 @@ test("built-in development document cannot activate production or mock KYC", () 
 });
 
 test("KYC consent projection excludes capability flags and provider secrets", () => {
-  const config = readLiveKycConfig({...env, CLOUDINARY_API_KEY: ""}, read(doc), cert);
+  const config = readLiveKycConfig({...env, CLOUDFLARE_R2_ACCESS_KEY_ID: ""}, read(doc), cert);
   assert.equal(config.media, false);
   assert.deepEqual(getKycConsent(config), {
     consentVersion: "v1", disclosures: doc.disclosures,

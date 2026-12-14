@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 // Explicit live-development configuration using synthetic credentials. This
-// process never contacts IDTO, Cloudinary or a real database.
+// process never contacts IDTO, R2 or a real database.
 Object.assign(process.env, {
   APP_ENV: "development",
   NODE_ENV: "development",

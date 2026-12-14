@@ -4,7 +4,7 @@ import { afterEach, mock, test } from "node:test";
 import pool from "../../../config/db.js";
 
 import { restartRejectedKyc, uploadMedia } from "./media.service.js";
-import getCloudinary from "../../../config/cloudinary.js";
+import { r2Storage } from "../../../config/r2.js";
 
 import {
   invalidatePreviousMedia,
@@ -797,52 +797,13 @@ test(
 
     let step5Status = "pending";
     let nextMediaId = 100;
-    let uploadNumber = 0;
-
-    // Keep test credentials separate from real credentials.
-    const originalEnv = {
-      cloudName: process.env.CLOUDINARY_CLOUD_NAME,
-      apiKey: process.env.CLOUDINARY_API_KEY,
-      apiSecret: process.env.CLOUDINARY_API_SECRET,
-    };
-
-    process.env.CLOUDINARY_CLOUD_NAME =
-      "aquapay-test-cloud";
-    process.env.CLOUDINARY_API_KEY = "123456789";
-    process.env.CLOUDINARY_API_SECRET =
-      "aquapay-test-secret";
-
-    t.after(() => {
-      for (const [key, value] of [
-        ["CLOUDINARY_CLOUD_NAME", originalEnv.cloudName],
-        ["CLOUDINARY_API_KEY", originalEnv.apiKey],
-        ["CLOUDINARY_API_SECRET", originalEnv.apiSecret],
-      ]) {
-        if (value === undefined) {
-          delete process.env[key];
-        } else {
-          process.env[key] = value;
-        }
-      }
+    t.mock.method(r2Storage, "upload", async (key, file) => {
+      assert.match(key, /^payteam\/kyc\/(shop_image|selfie|consent_video)-[0-9a-f-]{36}$/);
+      assert.ok(Buffer.isBuffer(file.buffer));
     });
-
-    const cloudinary = getCloudinary();
-
-    // Simulate Cloudinary upload completion.
-    // No network request is made.
-    mock.method(
-      cloudinary.uploader,
-      "upload_stream",
-      (_options, callback) => ({
-        end: () => {
-          uploadNumber += 1;
-
-          callback(null, {
-            public_id: `aquapay/test/fresh-${uploadNumber}`,
-          });
-        },
-      }),
-    );
+    t.mock.method(r2Storage, "remove", async () => {
+      assert.fail("Successful uploads must not be deleted");
+    });
 
     const connection = {
       async beginTransaction() {
@@ -902,7 +863,7 @@ test(
         // Persist newly uploaded media metadata.
         if (query.startsWith("INSERT INTO media_assets")) {
           assert.equal(params[0], caseId);
-          assert.equal(params[2], "cloudinary");
+          assert.equal(params[2], "r2");
 
           assets.push({
             id: nextMediaId,

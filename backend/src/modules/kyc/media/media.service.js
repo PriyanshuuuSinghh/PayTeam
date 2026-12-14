@@ -1,7 +1,6 @@
 ﻿import crypto from "node:crypto";
 import * as mediaModel from "./media.model.js";
-import getCloudinary from "../../../config/cloudinary.js";
-import { getKycStorageProvider, uploadR2Object, deleteR2Object } from "../../../config/r2.js";
+import { r2Storage } from "../../../config/r2.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 
@@ -11,17 +10,14 @@ const VIDEO_MAX_SIZE = 20 * 1024 * 1024;
 
 const MEDIA_RULES = {
   shop_image: {
-    resourceType: "image",
     mimeTypes: ["image/jpeg", "image/png", "image/webp"],
     maxSize: IMAGE_MAX_SIZE,
   },
   selfie: {
-    resourceType: "image",
     mimeTypes: ["image/jpeg", "image/png", "image/webp"],
     maxSize: IMAGE_MAX_SIZE,
   },
   consent_video: {
-    resourceType: "video",
     mimeTypes: ["video/mp4", "video/quicktime", "video/webm"],
     maxSize: VIDEO_MAX_SIZE,
   },
@@ -257,77 +253,12 @@ async function verifyUploadEligibility(userId) {
   }
 }
 
-/**
- * Upload media to Cloudinary.
- */
-function uploadToCloudinary(file, rules, caseId) {
-  return new Promise((resolve, reject) => {
-    try {
-      const cloudinary = getCloudinary();
-
-      const uploadStream =
-        cloudinary.uploader.upload_stream(
-          {
-            resource_type: rules.resourceType,
-            type: "authenticated",
-            folder: `payteam/kyc/${caseId}`,
-            public_id: crypto.randomUUID(),
-            overwrite: false,
-            use_filename: false,
-            unique_filename: false,
-          },
-          (error, result) => {
-            if (error) {
-              reject(error);
-              return;
-            }
-
-            resolve(result);
-          },
-        );
-
-      uploadStream.end(file.buffer);
-    } catch (error) {
-      reject(error);
-    }
-  });
-}
-
-/**
- * Delete a Cloudinary asset if database persistence
- * fails after a successful upload.
- */
-async function cleanupCloudinaryAsset(
-  publicId,
-  resourceType,
-) {
-  if (!publicId) return;
-
+// Remove an uncommitted upload, never an asset with an uncertain commit.
+async function cleanupStorageAsset(key) {
   try {
-    const cloudinary = getCloudinary();
-
-    await cloudinary.uploader.destroy(publicId, {
-      resource_type: resourceType,
-      type: "authenticated",
-      invalidate: true,
-    });
+    await r2Storage.remove(key);
   } catch (error) {
-    logMediaFailure("Cloudinary cleanup", error);
-  }
-}
-
-async function cleanupStorageAsset(provider, key, resourceType) {
-  if (!key) return;
-  if (provider === "cloudinary") {
-    await cleanupCloudinaryAsset(key, resourceType);
-    return;
-  }
-  if (provider === "r2") {
-    try {
-      await deleteR2Object(key);
-    } catch (error) {
-      logMediaFailure("R2 cleanup", error);
-    }
+    logMediaFailure("R2 cleanup", error);
   }
 }
 
@@ -343,41 +274,21 @@ async function cleanupStorageAsset(provider, key, resourceType) {
  * asset types have been uploaded.
  */
 async function uploadMedia(userId, assetType, file) {
-  const rules = validateUpload(assetType, file);
+  validateUpload(assetType, file);
 
   // Initial ownership and eligibility check.
   const caseId = await verifyUploadEligibility(userId);
 
-  let storageProvider;
-  let storageKey;
+  const storageKey = `payteam/kyc/${assetType}-${crypto.randomUUID()}`;
 
   try {
-    storageProvider = getKycStorageProvider();
-    if (storageProvider === "r2") {
-      storageKey = `payteam/kyc/${assetType}-${crypto.randomUUID()}`;
-      await uploadR2Object(storageKey, file);
-    } else {
-      const result = await uploadToCloudinary(file, rules, caseId);
-      storageKey = result?.public_id;
-    }
+    await r2Storage.upload(storageKey, file);
   } catch (error) {
-    logMediaFailure("media upload", error);
-    if (storageProvider === "r2" && storageKey) {
-      await cleanupStorageAsset(storageProvider, storageKey, rules.resourceType);
-    }
-
+    logMediaFailure("R2 upload", error);
+    await cleanupStorageAsset(storageKey);
     throw new ApiError(
       httpStatus.SERVICE_UNAVAILABLE,
       "Media storage is temporarily unavailable.",
-      [],
-      "MEDIA_STORAGE_UNAVAILABLE",
-    );
-  }
-
-  if (!storageKey) {
-    throw new ApiError(
-      httpStatus.SERVICE_UNAVAILABLE,
-      "Media storage did not return a valid upload reference.",
       [],
       "MEDIA_STORAGE_UNAVAILABLE",
     );
@@ -413,7 +324,7 @@ async function uploadMedia(userId, assetType, file) {
       {
         caseId,
         assetType,
-        storageProvider,
+        storageProvider: "r2",
         storageKey,
         mimeType: file.detectedMimeType,
         fileSizeBytes: file.size,
@@ -459,7 +370,7 @@ async function uploadMedia(userId, assetType, file) {
     return {
       id: mediaId,
       assetType,
-      storageProvider,
+      storageProvider: "r2",
       mimeType: file.detectedMimeType,
       fileSizeBytes: file.size,
       status: "uploaded",
@@ -481,7 +392,7 @@ async function uploadMedia(userId, assetType, file) {
     await releaseConnection(connection, rollback);
 
     if (!databaseSaved && !commitAttempted) {
-      await cleanupStorageAsset(storageProvider, storageKey, rules.resourceType);
+      await cleanupStorageAsset(storageKey);
     } else if (!databaseSaved) {
       // A failed commit response is not proof of rollback. Preserve evidence
       // until an authorized operator reconciles the database and object.

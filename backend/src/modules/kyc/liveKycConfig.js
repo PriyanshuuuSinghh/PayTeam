@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { X509Certificate } from "node:crypto";
 import { getDigilockerCallbackUrl, isDevelopmentEnvironment } from "../../config/env.js";
-import { getKycStorageProvider, getR2Config } from "../../config/r2.js";
+import { getR2Config } from "../../config/r2.js";
 
 const steps = ["aadhaar", "pan", "bank", "media"];
 const validVersion = v => typeof v === "string" && /^[A-Za-z0-9._-]{1,50}$/.test(v);
@@ -11,14 +11,14 @@ const validText = v => typeof v === "string" && v.trim().length >= 20 && v.lengt
 // These are not production terms or a substitute for a reviewed retention policy.
 export const DEVELOPMENT_AGREEMENT_CODE = "PAYTEAM_DEVELOPMENT_KYC_ACKNOWLEDGEMENT";
 const developmentDocument = Object.freeze({
-  version: "dev-v1",
+  version: "dev-v2",
   disclosures: Object.freeze({
     aadhaar: "Development test: I authorize PayTeam to retrieve my Aadhaar identity details through IDTO and DigiLocker and use them to verify my identity and update my registered name.",
     pan: "Development test: I authorize PayTeam to verify my PAN through IDTO and compare the returned name with my verified Aadhaar name.",
     bank: "Development test: I authorize PayTeam to send my account number and IFSC to IDTO for bank verification and store the verification result.",
-    media: "Development test: I authorize PayTeam to collect my selfie, shop photo and recorded video with audio and store them using authenticated Cloudinary uploads for KYC review.",
+    media: "Development test: I authorize PayTeam to collect my selfie, shop photo and recorded video with audio and store them using private Cloudflare R2 uploads for KYC review.",
   }),
-  mediaRetention: "Uploaded media is stored in the configured Cloudinary account. Automatic deletion is not implemented; authorized test operators must manage retention and cleanup. Do not submit another person's documents or images.",
+  mediaRetention: "Uploaded media is stored in the configured private Cloudflare R2 bucket. Automatic deletion is not implemented; authorized test operators must manage retention and cleanup. Do not submit another person's documents or images.",
   videoConsentScript: "I am participating in an authorized PayTeam development KYC test. I consent to this recording and confirm that the information I have supplied is my own.",
   agreement: Object.freeze({
     code: DEVELOPMENT_AGREEMENT_CODE,
@@ -28,24 +28,10 @@ const developmentDocument = Object.freeze({
   }),
 });
 
-const r2DevelopmentDocument = Object.freeze({
-  ...developmentDocument,
-  version: "dev-v2",
-  disclosures: Object.freeze({
-    ...developmentDocument.disclosures,
-    media: "Development test: I authorize PayTeam to collect my selfie, shop photo and recorded video with audio and store them using private Cloudflare R2 uploads for KYC review.",
-  }),
-  mediaRetention: "Uploaded media is stored in the configured private Cloudflare R2 bucket. Automatic deletion is not implemented; authorized test operators must manage retention and cleanup. Do not submit another person's documents or images.",
-});
-
 function isMediaStorageReady(env) {
   try {
-    if (getKycStorageProvider(env) === "r2") {
-      getR2Config(env);
-      return true;
-    }
-    return ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"].every(key =>
-      env[key]?.trim() && !/replace|change.?me|placeholder|example/i.test(env[key]));
+    getR2Config(env);
+    return true;
   } catch {
     return false;
   }
@@ -78,7 +64,7 @@ export function readLiveKycConfig(env = process.env, read = readFileSync, checkC
   // An existing approved document can still be used explicitly. Normal development
   // requires no external disclosure file. Never silently replace an invalid override.
   const documentPath = env.PAYTEAM_KYC_DISCLOSURES_PATH?.trim();
-  let doc = getKycStorageProvider(env) === "r2" ? r2DevelopmentDocument : developmentDocument;
+  let doc = developmentDocument;
   if (documentPath) {
     try { doc = JSON.parse(read(documentPath, "utf8")); } catch { throw new Error("PayTeam KYC disclosure override is missing or invalid"); }
   }

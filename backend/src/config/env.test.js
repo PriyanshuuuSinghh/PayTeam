@@ -6,9 +6,11 @@ import { getDigilockerCallbackUrl, getPublicBackendUrl, validateProductionIntegr
 const PRODUCTION_ENV = Object.freeze({
   APP_ENV: "production",
   CORS_ORIGINS: "https://app.example.test",
-  CLOUDINARY_CLOUD_NAME: "synthetic-cloud",
-  CLOUDINARY_API_KEY: "synthetic-key",
-  CLOUDINARY_API_SECRET: "synthetic-secret",
+  CLOUDFLARE_R2_ACCESS_KEY_ID: "synthetic-key",
+  CLOUDFLARE_R2_SECRET_ACCESS_KEY: "synthetic-secret",
+  CLOUDFLARE_R2_ENDPOINT: "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+  CLOUDFLARE_R2_BUCKET_NAME: "payteam-test",
+  CLOUDFLARE_R2_KYC_APPROVED: "true",
   IDTO_PROVIDER_MODE: "idto",
   IDTO_BASE_URL: "https://prod.idto.ai",
   IDTO_CLIENT_ID: "synthetic-client",
@@ -56,4 +58,10 @@ test("production IDTO validation requires a valid HTTPS public backend URL", () 
     () => validateProductionIntegrations({ ...PRODUCTION_ENV, PUBLIC_BACKEND_URL: "http://api.example.test" }),
     /PUBLIC_BACKEND_URL must be an HTTPS origin/,
   );
+});
+
+test("production rejects a configured public R2 URL", () => {
+  assert.throws(() => validateProductionIntegrations({
+    ...PRODUCTION_ENV, CLOUDFLARE_R2_PUBLIC_URL: "https://public.example.test",
+  }), /public R2 URL/);
 });

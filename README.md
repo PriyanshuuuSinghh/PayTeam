@@ -6,7 +6,7 @@ PayTeam is an independent B2C customer onboarding and KYC foundation. AquaPay is
 
 ## Workspace
 
-- `backend/` — Node.js 20+, Express API, MySQL persistence, Redis OTP state, IDTO/DigiLocker, Cloudinary KYC media, and admin review routes.
+- `backend/` — Node.js 20+, Express API, MySQL persistence, Redis OTP state, IDTO/DigiLocker, Cloudflare R2 KYC media, and admin review routes.
 - `frontend/` — React and Vite customer/admin SPA.
 - `backend/database/migrations/` — default PayTeam identity, KYC, and Add Money migrations (001–009).
 - `backend/database/future-migrations/` — preserved payment/scheme reference SQL; excluded from the default migration runner.
@@ -14,7 +14,7 @@ PayTeam is an independent B2C customer onboarding and KYC foundation. AquaPay is
 ## Local setup
 
 1. Create a dedicated MySQL database named with the `payteam_` prefix, such as `payteam_dev`. Do not point PayTeam at an AquaPay database.
-2. Copy `backend/.env.example` to `backend/.env`. Set only PayTeam-owned database, Redis, JWT, KYC encryption, Cloudinary, and provider credentials. The app validates the database prefix and Redis namespace at startup.
+2. Copy `backend/.env.example` to `backend/.env`. Set only PayTeam-owned database, Redis, JWT, KYC encryption, Cloudflare R2, and provider credentials. The app validates the database prefix and Redis namespace at startup.
 3. From `backend/`, run `npm ci` and `npm run migrate`. To create the first Admin, follow the [bootstrap instructions](backend/src/modules/admin/README.MD).
 4. Run `npm run dev` from `backend/`.
 5. Copy `frontend/.env.example` to `frontend/.env`, then run `npm ci` and `npm run dev` from `frontend/`.
