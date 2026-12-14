@@ -1207,17 +1207,45 @@
   .gw.gw-kyc-shell .pk-step-nav-label {
     font-size: 13px;
   }
+  /* Keep the rounded glass shell stationary; scroll only its form body. */
   .gw.gw-kyc-shell .pk-main-column {
     padding-bottom: 6px;
+    overflow: visible;
   }
   .gw.gw-kyc-shell .pk-main-column > .pk-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .gw.gw-kyc-shell .pk-main-column > .pk-layout > .pk-form-card {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    border-radius: var(--kyc-panel-radius);
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .gw.gw-kyc-shell .pk-form-card > :not(.pk-step-body) {
     flex: 0 0 auto;
   }
   .gw.gw-kyc-shell .pk-form-card > .pk-step-body {
-    min-height: clamp(200px, 31vh, 300px);
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--kyc-control-line) transparent;
+    scroll-padding-block: 16px;
     padding-block: clamp(16px, 2.6vh, 32px);
   }
 }
+/* Let the existing glass card provide one continuous surface. */
+.gw.gw-kyc-shell .pk-form-card > div:first-child:not(.pk-step-body):not(:only-child),
+.gw.gw-kyc-shell .pk-form-card > div:last-child[class*="border-t"] {
+  background: transparent;
+  border-color: transparent;
+}
+
 
 /* Compact desktop/laptop height: spend less vertical space on decoration,
    while retaining all seven steps and readable controls. */

@@ -164,7 +164,7 @@ export function Step5MediaUploads({
           <CheckCircle2 size={16} className="inline" /> All required media uploaded.
         </p>
       )}
-      <div className="pk-step-actions">
+      <div className="pk-step-actions !justify-end">
         <button
           type="button"
           className="pk-primary"
