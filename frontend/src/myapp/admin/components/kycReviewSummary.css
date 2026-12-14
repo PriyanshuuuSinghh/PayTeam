@@ -24,12 +24,12 @@
 @media (prefers-reduced-motion: no-preference) {
   .kyc-summary-button {
     transition:
-      background-color 150ms ease-out,
-      border-color 150ms ease-out;
+      background-color 188ms ease-out,
+      border-color 188ms ease-out;
   }
 
   .kyc-summary-grid[data-animate="true"] {
-    transition: --kyc-summary-opacity 160ms ease-out;
+    transition: --kyc-summary-opacity 200ms ease-out;
   }
 
   .kyc-summary-grid[data-animate="true"][data-loaded="false"] {

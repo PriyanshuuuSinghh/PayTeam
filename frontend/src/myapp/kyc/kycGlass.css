@@ -130,7 +130,7 @@
   height: 100%;
   border-radius: inherit;
   background: var(--pk-accent);
-  transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: width 563ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .pk-step-grid {
   display: grid;
@@ -160,9 +160,9 @@
   color: var(--pk-ink);
   box-shadow: var(--pk-shadow);
   transition:
-    transform 0.18s,
-    box-shadow 0.18s,
-    background 0.18s;
+    transform 225ms,
+    box-shadow 225ms,
+    background 225ms;
 }
 .pk-step-icon {
   width: 35px;
@@ -256,8 +256,8 @@
     inset 0 1px 2px #fff,
     0 5px 13px -9px #2b4a7e75;
   transition:
-    box-shadow 0.2s,
-    border-color 0.2s;
+    box-shadow 250ms,
+    border-color 250ms;
 }
 .pk-kyc :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
   outline: none;
@@ -297,8 +297,8 @@
   font-weight: 700;
   text-decoration: none;
   transition:
-    transform 0.18s,
-    box-shadow 0.18s;
+    transform 225ms,
+    box-shadow 225ms;
 }
 .pk-primary::after,
 .pk-kyc button:is(.bg-blue-600, .bg-emerald-600, .bg-slate-900)::after {
@@ -308,7 +308,7 @@
   pointer-events: none;
   background: linear-gradient(110deg, transparent 28%, #fff5 49%, transparent 65%);
   transform: translateX(-120%);
-  transition: transform 0.65s;
+  transition: transform 813ms;
 }
 .pk-primary:not(:disabled):hover::after,
 .pk-kyc button:not(:disabled):hover::after {
@@ -415,7 +415,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .pk-stepper,
   .pk-form-card {
-    animation: pk-enter 0.48s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation: pk-enter 600ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
   .pk-stepper {
     animation-delay: 0.06s;
@@ -424,7 +424,7 @@
     animation-delay: 0.12s;
   }
   .pk-form-card > div.pk-step-body {
-    animation: pk-enter 0.3s ease-out backwards;
+    animation: pk-enter 375ms ease-out backwards;
   }
 }
 @keyframes pk-enter {
@@ -928,10 +928,10 @@
   text-align: left;
   background: transparent;
   transition:
-    background 0.2s,
-    border-color 0.2s,
-    box-shadow 0.2s,
-    transform 0.2s;
+    background 250ms,
+    border-color 250ms,
+    box-shadow 250ms,
+    transform 250ms;
 }
 .gw.gw-kyc-shell .pk-step-nav:not(:disabled) {
   cursor: pointer;

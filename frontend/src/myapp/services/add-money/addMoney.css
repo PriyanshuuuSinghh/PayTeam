@@ -1647,10 +1647,10 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .pt-pay-step-enter {
-    animation: pt-pay-step-arrive 0.24s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+    animation: pt-pay-step-arrive 300ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
   }
   .pt-pay-review-disclosure[open] .pt-pay-disclosure-body {
-    animation: pt-pay-step-arrive 0.18s ease-out both;
+    animation: pt-pay-step-arrive 225ms ease-out both;
   }
   .pt-pay-wizard
     :is(
@@ -1660,12 +1660,12 @@
       .pt-pay-compact-options button
     ) {
     transition:
-      transform 0.16s ease,
-      box-shadow 0.16s ease,
-      border-color 0.16s ease;
+      transform 200ms ease,
+      box-shadow 200ms ease,
+      border-color 200ms ease;
   }
   .pt-pay-disclosure-chevron {
-    transition: transform 0.18s ease;
+    transition: transform 225ms ease;
   }
   .pt-pay-wizard button:not(:disabled):active {
     transform: translateY(1px) scale(0.985);
@@ -2162,13 +2162,13 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .pt-pay-refined-step {
-    animation: pt-pay-refined-fade 0.16s ease-out both;
+    animation: pt-pay-refined-fade 200ms ease-out both;
   }
   .pt-pay-refined-step :is(button, .pt-pay-input) {
     transition:
-      background-color 0.16s ease,
-      border-color 0.16s ease,
-      opacity 0.16s ease;
+      background-color 200ms ease,
+      border-color 200ms ease,
+      opacity 200ms ease;
   }
   @keyframes pt-pay-refined-fade {
     from {
@@ -2275,18 +2275,18 @@
 @media (prefers-reduced-motion: no-preference) {
   .pt-pay-refined-step .pt-pay-charges-reveal {
     transition:
-      grid-template-rows 0.24s ease,
-      opacity 0.18s ease,
-      margin-top 0.24s ease;
+      grid-template-rows 300ms ease,
+      opacity 225ms ease,
+      margin-top 300ms ease;
   }
   .pt-pay-charges-toggle svg {
-    transition: transform 0.2s ease;
+    transition: transform 250ms ease;
   }
   .pt-pay-wizard .pt-pay-refined-entry .pt-pay-compact-modes button {
     transition:
-      box-shadow 0.18s ease,
-      border-color 0.18s ease,
-      color 0.18s ease;
+      box-shadow 225ms ease,
+      border-color 225ms ease,
+      color 225ms ease;
   }
 }
 @media (max-width: 480px) {
@@ -2322,7 +2322,7 @@
   line-height: 1.4;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 0.16s ease;
+  transition: background-color 200ms ease;
 }
 .pt-pay-recovery-link svg {
   width: 15px;

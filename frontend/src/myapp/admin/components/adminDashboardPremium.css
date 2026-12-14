@@ -296,8 +296,8 @@
     .payteam-admin-glass
     :is(.gw-chip, .admin-glass-control, .admin-glass-selected):not(:disabled) {
     transition:
-      transform 0.16s ease,
-      opacity 0.16s ease;
+      transform 200ms ease,
+      opacity 200ms ease;
   }
   .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)
     .payteam-admin-glass
