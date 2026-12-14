@@ -57,3 +57,13 @@ export function paymentFlowStep({ choosingGateway, selectedGateway, selectedMode
     return 2;
   return 3;
 }
+
+// Compare the actual rules accepted by the user, independent of operator order.
+export function publishedQuoteMatches(quote, mode) {
+  const canonical = (value) =>
+    JSON.stringify(value.map(({ operator, charge, instantCharge, coinsMultiplier }) => ({
+      code: operator.code, charge, instantCharge, coinsMultiplier,
+    })).sort((a, b) => a.code.localeCompare(b.code)));
+  return Array.isArray(quote?.publishedRateRules) && Array.isArray(mode?.methods) &&
+    quote.publishedRateRules.length > 0 && canonical(quote.publishedRateRules) === canonical(mode.methods);
+}

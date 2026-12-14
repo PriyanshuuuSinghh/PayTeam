@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getPaymentOverview, getPayment, verifyPayment } from "./payinApi.js";
 import { invoiceCanVerify, invoiceIsFinal, invoiceStatus, assertInvoiceResponse, invoiceVerificationRetryAt } from "./payinInvoice.js";
 import { readAttempt } from "./paymentAttempts.js";
@@ -9,6 +9,8 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
   current, sameSession, lock, remember, setError }) {
   const [data, setData] = useState(null);
   const [overview, setOverview] = useState(null);
+  const readRevision = useRef(0);
+  const invalidatePendingRead = () => { readRevision.current += 1; };
 
   useEffect(() => {
     setData(null);
@@ -19,19 +21,27 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
     const session = current.current;
     let timer,
       stopped = false,
+      waitingForVisibility = false,
       firstRead = true,
       verifyAfter = 0;
     const automaticCheckDeadline = Date.now() + 120_000;
     const active = () => !stopped && sameSession(session);
     async function load() {
       if (!active()) return;
+      if (document.visibilityState === "hidden") {
+        waitingForVisibility = true;
+        return;
+      }
+      waitingForVisibility = false;
+      const revision = readRevision.current;
+      const canPublish = () => active() && !lock.current && readRevision.current === revision;
       let again = Boolean(requestId);
       try {
-        if (lock.current || document.visibilityState === "hidden") return;
+        if (lock.current) return;
         if (!requestId) {
           if (history) {
             const value = await getPaymentOverview(controller.signal);
-            if (active()) {
+            if (canPublish()) {
               setOverview(value);
               setError("");
             }
@@ -39,7 +49,7 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
           return;
         }
         let value = await getPayment(requestId, controller.signal);
-        if (!active() || lock.current) return;
+        if (!canPublish()) return;
         value = assertInvoiceResponse(value, requestId, "Invalid invoice response");
         // Do one immediate provider verification on entry. Afterwards read only the
         // persisted status; the backend worker continues checking without this page.
@@ -53,7 +63,7 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
             verifyAfter = invoiceVerificationRetryAt(value);
             firstRead = verifyAfter > 0;
           } catch (failure) {
-            if (active())
+            if (canPublish())
               setError(
                 failure?.response?.data?.code === "PG5_INITIATION_IN_PROGRESS"
                   ? ""
@@ -64,7 +74,7 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
         }
         // Read-only GET responses do not reset the server's recovery deadline.
         // Do not send verification requests repeatedly while the order is too new.
-        if (!active() || lock.current) return;
+        if (!canPublish()) return;
         setData((previous) =>
           value.status === "INITIATED" &&
           previous?.request_id === requestId &&
@@ -78,7 +88,7 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
           remember(null);
         again = invoiceCanVerify(value) || invoiceStatus(value) === "PENDING";
       } catch (failure) {
-        if (active()) setError(errorText(failure));
+        if (canPublish()) setError(errorText(failure));
       } finally {
         if (active() && again && Date.now() < automaticCheckDeadline) {
           const delay = firstRead && verifyAfter > Date.now()
@@ -88,12 +98,17 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
         }
       }
     }
+    function onVisible() {
+      if (waitingForVisibility && document.visibilityState === "visible") void load();
+    }
+    document.addEventListener("visibilitychange", onVisible);
     void load();
     return () => {
       stopped = true;
+      document.removeEventListener("visibilitychange", onVisible);
       clearTimeout(timer);
       controller.abort();
     };
   }, [owner, requestId, history, invoiceRoute]);
-  return { data, setData, overview };
+  return { data, setData, overview, invalidatePendingRead };
 }

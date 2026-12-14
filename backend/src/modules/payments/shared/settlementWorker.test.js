@@ -139,3 +139,32 @@ test("worker reports release lookup and wallet posting stages without raw databa
   ]);
   assert.ok(!JSON.stringify(logs).includes("private"));
 });
+
+test("unresolved not-found orders back off without stopping healthy verification or release", async t => {
+  let clock = 0, sweeps = 0, missing = 0, healthy = 0, releases = 0;
+  const repository = {
+    async listProviderSettlementJobs(kind) {
+      if (kind === "release") return [{ id: "9", requestId: "due" }];
+      sweeps++;
+      return [{ id: "1", userId: "1", requestId: "missing" }, { id: "2", userId: "2", requestId: "healthy" }];
+    },
+    async releaseProviderT1() { releases++; },
+  };
+  const service = { async refresh(row) {
+    if (row.requestId === "missing") { missing++; return { providerLookup: "NOT_FOUND" }; }
+    healthy++;
+  } };
+  const worker = createPayinSettlementWorker({ repository, service, intervalMs: 20, retryDelayMs: 100, now: () => clock });
+  t.after(() => worker.stop()); worker.start();
+  await until(() => sweeps >= 3 && healthy >= 3);
+  assert.equal(missing, 1); assert.ok(releases >= 3);
+  clock = 100;
+  await until(() => missing === 2);
+  clock = 299;
+  const before = sweeps;
+  await until(() => sweeps >= before + 2);
+  assert.equal(missing, 2);
+  clock = 300;
+  await until(() => missing === 3);
+  await worker.stop();
+});

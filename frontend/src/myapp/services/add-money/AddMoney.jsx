@@ -24,6 +24,7 @@ import {
   applicableDisplayModes,
   publishedSelectionChange,
   paymentFlowStep,
+  publishedQuoteMatches,
 } from "./publishedRates.js";
 import { GatewaySkeletonCards, GatewayRates } from "./GatewayCards.jsx";
 import { ReviewAmounts, PaymentInvoice, downloadReceipt } from "./PaymentInvoice.jsx";
@@ -256,7 +257,7 @@ function PaymentWorkspace({ owner, customer }) {
       }
     }
   }, [owner, key, requestId, invoiceRoute, history, navigate]);
-  const { data, setData, overview } = usePaymentDetails({
+  const { data, setData, overview, invalidatePendingRead } = usePaymentDetails({
     owner, ownerKey: key, requestId, history, invoiceRoute,
     current, sameSession, lock, remember, setError,
   });
@@ -302,6 +303,7 @@ function PaymentWorkspace({ owner, customer }) {
   async function action(work) {
     if (lock.current || ratesBusy.current || !owner) return;
     lock.current = true;
+    invalidatePendingRead();
     setBusy(true);
     setError("");
     const session = current.current;
@@ -336,7 +338,12 @@ function PaymentWorkspace({ owner, customer }) {
     return action(async (session) => {
       let next = savedAttempt;
       if (!next) {
-        const unresolved = readAttempts(key).find((item) => !item.requestId);
+        if (!publishedQuoteMatches(quote, selectedMode)) {
+          setError("Published charges changed or could not be matched. Review the latest charges, then click Pay again.");
+          return;
+        }
+        const savedAttempts = readAttempts(key);
+        const unresolved = savedAttempts.find((item) => !item.requestId);
         if (unresolved) {
           setAttempt(unresolved);
           setError(
@@ -344,7 +351,7 @@ function PaymentWorkspace({ owner, customer }) {
           );
           return;
         }
-        const similar = readAttempts(key).find(
+        const similar = savedAttempts.find(
           (item) => item.gatewayCode === gatewayCode && Number(item.amount) === Number(amount),
         );
         if (
@@ -530,28 +537,7 @@ function PaymentWorkspace({ owner, customer }) {
     }
     if (quoteReady && !locked) {
       clearPayIntent();
-      // A click made before the quote is ready accepts only the rates already displayed.
-      // If those changed, leave the new quote visible and require a fresh explicit click.
-      const canonical = (value) =>
-        JSON.stringify(
-          [...value]
-            .map(({ operator, charge, instantCharge, coinsMultiplier }) => ({
-              code: operator.code,
-              charge,
-              instantCharge,
-              coinsMultiplier,
-            }))
-            .sort((a, b) => a.code.localeCompare(b.code)),
-        );
-      if (
-        !Array.isArray(quote.publishedRateRules) ||
-        canonical(quote.publishedRateRules) !== canonical(selectedMode.methods)
-      ) {
-        setError(
-          "Published charges changed or could not be matched. Review the latest charges, then click Pay again.",
-        );
-        return;
-      }
+      // All new checkout attempts validate the accepted published rules in submitPayment.
       void submitPayment();
     }
   }, [

@@ -17,6 +17,11 @@ export function createPayinSettlementWorker({ repository, service, intervalMs = 
   function report(kind, error, details = {}) {
     try { onError("[PayTeam pay-in settlement worker]", { ...(gatewayCode ? { gatewayCode } : {}), kind, code: errorCode(error), ...details }); } catch { /* reporting must not stop processing */ }
   }
+  function deferVerification(id, delay) {
+    retries.delete(id);
+    if (retries.size >= maxTracked) retries.delete(retries.keys().next().value);
+    retries.set(id, { delay, nextAt: now() + delay });
+  }
   async function batch(kind) {
     let rows;
     try { rows = await repository.listProviderSettlementJobs(kind, cursors[kind]); }
@@ -31,15 +36,22 @@ export function createPayinSettlementWorker({ repository, service, intervalMs = 
       try {
         if (kind === "release") await repository.releaseProviderT1({ requestId: row.requestId });
         else {
-          await service.refresh({ userId: row.userId, requestId: row.requestId });
-          retries.delete(row.id);
+          const result = await service.refresh({ userId: row.userId, requestId: row.requestId });
+          // An absent provider order is unresolved, not failed. Avoid repeatedly
+          // querying it every sweep while allowing manual owner verification.
+          if (result?.providerLookup === "NOT_FOUND") {
+            deferVerification(row.id, Math.min(maxDelay, previous ? previous.delay * 2 : retryDelayMs));
+          } else if (Number.isInteger(result?.verificationRetryAfterSeconds) &&
+              result.verificationRetryAfterSeconds > 0 && result.verificationRetryAfterSeconds <= 120) {
+            deferVerification(row.id, result.verificationRetryAfterSeconds * 1000);
+          } else {
+            retries.delete(row.id);
+          }
         }
       } catch (error) {
         if (kind !== "verify") { const saved = storedPaymentDiagnostic(error); report(kind, error, { stage: saved?.stage ?? "release_transaction" }); continue; }
         const delay = Math.min(maxDelay, previous ? previous.delay * 2 : retryDelayMs);
-        retries.delete(row.id);
-        if (retries.size >= maxTracked) retries.delete(retries.keys().next().value);
-        retries.set(row.id, { delay, nextAt: now() + delay });
+        deferVerification(row.id, delay);
         const code = errorCode(error);
         const cause = typeof error?.verificationCause === "string" && /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(error.verificationCause) ? error.verificationCause : undefined;
         const saved = storedPaymentDiagnostic(error);

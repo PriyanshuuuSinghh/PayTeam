@@ -4,6 +4,7 @@ import {
   applicableDisplayModes,
   publishedSelectionChange,
   paymentFlowStep,
+  publishedQuoteMatches,
 } from "./publishedRates.js";
 
 const gateway = (code, rate, available = true) => ({
@@ -95,4 +96,14 @@ test("payment flow advances only with an available gateway and current server qu
   assert.equal(paymentFlowStep({ ...state, quote: { ...quote, gatewayCode: "B" } }), 2);
   assert.equal(paymentFlowStep({ ...state, quote: { ...quote, settlementType: "T_PLUS_1" } }), 2);
   assert.equal(paymentFlowStep(state), 3);
+});
+
+test("a new checkout requires the current published rules, even when its quote is already ready", () => {
+  const mode = initial[0].modes[0];
+  const quote = { publishedRateRules: structuredClone(mode.methods) };
+  assert.equal(publishedQuoteMatches(quote, mode), true);
+  quote.publishedRateRules[0].charge.value = "9.0000";
+  assert.equal(publishedQuoteMatches(quote, mode), false);
+  assert.equal(publishedQuoteMatches({}, mode), false);
+  assert.equal(publishedQuoteMatches({ publishedRateRules: [] }, { methods: [] }), false);
 });
