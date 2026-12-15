@@ -7,4 +7,3 @@ router.get("/", getHealth);
 
 export default router;
 export { router };
-

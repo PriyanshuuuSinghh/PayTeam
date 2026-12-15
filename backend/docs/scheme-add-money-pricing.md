@@ -16,9 +16,7 @@ Migration `009_scheme_add_money_pricing.sql` adds `ADD_MONEY` to the existing `s
   "currency": "INR",
   "roundingMode": "HALF_UP",
   "gatewaySelection": "PRIORITY",
-  "gateways": [
-    { "code": "PREMIUM_PG_3", "eligible": true, "priority": 1 }
-  ],
+  "gateways": [{ "code": "PREMIUM_PG_3", "eligible": true, "priority": 1 }],
   "rules": [
     {
       "code": "PLATFORM_FEE",
@@ -72,24 +70,47 @@ The following is illustrative only and corresponds to the example version above;
 {
   "scheme": { "id": "5", "code": "STANDARD", "name": "Standard" },
   "schemeVersion": {
-    "id": "32", "number": 4, "configurationReference": "19", "revision": 1,
-    "effectiveFrom": "2026-12-01T00:00:00.000Z", "effectiveTo": null
+    "id": "32",
+    "number": 4,
+    "configurationReference": "19",
+    "revision": 1,
+    "effectiveFrom": "2026-12-01T00:00:00.000Z",
+    "effectiveTo": null
   },
   "schemeAssignmentSource": "assigned",
   "service": { "code": "ADD_MONEY", "name": "Add Money" },
   "selectedGateway": {
-    "code": "PREMIUM_PG_3", "classification": "PREMIUM", "priority": 1,
+    "code": "PREMIUM_PG_3",
+    "classification": "PREMIUM",
+    "priority": 1,
     "operationallyAvailable": false
   },
   "eligibleGateways": [
-    { "code": "PREMIUM_PG_3", "classification": "PREMIUM", "priority": 1, "operationallyAvailable": false }
+    {
+      "code": "PREMIUM_PG_3",
+      "classification": "PREMIUM",
+      "priority": 1,
+      "operationallyAvailable": false
+    }
   ],
   "requestedAmount": "100.00",
   "charges": [
-    { "code": "PLATFORM_FEE", "kind": "CHARGE", "effect": "PAYABLE_ADD", "amountPaise": "125", "amount": "1.25" }
+    {
+      "code": "PLATFORM_FEE",
+      "kind": "CHARGE",
+      "effect": "PAYABLE_ADD",
+      "amountPaise": "125",
+      "amount": "1.25"
+    }
   ],
   "taxes": [
-    { "code": "FEE_TAX", "kind": "TAX", "effect": "PAYABLE_ADD", "amountPaise": "23", "amount": "0.23" }
+    {
+      "code": "FEE_TAX",
+      "kind": "TAX",
+      "effect": "PAYABLE_ADD",
+      "amountPaise": "23",
+      "amount": "0.23"
+    }
   ],
   "totalCharges": "1.25",
   "totalTaxes": "0.23",
@@ -99,7 +120,12 @@ The following is illustrative only and corresponds to the example version above;
   "rewardPoints": "0",
   "totalMainWalletCredit": "100.00",
   "currency": "INR",
-  "rounding": { "mode": "HALF_UP", "moneyUnit": "PAISE", "pointUnit": "WHOLE_POINTS", "percentPrecision": "0.0001 percent" },
+  "rounding": {
+    "mode": "HALF_UP",
+    "moneyUnit": "PAISE",
+    "pointUnit": "WHOLE_POINTS",
+    "percentPrecision": "0.0001 percent"
+  },
   "calculatedAt": "2026-12-02T12:00:00.000Z"
 }
 ```

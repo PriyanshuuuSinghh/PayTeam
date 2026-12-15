@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { getAdminUserSelfie } from "../services/adminKycApi";
-import { Search, Download, Settings, Filter, Phone, Mail, RefreshCw } from "lucide-react";
+import {
+  Search,
+  Download,
+  Settings,
+  Filter,
+  Phone,
+  Mail,
+  RefreshCw,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import SkeuomorphicToggle from "./SkeuomorphicToggle";
 
@@ -65,7 +73,13 @@ function CustomerSelfieAvatar({ userId, name }) {
   );
 }
 
-function AnimatedStatCard({ label, value, index, chartValues, chartMode = "composition" }) {
+function AnimatedStatCard({
+  label,
+  value,
+  index,
+  chartValues,
+  chartMode = "composition",
+}) {
   const [displayValue, setDisplayValue] = useState(0);
   const previousValue = useRef(0);
   const animationFrame = useRef(null);
@@ -74,7 +88,9 @@ function AnimatedStatCard({ label, value, index, chartValues, chartMode = "compo
   useEffect(() => {
     const target = Math.max(0, Number(value) || 0);
     const start = previousValue.current;
-    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const reduceMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
 
     if (animationFrame.current !== null) {
       cancelAnimationFrame(animationFrame.current);
@@ -118,26 +134,35 @@ function AnimatedStatCard({ label, value, index, chartValues, chartMode = "compo
       style={{ animationDelay: `${index * 85}ms` }}
     >
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-bold leading-5 tracking-tight text-slate-900">{label}</p>
+        <p className="text-[15px] font-bold leading-5 tracking-tight text-slate-900">
+          {label}
+        </p>
         <p
           className="mt-1 text-[34px] leading-[1.05] font-extrabold tabular-nums tracking-tight text-slate-950"
           aria-live="polite"
         >
           {displayValue.toLocaleString("en-IN")}
         </p>
-        <p className="mt-2 text-[13px] font-medium leading-4 text-slate-700">Current directory</p>
+        <p className="mt-2 text-[13px] font-medium leading-4 text-slate-700">
+          Current directory
+        </p>
       </div>
       <div
         className="w-[116px] shrink-0 self-center sm:w-[124px]"
         role="img"
         aria-label={(chartValues || [])
-          .map((item) => `${item.label}: ${Number(item.value || 0).toLocaleString("en-IN")}`)
+          .map(
+            (item) =>
+              `${item.label}: ${Number(item.value || 0).toLocaleString("en-IN")}`,
+          )
           .join(", ")}
       >
         {chartMode === "progress" ? (
           <>
             <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-600">
-              <span className="truncate">{chartValues?.[0]?.label || label}</span>
+              <span className="truncate">
+                {chartValues?.[0]?.label || label}
+              </span>
               <span className="tabular-nums">
                 {Number(chartValues?.[0]?.value || 0).toLocaleString("en-IN")}
               </span>
@@ -156,7 +181,9 @@ function AnimatedStatCard({ label, value, index, chartValues, chartMode = "compo
             </div>
             <div className="mt-2 flex items-center justify-between gap-2 text-[10px] font-medium text-slate-500">
               <span className="truncate">
-                of {Number(chartValues?.[1]?.value || 0).toLocaleString("en-IN")} total
+                of{" "}
+                {Number(chartValues?.[1]?.value || 0).toLocaleString("en-IN")}{" "}
+                total
               </span>
               <span className="tabular-nums">
                 {Math.round(Number(chartValues?.[0]?.percentage) || 0)}%
@@ -166,7 +193,9 @@ function AnimatedStatCard({ label, value, index, chartValues, chartMode = "compo
         ) : (
           <>
             <div className="mb-2 flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-600">
-              <span className="truncate">{chartValues?.[0]?.label || "Included"}</span>
+              <span className="truncate">
+                {chartValues?.[0]?.label || "Included"}
+              </span>
               <span className="tabular-nums">
                 {Number(chartValues?.[0]?.value || 0).toLocaleString("en-IN")}
               </span>
@@ -179,8 +208,12 @@ function AnimatedStatCard({ label, value, index, chartValues, chartMode = "compo
                 const amount = Math.max(0, Number(item.value) || 0);
                 const totalAmount = (chartValues || [])
                   .slice(0, 2)
-                  .reduce((sum, entry) => sum + Math.max(0, Number(entry.value) || 0), 0);
-                const width = totalAmount > 0 ? (amount / totalAmount) * 100 : 0;
+                  .reduce(
+                    (sum, entry) => sum + Math.max(0, Number(entry.value) || 0),
+                    0,
+                  );
+                const width =
+                  totalAmount > 0 ? (amount / totalAmount) * 100 : 0;
                 return (
                   <span
                     key={item.label}
@@ -220,8 +253,12 @@ function CustomerDirectoryPagination({ pagination, onPageChange }) {
   const totalPages = Math.max(1, Number(pagination.totalPages) || 1);
   const start = total === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const end = Math.min(currentPage * pageSize, total);
-  const pages = Array.from({ length: totalPages }, (_, index) => index + 1).filter(
-    (page) => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1,
+  const pages = Array.from(
+    { length: totalPages },
+    (_, index) => index + 1,
+  ).filter(
+    (page) =>
+      page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1,
   );
 
   const pageItems = [];
@@ -240,14 +277,23 @@ function CustomerDirectoryPagination({ pagination, onPageChange }) {
     >
       <p className="text-xs font-medium text-slate-500" aria-live="polite">
         Showing{" "}
-        <span className="font-semibold text-slate-700">{start.toLocaleString("en-IN")}</span>
+        <span className="font-semibold text-slate-700">
+          {start.toLocaleString("en-IN")}
+        </span>
         {"–"}
-        <span className="font-semibold text-slate-700">{end.toLocaleString("en-IN")}</span>
+        <span className="font-semibold text-slate-700">
+          {end.toLocaleString("en-IN")}
+        </span>
         {" of "}
-        <span className="font-semibold text-slate-700">{total.toLocaleString("en-IN")}</span>{" "}
+        <span className="font-semibold text-slate-700">
+          {total.toLocaleString("en-IN")}
+        </span>{" "}
         customers
       </p>
-      <div className="flex flex-wrap items-center gap-1.5" aria-label="Pagination controls">
+      <div
+        className="flex flex-wrap items-center gap-1.5"
+        aria-label="Pagination controls"
+      >
         <button
           type="button"
           onClick={() => onPageChange(currentPage - 1)}
@@ -258,7 +304,11 @@ function CustomerDirectoryPagination({ pagination, onPageChange }) {
         </button>
         {pageItems.map((item) =>
           item.type === "ellipsis" ? (
-            <span key={item.key} className="px-1.5 text-xs text-slate-400" aria-hidden="true">
+            <span
+              key={item.key}
+              className="px-1.5 text-xs text-slate-400"
+              aria-hidden="true"
+            >
               …
             </span>
           ) : (
@@ -348,9 +398,12 @@ export function AdminUserTable({
       `}</style>
       {/* Page heading */}
       <div className="min-w-0">
-        <h1 className="text-xl font-bold text-slate-900 tracking-tight">Customers</h1>
+        <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+          Customers
+        </h1>
         <p className="text-xs text-slate-500 mt-0.5">
-          Manage customer profiles, view verification status, and maintain account details.
+          Manage customer profiles, view verification status, and maintain
+          account details.
         </p>
       </div>
 
@@ -371,14 +424,18 @@ export function AdminUserTable({
           >
             {customerStats.map((stat, index) => {
               const values = Object.fromEntries(
-                customerStats.map((item) => [item.label, Number(item.value) || 0]),
+                customerStats.map((item) => [
+                  item.label,
+                  Number(item.value) || 0,
+                ]),
               );
               const total = values["Total Customers"] || 0;
               const active = values["Active Customers"] || 0;
               const underReview = values["KYC Under Review"] || 0;
               const verified = values["KYC Verified"] || 0;
               const chartMode =
-                stat.label === "Active Customers" || stat.label === "KYC Verified"
+                stat.label === "Active Customers" ||
+                stat.label === "KYC Verified"
                   ? "progress"
                   : "composition";
               const chartValues =
@@ -399,13 +456,17 @@ export function AdminUserTable({
                     : stat.label === "KYC Under Review"
                       ? [
                           { label: "Under review", value: underReview },
-                          { label: "Other KYC", value: Math.max(0, total - underReview) },
+                          {
+                            label: "Other KYC",
+                            value: Math.max(0, total - underReview),
+                          },
                         ]
                       : [
                           {
                             label: "Verified",
                             value: verified,
-                            percentage: total > 0 ? (verified / total) * 100 : 0,
+                            percentage:
+                              total > 0 ? (verified / total) * 100 : 0,
                           },
                           { label: "Total", value: total },
                         ];
@@ -472,7 +533,12 @@ export function AdminUserTable({
             )}
             <button
               type="button"
-              onClick={() => handleExportCSV(`${getCurrentRoleTitle()}_Directory`, filteredMembers)}
+              onClick={() =>
+                handleExportCSV(
+                  `${getCurrentRoleTitle()}_Directory`,
+                  filteredMembers,
+                )
+              }
               className="admin-glass-control flex items-center gap-1.5 px-3.5 py-2 border border-white text-slate-700 rounded-xl font-semibold cursor-pointer text-sm"
             >
               <Download className="w-4 h-4 text-black" />
@@ -487,10 +553,18 @@ export function AdminUserTable({
             <thead>
               <tr className="bg-slate-50/70 border-b border-slate-100 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                 <th className="py-3 px-5 w-28 text-center">Status</th>
-                <th className="py-3 pl-13 pr-11 min-w-[360px] w-[38%]">Customer & contact</th>
-                <th className="py-3 px-4 min-w-[145px] text-center">Main Wallet</th>
-                <th className="py-3 px-4 min-w-[125px] text-center">PG Wallet</th>
-                <th className="py-3 px-4 min-w-[155px] text-center">Settlement Wallet</th>
+                <th className="py-3 pl-13 pr-11 min-w-[360px] w-[38%]">
+                  Customer & contact
+                </th>
+                <th className="py-3 px-4 min-w-[145px] text-center">
+                  Main Wallet
+                </th>
+                <th className="py-3 px-4 min-w-[125px] text-center">
+                  PG Wallet
+                </th>
+                <th className="py-3 px-4 min-w-[155px] text-center">
+                  Settlement Wallet
+                </th>
                 <th className="py-3 px-5 w-36 text-center">KYC Compliance</th>
                 <th className="py-3 px-5 w-20 text-center">Action</th>
               </tr>
@@ -507,7 +581,10 @@ export function AdminUserTable({
                 </tr>
               ) : loadError ? (
                 <tr>
-                  <td colSpan="7" className="py-8 text-center text-sm text-rose-700">
+                  <td
+                    colSpan="7"
+                    className="py-8 text-center text-sm text-rose-700"
+                  >
                     <p role="alert">{loadError}</p>
                   </td>
                 </tr>
@@ -532,16 +609,23 @@ export function AdminUserTable({
                 </tr>
               ) : (
                 filteredMembers.map((m) => {
-                  const isActive = (m.status || "active").toLowerCase() === "active";
-                  const kycStatus = String(m.kyc?.status || "not started").toLowerCase();
+                  const isActive =
+                    (m.status || "active").toLowerCase() === "active";
+                  const kycStatus = String(
+                    m.kyc?.status || "not started",
+                  ).toLowerCase();
                   const isKycVerified =
                     kycStatus === "verified" ||
                     kycStatus === "completed" ||
                     kycStatus === "approved";
-                  const isKycSubmitted = kycStatus === "submitted" || kycStatus === "under_review";
+                  const isKycSubmitted =
+                    kycStatus === "submitted" || kycStatus === "under_review";
 
                   return (
-                    <tr key={m.id} className="hover:bg-slate-50/80 transition-colors group">
+                    <tr
+                      key={m.id}
+                      className="hover:bg-slate-50/80 transition-colors group"
+                    >
                       {/* Status */}
                       <td className="py-4 px-5 text-center align-middle">
                         <div className="inline-flex items-center justify-center">
@@ -645,7 +729,10 @@ export function AdminUserTable({
                           title="Open user profile"
                           aria-label={`Open ${m.name || "customer"} profile`}
                         >
-                          <Settings className="h-4 w-4 text-black" aria-hidden="true" />
+                          <Settings
+                            className="h-4 w-4 text-black"
+                            aria-hidden="true"
+                          />
                         </button>
                       </td>
                     </tr>

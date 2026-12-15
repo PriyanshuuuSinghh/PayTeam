@@ -5,7 +5,13 @@ import { kycReviewCards } from "./kycReviewViews";
 import "./kycReviewSummary.css";
 
 const number = new Intl.NumberFormat("en-IN");
-export default function KycReviewSummary({ data, loading, failed, activeView, onSelect }) {
+export default function KycReviewSummary({
+  data,
+  loading,
+  failed,
+  activeView,
+  onSelect,
+}) {
   const [animateFirstLoad] = useState(() => !data);
   const [hasLoaded, setHasLoaded] = useState(() => Boolean(data));
   const summaryId = useId();
@@ -15,7 +21,10 @@ export default function KycReviewSummary({ data, loading, failed, activeView, on
   return (
     <section aria-label="KYC review summary" className="space-y-2">
       {failed && (
-        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <p
+          role="status"
+          className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950"
+        >
           {data
             ? "KYC summary refresh failed. Showing the last successful values."
             : "KYC summary is unavailable."}
@@ -43,7 +52,11 @@ export default function KycReviewSummary({ data, loading, failed, activeView, on
                 className="kyc-summary-button absolute inset-0 z-10 cursor-pointer rounded-[inherit]"
                 aria-labelledby={titleId}
                 aria-describedby={
-                  loading ? undefined : reviewed && data ? `${totalId} ${breakdownId}` : totalId
+                  loading
+                    ? undefined
+                    : reviewed && data
+                      ? `${totalId} ${breakdownId}`
+                      : totalId
                 }
                 aria-pressed={activeView === view}
                 onClick={() => onSelect(view)}
@@ -64,9 +77,14 @@ export default function KycReviewSummary({ data, loading, failed, activeView, on
                 </div>
                 <div id={totalId} className="mt-1 flex min-h-7 items-center">
                   {loading ? (
-                    <Skeleton aria-hidden="true" className="h-6 w-14 motion-reduce:animate-none" />
+                    <Skeleton
+                      aria-hidden="true"
+                      className="h-6 w-14 motion-reduce:animate-none"
+                    />
                   ) : total == null ? (
-                    <span className="text-sm font-semibold text-slate-600">Unavailable</span>
+                    <span className="text-sm font-semibold text-slate-600">
+                      Unavailable
+                    </span>
                   ) : (
                     <span className="kyc-summary-value break-all text-2xl leading-7 font-bold tabular-nums tracking-tight text-slate-950">
                       {number.format(total)}
@@ -87,10 +105,12 @@ export default function KycReviewSummary({ data, loading, failed, activeView, on
                       data && (
                         <div className="kyc-summary-value flex flex-wrap gap-x-3">
                           <span className="text-emerald-700">
-                            Approved {number.format(data.reviewedToday.approved)}
+                            Approved{" "}
+                            {number.format(data.reviewedToday.approved)}
                           </span>
                           <span className="text-rose-700">
-                            Rejected {number.format(data.reviewedToday.rejected)}
+                            Rejected{" "}
+                            {number.format(data.reviewedToday.rejected)}
                           </span>
                         </div>
                       )

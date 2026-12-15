@@ -11,9 +11,16 @@ const examples = [
   [11600, 13, 1, 0, 3],
 ];
 
-function bucket([rupees, successfulCount, failedCount, reversedCount, unresolvedCount]) {
+function bucket([
+  rupees,
+  successfulCount,
+  failedCount,
+  reversedCount,
+  unresolvedCount,
+]) {
   return {
-    requestCount: successfulCount + failedCount + reversedCount + unresolvedCount,
+    requestCount:
+      successfulCount + failedCount + reversedCount + unresolvedCount,
     successfulCount,
     failedCount,
     reversedCount,
@@ -36,14 +43,18 @@ export function buildAnalyticsSample(range, today = analyticsToday()) {
   ) {
     const date = day.toISOString().slice(0, 10);
     const values =
-      date === today ? referenceDay : bucket(examples[(daily.length + 5) % examples.length]);
+      date === today
+        ? referenceDay
+        : bucket(examples[(daily.length + 5) % examples.length]);
     daily.push({ date, ...values });
     const sampleTime = Date.parse(`${date}T08:45:00Z`);
     for (let index = 0; index < values.unresolvedCount; index += 1) {
       sampleRequests.push({
         requestId: `sample-${date}-${index + 1}`,
         status: index % 2 ? "INITIATED" : "PENDING",
-        initiatedAt: new Date(sampleTime - Math.max(1, 47 - index * 6) * 60_000).toISOString(),
+        initiatedAt: new Date(
+          sampleTime - Math.max(1, 47 - index * 6) * 60_000,
+        ).toISOString(),
       });
     }
   }
@@ -56,9 +67,14 @@ export function buildAnalyticsSample(range, today = analyticsToday()) {
     failedRequests: sum("failedCount"),
     reversedRequests: sum("reversedCount"),
     unresolvedRequests: sum("unresolvedCount"),
-    successRate: topUpRequests ? (successfulRequests / topUpRequests) * 100 : undefined,
+    successRate: topUpRequests
+      ? (successfulRequests / topUpRequests) * 100
+      : undefined,
     successfulVolumePaise: String(
-      daily.reduce((total, day) => total + BigInt(day.successfulVolumePaise), 0n),
+      daily.reduce(
+        (total, day) => total + BigInt(day.successfulVolumePaise),
+        0n,
+      ),
     ),
   };
   return {

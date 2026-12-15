@@ -6,13 +6,16 @@ function formatRate(rule) {
     String(value)
       .replace(/(\.\d*?[1-9])0+$/, "$1")
       .replace(/\.0+$/, "");
-  const amount = (item) => (item.type === "percentage" ? rate(item.value) + "%" : "₹" + item.value);
+  const amount = (item) =>
+    item.type === "percentage" ? rate(item.value) + "%" : "₹" + item.value;
   const base =
     rule.type === "slab"
       ? rule.slabs
           .map(
             (item) =>
-              (item.upTo == null ? "Above last slab" : "Up to ₹" + item.upTo) + ": " + amount(item),
+              (item.upTo == null ? "Above last slab" : "Up to ₹" + item.upTo) +
+              ": " +
+              amount(item),
           )
           .join("; ")
       : amount(rule);
@@ -31,7 +34,10 @@ export function GatewaySkeletonCards() {
       </span>
       <div className="pt-pay-card-grid pt-pay-skeleton-grid" aria-hidden="true">
         {Array.from({ length: 3 }, (_, index) => (
-          <article key={index} className="pt-pay-gateway-card pt-pay-skeleton-card">
+          <article
+            key={index}
+            className="pt-pay-gateway-card pt-pay-skeleton-card"
+          >
             <div className="pt-pay-gateway-select">
               <span className="pt-pay-placeholder pt-pay-skeleton-icon" />
               <span className="pt-pay-card-name">
@@ -80,14 +86,20 @@ export function GatewaySkeletonCards() {
 export function GatewayRates({ gateway }) {
   const modes = applicableDisplayModes(gateway);
   if (!modes.length)
-    return <p className="pt-pay-muted">Applicable charges are shown in the payment review.</p>;
+    return (
+      <p className="pt-pay-muted">
+        Applicable charges are shown in the payment review.
+      </p>
+    );
   const t1 = modes.find((mode) => mode.settlementType === "T_PLUS_1");
   const instant = modes.find((mode) => mode.settlementType === "INSTANT");
   const operators = new Map();
   for (const mode of modes) {
-    for (const method of mode.methods) operators.set(method.operator.code, method.operator);
+    for (const method of mode.methods)
+      operators.set(method.operator.code, method.operator);
   }
-  const find = (mode, code) => mode?.methods.find((method) => method.operator.code === code);
+  const find = (mode, code) =>
+    mode?.methods.find((method) => method.operator.code === code);
   const coins = (method) =>
     method?.coinsMultiplier == null
       ? "—"

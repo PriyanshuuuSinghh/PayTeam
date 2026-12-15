@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import {
   fetchBackendUserById,
-  fetchCustomerSchemeResolution,
   updateBackendUser,
   setBackendUserStatus,
 } from "../services/adminApi";
@@ -30,17 +29,26 @@ import {
   getAdminUserSelfie,
 } from "../services/adminKycApi";
 import PasswordUpdateForm from "../../auth/components/PasswordUpdateForm";
-import SchemeAssignmentModal from "../modals/SchemeAssignmentModal";
+import { getCustomerSchemeResolution } from "../../schemes/schemeApi.js";
+import SchemeAssignmentModal from "../../schemes/modals/SchemeAssignmentModal";
 
 const formatDateTime = (value) => {
   if (!value) return "Not available";
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? "Not available"
-    : parsed.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+    : parsed.toLocaleString("en-IN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
 };
 const formatCurrency = (amount) => {
-  if (amount === null || amount === undefined || amount === "" || !Number.isFinite(Number(amount)))
+  if (
+    amount === null ||
+    amount === undefined ||
+    amount === "" ||
+    !Number.isFinite(Number(amount))
+  )
     return "Unavailable";
   return Number(amount).toLocaleString("en-IN", {
     style: "currency",
@@ -54,7 +62,11 @@ const formatDate = (value) => {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime())
     ? "Not available"
-    : parsed.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+    : parsed.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
 };
 const titleCase = (value) =>
   String(value || "Not available")
@@ -62,7 +74,8 @@ const titleCase = (value) =>
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 const panel =
   "relative isolate min-w-0 overflow-hidden rounded-[24px] border border-white/90 bg-gradient-to-br from-white/90 via-white/75 to-blue-50/70 shadow-[0_14px_36px_rgba(42,91,165,0.09)] backdrop-blur-2xl";
-const eyebrow = "text-[10px] font-extrabold uppercase tracking-[0.14em] text-blue-500/90";
+const eyebrow =
+  "text-[10px] font-extrabold uppercase tracking-[0.14em] text-blue-500/90";
 const label = "text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500";
 const value = "mt-1.5 break-words text-[13px] font-bold text-slate-900";
 const softButton =
@@ -121,7 +134,9 @@ function WalletMetric({ title, amount, icon: Icon, tone }) {
       <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">
         {title}
       </p>
-      <p className="mt-1 text-[22px] font-extrabold tracking-tight text-slate-900">{amount}</p>
+      <p className="mt-1 text-[22px] font-extrabold tracking-tight text-slate-900">
+        {amount}
+      </p>
     </div>
   );
 }
@@ -167,7 +182,9 @@ export default function AdminCustomerProfile({ userId }) {
       setEditing(false);
       setEditError("");
     } catch (error) {
-      setEditError(error?.response?.data?.message || "Unable to update customer details.");
+      setEditError(
+        error?.response?.data?.message || "Unable to update customer details.",
+      );
     } finally {
       editPending.current = false;
       setSavingProfile(false);
@@ -175,12 +192,13 @@ export default function AdminCustomerProfile({ userId }) {
   }
   const profileQuery = useReadApi({
     key: ["admin-directory", "profile", userId],
-    load: async ({ signal }) => (await fetchBackendUserById(userId, { signal })).data,
+    load: async ({ signal }) =>
+      (await fetchBackendUserById(userId, { signal })).data,
     enabled: Boolean(userId),
   });
   const schemeQuery = useReadApi({
     key: ["scheme-assignment-resolution", String(userId)],
-    load: ({ signal }) => fetchCustomerSchemeResolution(userId, signal),
+    load: ({ signal }) => getCustomerSchemeResolution(userId, signal),
     enabled: Boolean(userId),
   });
   const selfieQuery = useReadApi({
@@ -189,8 +207,12 @@ export default function AdminCustomerProfile({ userId }) {
     enabled: Boolean(userId),
   });
   const kycDetailsQuery = useReadApi({
-    key: ["admin-customer-kyc-details", String(profileQuery.data?.kyc?.case_id || "")],
-    load: ({ signal }) => getAdminKycDetails(profileQuery.data.kyc.case_id, signal),
+    key: [
+      "admin-customer-kyc-details",
+      String(profileQuery.data?.kyc?.case_id || ""),
+    ],
+    load: ({ signal }) =>
+      getAdminKycDetails(profileQuery.data.kyc.case_id, signal),
     enabled: activeTab === "kyc" && Boolean(profileQuery.data?.kyc?.case_id),
   });
   const profile = profileQuery.data;
@@ -241,16 +263,24 @@ export default function AdminCustomerProfile({ userId }) {
     const tab = window.open("about:blank", "_blank");
     if (tab) tab.opener = null;
     try {
-      const result = await getAdminKycDocument(kycDetailsQuery.data.application.case_id, asset.id);
+      const result = await getAdminKycDocument(
+        kycDetailsQuery.data.application.case_id,
+        asset.id,
+      );
       if (!result?.documentUrl || !/^https:\/\//i.test(result.documentUrl)) {
         throw new Error("Secure document link is unavailable.");
       }
       if (tab) tab.location.replace(result.documentUrl);
-      else throw new Error("Your browser blocked the document tab. Allow popups and try again.");
+      else
+        throw new Error(
+          "Your browser blocked the document tab. Allow popups and try again.",
+        );
     } catch (error) {
       tab?.close();
       window.alert(
-        error?.response?.data?.message || error?.message || "Unable to open this document.",
+        error?.response?.data?.message ||
+          error?.message ||
+          "Unable to open this document.",
       );
     }
   };
@@ -269,7 +299,9 @@ export default function AdminCustomerProfile({ userId }) {
         </div>
         <div className="text-right">
           <p className={label}>Customer ID</p>
-          <p className="mt-1 text-sm font-extrabold text-slate-700">#{profile.id}</p>
+          <p className="mt-1 text-sm font-extrabold text-slate-700">
+            #{profile.id}
+          </p>
         </div>
       </div>
 
@@ -413,13 +445,18 @@ export default function AdminCustomerProfile({ userId }) {
         className="min-w-0"
       >
         {activeTab === "overview" && (
-          <section id="profile-overview" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
+          <section
+            id="profile-overview"
+            className={`${panel} scroll-mt-24 p-5 sm:p-6`}
+          >
             <div className="mb-5 flex items-center gap-3">
               <span className="grid size-11 place-items-center rounded-2xl border border-white bg-gradient-to-br from-blue-50 to-blue-100 text-blue-700 shadow-sm">
                 <Eye className="size-5" />
               </span>
               <div>
-                <h2 className="text-lg font-extrabold tracking-tight">Overview</h2>
+                <h2 className="text-lg font-extrabold tracking-tight">
+                  Overview
+                </h2>
                 <p className="mt-1 text-xs text-slate-500">
                   Complete profile and account information of the customer
                 </p>
@@ -434,7 +471,10 @@ export default function AdminCustomerProfile({ userId }) {
                 ["Member Since", formatDate(profile.created_at)],
                 ["City", profile.city],
                 ["State", profile.state],
-                ["Main Wallet Balance", formatCurrency(profile.main_wallet_balance)],
+                [
+                  "Main Wallet Balance",
+                  formatCurrency(profile.main_wallet_balance),
+                ],
                 ["Last Activity", formatDateTime(profile.last_login_at)],
               ].map(([title, content]) => (
                 <div
@@ -442,7 +482,9 @@ export default function AdminCustomerProfile({ userId }) {
                   className="flex min-h-[66px] min-w-0 items-center gap-3 rounded-2xl border border-white/95 bg-white/65 px-4 py-3 shadow-[0_5px_16px_rgba(45,91,157,0.06)] backdrop-blur-lg"
                 >
                   <div className="min-w-0">
-                    <dt className="text-[10px] font-semibold text-slate-500">{title}</dt>
+                    <dt className="text-[10px] font-semibold text-slate-500">
+                      {title}
+                    </dt>
                     <dd className="mt-1 break-words text-[13px] font-extrabold text-slate-900">
                       {content || "Not provided"}
                     </dd>
@@ -453,14 +495,19 @@ export default function AdminCustomerProfile({ userId }) {
           </section>
         )}
         {activeTab === "scheme" && (
-          <section id="profile-scheme" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
+          <section
+            id="profile-scheme"
+            className={`${panel} scroll-mt-24 p-5 sm:p-6`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-white bg-gradient-to-br from-emerald-50 to-emerald-100 text-emerald-700 shadow-sm">
                   <BadgeCheck className="size-5" />
                 </span>
                 <div>
-                  <h2 className="text-lg font-extrabold tracking-tight">Scheme</h2>
+                  <h2 className="text-lg font-extrabold tracking-tight">
+                    Scheme
+                  </h2>
                   <p className="mt-1 text-xs text-slate-500">
                     Assigned schemes and benefits for this customer
                   </p>
@@ -513,16 +560,24 @@ export default function AdminCustomerProfile({ userId }) {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-5 text-slate-500">Not specified</td>
+                        <td className="px-4 py-5 text-slate-500">
+                          Not specified
+                        </td>
                         <td className="px-4 py-5">
                           <StatusPill
                             status={
-                              schemeQuery.data.effectiveScheme.status === 1 ? "active" : "inactive"
+                              schemeQuery.data.effectiveScheme.status === 1
+                                ? "active"
+                                : "inactive"
                             }
                           />
                         </td>
-                        <td className="px-4 py-5 text-slate-600">Not available</td>
-                        <td className="px-4 py-5 text-slate-600">Not available</td>
+                        <td className="px-4 py-5 text-slate-600">
+                          Not available
+                        </td>
+                        <td className="px-4 py-5 text-slate-600">
+                          Not available
+                        </td>
                         <td className="px-4 py-5 text-right">
                           <button
                             type="button"
@@ -535,8 +590,12 @@ export default function AdminCustomerProfile({ userId }) {
                       </tr>
                     ) : (
                       <tr>
-                        <td colSpan={7} className="px-4 py-10 text-center text-xs text-slate-500">
-                          No effective scheme is currently available for this customer.
+                        <td
+                          colSpan={7}
+                          className="px-4 py-10 text-center text-xs text-slate-500"
+                        >
+                          No effective scheme is currently available for this
+                          customer.
                         </td>
                       </tr>
                     )}
@@ -547,11 +606,16 @@ export default function AdminCustomerProfile({ userId }) {
           </section>
         )}
         {activeTab === "kyc" && (
-          <section id="profile-kyc" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
+          <section
+            id="profile-kyc"
+            className={`${panel} scroll-mt-24 p-5 sm:p-6`}
+          >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className={eyebrow}>Identity verification</p>
-                <h2 className="mt-1 text-lg font-extrabold tracking-tight">KYC documents</h2>
+                <h2 className="mt-1 text-lg font-extrabold tracking-tight">
+                  KYC documents
+                </h2>
                 <p className="mt-1 text-xs text-slate-500">
                   Uploaded customer evidence and verification details.
                 </p>
@@ -601,7 +665,9 @@ export default function AdminCustomerProfile({ userId }) {
             {kycDetailsQuery.data && (
               <div className="mt-5 space-y-5">
                 <section>
-                  <h3 className="mb-3 text-sm font-extrabold text-slate-900">Uploaded media</h3>
+                  <h3 className="mb-3 text-sm font-extrabold text-slate-900">
+                    Uploaded media
+                  </h3>
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {[
                       ["selfie", "Selfie", Camera],
@@ -622,9 +688,13 @@ export default function AdminCustomerProfile({ userId }) {
                               <Icon className="size-5" />
                             </span>
                             <div className="min-w-0">
-                              <h4 className="text-xs font-extrabold text-slate-900">{title}</h4>
+                              <h4 className="text-xs font-extrabold text-slate-900">
+                                {title}
+                              </h4>
                               <p className="mt-1 text-[10px] text-slate-500">
-                                {asset ? `${asset.mime_type} · ${asset.status}` : "Not uploaded"}
+                                {asset
+                                  ? `${asset.mime_type} · ${asset.status}`
+                                  : "Not uploaded"}
                               </p>
                             </div>
                           </div>
@@ -644,33 +714,41 @@ export default function AdminCustomerProfile({ userId }) {
                   </div>
                 </section>
                 <section>
-                  <h3 className="mb-3 text-sm font-extrabold text-slate-900">Identity documents</h3>
+                  <h3 className="mb-3 text-sm font-extrabold text-slate-900">
+                    Identity documents
+                  </h3>
                   <div className="grid gap-3 sm:grid-cols-2">
                     {[
                       ["aadhaar", "Aadhaar"],
                       ["pan", "PAN"],
                     ].map(([type, title]) => {
-                      const records = (kycDetailsQuery.data.verifications || []).filter(
-                        (item) => item.verification_type === type,
-                      );
+                      const records = (
+                        kycDetailsQuery.data.verifications || []
+                      ).filter((item) => item.verification_type === type);
                       const item =
-                        records.findLast((record) => record.status === "verified") ||
-                        records.at(-1);
+                        records.findLast(
+                          (record) => record.status === "verified",
+                        ) || records.at(-1);
                       return (
                         <article
                           key={type}
                           className="rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm"
                         >
                           <div className="flex items-center justify-between gap-3">
-                            <h4 className="text-xs font-extrabold text-slate-900">{title}</h4>
+                            <h4 className="text-xs font-extrabold text-slate-900">
+                              {title}
+                            </h4>
                             {item?.status ? (
                               <StatusPill status={item.status} />
                             ) : (
-                              <span className="text-[10px] text-slate-500">Not verified</span>
+                              <span className="text-[10px] text-slate-500">
+                                Not verified
+                              </span>
                             )}
                           </div>
                           <p className="mt-2 text-xs font-semibold text-slate-700">
-                            {item?.masked_identifier || "No document identifier available"}
+                            {item?.masked_identifier ||
+                              "No document identifier available"}
                           </p>
                           {item?.verified_name && (
                             <p className="mt-1 text-[11px] text-slate-500">
@@ -688,7 +766,9 @@ export default function AdminCustomerProfile({ userId }) {
                   </div>
                 </section>
                 <section>
-                  <h3 className="mb-3 text-sm font-extrabold text-slate-900">Bank details</h3>
+                  <h3 className="mb-3 text-sm font-extrabold text-slate-900">
+                    Bank details
+                  </h3>
                   {kycDetailsQuery.data.bankAccount ? (
                     <div className="rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm">
                       <div className="flex items-center justify-between gap-3">
@@ -703,24 +783,32 @@ export default function AdminCustomerProfile({ userId }) {
                             </h4>
                             <p className="mt-1 text-[11px] text-slate-500">
                               Account ending{" "}
-                              {kycDetailsQuery.data.bankAccount.account_number_last4 || "—"}
+                              {kycDetailsQuery.data.bankAccount
+                                .account_number_last4 || "—"}
                             </p>
                           </div>
                         </div>
-                        <StatusPill status={kycDetailsQuery.data.bankAccount.verification_status} />
+                        <StatusPill
+                          status={
+                            kycDetailsQuery.data.bankAccount.verification_status
+                          }
+                        />
                       </div>
                       <div className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
                         <p>
-                          <span className="text-slate-500">Account holder: </span>
+                          <span className="text-slate-500">
+                            Account holder:{" "}
+                          </span>
                           <strong>
-                            {kycDetailsQuery.data.bankAccount.account_holder_name ||
-                              "Not available"}
+                            {kycDetailsQuery.data.bankAccount
+                              .account_holder_name || "Not available"}
                           </strong>
                         </p>
                         <p>
                           <span className="text-slate-500">IFSC: </span>
                           <strong>
-                            {kycDetailsQuery.data.bankAccount.ifsc_code || "Not available"}
+                            {kycDetailsQuery.data.bankAccount.ifsc_code ||
+                              "Not available"}
                           </strong>
                         </p>
                       </div>
@@ -732,20 +820,28 @@ export default function AdminCustomerProfile({ userId }) {
                   )}
                 </section>
                 <p className="text-[10px] leading-5 text-slate-400">
-                  Sensitive identity and bank information is limited to masked identifiers and safe
-                  account metadata. Uploaded files are opened using temporary secure links.
+                  Sensitive identity and bank information is limited to masked
+                  identifiers and safe account metadata. Uploaded files are
+                  opened using temporary secure links.
                 </p>
               </div>
             )}
           </section>
         )}
         {activeTab === "security" && (
-          <section id="profile-security" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
+          <section
+            id="profile-security"
+            className={`${panel} scroll-mt-24 p-5 sm:p-6`}
+          >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className={eyebrow}>Account protection</p>
-                <h2 className="mt-1 text-lg font-extrabold tracking-tight">Security</h2>
-                <p className="mt-1 text-xs text-slate-500">Manage customer credentials securely.</p>
+                <h2 className="mt-1 text-lg font-extrabold tracking-tight">
+                  Security
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Manage customer credentials securely.
+                </p>
               </div>
               <span className="grid size-10 place-items-center rounded-xl bg-violet-50 text-violet-700">
                 <ShieldCheck className="size-5" />
@@ -753,7 +849,9 @@ export default function AdminCustomerProfile({ userId }) {
             </div>
             <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-white/90 bg-white/65 p-4 shadow-sm backdrop-blur-lg">
               <div className="min-w-0">
-                <p className="text-xs font-extrabold text-slate-800">Password reset</p>
+                <p className="text-xs font-extrabold text-slate-800">
+                  Password reset
+                </p>
                 <p className="mt-1 text-[11px] text-slate-500">
                   Set a new password for this customer.
                 </p>
@@ -773,8 +871,8 @@ export default function AdminCustomerProfile({ userId }) {
               </div>
             )}
             <p className="mt-3 text-[10px] leading-5 text-slate-400">
-              Existing passwords are never displayed. Additional session controls are not exposed by
-              the current API.
+              Existing passwords are never displayed. Additional session
+              controls are not exposed by the current API.
             </p>
             <div
               className={`mt-5 flex flex-col justify-between gap-4 rounded-2xl border p-4 shadow-sm backdrop-blur-lg sm:flex-row sm:items-center ${profile.status === "active" ? "border-rose-200/90 bg-gradient-to-br from-rose-50/85 to-white/75" : "border-emerald-200/90 bg-gradient-to-br from-emerald-50/85 to-white/75"}`}
@@ -786,10 +884,13 @@ export default function AdminCustomerProfile({ userId }) {
                   <LockKeyhole className="size-5" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold text-slate-900">Account actions</p>
+                  <p className="text-sm font-extrabold text-slate-900">
+                    Account actions
+                  </p>
                   <p className="mt-1 max-w-3xl text-[11px] leading-5 text-slate-600">
-                    Manage this customer’s account status. Deactivation blocks sign-in; customer,
-                    KYC, wallet and transaction records are retained.
+                    Manage this customer’s account status. Deactivation blocks
+                    sign-in; customer, KYC, wallet and transaction records are
+                    retained.
                   </p>
                 </div>
               </div>
@@ -798,8 +899,10 @@ export default function AdminCustomerProfile({ userId }) {
                 className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border bg-white/80 px-4 py-2.5 text-xs font-extrabold shadow-[0_6px_18px_rgba(45,91,157,0.10)] backdrop-blur-xl transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${profile.status === "active" ? "border-rose-300 text-rose-700 hover:border-rose-400 hover:bg-rose-50 focus-visible:outline-rose-600" : "border-emerald-300 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-50 focus-visible:outline-emerald-600"}`}
                 disabled={updatingStatus || profile.status === "blocked"}
                 onClick={() => {
-                  const nextStatus = profile.status === "active" ? "inactive" : "active";
-                  const action = nextStatus === "inactive" ? "deactivate" : "reactivate";
+                  const nextStatus =
+                    profile.status === "active" ? "inactive" : "active";
+                  const action =
+                    nextStatus === "inactive" ? "deactivate" : "reactivate";
                   if (
                     window.confirm(
                       `Are you sure you want to ${action} ${profile.name || "this customer"}? ${nextStatus === "inactive" ? "They will be signed out and unable to sign in until reactivated." : "They will be able to sign in again."}`,
@@ -822,17 +925,23 @@ export default function AdminCustomerProfile({ userId }) {
                 role="alert"
                 className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
               >
-                {statusError?.response?.data?.message || "Unable to update account status."}
+                {statusError?.response?.data?.message ||
+                  "Unable to update account status."}
               </p>
             )}
           </section>
         )}
         {activeTab === "wallet" && (
-          <section id="profile-wallet" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
+          <section
+            id="profile-wallet"
+            className={`${panel} scroll-mt-24 p-5 sm:p-6`}
+          >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className={eyebrow}>Funds and controls</p>
-                <h2 className="mt-1 text-lg font-extrabold tracking-tight">Wallet management</h2>
+                <h2 className="mt-1 text-lg font-extrabold tracking-tight">
+                  Wallet management
+                </h2>
                 <p className="mt-1 text-xs text-slate-500">
                   Review wallet funds and apply controlled restrictions.
                 </p>
@@ -867,9 +976,10 @@ export default function AdminCustomerProfile({ userId }) {
                   Wallet lock service is not connected
                 </p>
                 <p className="mt-1 max-w-3xl text-[11px] leading-5 text-amber-800">
-                  The current project does not expose wallet balance or lock/release endpoints for
-                  an individual customer. These controls remain disabled until the backend contract
-                  and authorization rules are implemented.
+                  The current project does not expose wallet balance or
+                  lock/release endpoints for an individual customer. These
+                  controls remain disabled until the backend contract and
+                  authorization rules are implemented.
                 </p>
               </div>
               <div className="flex shrink-0 gap-2">
@@ -886,19 +996,27 @@ export default function AdminCustomerProfile({ userId }) {
           </section>
         )}
         {activeTab === "activity" && (
-          <section id="profile-activity" className={`${panel} scroll-mt-24 p-5 sm:p-6`}>
+          <section
+            id="profile-activity"
+            className={`${panel} scroll-mt-24 p-5 sm:p-6`}
+          >
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className={eyebrow}>Audit trail</p>
-                <h2 className="mt-1 text-lg font-extrabold tracking-tight">Recent activity</h2>
+                <h2 className="mt-1 text-lg font-extrabold tracking-tight">
+                  Recent activity
+                </h2>
               </div>
               <CalendarDays className="size-5 text-blue-600" />
             </div>
             <div className="mt-4 flex flex-col items-center justify-center rounded-2xl border border-dashed border-blue-200/80 bg-white/55 px-4 py-7 backdrop-blur-lg text-center">
               <CalendarDays className="size-6 text-slate-300" />
-              <p className="mt-2 text-xs font-bold text-slate-700">Activity history unavailable</p>
+              <p className="mt-2 text-xs font-bold text-slate-700">
+                Activity history unavailable
+              </p>
               <p className="mt-1 max-w-md text-[11px] leading-5 text-slate-500">
-                A customer-specific audit-history endpoint is not currently exposed to this page.
+                A customer-specific audit-history endpoint is not currently
+                exposed to this page.
               </p>
             </div>
           </section>
@@ -910,7 +1028,8 @@ export default function AdminCustomerProfile({ userId }) {
           className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-sm"
           role="presentation"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !savingProfile) setEditing(false);
+            if (event.target === event.currentTarget && !savingProfile)
+              setEditing(false);
           }}
         >
           <section
@@ -922,7 +1041,10 @@ export default function AdminCustomerProfile({ userId }) {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className={eyebrow}>Customer management</p>
-                <h2 id="edit-customer-title" className="mt-1 text-xl font-extrabold">
+                <h2
+                  id="edit-customer-title"
+                  className="mt-1 text-xl font-extrabold"
+                >
                   Edit customer details
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
@@ -955,7 +1077,8 @@ export default function AdminCustomerProfile({ userId }) {
                   editableFields
                     .filter(
                       (key) =>
-                        typeof editForm[key] === "string" && editForm[key] !== (profile[key] ?? ""),
+                        typeof editForm[key] === "string" &&
+                        editForm[key] !== (profile[key] ?? ""),
                     )
                     .map((key) => [key, editForm[key].trim()]),
                 );
@@ -975,14 +1098,22 @@ export default function AdminCustomerProfile({ userId }) {
                 state: "State",
                 pincode: "Pincode",
               }).map(([key, title]) => (
-                <label key={key} className="grid gap-1.5 text-xs font-bold text-slate-600">
+                <label
+                  key={key}
+                  className="grid gap-1.5 text-xs font-bold text-slate-600"
+                >
                   {title}
                   <input
                     value={editForm[key] ?? ""}
                     onChange={(event) =>
-                      setEditForm((prev) => ({ ...prev, [key]: event.target.value }))
+                      setEditForm((prev) => ({
+                        ...prev,
+                        [key]: event.target.value,
+                      }))
                     }
-                    maxLength={key === "address" ? 255 : key === "shopname" ? 150 : 254}
+                    maxLength={
+                      key === "address" ? 255 : key === "shopname" ? 150 : 254
+                    }
                     className="min-h-11 rounded-xl border border-blue-100 bg-white/75 px-3 text-sm font-medium text-slate-800 shadow-inner outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-200"
                   />
                 </label>
@@ -1004,7 +1135,11 @@ export default function AdminCustomerProfile({ userId }) {
                 >
                   Cancel
                 </button>
-                <button type="submit" className={mainButton} disabled={savingProfile}>
+                <button
+                  type="submit"
+                  className={mainButton}
+                  disabled={savingProfile}
+                >
                   {savingProfile ? "Saving…" : "Save changes"}
                 </button>
               </div>

@@ -44,8 +44,12 @@ test("KYC status returns a simplified user projection and step progress", async 
       calls.push(["progress", userId]);
       return { active: true, cases: [caseRow], steps: stepRows };
     },
-    findCasesByUserId: async () => { assert.fail("duplicate case lookup"); },
-    findStepsByCaseId: async () => { assert.fail("duplicate step lookup"); },
+    findCasesByUserId: async () => {
+      assert.fail("duplicate case lookup");
+    },
+    findStepsByCaseId: async () => {
+      assert.fail("duplicate step lookup");
+    },
   });
 
   try {
@@ -74,8 +78,14 @@ test("KYC status returns a simplified user projection and step progress", async 
 
 test("KYC status returns a simplified response when the user has no case", async () => {
   const restore = replaceModelMethods({
-    findCaseProgressByUserId: async () => ({ active: true, cases: [], steps: [] }),
-    findStepsByCaseId: async () => { assert.fail("Unexpected separate step lookup"); },
+    findCaseProgressByUserId: async () => ({
+      active: true,
+      cases: [],
+      steps: [],
+    }),
+    findStepsByCaseId: async () => {
+      assert.fail("Unexpected separate step lookup");
+    },
   });
 
   try {
@@ -104,8 +114,7 @@ test("KYC status rejects duplicate cases instead of selecting an arbitrary case"
     await assert.rejects(
       statusService.getKycStatus("52"),
       (error) =>
-        error.statusCode === 409 &&
-        error.code === "KYC_CASE_AMBIGUOUS",
+        error.statusCode === 409 && error.code === "KYC_CASE_AMBIGUOUS",
     );
   } finally {
     restore();
@@ -219,7 +228,8 @@ test("KYC status model uses parameterized queries and approved schema columns", 
 test("KYC status returns only masked Aadhaar last four for a completed verification", async () => {
   const restore = replaceModelMethods({
     findCaseProgressByUserId: async () => ({
-      active: true, cases: [caseRow],
+      active: true,
+      cases: [caseRow],
       steps: [
         { step_number: 1, status: "completed", completed_at: null },
         { step_number: 2, status: "completed", completed_at: null },
@@ -228,7 +238,9 @@ test("KYC status returns only masked Aadhaar last four for a completed verificat
     }),
     findVerifiedAadhaarByCaseId: async (caseId) => {
       assert.equal(caseId, 13);
-      return [{ masked_identifier: "XXXXXX1234", verified_name: "Verified Example" }];
+      return [
+        { masked_identifier: "XXXXXX1234", verified_name: "Verified Example" },
+      ];
     },
   });
 
@@ -248,10 +260,9 @@ test("KYC status never exposes unmasked or malformed Aadhaar identifiers", async
   let raw = "123456789012";
   const restore = replaceModelMethods({
     findCaseProgressByUserId: async () => ({
-      active: true, cases: [caseRow],
-      steps: [
-        { step_number: 2, status: "completed", completed_at: null },
-      ],
+      active: true,
+      cases: [caseRow],
+      steps: [{ step_number: 2, status: "completed", completed_at: null }],
     }),
     findVerifiedAadhaarByCaseId: async () => [
       { masked_identifier: raw, verified_name: "Verified Example" },
@@ -259,11 +270,11 @@ test("KYC status never exposes unmasked or malformed Aadhaar identifiers", async
   });
 
   try {
-    assert.equal("aadhaar" in await statusService.getKycStatus("52"), false);
+    assert.equal("aadhaar" in (await statusService.getKycStatus("52")), false);
     raw = "XXXXXX1234-INJECTION";
-    assert.equal("aadhaar" in await statusService.getKycStatus("52"), false);
+    assert.equal("aadhaar" in (await statusService.getKycStatus("52")), false);
     raw = null;
-    assert.equal("aadhaar" in await statusService.getKycStatus("52"), false);
+    assert.equal("aadhaar" in (await statusService.getKycStatus("52")), false);
   } finally {
     restore();
   }
@@ -272,7 +283,8 @@ test("KYC status never exposes unmasked or malformed Aadhaar identifiers", async
 test("KYC status does not query Aadhaar records until Step 2 is completed", async () => {
   const restore = replaceModelMethods({
     findCaseProgressByUserId: async () => ({
-      active: true, cases: [caseRow],
+      active: true,
+      cases: [caseRow],
       steps: stepRows,
     }),
     findVerifiedAadhaarByCaseId: async () => {
@@ -281,7 +293,7 @@ test("KYC status does not query Aadhaar records until Step 2 is completed", asyn
   });
 
   try {
-    assert.equal("aadhaar" in await statusService.getKycStatus("52"), false);
+    assert.equal("aadhaar" in (await statusService.getKycStatus("52")), false);
   } finally {
     restore();
   }
@@ -290,10 +302,9 @@ test("KYC status does not query Aadhaar records until Step 2 is completed", asyn
 test("KYC status fails closed for duplicate verified Aadhaar records", async () => {
   const restore = replaceModelMethods({
     findCaseProgressByUserId: async () => ({
-      active: true, cases: [caseRow],
-      steps: [
-        { step_number: 2, status: "completed", completed_at: null },
-      ],
+      active: true,
+      cases: [caseRow],
+      steps: [{ step_number: 2, status: "completed", completed_at: null }],
     }),
     findVerifiedAadhaarByCaseId: async () => [
       { masked_identifier: "XXXXXX1234" },
@@ -304,7 +315,8 @@ test("KYC status fails closed for duplicate verified Aadhaar records", async () 
   try {
     await assert.rejects(
       statusService.getKycStatus("52"),
-      (error) => error.statusCode === 409 &&
+      (error) =>
+        error.statusCode === 409 &&
         error.code === "AADHAAR_VERIFICATION_AMBIGUOUS",
     );
   } finally {
@@ -315,10 +327,9 @@ test("KYC status fails closed for duplicate verified Aadhaar records", async () 
 test("KYC status masks database failures retrieving verified Aadhaar", async () => {
   const restore = replaceModelMethods({
     findCaseProgressByUserId: async () => ({
-      active: true, cases: [caseRow],
-      steps: [
-        { step_number: 2, status: "completed", completed_at: null },
-      ],
+      active: true,
+      cases: [caseRow],
+      steps: [{ step_number: 2, status: "completed", completed_at: null }],
     }),
     findVerifiedAadhaarByCaseId: async () => {
       throw new Error("private SQL information");
@@ -328,7 +339,8 @@ test("KYC status masks database failures retrieving verified Aadhaar", async () 
   try {
     await assert.rejects(
       statusService.getKycStatus("52"),
-      (error) => error.statusCode === 503 &&
+      (error) =>
+        error.statusCode === 503 &&
         error.code === "SERVICE_UNAVAILABLE" &&
         !error.message.includes("private SQL information"),
     );
@@ -346,7 +358,9 @@ test("Aadhaar status model scopes the verified record to a KYC case", async () =
     assert.match(sql, /v\.status = 'verified'/);
     assert.match(sql, /s\.status = 'completed'/);
     assert.doesNotMatch(sql, /SELECT \*/i);
-    return [[{ masked_identifier: "XXXXXX1234", verified_name: "Verified Example" }]];
+    return [
+      [{ masked_identifier: "XXXXXX1234", verified_name: "Verified Example" }],
+    ];
   };
 
   try {
@@ -360,14 +374,15 @@ test("Aadhaar status model scopes the verified record to a KYC case", async () =
 test("KYC status restores a verified PAN mask without exposing the full number", async () => {
   const restore = replaceModelMethods({
     findCaseProgressByUserId: async () => ({
-      active: true, cases: [caseRow],
-      steps: [
-        { step_number: 3, status: "completed", completed_at: null },
-      ],
+      active: true,
+      cases: [caseRow],
+      steps: [{ step_number: 3, status: "completed", completed_at: null }],
     }),
     findVerifiedPanByCaseId: async (caseId) => {
       assert.equal(caseId, 13);
-      return [{ masked_identifier: "XXXXXX234F", verified_name: "PAN Verified" }];
+      return [
+        { masked_identifier: "XXXXXX234F", verified_name: "PAN Verified" },
+      ];
     },
   });
 
@@ -388,7 +403,8 @@ test("KYC status fails closed for malformed PAN masks and missing Step 3", async
   let masked = "ABCDE1234F";
   const restore = replaceModelMethods({
     findCaseProgressByUserId: async () => ({
-      active: true, cases: [caseRow],
+      active: true,
+      cases: [caseRow],
       steps: completed
         ? [{ step_number: 3, status: "completed", completed_at: null }]
         : [{ step_number: 3, status: "pending", completed_at: null }],
@@ -396,10 +412,10 @@ test("KYC status fails closed for malformed PAN masks and missing Step 3", async
     findVerifiedPanByCaseId: async () => [{ masked_identifier: masked }],
   });
   try {
-    assert.equal("pan" in await statusService.getKycStatus("52"), false);
+    assert.equal("pan" in (await statusService.getKycStatus("52")), false);
     masked = "XXXXXX234F";
     completed = false;
-    assert.equal("pan" in await statusService.getKycStatus("52"), false);
+    assert.equal("pan" in (await statusService.getKycStatus("52")), false);
   } finally {
     restore();
   }
@@ -408,10 +424,9 @@ test("KYC status fails closed for malformed PAN masks and missing Step 3", async
 test("KYC status rejects ambiguous verified PAN rows", async () => {
   const restore = replaceModelMethods({
     findCaseProgressByUserId: async () => ({
-      active: true, cases: [caseRow],
-      steps: [
-        { step_number: 3, status: "completed", completed_at: null },
-      ],
+      active: true,
+      cases: [caseRow],
+      steps: [{ step_number: 3, status: "completed", completed_at: null }],
     }),
     findVerifiedPanByCaseId: async () => [
       { masked_identifier: "XXXXXX234F" },
@@ -421,8 +436,8 @@ test("KYC status rejects ambiguous verified PAN rows", async () => {
   try {
     await assert.rejects(
       statusService.getKycStatus("52"),
-      (error) => error.statusCode === 409 &&
-        error.code === "PAN_VERIFICATION_AMBIGUOUS",
+      (error) =>
+        error.statusCode === 409 && error.code === "PAN_VERIFICATION_AMBIGUOUS",
     );
   } finally {
     restore();
@@ -438,7 +453,9 @@ test("PAN status query is scoped to verified Step 3 and the case", async () => {
     assert.match(sql, /v\.status = 'verified'/);
     assert.match(sql, /s\.status = 'completed'/);
     assert.doesNotMatch(sql, /SELECT \*/i);
-    return [[{ masked_identifier: "XXXXXX234F", verified_name: "PAN Verified" }]];
+    return [
+      [{ masked_identifier: "XXXXXX234F", verified_name: "PAN Verified" }],
+    ];
   };
   try {
     assert.equal((await statusModel.findVerifiedPanByCaseId(13)).length, 1);
@@ -473,43 +490,116 @@ test("mounted KYC status route rejects unauthenticated requests", async () => {
 });
 
 test("Aadhaar details decrypt only the authenticated case and return an allowlisted projection", async (t) => {
-  const { createIdentityDataCrypto } = await import("../document-verification/shared/identityData.crypto.js");
-  const previous = Object.fromEntries(["APP_ENV", "KYC_IDENTITY_ENCRYPTION_ACTIVE_KEY_VERSION", "KYC_IDENTITY_TEST_ENCRYPTION_KEY_V1"].map(key => [key, process.env[key]]));
-  Object.assign(process.env, { APP_ENV: "test", KYC_IDENTITY_ENCRYPTION_ACTIVE_KEY_VERSION: "1", KYC_IDENTITY_TEST_ENCRYPTION_KEY_V1: Buffer.alloc(32, 42).toString("base64") });
-  t.after(() => { for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } });
+  const { createIdentityDataCrypto } =
+    await import("../document-verification/shared/identityData.crypto.js");
+  const previous = Object.fromEntries(
+    [
+      "APP_ENV",
+      "KYC_IDENTITY_ENCRYPTION_ACTIVE_KEY_VERSION",
+      "KYC_IDENTITY_TEST_ENCRYPTION_KEY_V1",
+    ].map((key) => [key, process.env[key]]),
+  );
+  Object.assign(process.env, {
+    APP_ENV: "test",
+    KYC_IDENTITY_ENCRYPTION_ACTIVE_KEY_VERSION: "1",
+    KYC_IDENTITY_TEST_ENCRYPTION_KEY_V1: Buffer.alloc(32, 42).toString(
+      "base64",
+    ),
+  });
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
   const crypto = createIdentityDataCrypto();
   const context = { userId: "52", caseId: "13", verificationId: "31" };
-  const encrypted = crypto.encryptIdentityPayload("aadhaar", {
-    aadhaarNumber: "999999999999", dateOfBirth: "1990-01-01",
-    address: [{ vtc: "Example Village", state: "Example State", pin: "000001" }],
-  }, context);
-  const row = { case_id: "13", verification_id: "31", masked_identifier: "XXXXXX9999", verified_name: "Synthetic Customer",
-    payload_ciphertext: encrypted.ciphertext, payload_iv: encrypted.iv,
-    payload_authentication_tag: encrypted.authenticationTag, encryption_key_version: encrypted.keyVersion };
+  const encrypted = crypto.encryptIdentityPayload(
+    "aadhaar",
+    {
+      aadhaarNumber: "999999999999",
+      dateOfBirth: "1990-01-01",
+      address: [
+        { vtc: "Example Village", state: "Example State", pin: "000001" },
+      ],
+    },
+    context,
+  );
+  const row = {
+    case_id: "13",
+    verification_id: "31",
+    masked_identifier: "XXXXXX9999",
+    verified_name: "Synthetic Customer",
+    payload_ciphertext: encrypted.ciphertext,
+    payload_iv: encrypted.iv,
+    payload_authentication_tag: encrypted.authenticationTag,
+    encryption_key_version: encrypted.keyVersion,
+  };
   let rows = [row];
-  t.mock.method(statusModel, "findCasesByUserId", async userId => { assert.equal(userId, "52"); return [caseRow]; });
-  t.mock.method(statusModel, "findVerifiedAadhaarDetails", async (userId, caseId) => { assert.equal(userId, "52"); assert.equal(caseId, 13); return rows; });
+  t.mock.method(statusModel, "findCasesByUserId", async (userId) => {
+    assert.equal(userId, "52");
+    return [caseRow];
+  });
+  t.mock.method(
+    statusModel,
+    "findVerifiedAadhaarDetails",
+    async (userId, caseId) => {
+      assert.equal(userId, "52");
+      assert.equal(caseId, 13);
+      return rows;
+    },
+  );
   const result = await statusService.getVerifiedAadhaarDetails("52");
-  assert.deepEqual(result, { verifiedName: "Synthetic Customer", maskedIdentifier: "•••• •••• 9999", dateOfBirth: "1990-01-01", address: "Example Village, Example State, 000001" });
+  assert.deepEqual(result, {
+    verifiedName: "Synthetic Customer",
+    maskedIdentifier: "•••• •••• 9999",
+    dateOfBirth: "1990-01-01",
+    address: "Example Village, Example State, 000001",
+  });
   assert.equal(JSON.stringify(result).includes("999999999999"), false);
   rows = [{ ...row, masked_identifier: "XXXXXX1234" }];
-  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "SERVICE_UNAVAILABLE" });
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), {
+    code: "SERVICE_UNAVAILABLE",
+  });
   rows = [{ ...row, verification_id: "32" }];
-  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "SERVICE_UNAVAILABLE" });
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), {
+    code: "SERVICE_UNAVAILABLE",
+  });
   rows = [{ ...row, payload_authentication_tag: Buffer.alloc(16) }];
-  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "SERVICE_UNAVAILABLE" });
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), {
+    code: "SERVICE_UNAVAILABLE",
+  });
   rows = [row, row];
-  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "AADHAAR_VERIFICATION_AMBIGUOUS" });
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), {
+    code: "AADHAAR_VERIFICATION_AMBIGUOUS",
+  });
   rows = [];
-  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "AADHAAR_DETAILS_NOT_AVAILABLE" });
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), {
+    code: "AADHAAR_DETAILS_NOT_AVAILABLE",
+  });
   rows = [{ ...row, payload_ciphertext: null }];
-  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), { code: "AADHAAR_DETAILS_NOT_AVAILABLE" });
+  await assert.rejects(statusService.getVerifiedAadhaarDetails("52"), {
+    code: "AADHAAR_DETAILS_NOT_AVAILABLE",
+  });
 });
 
 test("Aadhaar details query requires owner, customer role, verified Aadhaar and completed Step 2", async (t) => {
   t.mock.method(pool, "execute", async (sql, params) => {
     assert.deepEqual(params, ["52", 13]);
-    for (const pattern of [/c\.user_id = \? AND c\.id = \?/, /r\.slug = 'US'/, /u\.status = 'active'/, /i\.user_id = c\.user_id/, /i\.case_id = c\.id/, /i\.verification_id = v\.id/, /i\.identity_type = 'aadhaar'/, /v\.verification_type = 'aadhaar'/, /v\.status = 'verified'/, /s\.step_number = 2/, /s\.status = 'completed'/]) assert.match(sql, pattern);
+    for (const pattern of [
+      /c\.user_id = \? AND c\.id = \?/,
+      /r\.slug = 'US'/,
+      /u\.status = 'active'/,
+      /i\.user_id = c\.user_id/,
+      /i\.case_id = c\.id/,
+      /i\.verification_id = v\.id/,
+      /i\.identity_type = 'aadhaar'/,
+      /v\.verification_type = 'aadhaar'/,
+      /v\.status = 'verified'/,
+      /s\.step_number = 2/,
+      /s\.status = 'completed'/,
+    ])
+      assert.match(sql, pattern);
     assert.doesNotMatch(sql, /SELECT \*/i);
     return [[]];
   });
@@ -519,23 +609,50 @@ test("Aadhaar details query requires owner, customer role, verified Aadhaar and 
 test("Aadhaar details HTTP endpoint is authenticated, owner-scoped and not cacheable", async (t) => {
   const { default: authModel } = await import("../../auth/auth.model.js");
   const { default: jwt } = await import("jsonwebtoken");
-  const { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } = await import("../../../config/auth.js");
-  t.mock.method(authModel, "isUserActive", async id => id === "52");
+  const { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } =
+    await import("../../../config/auth.js");
+  t.mock.method(authModel, "isUserActive", async (id) => id === "52");
   let calls = 0;
-  t.mock.method(statusService, "getVerifiedAadhaarDetails", async id => {
-    assert.equal(id, "52"); calls++;
-    return { verifiedName: "Synthetic Customer", maskedIdentifier: "•••• •••• 9999", dateOfBirth: "1990-01-01", address: "Example Village, Example State" };
+  t.mock.method(statusService, "getVerifiedAadhaarDetails", async (id) => {
+    assert.equal(id, "52");
+    calls++;
+    return {
+      verifiedName: "Synthetic Customer",
+      maskedIdentifier: "•••• •••• 9999",
+      dateOfBirth: "1990-01-01",
+      address: "Example Village, Example State",
+    };
   });
   const server = app.listen(0, "127.0.0.1");
   try {
-    await new Promise((resolve, reject) => { server.once("listening", resolve); server.once("error", reject); });
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
     const url = `http://127.0.0.1:${server.address().port}/api/kyc/aadhaar/details?userId=99`;
-    const unauthorized = await fetch(url); assert.equal(unauthorized.status, 401); await unauthorized.text();
+    const unauthorized = await fetch(url);
+    assert.equal(unauthorized.status, 401);
+    await unauthorized.text();
     assert.equal(calls, 0);
-    const token = jwt.sign({ ver: 0 }, getAuthConfig().secret, { subject: "52", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h" });
-    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
-    assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store");
-    assert.equal((await response.json()).data.verifiedName, "Synthetic Customer");
+    const token = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
+      subject: "52",
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+      expiresIn: "1h",
+    });
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(
+      (await response.json()).data.verifiedName,
+      "Synthetic Customer",
+    );
     assert.equal(calls, 1);
-  } finally { await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }
+  } finally {
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
 });

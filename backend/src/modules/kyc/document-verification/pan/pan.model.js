@@ -4,14 +4,14 @@ import identityDataModel from "../shared/identityData.model.js";
 const PROVIDER_NAME = "idto_pan_lite";
 const ATTEMPT_TTL_MINUTES = 10;
 
-function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {}) {
-  async function persistVerifiedIdentity(connection, {
-    userId,
-    caseId,
-    verificationId,
-    verificationType,
-    panNumber,
-  }) {
+function createPanModel({
+  dbPool = pool,
+  identityModel = identityDataModel,
+} = {}) {
+  async function persistVerifiedIdentity(
+    connection,
+    { userId, caseId, verificationId, verificationType, panNumber },
+  ) {
     if (
       !connection ||
       verificationType !== "pan" ||
@@ -31,10 +31,10 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
     });
   }
 
-  async function createPendingVerification(userId, {
-    aadhaarVerifiedName,
-    providerName = PROVIDER_NAME,
-  } = {}) {
+  async function createPendingVerification(
+    userId,
+    { aadhaarVerifiedName, providerName = PROVIDER_NAME } = {},
+  ) {
     if (providerName !== PROVIDER_NAME) {
       throw new Error("PAN_PROVIDER_INVALID");
     }
@@ -45,7 +45,8 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
         `SELECT id, status FROM users WHERE id = ? LIMIT 1 FOR UPDATE`,
         [userId],
       );
-      if (!users[0] || users[0].status !== "active") throw new Error("USER_NOT_ACTIVE");
+      if (!users[0] || users[0].status !== "active")
+        throw new Error("USER_NOT_ACTIVE");
 
       const [cases] = await connection.execute(
         `SELECT id, status FROM kyc_cases
@@ -55,7 +56,8 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
       if (cases.length === 0) throw new Error("KYC_CASE_NOT_FOUND");
       if (cases.length > 1) throw new Error("KYC_CASE_AMBIGUOUS");
       const kycCase = cases[0];
-      if (kycCase.status !== "pending") throw new Error("KYC_CASE_NOT_EDITABLE");
+      if (kycCase.status !== "pending")
+        throw new Error("KYC_CASE_NOT_EDITABLE");
 
       const [steps] = await connection.execute(
         `SELECT step_number, status FROM kyc_steps
@@ -65,9 +67,11 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
       );
       const aadhaarStep = steps.find((step) => Number(step.step_number) === 2);
       const panStep = steps.find((step) => Number(step.step_number) === 3);
-      if (aadhaarStep?.status !== "completed") throw new Error("KYC_PREREQUISITE_NOT_COMPLETED");
+      if (aadhaarStep?.status !== "completed")
+        throw new Error("KYC_PREREQUISITE_NOT_COMPLETED");
       if (!panStep) throw new Error("KYC_STEP_NOT_INITIALIZED");
-      if (panStep.status === "completed") throw new Error("VERIFICATION_ALREADY_COMPLETED");
+      if (panStep.status === "completed")
+        throw new Error("VERIFICATION_ALREADY_COMPLETED");
 
       const [aadhaarRows] = await connection.execute(
         `SELECT id, verified_name FROM kyc_verifications
@@ -75,10 +79,19 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
           ORDER BY id ASC LIMIT 2 FOR UPDATE`,
         [kycCase.id],
       );
-      if (aadhaarRows.length !== 1 || typeof aadhaarRows[0].verified_name !== "string" || !aadhaarRows[0].verified_name.trim()) {
-        throw new Error(aadhaarRows.length > 1 ? "AADHAAR_VERIFICATION_AMBIGUOUS" : "AADHAAR_VERIFIED_NAME_UNAVAILABLE");
+      if (
+        aadhaarRows.length !== 1 ||
+        typeof aadhaarRows[0].verified_name !== "string" ||
+        !aadhaarRows[0].verified_name.trim()
+      ) {
+        throw new Error(
+          aadhaarRows.length > 1
+            ? "AADHAAR_VERIFICATION_AMBIGUOUS"
+            : "AADHAAR_VERIFIED_NAME_UNAVAILABLE",
+        );
       }
-      if (aadhaarRows[0].verified_name !== aadhaarVerifiedName) throw new Error("AADHAAR_VERIFIED_NAME_CHANGED");
+      if (aadhaarRows[0].verified_name !== aadhaarVerifiedName)
+        throw new Error("AADHAAR_VERIFIED_NAME_CHANGED");
 
       const [verifications] = await connection.execute(
         `SELECT id, status,
@@ -88,10 +101,18 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
           ORDER BY id DESC FOR UPDATE`,
         [kycCase.id],
       );
-      if (verifications.some((verification) => verification.status === "verified")) {
+      if (
+        verifications.some((verification) => verification.status === "verified")
+      ) {
         throw new Error("VERIFICATION_ALREADY_COMPLETED");
       }
-      if (verifications.some((verification) => verification.status === "pending" && Number(verification.active_attempt) === 1)) {
+      if (
+        verifications.some(
+          (verification) =>
+            verification.status === "pending" &&
+            Number(verification.active_attempt) === 1,
+        )
+      ) {
         throw new Error("VERIFICATION_IN_PROGRESS");
       }
 
@@ -153,14 +174,16 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
         `SELECT id, status FROM users WHERE id = ? LIMIT 1 FOR UPDATE`,
         [userId],
       );
-      if (!users[0] || users[0].status !== "active") throw new Error("USER_NOT_ACTIVE");
+      if (!users[0] || users[0].status !== "active")
+        throw new Error("USER_NOT_ACTIVE");
 
       const [cases] = await connection.execute(
         `SELECT id, status FROM kyc_cases WHERE id = ? AND user_id = ? LIMIT 1 FOR UPDATE`,
         [caseId, userId],
       );
       if (!cases[0]) throw new Error("KYC_CASE_NOT_FOUND");
-      if (cases[0].status !== "pending") throw new Error("KYC_CASE_NOT_EDITABLE");
+      if (cases[0].status !== "pending")
+        throw new Error("KYC_CASE_NOT_EDITABLE");
 
       const [steps] = await connection.execute(
         `SELECT step_number, status FROM kyc_steps
@@ -170,9 +193,11 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
       );
       const aadhaarStep = steps.find((step) => Number(step.step_number) === 2);
       const panStep = steps.find((step) => Number(step.step_number) === 3);
-      if (aadhaarStep?.status !== "completed") throw new Error("KYC_PREREQUISITE_NOT_COMPLETED");
+      if (aadhaarStep?.status !== "completed")
+        throw new Error("KYC_PREREQUISITE_NOT_COMPLETED");
       if (!panStep) throw new Error("KYC_STEP_NOT_INITIALIZED");
-      if (panStep.status === "completed") throw new Error("VERIFICATION_ALREADY_COMPLETED");
+      if (panStep.status === "completed")
+        throw new Error("VERIFICATION_ALREADY_COMPLETED");
 
       const [aadhaarRows] = await connection.execute(
         `SELECT id, verified_name FROM kyc_verifications
@@ -180,10 +205,19 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
           ORDER BY id ASC LIMIT 2 FOR UPDATE`,
         [caseId],
       );
-      if (aadhaarRows.length !== 1 || typeof aadhaarRows[0].verified_name !== "string" || !aadhaarRows[0].verified_name.trim()) {
-        throw new Error(aadhaarRows.length > 1 ? "AADHAAR_VERIFICATION_AMBIGUOUS" : "KYC_PREREQUISITE_NOT_COMPLETED");
+      if (
+        aadhaarRows.length !== 1 ||
+        typeof aadhaarRows[0].verified_name !== "string" ||
+        !aadhaarRows[0].verified_name.trim()
+      ) {
+        throw new Error(
+          aadhaarRows.length > 1
+            ? "AADHAAR_VERIFICATION_AMBIGUOUS"
+            : "KYC_PREREQUISITE_NOT_COMPLETED",
+        );
       }
-      if (aadhaarRows[0].verified_name !== aadhaarVerifiedName) throw new Error("AADHAAR_VERIFIED_NAME_CHANGED");
+      if (aadhaarRows[0].verified_name !== aadhaarVerifiedName)
+        throw new Error("AADHAAR_VERIFIED_NAME_CHANGED");
 
       const [verifications] = await connection.execute(
         `SELECT id, status, provider FROM kyc_verifications
@@ -196,7 +230,10 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
       if (verification.status === "verified") {
         throw new Error("VERIFICATION_ALREADY_COMPLETED");
       }
-      if (verification.status !== "pending" || verification.provider !== providerName) {
+      if (
+        verification.status !== "pending" ||
+        verification.provider !== providerName
+      ) {
         throw new Error("VERIFICATION_SESSION_NOT_ACTIVE");
       }
 
@@ -215,7 +252,8 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
           WHERE id = ? AND case_id = ? AND verification_type = 'pan' AND status = 'pending'`,
         [providerName, maskedIdentifier, verifiedName, verificationId, caseId],
       );
-      if (Number(verificationUpdate.affectedRows || 0) !== 1) throw new Error("VERIFICATION_SESSION_NOT_ACTIVE");
+      if (Number(verificationUpdate.affectedRows || 0) !== 1)
+        throw new Error("VERIFICATION_SESSION_NOT_ACTIVE");
 
       const [stepUpdate] = await connection.execute(
         `UPDATE kyc_steps SET status = 'completed', completed_at = CURRENT_TIMESTAMP,
@@ -223,7 +261,8 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
           WHERE case_id = ? AND step_number = 3 AND status <> 'completed'`,
         [caseId],
       );
-      if (Number(stepUpdate.affectedRows || 0) !== 1) throw new Error("KYC_STEP_COMPLETION_FAILED");
+      if (Number(stepUpdate.affectedRows || 0) !== 1)
+        throw new Error("KYC_STEP_COMPLETION_FAILED");
 
       const [counts] = await connection.execute(
         `SELECT COUNT(*) AS steps_completed FROM kyc_steps WHERE case_id = ? AND status = 'completed'`,
@@ -244,8 +283,14 @@ function createPanModel({ dbPool = pool, identityModel = identityDataModel } = {
     }
   }
 
-  async function failVerification({ userId, caseId, verificationId, failureCode }) {
-    if (!/^[A-Z0-9_]{1,80}$/.test(failureCode || "")) throw new Error("INVALID_FAILURE_CODE");
+  async function failVerification({
+    userId,
+    caseId,
+    verificationId,
+    failureCode,
+  }) {
+    if (!/^[A-Z0-9_]{1,80}$/.test(failureCode || ""))
+      throw new Error("INVALID_FAILURE_CODE");
     const connection = await dbPool.getConnection();
     try {
       await connection.beginTransaction();

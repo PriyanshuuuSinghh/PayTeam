@@ -9,7 +9,11 @@ export function extractFieldErrors(data) {
   if (!data) return fieldErrors;
 
   // 1. Direct fieldErrors dictionary if provided by API (e.g. { errors: { email: "Invalid" } })
-  if (data.errors && typeof data.errors === "object" && !Array.isArray(data.errors)) {
+  if (
+    data.errors &&
+    typeof data.errors === "object" &&
+    !Array.isArray(data.errors)
+  ) {
     for (const [key, val] of Object.entries(data.errors)) {
       fieldErrors[key] = Array.isArray(val) ? val.join(", ") : String(val);
     }
@@ -88,7 +92,8 @@ export function parseApiError(err) {
       return {
         type: "TIMEOUT_ERROR",
         title: "Request Timed Out",
-        message: "The server took too long to respond. Please check your connection and try again.",
+        message:
+          "The server took too long to respond. Please check your connection and try again.",
         fieldErrors: {},
         errors: [],
       };
@@ -98,7 +103,8 @@ export function parseApiError(err) {
       type: "NETWORK_ERROR",
       title: "Connection Error",
       message:
-        err?.message || "A network communication error occurred. Please verify your connection.",
+        err?.message ||
+        "A network communication error occurred. Please verify your connection.",
       fieldErrors: {},
       errors: [],
     };
@@ -111,11 +117,13 @@ export function parseApiError(err) {
   const errorList = Array.isArray(data?.errors) ? data.errors : [];
 
   // Determine specific display message instead of generic messages
-  const specificMessage = errorList.length > 0 ? errorList.join(". ") : backendMessage;
+  const specificMessage =
+    errorList.length > 0 ? errorList.join(". ") : backendMessage;
 
   // Specific KYC Domain Errors
   const KYC_ERROR_MAP = {
-    KYC_PREREQUISITE_NOT_COMPLETED: "Complete the previous KYC step first before proceeding.",
+    KYC_PREREQUISITE_NOT_COMPLETED:
+      "Complete the previous KYC step first before proceeding.",
     AADHAAR_PREREQUISITE_NOT_COMPLETED:
       "Complete Aadhaar verification first before PAN verification.",
     AADHAAR_VERIFIED_NAME_UNAVAILABLE:
@@ -123,14 +131,17 @@ export function parseApiError(err) {
     AADHAAR_VERIFIED_NAME_CHANGED:
       "Aadhaar verified identity changed. Please restart verification.",
     PAN_ALREADY_VERIFIED: "PAN verification is already completed.",
-    PAN_INVALID: "The PAN number entered is invalid according to Income Tax records.",
+    PAN_INVALID:
+      "The PAN number entered is invalid according to Income Tax records.",
     PAN_NOT_FOUND: "PAN could not be verified with the Income Tax Department.",
     BANK_DETAILS_MISMATCH:
       "Bank account details could not be verified. Please check the account number and IFSC.",
     INVALID_IFSC: "Invalid IFSC code. Please check and try again.",
     BASIC_DETAILS_REQUIRED: "Save valid basic details before requesting OTP.",
-    INVALID_OR_EXPIRED_OTP: "Invalid or expired OTP. Please request a new verification code.",
-    CONSENT_REQUIRED: "Your consent is required to proceed with identity verification.",
+    INVALID_OR_EXPIRED_OTP:
+      "Invalid or expired OTP. Please request a new verification code.",
+    CONSENT_REQUIRED:
+      "Your consent is required to proceed with identity verification.",
     KYC_CASE_NOT_FOUND: "No active KYC application found for this account.",
     KYC_CASE_NOT_EDITABLE: "This KYC application is not available for editing.",
   };
@@ -146,7 +157,11 @@ export function parseApiError(err) {
   }
 
   // 2. Authentication Failures (401)
-  if (status === 401 || backendCode === "AUTH_FAILED" || backendCode === "UNAUTHORIZED") {
+  if (
+    status === 401 ||
+    backendCode === "AUTH_FAILED" ||
+    backendCode === "UNAUTHORIZED"
+  ) {
     return {
       type: "AUTH_FAILED",
       title: "Authentication Failed",
@@ -238,7 +253,10 @@ export function parseApiError(err) {
   return {
     type: "GENERIC_ERROR",
     title: "Request Error",
-    message: specificMessage || err.message || "An unexpected error occurred. Please try again.",
+    message:
+      specificMessage ||
+      err.message ||
+      "An unexpected error occurred. Please try again.",
     fieldErrors,
     errors: errorList,
   };

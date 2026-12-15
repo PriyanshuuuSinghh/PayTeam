@@ -2,17 +2,27 @@ import authService from "./auth.service.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 import ApiError from "../../utils/ApiError.js";
 import { isDevelopmentEnvironment } from "../../config/env.js";
-import { isBrowserRequest, requireBrowserRequest, startBrowserSession, endBrowserSession, refreshBrowserActivity } from "./browserSession.js";
+import {
+  isBrowserRequest,
+  requireBrowserRequest,
+  startBrowserSession,
+  endBrowserSession,
+  refreshBrowserActivity,
+} from "./browserSession.js";
 
 const register = asyncHandler(async (req, res) => {
   const data = await authService.register(req.validatedBody);
-  res.status(201).json({ success: true, message: "Registration successful", data });
+  res
+    .status(201)
+    .json({ success: true, message: "Registration successful", data });
 });
 
 const verifyLoginOtp = asyncHandler(async (req, res) => {
   const browser = isBrowserRequest(req);
   if (browser) requireBrowserRequest(req);
-  const result = await authService.verifyLoginOtp(req.validatedBody, { browser });
+  const result = await authService.verifyLoginOtp(req.validatedBody, {
+    browser,
+  });
   if (browser) await startBrowserSession(req, res, result);
   const data = browser ? null : result;
   res.set("Cache-Control", "no-store");
@@ -21,7 +31,9 @@ const verifyLoginOtp = asyncHandler(async (req, res) => {
 
 export const recordActivity = asyncHandler(async (req, res) => {
   const idleExpiresAt = await refreshBrowserActivity(req);
-  res.set("Cache-Control", "no-store").json({ success: true, data: { idleExpiresAt } });
+  res
+    .set("Cache-Control", "no-store")
+    .json({ success: true, data: { idleExpiresAt } });
 });
 
 export const logout = asyncHandler(async (req, res) => {
@@ -31,12 +43,18 @@ export const logout = asyncHandler(async (req, res) => {
 
 const resendLoginOtp = asyncHandler(async (req, res) => {
   const data = await authService.resendLoginOtp(req.validatedBody);
-  res.set("Cache-Control", "no-store").status(200).json({ success: true, message: "Login OTP regenerated", data });
+  res
+    .set("Cache-Control", "no-store")
+    .status(200)
+    .json({ success: true, message: "Login OTP regenerated", data });
 });
 
 const login = asyncHandler(async (req, res) => {
   const data = await authService.login(req.validatedBody);
-  res.set("Cache-Control", "no-store").status(200).json({ success: true, message: "OTP verification required", data });
+  res
+    .set("Cache-Control", "no-store")
+    .status(200)
+    .json({ success: true, message: "OTP verification required", data });
 });
 
 const getCurrentUser = asyncHandler(async (req, res) => {
@@ -46,16 +64,19 @@ const getCurrentUser = asyncHandler(async (req, res) => {
   }
   res.set("Cache-Control", "no-store");
   res.status(200).json({
-    success: true, message: "User retrieved successfully", data,
+    success: true,
+    message: "User retrieved successfully",
+    data,
     ...(req.browserSession && { session: req.browserSession }),
   });
 });
 
 const forgotPassword = asyncHandler(async (req, res) => {
   const result = await authService.forgotPassword(req.validatedBody);
-  const data = isDevelopmentEnvironment() && result.developmentResetToken
-    ? { resetToken: result.developmentResetToken }
-    : null;
+  const data =
+    isDevelopmentEnvironment() && result.developmentResetToken
+      ? { resetToken: result.developmentResetToken }
+      : null;
   res.status(200).json({ success: true, message: result.message, data });
 });
 
@@ -65,9 +86,30 @@ const resetPassword = asyncHandler(async (req, res) => {
 });
 
 const changePassword = asyncHandler(async (req, res) => {
-  const result = await authService.changePassword(req.user?.id, req.validatedBody);
+  const result = await authService.changePassword(
+    req.user?.id,
+    req.validatedBody,
+  );
   res.status(200).json({ success: true, message: result.message, data: null });
 });
 
-export { register, login, verifyLoginOtp, resendLoginOtp, getCurrentUser, forgotPassword, resetPassword, changePassword };
-export default { register, login, verifyLoginOtp, resendLoginOtp, getCurrentUser, forgotPassword, resetPassword, changePassword };
+export {
+  register,
+  login,
+  verifyLoginOtp,
+  resendLoginOtp,
+  getCurrentUser,
+  forgotPassword,
+  resetPassword,
+  changePassword,
+};
+export default {
+  register,
+  login,
+  verifyLoginOtp,
+  resendLoginOtp,
+  getCurrentUser,
+  forgotPassword,
+  resetPassword,
+  changePassword,
+};

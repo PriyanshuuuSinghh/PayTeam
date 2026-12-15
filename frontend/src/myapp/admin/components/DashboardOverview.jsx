@@ -17,7 +17,10 @@ export function AccountSummary() {
   const accounts = result.data;
   return (
     <section className="gw-panel">
-      <PanelHeading title="Account summary" detail="Current snapshot across all account roles" />
+      <PanelHeading
+        title="Account summary"
+        detail="Current snapshot across all account roles"
+      />
       <dl className="gw-account-details">
         {[
           ["Total accounts", accounts?.total],
@@ -32,7 +35,9 @@ export function AccountSummary() {
           </div>
         ))}
       </dl>
-      {result.failed && <button onClick={result.retry}>Refresh account summary</button>}
+      {result.failed && (
+        <button onClick={result.retry}>Refresh account summary</button>
+      )}
     </section>
   );
 }

@@ -13,7 +13,12 @@ function conflict(message, code = "CONFLICT") {
 }
 
 function notConfigured(capability) {
-  return new ApiError(503, `${capability} provider is not configured`, [], "NOT_CONFIGURED");
+  return new ApiError(
+    503,
+    `${capability} provider is not configured`,
+    [],
+    "NOT_CONFIGURED",
+  );
 }
 
 export { unavailable, invalid, conflict, notConfigured };

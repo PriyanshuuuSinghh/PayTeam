@@ -1,4 +1,10 @@
-export default function SkeuomorphicToggle({ checked, onChange, disabled = false, label, title }) {
+export default function SkeuomorphicToggle({
+  checked,
+  onChange,
+  disabled = false,
+  label,
+  title,
+}) {
   const stateLabel = checked ? "Active" : "Inactive";
 
   return (

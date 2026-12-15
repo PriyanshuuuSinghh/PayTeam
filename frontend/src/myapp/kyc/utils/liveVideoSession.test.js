@@ -12,7 +12,8 @@ import {
   finalizeRecording,
 } from "./liveVideoSession.js";
 
-const chunk = (bytes, type = "video/webm") => new Blob([new Uint8Array(bytes)], { type });
+const chunk = (bytes, type = "video/webm") =>
+  new Blob([new Uint8Array(bytes)], { type });
 const attemptWith = (bytes, mimeType = "video/webm;codecs=vp8,opus") => {
   const attempt = createRecordingAttempt();
   attempt.recorder = { mimeType };
@@ -44,15 +45,23 @@ test("late final chunk cannot bypass the hard size limit", () => {
 });
 
 test("empty and unsupported formats are rejected", () => {
-  assert.throws(() => finalizeRecording(createRecordingAttempt()), /No video data/);
-  assert.throws(() => finalizeRecording(attemptWith(5, "video/unknown")), /not supported/);
+  assert.throws(
+    () => finalizeRecording(createRecordingAttempt()),
+    /No video data/,
+  );
+  assert.throws(
+    () => finalizeRecording(attemptWith(5, "video/unknown")),
+    /not supported/,
+  );
 });
 
 test("each attempt has independent chunks; disposing an old attempt releases only its tracks", () => {
   const a = attemptWith(100);
   const b = attemptWith(200);
   let stopped = 0;
-  a.stream = { getTracks: () => [{ stop: () => stopped++ }, { stop: () => stopped++ }] };
+  a.stream = {
+    getTracks: () => [{ stop: () => stopped++ }, { stop: () => stopped++ }],
+  };
   let callbackCleared = false;
   a.recorder = {
     state: "recording",
@@ -126,6 +135,12 @@ test("recorder uses bounded bitrate and falls back when first supported codec fa
   }
   const recorder = createMediaRecorder({}, Recorder);
   assert.match(recorder.options.mimeType, /vp9/);
-  assert.equal(recorder.options.videoBitsPerSecond, RECORDING_OPTIONS.videoBitsPerSecond);
-  assert.equal(recorder.options.audioBitsPerSecond, RECORDING_OPTIONS.audioBitsPerSecond);
+  assert.equal(
+    recorder.options.videoBitsPerSecond,
+    RECORDING_OPTIONS.videoBitsPerSecond,
+  );
+  assert.equal(
+    recorder.options.audioBitsPerSecond,
+    RECORDING_OPTIONS.audioBitsPerSecond,
+  );
 });

@@ -72,7 +72,15 @@
     radial-gradient(ellipse at 94% 8%, #8ea8d1, transparent 45%),
     radial-gradient(ellipse at 6% 75%, #dceaff, transparent 43%),
     radial-gradient(ellipse at 64% 115%, #819ecb, transparent 43%),
-    linear-gradient(112deg, #9aafd1, #c6d5ef 24%, #a8bde0 46%, #dce7fa 59%, #a0b5d7 83%, #bbcee8);
+    linear-gradient(
+      112deg,
+      #9aafd1,
+      #c6d5ef 24%,
+      #a8bde0 46%,
+      #dce7fa 59%,
+      #a0b5d7 83%,
+      #bbcee8
+    );
   --payteam-workspace-layer:
     radial-gradient(ellipse at 82% 60%, #658cc345, transparent 72%),
     radial-gradient(ellipse at 10% 0%, #8ba9d34a, transparent 55%),
@@ -85,8 +93,18 @@
   --payteam-border: #d8e4f0;
   --payteam-line: rgb(96 124 174 / 19%);
   --payteam-subtle: #eaf1ff;
-  --payteam-sidebar: linear-gradient(90deg, #ffffff07, #ffffff24 95%, #ffffff40);
-  --payteam-header: linear-gradient(128deg, #ecf4ff60, #c7d9f533 52%, #e2eeff55);
+  --payteam-sidebar: linear-gradient(
+    90deg,
+    #ffffff07,
+    #ffffff24 95%,
+    #ffffff40
+  );
+  --payteam-header: linear-gradient(
+    128deg,
+    #ecf4ff60,
+    #c7d9f533 52%,
+    #e2eeff55
+  );
   --payteam-panel-rim: rgb(255 255 255 / 88%);
   --payteam-panel:
     radial-gradient(ellipse at 0% 0%, #ffffffa3, transparent 42%),
@@ -97,11 +115,13 @@
   --payteam-raised:
     radial-gradient(ellipse at 10% 0%, #fff, transparent 62%),
     radial-gradient(ellipse at 100% 100%, #f7fcffca, transparent 43%),
-    linear-gradient(155deg, #f0f6ff85, #a6bfe45c 80%, #f2f9ff9c), rgb(232 241 255 / 45%);
+    linear-gradient(155deg, #f0f6ff85, #a6bfe45c 80%, #f2f9ff9c),
+    rgb(232 241 255 / 45%);
   --payteam-control:
     radial-gradient(ellipse at 16% 0%, #fff9, transparent 62%),
     linear-gradient(145deg, #f6faff98, #d4e2fb60);
-  --payteam-control-shadow: inset 0 1px 2px #fff, inset 0 -2px 5px #eaf5ffa8, 0 6px 14px #294b7f40;
+  --payteam-control-shadow:
+    inset 0 1px 2px #fff, inset 0 -2px 5px #eaf5ffa8, 0 6px 14px #294b7f40;
   --payteam-focus: #2264b3;
   --payteam-link: #0755d9;
   --payteam-action: #195ab7;
@@ -116,10 +136,12 @@
   --payteam-error-bg: #fcecef;
   --payteam-error-action: #b42332;
   --payteam-panel-shadow:
-    inset 0 1px 1px #fff, inset 1px 0 2px #ffffffcc, inset -1px -1px 2px #ffffffdf,
-    inset 0 -6px 16px #eaf5ff70, 0 2px 4px #294b7f20, 0 10px 19px #294b7f37;
+    inset 0 1px 1px #fff, inset 1px 0 2px #ffffffcc,
+    inset -1px -1px 2px #ffffffdf, inset 0 -6px 16px #eaf5ff70,
+    0 2px 4px #294b7f20, 0 10px 19px #294b7f37;
   --payteam-raised-shadow:
-    inset 0 1px 1px #fff, inset 0 -2px 6px #ffffffc5, 0 3px 5px #294b7f24, 0 8px 13px #294b7f45;
+    inset 0 1px 1px #fff, inset 0 -2px 6px #ffffffc5, 0 3px 5px #294b7f24,
+    0 8px 13px #294b7f45;
   --background: var(--payteam-page);
   --foreground: var(--payteam-text);
   --card: var(--payteam-surface);

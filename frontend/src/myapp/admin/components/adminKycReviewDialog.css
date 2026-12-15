@@ -47,21 +47,30 @@
   outline-offset: 2px;
 }
 
-.kyc-review-approve {
-  border: 1px solid var(--payteam-success-action);
-  background: var(--payteam-success-action);
-  color: #fff;
-}
-.kyc-review-approve:not(:disabled):hover {
-  background: #065f57;
-}
-.kyc-review-layout button.kyc-review-reject {
-  border: 1px solid var(--payteam-error);
+.kyc-review-layout .kyc-review-footer button:is(.kyc-review-approve, .kyc-review-reject) {
+  min-width: 100px;
+  min-height: 40px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 650;
+  border: 1px solid var(--decision-color);
   background: var(--payteam-surface);
-  color: var(--payteam-error);
+  color: var(--decision-color);
 }
-.kyc-review-reject:not(:disabled):hover {
-  background: var(--payteam-error-bg);
+.kyc-review-layout .kyc-review-footer button.kyc-review-approve {
+  --decision-color: var(--payteam-success, #087c71);
+  --decision-hover: var(--payteam-success-bg, #dff4ee);
+}
+.kyc-review-layout .kyc-review-footer button.kyc-review-reject {
+  --decision-color: var(--payteam-error, #b42332);
+  --decision-hover: var(--payteam-error-bg, #fff0f0);
+}
+.kyc-review-layout .kyc-review-footer button:is(.kyc-review-approve, .kyc-review-reject):not(:disabled):hover {
+  background: var(--decision-hover);
+}
+.kyc-review-layout .kyc-review-footer button:is(.kyc-review-approve, .kyc-review-reject):disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 @media (max-width: 639px) {

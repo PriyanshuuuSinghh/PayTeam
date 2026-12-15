@@ -4,5 +4,9 @@ export const customerReportPages = [
   { key: "pg", label: "PG Reports", to: "/user/reports/pg" },
   { key: "payout", label: "Payout Reports", to: "/user/reports/payout" },
   { key: "bbps", label: "BBPS Reports", to: "/user/reports/bbps" },
-  { key: "offline", label: "Offline Credit Card Report", to: "/user/reports/offline-credit-card" },
+  {
+    key: "offline",
+    label: "Offline Credit Card Report",
+    to: "/user/reports/offline-credit-card",
+  },
 ];

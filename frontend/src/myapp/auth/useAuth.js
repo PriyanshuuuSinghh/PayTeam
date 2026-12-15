@@ -2,7 +2,12 @@ import { useCallback } from "react";
 import { useSelector } from "react-redux";
 import { getSessionRevision } from "../../api/sessionState.js";
 import { isAdminRole, isNormalUserRole } from "../../constants/roles.js";
-import { acceptLogin, logout, updateSessionUser, verifySession } from "./session.js";
+import {
+  acceptLogin,
+  logout,
+  updateSessionUser,
+  verifySession,
+} from "./session.js";
 
 export function useAuth() {
   const { user, status, session } = useSelector((state) => state.auth);

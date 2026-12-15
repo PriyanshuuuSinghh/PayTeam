@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findKycSelfiePreviewAsset, getKycSelfiePreviewUrl } from "./kycSelfiePreview.js";
+import {
+  findKycSelfiePreviewAsset,
+  getKycSelfiePreviewUrl,
+} from "./kycSelfiePreview.js";
 
 test("preview uses the sole active selfie for the selected case", () => {
   const details = {
@@ -18,7 +21,10 @@ test("preview uses the sole active selfie for the selected case", () => {
     findKycSelfiePreviewAsset(
       {
         ...details,
-        media: [...details.media, { id: 5, asset_type: "selfie", status: "uploaded" }],
+        media: [
+          ...details.media,
+          { id: 5, asset_type: "selfie", status: "uploaded" },
+        ],
       },
       10,
     ),
@@ -37,9 +43,16 @@ test("the secure response must match the requested case, asset, and image type",
   assert.equal(getKycSelfiePreviewUrl(doc, "10", "2"), doc.documentUrl);
   assert.equal(getKycSelfiePreviewUrl(doc, 11, 2), null);
   assert.equal(getKycSelfiePreviewUrl(doc, 10, 3), null);
-  assert.equal(getKycSelfiePreviewUrl({ ...doc, mimeType: "video/mp4" }, 10, 2), null);
   assert.equal(
-    getKycSelfiePreviewUrl({ ...doc, documentUrl: "http://assets.fixture.test" }, 10, 2),
+    getKycSelfiePreviewUrl({ ...doc, mimeType: "video/mp4" }, 10, 2),
+    null,
+  );
+  assert.equal(
+    getKycSelfiePreviewUrl(
+      { ...doc, documentUrl: "http://assets.fixture.test" },
+      10,
+      2,
+    ),
     null,
   );
 });

@@ -21,7 +21,6 @@ import "../../components/workspace/workspace-pages.css";
 
 export default function GlassWorkspace({
   admin = false,
-  permittedRoles = [],
   customerKycApproved = false,
   children,
 }) {
@@ -182,7 +181,6 @@ export default function GlassWorkspace({
         drawer={drawer}
         collapsed={collapsed}
         customerKycApproved={customerKycApproved}
-        permittedRoles={permittedRoles}
         close={closeDialog}
       />
     );
@@ -207,7 +205,7 @@ export default function GlassWorkspace({
         userName={user?.name}
         theme={theme}
         toggleTheme={toggleTheme}
-        logout={logout}
+        logout={admin ? adminLogout : logout}
         openMenu={() => setDialog("nav")}
         openSearch={openSearch}
       />

@@ -8,17 +8,26 @@ const RESEND_COOLDOWN_SECONDS = 30;
 const MAX_RESENDS = 3;
 
 function equalHash(left, right) {
-  return typeof left === "string" && /^[a-f0-9]{64}$/.test(left) &&
-    crypto.timingSafeEqual(Buffer.from(left, "hex"), Buffer.from(right, "hex"));
+  return (
+    typeof left === "string" &&
+    /^[a-f0-9]{64}$/.test(left) &&
+    crypto.timingSafeEqual(Buffer.from(left, "hex"), Buffer.from(right, "hex"))
+  );
 }
 
 function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
   function hmac(purpose, value) {
-    return crypto.createHmac("sha256", secret).update(`payteam:login:${purpose}:${value}`).digest("hex");
+    return crypto
+      .createHmac("sha256", secret)
+      .update(`payteam:login:${purpose}:${value}`)
+      .digest("hex");
   }
   function parseToken(loginToken) {
-    const match = typeof loginToken === "string" && LOGIN_TOKEN_PATTERN.exec(loginToken);
-    return match ? { userId: match[1], tokenHash: hmac("token", loginToken) } : null;
+    const match =
+      typeof loginToken === "string" && LOGIN_TOKEN_PATTERN.exec(loginToken);
+    return match
+      ? { userId: match[1], tokenHash: hmac("token", loginToken) }
+      : null;
   }
   function hashOtp(loginToken, otp) {
     return hmac("otp", `${loginToken}:${otp}`);
@@ -30,8 +39,10 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
     return hmac("destination", normalizeMobile(user.mobile));
   }
   function matchesAccount(user, challenge) {
-    return user.token_version === challenge.token_version_snapshot &&
-      equalHash(challenge.destination_hash, destinationHash(user));
+    return (
+      user.token_version === challenge.token_version_snapshot &&
+      equalHash(challenge.destination_hash, destinationHash(user))
+    );
   }
 
   async function withChallenge(parsed, operation) {
@@ -77,8 +88,16 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
          flow_expires_at = VALUES(flow_expires_at), expires_at = VALUES(expires_at),
          delivery_attempted_at = VALUES(delivery_attempted_at), delivered_at = NULL,
          consumed_at = NULL, invalidated_at = NULL`,
-      [user.id, tokenHash, destinationHash(user), hashOtp(loginToken, otp),
-        user.token_version, MAX_ATTEMPTS, TTL_SECONDS, TTL_SECONDS],
+      [
+        user.id,
+        tokenHash,
+        destinationHash(user),
+        hashOtp(loginToken, otp),
+        user.token_version,
+        MAX_ATTEMPTS,
+        TTL_SECONDS,
+        TTL_SECONDS,
+      ],
     );
     return { loginToken, otp, expiresIn: TTL_SECONDS };
   }
@@ -110,11 +129,13 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
         "UPDATE auth_otp_challenges SET consumed_at = UTC_TIMESTAMP(3) WHERE id = ? AND expires_at > UTC_TIMESTAMP(3)",
         [row.id],
       );
-      return result.affectedRows === 1 ? {
-        userId: parsed.userId,
-        token_version_snapshot: row.token_version_snapshot,
-        destination_hash: row.destination_hash,
-      } : null;
+      return result.affectedRows === 1
+        ? {
+            userId: parsed.userId,
+            token_version_snapshot: row.token_version_snapshot,
+            destination_hash: row.destination_hash,
+          }
+        : null;
     });
   }
 
@@ -122,10 +143,17 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
     const parsed = parseToken(loginToken);
     if (!parsed || parsed.userId !== String(user.id)) return null;
     return withChallenge(parsed, async (connection, row) => {
-      if (!matchesAccount(user, row) || row.attempts >= row.max_attempts) return null;
-      if (row.seconds_since_send < RESEND_COOLDOWN_SECONDS || row.resend_count >= MAX_RESENDS) return { rateLimited: true };
+      if (!matchesAccount(user, row) || row.attempts >= row.max_attempts)
+        return null;
+      if (
+        row.seconds_since_send < RESEND_COOLDOWN_SECONDS ||
+        row.resend_count >= MAX_RESENDS
+      )
+        return { rateLimited: true };
       let otp;
-      do { otp = generateOtp(); } while (equalHash(row.otp_hash, hashOtp(loginToken, otp)));
+      do {
+        otp = generateOtp();
+      } while (equalHash(row.otp_hash, hashOtp(loginToken, otp)));
       await connection.execute(
         `UPDATE auth_otp_challenges
             SET otp_hash = ?, resend_count = resend_count + 1,
@@ -140,4 +168,9 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
   return { issue, confirmDelivery, verify, resend, parseToken, matchesAccount };
 }
 
-export { createLoginOtpStore, TTL_SECONDS, MAX_ATTEMPTS, RESEND_COOLDOWN_SECONDS };
+export {
+  createLoginOtpStore,
+  TTL_SECONDS,
+  MAX_ATTEMPTS,
+  RESEND_COOLDOWN_SECONDS,
+};

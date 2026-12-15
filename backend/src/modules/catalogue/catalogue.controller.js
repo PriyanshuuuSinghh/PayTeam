@@ -12,9 +12,12 @@ function respond(read) {
   };
 }
 
-const listServices = respond((req) => catalogue.getServices(req.query));
 const getService = respond((req) => catalogue.getService(req.params.serviceId));
-const listServiceOperators = respond((req) => catalogue.getServiceOperators(req.params.serviceId, req.query));
+
+const listServiceOperators = respond((req) =>
+  catalogue.getServiceOperators(req.params.serviceId, req.query),
+);
+
 const listOperators = respond((req) => catalogue.getOperators(req.query));
 
-export { listServices, getService, listServiceOperators, listOperators };
+export { getService, listServiceOperators, listOperators };

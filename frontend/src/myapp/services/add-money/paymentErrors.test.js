@@ -5,7 +5,10 @@ import { paymentErrorMessage } from "./paymentErrors.js";
 test("payment errors use safe messages without echoing provider details", () => {
   const error = {
     response: {
-      data: { code: "PG5_RECONCILIATION_REQUIRED", reason: "unknown private provider detail" },
+      data: {
+        code: "PG5_RECONCILIATION_REQUIRED",
+        reason: "unknown private provider detail",
+      },
     },
   };
   const message = paymentErrorMessage(error);

@@ -14,7 +14,8 @@ function createRedisClient() {
       host: config.host,
       port: config.port,
       connectTimeout: 2000,
-      reconnectStrategy: (retries) => (retries >= 3 ? false : 100 * (retries + 1)),
+      reconnectStrategy: (retries) =>
+        retries >= 3 ? false : 100 * (retries + 1),
     },
     ...(config.password ? { password: config.password } : {}),
   });

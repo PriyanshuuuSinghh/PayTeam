@@ -50,10 +50,18 @@ async function findCaseProgressByUserId(userId) {
       });
     }
     if (row.step_number != null) {
-      steps.push({ step_number: row.step_number, status: row.step_status, completed_at: row.completed_at });
+      steps.push({
+        step_number: row.step_number,
+        status: row.step_status,
+        completed_at: row.completed_at,
+      });
     }
   }
-  return { active: rows.length > 0, cases: [...cases.values()], steps: cases.size === 1 ? steps : [] };
+  return {
+    active: rows.length > 0,
+    cases: [...cases.values()],
+    steps: cases.size === 1 ? steps : [],
+  };
 }
 
 async function findStepsByCaseId(caseId) {

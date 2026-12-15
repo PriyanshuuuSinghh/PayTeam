@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { get } from "node:http";
 import "./setupEnv.js";
 import jwt from "jsonwebtoken";
 import app from "../../app.js";
@@ -23,10 +24,20 @@ async function withServer(run) {
     });
     const base = `http://127.0.0.1:${server.address().port}`;
     await run(async (bearer, query = "") => {
-      const response = await fetch(`${base}/api/auth/me${query}`, {
-        headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
+      // The OS can assign a port that Fetch blocks. Use native HTTP for this local test.
+      const response = await new Promise((resolve, reject) => {
+        get(`${base}/api/auth/me${query}`, {
+          headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
+        }, resolve).on("error", reject);
       });
-      return { status: response.status, headers: response.headers, body: await response.json() };
+      let body = "";
+      response.setEncoding("utf8");
+      for await (const chunk of response) body += chunk;
+      return {
+        status: response.statusCode,
+        headers: new Headers(response.headers),
+        body: JSON.parse(body),
+      };
     });
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

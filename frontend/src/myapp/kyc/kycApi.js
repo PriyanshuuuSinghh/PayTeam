@@ -2,7 +2,10 @@ import api from "../../api/axios";
 import { interpretKycOverview } from "./utils/kycFlow.js";
 
 // Status
-export const getKycStatus = async (signal, { includeSubmission = false } = {}) => {
+export const getKycStatus = async (
+  signal,
+  { includeSubmission = false } = {},
+) => {
   const response = await api.get("/kyc/status", {
     signal,
     ...(includeSubmission ? { params: { includeSubmission: "true" } } : {}),
@@ -32,7 +35,10 @@ export const getVerifiedAadhaarDetails = async (signal) => {
   return response.data;
 };
 
-export const initiateAadhaarVerification = async (consent = true, consentVersion) => {
+export const initiateAadhaarVerification = async (
+  consent = true,
+  consentVersion,
+) => {
   const response = await api.post(
     "/kyc/digilocker/aadhaar/initiate",
     {
@@ -140,7 +146,10 @@ export const acceptAgreement = async ({
 };
 
 // Step 7: Final Submission
-export const submitKycApplication = async ({ confirm = true, notes = "" } = {}) => {
+export const submitKycApplication = async ({
+  confirm = true,
+  notes = "",
+} = {}) => {
   const response = await api.post("/kyc/submit", { confirm, notes });
   return response.data;
 };
@@ -155,16 +164,25 @@ export async function getKycOverview(signal, options) {
   const [media, bank] = await Promise.all([
     getMediaUploadStatus(signal)
       .then(({ data }) => {
-        if (!data || String(data.status).toLowerCase() !== overview.state.status) {
+        if (
+          !data ||
+          String(data.status).toLowerCase() !== overview.state.status
+        ) {
           throw new Error("Media status changed. Refresh to continue safely.");
         }
         return data;
       })
       .catch((error) => {
-        if (error?.response?.status === 404 || error?.response?.data?.code === "KYC_INTEGRATION_UNAVAILABLE") return null;
+        if (
+          error?.response?.status === 404 ||
+          error?.response?.data?.code === "KYC_INTEGRATION_UNAVAILABLE"
+        )
+          return null;
         throw error;
       }),
-    getBankDetails(signal).then((res) => res?.data || null).catch(() => null),
+    getBankDetails(signal)
+      .then((res) => res?.data || null)
+      .catch(() => null),
   ]);
   return { ...overview, media, bank };
 }

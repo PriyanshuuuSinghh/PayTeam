@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCustomerReportsReader, parseReportQuery, REPORT_EXPORT_LIMIT } from "./customerReports.js";
+import { createCustomerReportsReader, createAdminReportsReader, parseReportQuery, REPORT_EXPORT_LIMIT } from "./customerReports.js";
 const query = { from:"2026-12-01",to:"2026-12-10" };
 const userId = "42";
 const gatewayCodes = ["SILVER_PG_1","SILVER_PG_5"];
@@ -52,4 +52,37 @@ test("export uses the same filters and rejects over-limit results",async()=>{
 });
 test("paise conversion stays exact beyond JavaScript safe integers",async()=>{
   const {reader}=fixture([{...summary,...pg,amountPaise:"999999999999999999",totalPaise:"999999999999999999"}]);const data=await reader({userId,report:"all",query});assert.equal(data.rows[0].amount,"9999999999999999.99");assert.equal(data.stats.value,"9999999999999999.99");
+});
+
+test("admin reports use customer-role scope, without altering customer report authorization", async () => {
+  const calls = [];
+  const reader = createAdminReportsReader({ gatewayCodes, db: { async execute(sql, args) {
+    calls.push({ sql, args });
+    return [[{ ...summary, ...pg, customerId: "42", customerName: "Test Customer" }]];
+  } } });
+  const data = await reader({ report: "all", query: { ...query, q: "Test Customer" } });
+  assert.equal(data.rows[0].customerName, "Test Customer");
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /cr.slug='US'/);
+  assert.doesNotMatch(calls[0].sql, /p.user_id=CAST/);
+  assert.match(calls[0].sql, /customerId,customerName/);
+  assert.throws(() => parseReportQuery("all", { ...query, trend: "1" }), { statusCode: 400 });
+  await assert.rejects(reader({ report: "all", query: { ...query, userId: "42" } }), { statusCode: 400 });
+});
+
+test("admin trend counts all statuses and fills empty IST days", async () => {
+  const reader = createAdminReportsReader({ gatewayCodes, db: { async execute(sql) {
+    assert.ok(sql.includes("DATE_ADD(createdAt, INTERVAL 330 MINUTE)"));
+    assert.ok(sql.includes("SUM(status='SUCCESS')"));
+    assert.ok(sql.includes("SUM(status='PENDING')"));
+    assert.ok(sql.includes("SUM(status='FAILED')"));
+    assert.ok(!sql.includes("FROM filtered WHERE status='SUCCESS'"));
+    return [[{ date: "2026-12-02", total: "6", successful: "3", pending: "2", failed: "1" }]];
+  } } });
+  const data = await reader({ report: "pg", query: { from: "2026-12-01", to: "2026-12-03", trend: "1" } });
+  assert.deepEqual(data.daily, [
+    { date: "2026-12-01", total: 0, successful: 0, pending: 0, failed: 0 },
+    { date: "2026-12-02", total: 6, successful: 3, pending: 2, failed: 1 },
+    { date: "2026-12-03", total: 0, successful: 0, pending: 0, failed: 0 },
+  ]);
 });

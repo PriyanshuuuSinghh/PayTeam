@@ -1,5 +1,10 @@
 import { useEffect, useState } from "react";
-import { ShieldCheck, ArrowUpRight, RefreshCw, CheckCircle2 } from "lucide-react";
+import {
+  ShieldCheck,
+  ArrowUpRight,
+  RefreshCw,
+  CheckCircle2,
+} from "lucide-react";
 import { KycDisclosure, KycUnavailable } from "../components/KycDisclosure";
 import { getVerifiedAadhaarDetails } from "../kycApi.js";
 
@@ -29,7 +34,8 @@ function VerifiedAadhaarDetails({ fallbackMask }) {
         setResult({ status: "ready", data });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setResult({ status: "error", data: null });
+        if (!controller.signal.aborted)
+          setResult({ status: "error", data: null });
       });
     return () => controller.abort();
   }, [attempt]);
@@ -40,12 +46,17 @@ function VerifiedAadhaarDetails({ fallbackMask }) {
         className="w-full rounded-xl border border-slate-200 bg-white/80 p-4 text-left"
         aria-busy={result.status === "loading"}
       >
-        {/^•••• •••• \d{4}$/.test(fallbackMask || "") && <p>Aadhaar: {fallbackMask}</p>}
+        {/^•••• •••• \d{4}$/.test(fallbackMask || "") && (
+          <p>Aadhaar: {fallbackMask}</p>
+        )}
         {result.status === "loading" ? (
           <p>Loading your verified identity details…</p>
         ) : (
           <>
-            <p>Verification is complete. Your saved details are temporarily unavailable.</p>
+            <p>
+              Verification is complete. Your saved details are temporarily
+              unavailable.
+            </p>
             <button
               type="button"
               className="pk-secondary mt-3"
@@ -69,7 +80,9 @@ function VerifiedAadhaarDetails({ fallbackMask }) {
     <div className="w-full rounded-2xl border border-slate-200 bg-white/80 p-5 text-left shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
-          <h4 className="font-semibold text-slate-900">Verified identity details</h4>
+          <h4 className="font-semibold text-slate-900">
+            Verified identity details
+          </h4>
           <p>Retrieved through DigiLocker</p>
         </div>
         <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
@@ -85,15 +98,21 @@ function VerifiedAadhaarDetails({ fallbackMask }) {
         </div>
         <div>
           <dt className="text-xs font-medium text-slate-500">Aadhaar number</dt>
-          <dd className="mt-1 font-semibold text-slate-900">{maskedIdentifier}</dd>
+          <dd className="mt-1 font-semibold text-slate-900">
+            {maskedIdentifier}
+          </dd>
         </div>
         <div>
           <dt className="text-xs font-medium text-slate-500">Date of birth</dt>
           <dd className="mt-1 font-semibold text-slate-900">{dob}</dd>
         </div>
         <div className="sm:col-span-2 min-w-0">
-          <dt className="text-xs font-medium text-slate-500">Verified address</dt>
-          <dd className="mt-1 break-words text-sm leading-relaxed text-slate-900">{address}</dd>
+          <dt className="text-xs font-medium text-slate-500">
+            Verified address
+          </dt>
+          <dd className="mt-1 break-words text-sm leading-relaxed text-slate-900">
+            {address}
+          </dd>
         </div>
       </dl>
       <div className="mt-4 flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
@@ -117,13 +136,19 @@ export function Step2AadhaarAuth({
   errorMessage,
 }) {
   const [consent, setConsent] = useState(false);
-  if (!enabled && !aadhaarVerified) return <KycUnavailable title="Aadhaar verification" />;
+  if (!enabled && !aadhaarVerified)
+    return <KycUnavailable title="Aadhaar verification" />;
   const active = ["pending", "processing"].includes(sessionStatus);
-  const processing = sessionStatus === "processing" || sessionStatus === "verified";
+  const processing =
+    sessionStatus === "processing" || sessionStatus === "verified";
   return (
     <section className="pk-verification" aria-live="polite">
       <span className="pk-verification-icon">
-        {aadhaarVerified ? <CheckCircle2 aria-hidden="true" /> : <ShieldCheck aria-hidden="true" />}
+        {aadhaarVerified ? (
+          <CheckCircle2 aria-hidden="true" />
+        ) : (
+          <ShieldCheck aria-hidden="true" />
+        )}
       </span>
       <h3>{aadhaarVerified ? "Aadhaar verified" : "Verify your Aadhaar"}</h3>
       <p>
@@ -131,7 +156,9 @@ export function Step2AadhaarAuth({
           ? "Verification completed. Review your details before continuing to Step 3."
           : "Complete authorization on the DigiLocker portal. Enter your Aadhaar details only on the authorized portal. Never share your OTP with PayTeam staff."}
       </p>
-      {aadhaarVerified && <VerifiedAadhaarDetails fallbackMask={verifiedData?.maskedIdentifier} />}
+      {aadhaarVerified && (
+        <VerifiedAadhaarDetails fallbackMask={verifiedData?.maskedIdentifier} />
+      )}
       {!aadhaarVerified && (
         <>
           <KycDisclosure
@@ -144,7 +171,9 @@ export function Step2AadhaarAuth({
             <button
               type="button"
               className="pk-primary"
-              disabled={!consent || isInitiating || isCheckingStatus || processing}
+              disabled={
+                !consent || isInitiating || isCheckingStatus || processing
+              }
               onClick={onStartVerification}
             >
               {isInitiating

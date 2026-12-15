@@ -1,10 +1,12 @@
-
 import adminKycService from "./adminKyc.service.js";
 
 async function getKycReviewSummaryController(_req, res, next) {
   try {
     const data = await adminKycService.getKycReviewSummary();
-    return res.set("Cache-Control", "no-store").status(200).json({ success: true, data });
+    return res
+      .set("Cache-Control", "no-store")
+      .status(200)
+      .json({ success: true, data });
   } catch (error) {
     return next(error);
   }
@@ -13,7 +15,10 @@ async function getKycReviewSummaryController(_req, res, next) {
 async function getKycQueueSummaryController(_req, res, next) {
   try {
     const data = await adminKycService.getKycQueueSummary();
-    return res.set("Cache-Control", "no-store").status(200).json({ success: true, data });
+    return res
+      .set("Cache-Control", "no-store")
+      .status(200)
+      .json({ success: true, data });
   } catch (error) {
     return next(error);
   }
@@ -56,8 +61,7 @@ async function getKycApplicationDetailsController(req, res, next) {
   try {
     const { caseId } = req.params;
 
-    const result =
-      await adminKycService.getKycApplicationDetails(caseId);
+    const result = await adminKycService.getKycApplicationDetails(caseId);
 
     return res.status(200).json({
       success: true,
@@ -75,12 +79,19 @@ async function getKycApplicationDetailsController(req, res, next) {
  */
 async function getUserSelfieDocumentAccessController(req, res, next) {
   try {
-    const data = await adminKycService.getUserSelfieDocumentAccess(req.params.userId);
-    return res.set("Cache-Control", "no-store").status(200).json({
-      success: true,
-      data,
-      message: data ? "Customer selfie retrieved" : "No unambiguous active selfie is available",
-    });
+    const data = await adminKycService.getUserSelfieDocumentAccess(
+      req.params.userId,
+    );
+    return res
+      .set("Cache-Control", "no-store")
+      .status(200)
+      .json({
+        success: true,
+        data,
+        message: data
+          ? "Customer selfie retrieved"
+          : "No unambiguous active selfie is available",
+      });
   } catch (error) {
     return next(error);
   }
@@ -90,10 +101,7 @@ async function getKycDocumentAccessController(req, res, next) {
   try {
     const { caseId, assetId } = req.params;
 
-    const result = await adminKycService.getKycDocumentAccess(
-      caseId,
-      assetId,
-    );
+    const result = await adminKycService.getKycDocumentAccess(caseId, assetId);
 
     return res.status(200).json({
       success: true,

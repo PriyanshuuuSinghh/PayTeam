@@ -62,7 +62,9 @@ export default function DmtRecipientForm({
             required
             disabled={busy}
             aria-invalid={Boolean(fieldErrors.fullName)}
-            aria-describedby={fieldErrors.fullName ? "dmt-name-error" : undefined}
+            aria-describedby={
+              fieldErrors.fullName ? "dmt-name-error" : undefined
+            }
           />
         </label>
         {fieldErrors.fullName && (
@@ -103,7 +105,9 @@ export default function DmtRecipientForm({
             required
             disabled={busy}
             aria-invalid={Boolean(fieldErrors.dateOfBirth)}
-            aria-describedby={fieldErrors.dateOfBirth ? "dmt-dob-error" : undefined}
+            aria-describedby={
+              fieldErrors.dateOfBirth ? "dmt-dob-error" : undefined
+            }
           />
         </label>
         {fieldErrors.dateOfBirth && (
@@ -119,7 +123,12 @@ export default function DmtRecipientForm({
           <button type="submit" className={primary} disabled={busy}>
             {busy ? "Saving recipient…" : "Register recipient"}
           </button>
-          <button type="button" className="ptg-pill" disabled={busy} onClick={onClose}>
+          <button
+            type="button"
+            className="ptg-pill"
+            disabled={busy}
+            onClick={onClose}
+          >
             Cancel
           </button>
         </div>

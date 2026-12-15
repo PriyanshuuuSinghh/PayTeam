@@ -31,23 +31,54 @@ const getBankDetails = asyncHandler(async (req, res) => {
 
 const previewBankDetails = asyncHandler(async (req, res) => {
   const userId = req.user?.id;
-  if (!userId) throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
-  const data = await bankDetailsService.previewBankDetails(userId, req.validatedBody);
-  return res.set("Cache-Control", "no-store").status(httpStatus.OK)
-    .json(new ApiResponse(httpStatus.OK, data, "Bank account verified; confirm before saving"));
+  if (!userId)
+    throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
+  const data = await bankDetailsService.previewBankDetails(
+    userId,
+    req.validatedBody,
+  );
+  return res
+    .set("Cache-Control", "no-store")
+    .status(httpStatus.OK)
+    .json(
+      new ApiResponse(
+        httpStatus.OK,
+        data,
+        "Bank account verified; confirm before saving",
+      ),
+    );
 });
 
 const confirmBankDetails = asyncHandler(async (req, res) => {
   const userId = req.user?.id;
-  if (!userId) throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
+  if (!userId)
+    throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
   const body = req.body;
-  if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 1 ||
-      typeof body.previewToken !== "string" || !/^[A-Za-z0-9_-]{40,4096}$/.test(body.previewToken)) {
-    throw new ApiError(400, "Verify your bank account before confirming", [], "BANK_PREVIEW_INVALID");
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).length !== 1 ||
+    typeof body.previewToken !== "string" ||
+    !/^[A-Za-z0-9_-]{40,4096}$/.test(body.previewToken)
+  ) {
+    throw new ApiError(
+      400,
+      "Verify your bank account before confirming",
+      [],
+      "BANK_PREVIEW_INVALID",
+    );
   }
-  const data = await bankDetailsService.confirmBankDetails(userId, body.previewToken);
-  return res.set("Cache-Control", "no-store").status(httpStatus.OK)
-    .json(new ApiResponse(httpStatus.OK, data, "Bank details confirmed and saved"));
+  const data = await bankDetailsService.confirmBankDetails(
+    userId,
+    body.previewToken,
+  );
+  return res
+    .set("Cache-Control", "no-store")
+    .status(httpStatus.OK)
+    .json(
+      new ApiResponse(httpStatus.OK, data, "Bank details confirmed and saved"),
+    );
 });
 
 export { previewBankDetails, confirmBankDetails, getBankDetails };

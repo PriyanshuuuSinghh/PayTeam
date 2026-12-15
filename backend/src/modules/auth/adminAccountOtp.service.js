@@ -46,17 +46,23 @@ function senderFor(purpose) {
 
 async function transaction(operation) {
   const connection = await pool.getConnection();
+  let destroyed = false;
   try {
     await connection.beginTransaction();
     const value = await operation(connection);
     await connection.commit();
     return value;
   } catch (error) {
-    try { await connection.rollback(); } catch { connection.destroy(); }
+    try {
+      await connection.rollback();
+    } catch {
+      destroyed = true;
+      connection.destroy();
+    }
     if (error?.code === "ER_DUP_ENTRY") throw duplicateContact();
     throw error;
   } finally {
-    connection.release();
+    if (!destroyed) connection.release();
   }
 }
 
@@ -111,8 +117,11 @@ async function checkContacts(connection, user, changes) {
 async function applyProfile(connection, user, fields) {
   const changes = effectiveProfileChanges(user, fields);
   await checkContacts(connection, user, changes);
-  if (Object.keys(changes).length) await userModel.updateUserFields(user.id, changes, connection);
   const contacts = ["email", "mobile"].filter(type => changes[type] !== undefined);
+  if (Object.keys(changes).length) {
+    const updated = await userModel.updateUserFields(user.id, changes, connection);
+    if (contacts.length && !updated) throw new Error("Admin contact update failed");
+  }
   if (contacts.length) {
     await invalidateUserResetCredentials(connection, user.id);
     await recordAccountSecurityEvent(connection, { actorId: user.id, targetId: user.id, eventType: "contacts_changed" });

@@ -1,13 +1,18 @@
 export const loadAdminKycReview = () => import("./components/AdminKycReview");
-export const loadAdminSchemeManager = () => import("./components/AdminSchemeManager");
-export const loadAddSchemeServiceModal = () => import("./modals/AddSchemeServiceModal");
+export const loadAdminSchemeManager = () =>
+  import("../schemes/AdminSchemeManager");
 export const loadAdminUserTable = () =>
-  import("./components/AdminUserTable").then((module) => ({ default: module.AdminUserTable }));
-export const loadAdminDirectory = () => import("../../pages/dashboard/AdminDashboardPage");
+  import("./components/AdminUserTable").then((module) => ({
+    default: module.AdminUserTable,
+  }));
+export const loadAdminDirectory = () =>
+  import("../../pages/dashboard/AdminDashboardPage");
 export const loadAdminOverview = () => import("./components/AdminOverviewPage");
 export const loadAdminAnalytics = () => import("./components/Analytics");
-export const loadAdminWallet = () => import("./components/AdminWalletManagement");
-export const loadDmtPayoutReconciliation = () => import("./components/DmtPayoutReconciliationPage");
+export const loadAdminWallet = () =>
+  import("./components/AdminWalletManagement");
+export const loadDmtPayoutReconciliation = () =>
+  import("./components/DmtPayoutReconciliationPage");
 
 export function preloadAdminPage(path) {
   const load =

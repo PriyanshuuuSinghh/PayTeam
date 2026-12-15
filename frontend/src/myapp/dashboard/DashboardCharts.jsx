@@ -29,11 +29,16 @@ export function TrendChart({ series, reduced }) {
     Array.isArray(series) &&
     series.length >= 2 &&
     series.every(
-      (item) => typeof item.label === "string" && Number.isFinite(item.amount) && item.amount >= 0,
+      (item) =>
+        typeof item.label === "string" &&
+        Number.isFinite(item.amount) &&
+        item.amount >= 0,
     );
   const width = 600,
     height = 150;
-  const peak = hasData ? Math.max(1, ...series.map((item) => item.amount)) * 1.12 : 1;
+  const peak = hasData
+    ? Math.max(1, ...series.map((item) => item.amount)) * 1.12
+    : 1;
   const magnitude = 10 ** Math.floor(Math.log10(peak / 3));
   const step = Math.ceil(peak / 3 / magnitude) * magnitude;
   const ceiling = hasData ? step * 3 : 1;
@@ -61,7 +66,11 @@ export function TrendChart({ series, reduced }) {
       </div>
       <div className="ptg-chart-body">
         <div className="ptg-chart-plot" onMouseLeave={() => setSelected(null)}>
-          <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+          <svg
+            viewBox={`0 0 ${width} ${height}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
             <defs>
               <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0" stopColor="#1688ff" stopOpacity=".45" />
@@ -80,7 +89,10 @@ export function TrendChart({ series, reduced }) {
             ))}
             {hasData && (
               <g className={reduced ? "" : "ptg-line-reveal"}>
-                <path d={`${path} L ${width} ${height} H 0 Z`} fill={`url(#${fillId})`} />
+                <path
+                  d={`${path} L ${width} ${height} H 0 Z`}
+                  fill={`url(#${fillId})`}
+                />
                 <path
                   d={path}
                   fill="none"
@@ -130,7 +142,9 @@ export function TrendChart({ series, reduced }) {
               {active && (
                 <span
                   className="ptg-chart-tooltip"
-                  style={{ "--ptg-point": `${(selected / (series.length - 1)) * 100}%` }}
+                  style={{
+                    "--ptg-point": `${(selected / (series.length - 1)) * 100}%`,
+                  }}
                 >
                   {money.format(series[selected].amount)}
                 </span>
@@ -165,14 +179,18 @@ export function MonthSummary({ categories, total, reduced }) {
     categories.every((value) => Number.isFinite(value) && value >= 0);
   const sum = hasTotals ? categories.reduce((a, b) => a + b, 0) : 0;
   const hasData = hasTotals && sum > 0;
-  const shares = hasTotals ? categories.map((value) => (sum > 0 ? (value / sum) * 100 : 0)) : [];
+  const shares = hasTotals
+    ? categories.map((value) => (sum > 0 ? (value / sum) * 100 : 0))
+    : [];
   return (
     <>
       <div
         className="ptg-donut"
         role="img"
         aria-label={
-          hasData ? `Monthly spending ${formatAmount(total)}` : "Monthly spending data unavailable"
+          hasData
+            ? `Monthly spending ${formatAmount(total)}`
+            : "Monthly spending data unavailable"
         }
       >
         <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -192,13 +210,27 @@ export function MonthSummary({ categories, total, reduced }) {
               />
             </mask>
             {spendingCategories.map(({ color }, index) => (
-              <linearGradient key={index} id={`${maskId}-${index}`} x1="0" y1="0" x2="1" y2="1">
+              <linearGradient
+                key={index}
+                id={`${maskId}-${index}`}
+                x1="0"
+                y1="0"
+                x2="1"
+                y2="1"
+              >
                 <stop stopColor={color} />
                 <stop offset="1" stopColor={color} stopOpacity=".8" />
               </linearGradient>
             ))}
           </defs>
-          <circle cx="100" cy="100" r="82" fill="none" stroke="var(--ptg-track)" strokeWidth="29" />
+          <circle
+            cx="100"
+            cy="100"
+            r="82"
+            fill="none"
+            stroke="var(--ptg-track)"
+            strokeWidth="29"
+          />
           {hasData && (
             <g mask={`url(#${maskId})`} transform="rotate(-90 100 100)">
               {shares.map((share, index) => (
@@ -212,7 +244,9 @@ export function MonthSummary({ categories, total, reduced }) {
                   strokeWidth="29"
                   pathLength="100"
                   strokeDasharray={`${Math.max(0, share - 0.35)} 100`}
-                  strokeDashoffset={-shares.slice(0, index).reduce((a, b) => a + b, 0)}
+                  strokeDashoffset={
+                    -shares.slice(0, index).reduce((a, b) => a + b, 0)
+                  }
                   className="ptg-donut-segment"
                   opacity={active === null || active === index ? 1 : 0.35}
                 />
@@ -238,10 +272,14 @@ export function MonthSummary({ categories, total, reduced }) {
         </svg>
         <div className="ptg-donut-center">
           <strong>
-            {active !== null && hasData ? money.format(categories[active]) : formatAmount(total)}
+            {active !== null && hasData
+              ? money.format(categories[active])
+              : formatAmount(total)}
           </strong>
           <span>
-            {active !== null && hasData ? spendingCategories[active].label : "Total Spent"}
+            {active !== null && hasData
+              ? spendingCategories[active].label
+              : "Total Spent"}
           </span>
         </div>
       </div>
@@ -251,7 +289,9 @@ export function MonthSummary({ categories, total, reduced }) {
             <>
               <i aria-hidden="true" style={{ "--ptg-category": color }} />
               <span>{label}</span>
-              <strong>{hasTotals ? money.format(categories[index]) : "—"}</strong>
+              <strong>
+                {hasTotals ? money.format(categories[index]) : "—"}
+              </strong>
             </>
           );
           return hasData ? (

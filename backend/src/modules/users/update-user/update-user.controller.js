@@ -24,7 +24,7 @@ const setUserAccountStatus = asyncHandler(async (req, res) => {
   const user = await updateUserService.setUserAccountStatus({
     actorId: getActorId(req),
     targetUserId: req.params.id,
-    status: req.body?.status,
+    status: req.validatedBody.status,
   });
   return res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, user, "Account status updated successfully"));
 });

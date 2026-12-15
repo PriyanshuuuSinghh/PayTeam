@@ -10,8 +10,13 @@ export function useMediaUploads({ consentVersion, formData, setFormData }) {
   const [uploadStates, setUploadStates] = useState(() => currentMediaState());
 
   const handleFileUpload = async (file, assetType, fieldName) => {
-    if (!consentVersion || !formData.mediaConsent || mediaRequestRef.current) return;
-    const stateKey = { selfie: "selfie", consent_video: "video", shop_image: "shop" }[assetType];
+    if (!consentVersion || !formData.mediaConsent || mediaRequestRef.current)
+      return;
+    const stateKey = {
+      selfie: "selfie",
+      consent_video: "video",
+      shop_image: "shop",
+    }[assetType];
     if (!stateKey || uploadStates[stateKey]?.status === "uploaded") return;
     mediaRequestRef.current = true;
 
@@ -25,9 +30,14 @@ export function useMediaUploads({ consentVersion, formData, setFormData }) {
         },
       }));
       // A recovered asset may belong to an earlier successful attempt, not this local file.
-      setFormData((prev) => ({ ...prev, [fieldName]: recovered ? null : file }));
+      setFormData((prev) => ({
+        ...prev,
+        [fieldName]: recovered ? null : file,
+      }));
       toast.success(
-        recovered ? "Media upload confirmed by server." : `${file.name} uploaded successfully.`,
+        recovered
+          ? "Media upload confirmed by server."
+          : `${file.name} uploaded successfully.`,
       );
     };
     const serverHasAsset = async () => {
@@ -66,7 +76,10 @@ export function useMediaUploads({ consentVersion, formData, setFormData }) {
     } catch (err) {
       const status = err?.response?.status;
       // A timeout, network failure, conflict or 5xx may arrive after a successful commit.
-      if (postAttempted && (!status || status === 408 || status === 409 || status >= 500)) {
+      if (
+        postAttempted &&
+        (!status || status === 408 || status === 409 || status >= 500)
+      ) {
         try {
           if (await serverHasAsset()) {
             markUploaded(true);
@@ -78,7 +91,8 @@ export function useMediaUploads({ consentVersion, formData, setFormData }) {
       }
       const parsed = parseApiError(err);
       const errMsg =
-        !status && err?.message?.startsWith("Unable to check the previous upload")
+        !status &&
+        err?.message?.startsWith("Unable to check the previous upload")
           ? err.message
           : parsed.message || `Failed to upload ${file.name}.`;
       setUploadStates((prev) => ({

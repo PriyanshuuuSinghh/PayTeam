@@ -13,11 +13,16 @@ export function Step3PanVerification({
   panError,
 }) {
   const [consent, setConsent] = useState(false);
-  if (!enabled && !panVerified) return <KycUnavailable title="PAN verification" />;
+  if (!enabled && !panVerified)
+    return <KycUnavailable title="PAN verification" />;
   return (
     <section className="pk-verification" aria-live="polite">
       <span className="pk-verification-icon">
-        {panVerified ? <CheckCircle2 aria-hidden="true" /> : <CreditCard aria-hidden="true" />}
+        {panVerified ? (
+          <CheckCircle2 aria-hidden="true" />
+        ) : (
+          <CreditCard aria-hidden="true" />
+        )}
       </span>
       <h3>{panVerified ? "PAN verified" : "Verify your PAN"}</h3>
       <p>
@@ -52,7 +57,10 @@ export function Step3PanVerification({
               maxLength={10}
               value={formData.panNumber || ""}
               onChange={(e) =>
-                onChange("panNumber", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))
+                onChange(
+                  "panNumber",
+                  e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+                )
               }
               disabled={panLoading}
               placeholder="Enter PAN number"

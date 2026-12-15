@@ -12,7 +12,9 @@ export default function AdminWalletManagement() {
     <div className="space-y-4" aria-busy={funding.fetching}>
       <header>
         <h1 className="text-xl font-semibold">Wallet Management</h1>
-        <p className="text-sm opacity-80">Silver PG5 · Historical prefunding records</p>
+        <p className="text-sm opacity-80">
+          Silver PG5 · Historical prefunding records
+        </p>
       </header>
       <section className="gw-panel space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -37,9 +39,9 @@ export default function AdminWalletManagement() {
           <p role="alert">Historical balance unavailable. Refresh to retry.</p>
         ) : null}
         <p className="text-sm">
-          This historical balance is retained for reconciliation only. New Instant payments do not
-          require company prefunding. New T+1 payments are released automatically after the holding
-          period.
+          This historical balance is retained for reconciliation only. New
+          Instant payments do not require company prefunding. New T+1 payments
+          are released automatically after the holding period.
         </p>
       </section>
     </div>

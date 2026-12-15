@@ -57,4 +57,3 @@ function validateSubmitKyc(req, res, next) {
 
 export { validateSubmitKyc };
 export default { validateSubmitKyc };
-

@@ -19,15 +19,17 @@ export function KycSuccessView({
           KYC Application Submitted
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed max-w-sm mx-auto">
-          Your customer verification details and documentation have been received and are currently
-          under compliance review.
+          Your customer verification details and documentation have been
+          received and are currently under compliance review.
         </p>
 
         {/* Reference Details Box */}
         <div className="my-6 p-4 bg-slate-50 border border-slate-200 rounded-2xl text-left space-y-2.5">
           <div className="flex justify-between items-center text-xs">
             <span className="text-slate-500">Application Reference ID:</span>
-            <span className="font-mono font-bold text-slate-900">{referenceId}</span>
+            <span className="font-mono font-bold text-slate-900">
+              {referenceId}
+            </span>
           </div>
           <div className="flex justify-between items-center text-xs">
             <span className="text-slate-500">Review status:</span>
@@ -39,7 +41,8 @@ export function KycSuccessView({
 
         {/* Notice */}
         <p className="text-xs text-slate-400 mb-6 leading-normal">
-          Check your application status here for an update from the compliance team.
+          Check your application status here for an update from the compliance
+          team.
         </p>
 
         {onCheckStatus && (
@@ -49,7 +52,9 @@ export function KycSuccessView({
             disabled={isCheckingStatus}
             className="w-full mb-3 border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium py-2.5 rounded-xl transition disabled:opacity-50 cursor-pointer"
           >
-            {isCheckingStatus ? "Checking review status..." : "Check review status"}
+            {isCheckingStatus
+              ? "Checking review status..."
+              : "Check review status"}
           </button>
         )}
 

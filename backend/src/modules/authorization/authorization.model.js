@@ -20,7 +20,7 @@ async function isRoleBelow(actorRoleId, targetRoleId, connection) {
      FROM allowed_roles
      WHERE child_role_id = ?
      LIMIT 1`,
-    [actorRoleId, targetRoleId]
+    [actorRoleId, targetRoleId],
   );
 
   return rows.length > 0;
@@ -30,9 +30,6 @@ const authorizationModel = {
   isRoleBelow,
 };
 
-export {
-  isRoleBelow,
-};
+export { isRoleBelow };
 
 export default authorizationModel;
-

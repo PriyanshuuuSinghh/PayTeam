@@ -57,18 +57,50 @@ void main() {
 }`;
 
 export const VELARIS_PRESETS = Object.freeze({
-  auth: Object.freeze({ intensity: 0.85, speed: 0.65, fps: 30, maxPixels: 520000 }),
-  kyc: Object.freeze({ intensity: 0.75, speed: 0.45, fps: 24, maxPixels: 360000 }),
-  customer: Object.freeze({ intensity: 0.4, speed: 0.22, fps: 18, maxPixels: 260000 }),
-  admin: Object.freeze({ intensity: 0.3, speed: 0.16, fps: 15, maxPixels: 230000 }),
-  quiet: Object.freeze({ intensity: 0.23, speed: 0.1, fps: 12, maxPixels: 200000 }),
+  auth: Object.freeze({
+    intensity: 0.85,
+    speed: 0.65,
+    fps: 30,
+    maxPixels: 520000,
+  }),
+  kyc: Object.freeze({
+    intensity: 0.75,
+    speed: 0.45,
+    fps: 24,
+    maxPixels: 360000,
+  }),
+  customer: Object.freeze({
+    intensity: 0.4,
+    speed: 0.22,
+    fps: 18,
+    maxPixels: 260000,
+  }),
+  admin: Object.freeze({
+    intensity: 0.3,
+    speed: 0.16,
+    fps: 15,
+    maxPixels: 230000,
+  }),
+  quiet: Object.freeze({
+    intensity: 0.23,
+    speed: 0.1,
+    fps: 12,
+    maxPixels: 200000,
+  }),
 });
 const PALETTES = {
-  light: { bg: "#d8e6f9", colors: ["#a5c7f2", "#a7cbfb", "#6fabef", "#bdd1eb"] },
+  light: {
+    bg: "#d8e6f9",
+    colors: ["#a5c7f2", "#a7cbfb", "#6fabef", "#bdd1eb"],
+  },
   dark: { bg: "#13233b", colors: ["#25466c", "#304d77", "#1b3555", "#29466a"] },
 };
-const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-export function selectWorkspacePreset(path, { admin = false, kyc = false } = {}) {
+const rgb = (hex) =>
+  [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+export function selectWorkspacePreset(
+  path,
+  { admin = false, kyc = false } = {},
+) {
   if (kyc) return "kyc";
   if (
     /^\/(?:admin\/(?:reports|analytics|wallet|withdrawals|refunds|reconciliation)|user\/(?:payments|wallet|transactions))(?:\/|$)/i.test(
@@ -88,13 +120,18 @@ export function fallbackStyle(config) {
   const base = rgb(config.bg);
   const tint = (hex) =>
     `rgb(${rgb(hex)
-      .map((v, i) => Math.round(255 * (base[i] + (v - base[i]) * config.intensity)))
+      .map((v, i) =>
+        Math.round(255 * (base[i] + (v - base[i]) * config.intensity)),
+      )
       .join(", ")})`;
   return `radial-gradient(ellipse at 20% 15%, ${tint(config.colors[0])}, transparent 65%), radial-gradient(ellipse at 85% 75%, ${tint(config.colors[1])}, transparent 68%), ${config.bg}`;
 }
 export function renderSize(width, height, maxPixels) {
   const scale = Math.min(1, Math.sqrt(maxPixels / Math.max(1, width * height)));
-  return [Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale))];
+  return [
+    Math.max(1, Math.floor(width * scale)),
+    Math.max(1, Math.floor(height * scale)),
+  ];
 }
 
 // Owns one context, one animation loop and all GPU resources. CSS remains underneath.
@@ -102,7 +139,9 @@ export function mountVelaris(canvas, config) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const forced = window.matchMedia("(forced-colors: active)");
   const contrast = window.matchMedia("(prefers-contrast: more)");
-  const transparency = window.matchMedia("(prefers-reduced-transparency: reduce)");
+  const transparency = window.matchMedia(
+    "(prefers-reduced-transparency: reduce)",
+  );
   const media = [reduced, forced, contrast, transparency];
   const disabled = () => media.some((query) => query.matches);
   let gl,
@@ -178,14 +217,16 @@ export function mountVelaris(canvas, config) {
       gl.enableVertexAttribArray(position);
       gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
       locations = Object.fromEntries(
-        ["u_resolution", "u_time", "u_intensity", "u_bg", "u_colors[0]"].map((name) => [
-          name,
-          gl.getUniformLocation(program, name),
-        ]),
+        ["u_resolution", "u_time", "u_intensity", "u_bg", "u_colors[0]"].map(
+          (name) => [name, gl.getUniformLocation(program, name)],
+        ),
       );
       gl.uniform1f(locations.u_intensity, config.intensity);
       gl.uniform3fv(locations.u_bg, rgb(config.bg));
-      gl.uniform3fv(locations["u_colors[0]"], new Float32Array(config.colors.flatMap(rgb)));
+      gl.uniform3fv(
+        locations["u_colors[0]"],
+        new Float32Array(config.colors.flatMap(rgb)),
+      );
       return true;
     } catch {
       release();
@@ -194,7 +235,11 @@ export function mountVelaris(canvas, config) {
   }
   function resize() {
     if (!program || lost || disabled()) return;
-    const [width, height] = renderSize(canvas.clientWidth, canvas.clientHeight, config.maxPixels);
+    const [width, height] = renderSize(
+      canvas.clientWidth,
+      canvas.clientHeight,
+      config.maxPixels,
+    );
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -206,7 +251,8 @@ export function mountVelaris(canvas, config) {
   function tick(now) {
     frame = 0;
     if (disposed || lost || disabled() || document.hidden || !program) return;
-    if (last !== null) elapsed += Math.min(0.1, (now - last) / 1000) * config.speed;
+    if (last !== null)
+      elapsed += Math.min(0.1, (now - last) / 1000) * config.speed;
     last = now;
     if (now - lastDraw >= 1000 / config.fps - 1) {
       gl.uniform1f(locations.u_time, elapsed);

@@ -17,10 +17,19 @@ test("wallet resolution requires an explicit dashboard check and exact request I
     utr: "BANK1234",
   };
   assert.equal(canSubmitDmtReconciliation(row, fields), true);
-  assert.equal(canSubmitDmtReconciliation(row, { ...fields, requestId: "request-124" }), false);
-  assert.equal(canSubmitDmtReconciliation(row, { ...fields, checked: false }), false);
+  assert.equal(
+    canSubmitDmtReconciliation(row, { ...fields, requestId: "request-124" }),
+    false,
+  );
+  assert.equal(
+    canSubmitDmtReconciliation(row, { ...fields, checked: false }),
+    false,
+  );
   assert.equal(canSubmitDmtReconciliation(row, { ...fields, utr: "" }), false);
-  assert.equal(canSubmitDmtReconciliation({ ...row, status: "SUCCESS" }, fields), false);
+  assert.equal(
+    canSubmitDmtReconciliation({ ...row, status: "SUCCESS" }, fields),
+    false,
+  );
   assert.equal(
     canSubmitDmtReconciliation(
       { ...row, source: "DEVELOPMENT_TEST", reconciliationAvailable: false },
@@ -28,5 +37,8 @@ test("wallet resolution requires an explicit dashboard check and exact request I
     ),
     false,
   );
-  assert.equal(canSubmitDmtReconciliation(row, { ...fields, status: "FAILED", utr: "" }), true);
+  assert.equal(
+    canSubmitDmtReconciliation(row, { ...fields, status: "FAILED", utr: "" }),
+    true,
+  );
 });

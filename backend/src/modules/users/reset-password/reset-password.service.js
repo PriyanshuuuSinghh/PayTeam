@@ -4,9 +4,9 @@ import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 import { getPasswordConfig } from "../../../config/auth.js";
 
-async function resetSubordinatePassword({ actorId, targetUserId, newPassword }) {
+async function resetCustomerPassword({ actorId, targetUserId, newPassword }) {
   const targetId = Number(targetUserId);
-  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+  if (!/^[1-9]\d*$/.test(String(targetUserId)) || !Number.isSafeInteger(targetId)) {
     throw new ApiError(httpStatus.BAD_REQUEST, "Invalid user ID", [], "VALIDATION_ERROR");
   }
   const connection = await model.getConnection();
@@ -18,7 +18,7 @@ async function resetSubordinatePassword({ actorId, targetUserId, newPassword }) 
       throw new ApiError(httpStatus.FORBIDDEN, "Only administrators may reset another user's password", [], "FORBIDDEN");
     }
     const target = await model.findTargetForUpdate(connection, targetId);
-    if (!target || Number(target.role_id) === 1 || !(await model.isDescendant(connection, actor.id, target.id))) {
+    if (!target || Number(target.role_id) !== 2) {
       throw new ApiError(httpStatus.NOT_FOUND, "User not found", [], "NOT_FOUND");
     }
     const config = getPasswordConfig();
@@ -42,5 +42,5 @@ async function resetSubordinatePassword({ actorId, targetUserId, newPassword }) 
   }
 }
 
-export { resetSubordinatePassword };
-export default { resetSubordinatePassword };
+export { resetCustomerPassword };
+export default { resetCustomerPassword };

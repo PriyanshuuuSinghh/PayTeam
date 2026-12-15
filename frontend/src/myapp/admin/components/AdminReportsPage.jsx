@@ -1,4 +1,9 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import api from "../../../api/axios";
+import { useReadApi } from "../../../hooks/useReadApi.js";
+import { useAuth } from "../../auth/useAuth.js";
+import { invoiceMoney } from "../../services/add-money/payinInvoice.js";
+import { reportDate, reportStatus, transactionDetail, walletDisplay, reportCsv } from "../../reports/reportFormatting.js";
 import {
   BarChart3,
   Check,
@@ -24,13 +29,43 @@ const reportTypes = [
   { label: "Offline Credit Card Report", key: "offline" },
 ];
 const metrics = [
-  { label: "Total Transactions", icon: Wallet },
+  { label: "Total Transactions", icon: Wallet, tone: "hero" },
   { label: "Successful", icon: Check, tone: "success" },
   { label: "Pending", icon: Clock3, tone: "warning" },
   { label: "Failed", icon: X, tone: "danger" },
 ];
 const chartRanges = ["Last 7 Days", "Today", "Yesterday", "Last 30 Days", "This Month"];
-const unavailable = "Admin reporting data source is not connected yet.";
+const unavailable = "This service has no confirmed reporting integration yet.";
+const formatCount = value => value == null ? "—" : new Intl.NumberFormat("en-IN").format(value);
+const errorText = error => error?.response?.data?.message || "Reports could not be loaded. Please try again.";
+
+async function readReport(report, params, signal) {
+  const response = await api.get("/admin/reports/" + report, { params, signal });
+  const data = response.data?.data;
+  if (!data || typeof data.available !== "boolean") throw new Error("Invalid report response");
+  if (data.available && params.trend === "1") {
+    if (!Array.isArray(data.daily) || !data.daily.every(point =>
+      typeof point.date === "string" &&
+      ["total", "successful", "pending", "failed"].every(key =>
+        Number.isSafeInteger(point[key]) && point[key] >= 0
+      ) && point.total === point.successful + point.pending + point.failed
+    )) throw new Error("Invalid trend response");
+  } else if (!Array.isArray(data.rows) || (data.available &&
+    !["total", "successful", "pending", "failed"].every(key =>
+      Number.isSafeInteger(data.stats?.[key]) && data.stats[key] >= 0))) {
+    throw new Error("Invalid report response");
+  }
+  return data;
+}
+
+function trendDates(range) {
+  const today = analyticsToday();
+  const shift = days => new Date(Date.parse(today + "T00:00:00Z") - days * 86400000).toISOString().slice(0, 10);
+  if (range === "Today") return { from: today, to: today };
+  if (range === "Yesterday") return { from: shift(1), to: shift(1) };
+  if (range === "This Month") return { from: today.slice(0, 7) + "-01", to: today };
+  return { from: shift(range === "Last 30 Days" ? 29 : 6), to: today };
+}
 const columns = [
   "Date & Time",
   "Customer",
@@ -47,7 +82,7 @@ function initialFilters() {
   return { from, to, search: "", kind: "all", status: "all", method: "all" };
 }
 
-function Metric({ label, icon: Icon, tone }) {
+function Metric({ label, icon: Icon, tone, value, loading }) {
   return (
     <article className={`pt-metric ${tone || ""}`}>
       <span className="pt-metric-icon">
@@ -55,21 +90,101 @@ function Metric({ label, icon: Icon, tone }) {
       </span>
       <div>
         <h2>{label}</h2>
-        <strong>—</strong>
-        <p>Data unavailable</p>
+        <strong>{formatCount(value)}</strong>
+        <p>{loading ? "Loading…" : value == null ? "Data unavailable" : "Matching transactions"}</p>
       </div>
     </article>
   );
 }
 
-function TransactionTrend() {
+const trendSeries = [
+  { key: "total", label: "Total Transactions", color: "#2576ee" },
+  { key: "successful", label: "Successful", color: "#0b9d83" },
+  { key: "pending", label: "Pending", color: "#d99413" },
+  { key: "failed", label: "Failed", color: "#e34d69" },
+];
+
+function FrostedTrendChart({ points }) {
+  const id = useId();
+  const [selected, setSelected] = useState(null);
+  const width = 1000, left = 60, right = 970, top = 16, bottom = 202;
+  const step = Math.max(1, Math.ceil(Math.max(...points.map(p => p.total), 1) / 4));
+  const max = step * 4;
+  const x = i => points.length === 1 ? (left + right) / 2 : left + (right - left) * i / (points.length - 1);
+  const y = value => bottom - (bottom - top) * value / max;
+  const path = key => points.map((p, i) => (i ? "L" : "M") + x(i) + " " + y(p[key])).join(" ");
+  const active = selected == null ? null : points[selected];
+  const label = date => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(date + "T00:00:00Z"));
+  return (
+    <div className="pt-frosted-chart">
+      {points.every(p => p.total === 0) && <p className="pt-trend-zero">No transactions in this period.</p>}
+      <div className="pt-trend-canvas">
+        <svg viewBox={`0 0 ${width} 232`} role="img" aria-label="Daily transaction counts by status">
+          <defs>
+            {trendSeries.slice(0, 2).map(series => (
+              <linearGradient key={series.key} id={id + series.key} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={series.color} stopOpacity=".28" />
+                <stop offset="100%" stopColor={series.color} stopOpacity=".02" />
+              </linearGradient>
+            ))}
+          </defs>
+          {Array.from({ length: 5 }, (_, i) => (
+            <g key={i}>
+              <line x1={left} x2={right} y1={y(i * step)} y2={y(i * step)} className="pt-trend-gridline" />
+              <text x={left - 10} y={y(i * step) + 4} textAnchor="end">{formatCount(i * step)}</text>
+            </g>
+          ))}
+          {points.length > 1 && trendSeries.slice(0, 2).map(series => (
+            <path key={series.key} d={path(series.key) + ` L${x(points.length - 1)} ${bottom} L${x(0)} ${bottom} Z`} fill={`url(#${id + series.key})`} />
+          ))}
+          {active && <line x1={x(selected)} x2={x(selected)} y1={top} y2={bottom} className="pt-trend-guide" />}
+          {trendSeries.map(series => (
+            <g key={series.key}>
+              <path d={path(series.key)} fill="none" stroke={series.color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              {points.map((p, i) => <circle key={p.date} cx={x(i)} cy={y(p[series.key])} r={selected === i ? 5 : 3} fill="var(--payteam-surface)" stroke={series.color} strokeWidth="2" />)}
+            </g>
+          ))}
+          {points.map((p, i) => (i === 0 || i === points.length - 1 || i % Math.ceil(points.length / 8) === 0) && (
+            <text key={p.date} x={x(i)} y={bottom + 20} textAnchor="middle">{label(p.date)}</text>
+          ))}
+        </svg>
+        <div className="pt-trend-targets" onMouseLeave={() => setSelected(null)}>
+          {points.map((p, i) => (
+            <button key={p.date} type="button" style={{ left: x(i) / width * 100 + "%" }}
+              aria-label={label(p.date) + ": " + trendSeries.map(s => s.label + " " + p[s.key]).join(", ")}
+              onMouseEnter={() => setSelected(i)} onFocus={() => setSelected(i)}
+              onBlur={() => setSelected(null)} onClick={() => setSelected(i)} />
+          ))}
+        </div>
+        {active && (
+          <div className="pt-trend-tooltip" style={{ left: Math.min(76, Math.max(2, x(selected) / width * 100 - 10)) + "%" }} role="status">
+            <strong>{label(active.date)}</strong>
+            {trendSeries.map(s => <span key={s.key}><i style={{ background: s.color }} />{s.label}<b>{formatCount(active[s.key])}</b></span>)}
+          </div>
+        )}
+      </div>
+      <div className="pt-trend-legend">
+        {trendSeries.map(s => <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>)}
+      </div>
+    </div>
+  );
+}
+
+function TransactionTrend({ report, sessionKey, enabled }) {
   const [range, setRange] = useState(chartRanges[0]);
+  const dates = trendDates(range);
+  const query = useReadApi({
+    key: ["admin-report-trend", sessionKey, report, dates],
+    load: ({ signal }) => readReport(report, { ...dates, trend: "1" }, signal),
+    enabled,
+  });
+  const points = query.failed ? [] : query.data?.daily ?? [];
   return (
     <section className="pt-panel pt-trend" aria-label="Transaction trend">
       <header className="pt-panel-heading">
         <div>
           <h2>Transaction Trend</h2>
-          <p>Verified transaction volume · {range} (IST)</p>
+          <p>Transaction counts by current status · {range} (IST)</p>
         </div>
         <select
           aria-label="Transaction trend period"
@@ -81,27 +196,31 @@ function TransactionTrend() {
           ))}
         </select>
       </header>
-      <div className="pt-chart-empty">
-        <BarChart3 size={26} aria-hidden="true" />
-        <strong>Trend data unavailable</strong>
-        <span>Transaction volume will appear when the reporting source is connected.</span>
-      </div>
+      {points.length ? (
+        <FrostedTrendChart key={report + range} points={points} />
+      ) : (
+        <div className="pt-chart-empty">
+          <BarChart3 size={26} aria-hidden="true" />
+          <strong>{query.loading ? "Loading trend…" : query.failed ? errorText(query.error) : "Trend data unavailable"}</strong>
+          {query.failed && <button className="pt-button" onClick={() => void query.refresh()}>Retry</button>}
+        </div>
+      )}
     </section>
   );
 }
 
-// Layout only until the owner-authorized admin reporting API exists. Do not
-// reuse the customer endpoint, fabricate financial records or imply a refresh.
-function TransactionReport({ includeWallet }) {
-  const [draft, setDraft] = useState(initialFilters);
+function TransactionReport({ includeWallet, draft, setDraft, query, page, setPage, pageSize, setPageSize, apply, reset, exportReport, exporting, notice }) {
   const [showFilters, setShowFilters] = useState(false);
-  const [pageSize, setPageSize] = useState(50);
+  const data = query.failed ? null : query.data;
+  const stats = data?.available ? data.stats : null;
+  const rows = data?.available ? data.rows : [];
+  const maxPage = Math.max(1, Math.ceil((stats?.total ?? 0) / pageSize));
   const change = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
   const tableColumns = includeWallet ? [...columns, "Wallet"] : columns;
   const today = analyticsToday();
   return (
     <section className="pt-panel pt-report-panel" aria-label="Transaction report">
-      <form onSubmit={(event) => event.preventDefault()}>
+      <form onSubmit={(event) => { apply(event); setShowFilters(false); }}>
         <div className="pt-panel-heading">
           <div className="pt-title-group">
             <span className="pt-heading-icon">
@@ -134,7 +253,7 @@ function TransactionReport({ includeWallet }) {
                 onChange={(event) => change("to", event.target.value)}
               />
             </label>
-            <button className="pt-button pt-primary" type="submit" disabled title={unavailable}>
+            <button className="pt-button pt-primary" type="submit" disabled={query.fetching}>
               <RefreshCw size={16} aria-hidden="true" /> Fetch
             </button>
           </div>
@@ -152,13 +271,13 @@ function TransactionReport({ includeWallet }) {
               />
             </label>
             <div className="pt-actions">
-              <span className="pt-total" title="Filtered transaction value unavailable">
-                ₹ —<small>Filtered value</small>
+              <span className="pt-total" title="Filtered transaction value">
+                {stats ? invoiceMoney(stats.value) : "₹ —"}<small>Filtered value</small>
               </span>
-              <button className="pt-button" type="button" disabled title={unavailable}>
+              <button className="pt-button" type="button" disabled={!stats?.total || query.fetching || exporting} onClick={exportReport}>
                 <Download size={16} aria-hidden="true" /> Export
               </button>
-              <button className="pt-button" type="button" disabled title={unavailable}>
+              <button className="pt-button" type="button" disabled={query.fetching} onClick={() => void query.refresh()}>
                 <RefreshCw size={16} aria-hidden="true" /> Refresh
               </button>
               <button
@@ -207,17 +326,18 @@ function TransactionReport({ includeWallet }) {
                 <option value="all">All methods</option>
                 <option>UPI</option>
                 <option>Bank Transfer</option>
-                <option>BBPS</option>
-                <option>Credit Card (Offline)</option>
+                <option disabled>BBPS</option>
+                <option disabled>Credit Card (Offline)</option>
               </select>
             </label>
-            <button className="pt-button pt-primary" type="submit" disabled title={unavailable}>
+            <button className="pt-button pt-primary" type="submit" disabled={query.fetching}>
               Apply filters
             </button>
-            <button className="pt-button" type="button" onClick={() => setDraft(initialFilters())}>
+            <button className="pt-button" type="button" onClick={reset}>
               Reset filters
             </button>
           </div>
+          {notice && <p role="status" className="pt-report-notice">{notice}</p>}
           <div className="pt-table-wrap" tabIndex={0} role="region" aria-label="Transaction table">
             <table className="pt-table">
               <thead>
@@ -230,40 +350,55 @@ function TransactionReport({ includeWallet }) {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td colSpan={tableColumns.length}>
-                    <div className="pt-no-data">
-                      <FileText size={32} aria-hidden="true" />
-                      <strong>Reporting data unavailable</strong>
-                      <span>
-                        {unavailable} Transaction records and exports will be available once it is
-                        connected.
-                      </span>
-                    </div>
-                  </td>
-                </tr>
+                {rows.map(row => {
+                  const [date, time] = reportDate(row.createdAt);
+                  const wallet = walletDisplay(row.walletDelta);
+                  return (
+                    <tr key={row.kind + "-" + row.id}>
+                      <td><strong>{date}</strong><small>{time} IST</small></td>
+                      <td><strong>{row.customerName || "—"}</strong><small>ID: {row.customerId}</small></td>
+                      <td>{row.service}</td>
+                      <td>{transactionDetail(row)}<small>{row.paymentMethod || "—"}</small></td>
+                      <td><strong>TXN: {row.requestId}</strong><small>Provider: {row.providerReference || "—"}</small>{row.bankReference && <small>UTR: {row.bankReference}</small>}</td>
+                      <td>{invoiceMoney(row.amount)}</td>
+                      <td data-tone={row.status === "SUCCESS" ? "success" : row.status === "FAILED" ? "danger" : "warning"}>{reportStatus(row)}</td>
+                      {includeWallet && <td data-tone={wallet.tone}>{wallet.text}</td>}
+                    </tr>
+                  );
+                })}
+                {!rows.length && (
+                  <tr>
+                    <td colSpan={tableColumns.length}>
+                      <div className="pt-no-data">
+                        <FileText size={32} aria-hidden="true" />
+                        <strong>{query.loading ? "Loading transactions…" : query.failed ? "Report unavailable" : data?.available === false ? "Reporting data unavailable" : "No matching transactions"}</strong>
+                        <span>{query.failed ? errorText(query.error) : data?.available === false ? unavailable : query.loading ? "" : "Try another date range or filter."}</span>
+                      </div>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
           <footer className="pt-pagination">
-            <span>Records unavailable</span>
+            <span>{stats ? formatCount(stats.total) + " matching records" : "Records unavailable"}</span>
             <div>
               <label>
                 Rows per page
                 <select
                   value={pageSize}
-                  onChange={(event) => setPageSize(Number(event.target.value))}
+                  onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}
                 >
                   {[10, 25, 50, 100].map((value) => (
                     <option key={value}>{value}</option>
                   ))}
                 </select>
               </label>
-              <button className="pt-button" type="button" disabled aria-label="Previous page">
+              <button className="pt-button" type="button" disabled={query.fetching || page <= 1} onClick={() => setPage(page - 1)} aria-label="Previous page">
                 <ChevronLeft size={17} />
               </button>
-              <span>Page 1 of —</span>
-              <button className="pt-button" type="button" disabled aria-label="Next page">
+              <span>Page {page} of {stats ? maxPage : "—"}</span>
+              <button className="pt-button" type="button" disabled={query.fetching || !stats || page >= maxPage} onClick={() => setPage(page + 1)} aria-label="Next page">
                 <ChevronRight size={17} />
               </button>
             </div>
@@ -275,6 +410,90 @@ function TransactionReport({ includeWallet }) {
 }
 
 export default function AdminReportsPage({ report = "all" }) {
+  const { user, sessionTag } = useAuth();
+  return <AdminReportContent key={JSON.stringify([report, sessionTag, user?.id])} report={report} sessionKey={[sessionTag, user?.id]} enabled={Boolean(user?.id)} />;
+}
+
+function AdminReportContent({ report, sessionKey, enabled }) {
+  const [draft, setDraft] = useState(initialFilters);
+  const [applied, setApplied] = useState(draft);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(50);
+  const [exporting, setExporting] = useState(false);
+  const [notice, setNotice] = useState("");
+  const exportRef = useRef(null);
+  const params = { from: applied.from, to: applied.to, q: applied.search.trim(), kind: applied.kind, status: applied.status, method: applied.method };
+  const query = useReadApi({
+    key: ["admin-report", sessionKey, report, params, page, pageSize],
+    load: ({ signal }) => readReport(report, { ...params, page, pageSize }, signal),
+    enabled,
+  });
+  const stats = query.failed ? null : query.data?.stats;
+  const maxPage = Math.max(1, Math.ceil((stats?.total ?? 0) / pageSize));
+
+  useEffect(() => {
+    if (stats && page > maxPage) setPage(maxPage);
+  }, [stats, page, maxPage]);
+  useEffect(() => () => exportRef.current?.abort(), []);
+
+  function cancelExport() {
+    exportRef.current?.abort();
+    exportRef.current = null;
+    setExporting(false);
+  }
+
+  function apply(event) {
+    event.preventDefault();
+    if (!draft.from || !draft.to || draft.from > draft.to ||
+        draft.to > analyticsToday() || Date.parse(draft.to) - Date.parse(draft.from) >= 366 * 86400000) {
+      setNotice("Choose a valid date range of at most 366 days.");
+      return;
+    }
+    cancelExport();
+    setNotice("");
+    setPage(1);
+    if (page === 1 && JSON.stringify(draft) === JSON.stringify(applied)) void query.refresh();
+    else setApplied(draft);
+  }
+
+  function reset() {
+    cancelExport();
+    const next = initialFilters();
+    setDraft(next);
+    setApplied(next);
+    setPage(1);
+    setNotice("");
+  }
+
+  async function exportReport() {
+    if (exportRef.current || !stats?.total || query.fetching) return;
+    const controller = new AbortController();
+    exportRef.current = controller;
+    setExporting(true);
+    setNotice("");
+    try {
+      const result = await readReport(report, { ...params, page: 1, pageSize, export: "1" }, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!result.available || result.rows.length !== result.stats.total) throw new Error("Incomplete report export");
+      const url = URL.createObjectURL(new Blob([reportCsv(result.rows, report === "all", true)], { type: "text/csv;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "PayTeam-admin-" + report + "-" + applied.from + "-to-" + applied.to + ".csv";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(formatCount(result.rows.length) + " matching transactions exported.");
+    } catch (error) {
+      if (!controller.signal.aborted) setNotice(errorText(error));
+    } finally {
+      if (exportRef.current === controller) {
+        exportRef.current = null;
+        if (!controller.signal.aborted) setExporting(false);
+      }
+    }
+  }
+
   const current = reportTypes.find((item) => item.key === report) || reportTypes[0];
   const includeWallet = current.key === "all";
   return (
@@ -289,12 +508,12 @@ export default function AdminReportsPage({ report = "all" }) {
         </div>
       </header>
       <section className="pt-metrics" aria-label="Report summary">
-        {metrics.map((metric) => (
-          <Metric key={metric.label} {...metric} />
+        {metrics.map((metric, index) => (
+          <Metric key={metric.label} {...metric} value={stats?.[["total", "successful", "pending", "failed"][index]]} loading={query.loading} />
         ))}
       </section>
-      <TransactionTrend key={`trend-${current.key}`} />
-      <TransactionReport key={current.key} includeWallet={includeWallet} />
+      <TransactionTrend report={current.key} sessionKey={sessionKey} enabled={enabled} />
+      <TransactionReport includeWallet={includeWallet} draft={draft} setDraft={setDraft} query={query} page={page} setPage={setPage} pageSize={pageSize} setPageSize={setPageSize} apply={apply} reset={reset} exportReport={exportReport} exporting={exporting} notice={notice} />
     </section>
   );
 }

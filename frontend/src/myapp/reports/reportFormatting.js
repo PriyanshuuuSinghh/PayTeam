@@ -64,9 +64,10 @@ export function csvCell(value) {
   if (/^[\s\uFEFF]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text;
   return '"' + text.replaceAll('"', '""') + '"';
 }
-export function reportCsv(rows, includeWallet) {
+export function reportCsv(rows, includeWallet, includeCustomer = false) {
   const headers = [
     "Date & Time (IST)",
+    ...(includeCustomer ? ["Customer ID", "Customer name"] : []),
     "Service",
     "Transaction Details",
     "PayTeam reference",
@@ -81,6 +82,7 @@ export function reportCsv(rows, includeWallet) {
   const values = rows.map((row) =>
     [
       reportDate(row.createdAt).join(" ").trim(),
+      ...(includeCustomer ? [row.customerId, row.customerName] : []),
       row.service,
       transactionDetail(row),
       row.requestId,
