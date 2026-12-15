@@ -10,7 +10,6 @@ export default function WorkspaceNavigation({
   drawer = false,
   collapsed,
   customerKycApproved,
-  permittedRoles,
   close,
 }) {
   const location = useLocation();
@@ -19,9 +18,6 @@ export default function WorkspaceNavigation({
   const adminPath = location.pathname.toLowerCase().replace(/\/+$/, "");
   const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
   const inUsers = adminPath === "/admin/users" || adminPath.startsWith("/admin/users/");
-  const roleId = new URLSearchParams(location.search).get("roleId");
-  const activeRole =
-    adminPath === "/admin/users" && permittedRoles.find((role) => String(role.id) === roleId);
   const overview = location.pathname === "/user/dashboard";
 
   function renderLink({ label, to, icon: Icon, active, selectionId }) {
@@ -85,7 +81,7 @@ export default function WorkspaceNavigation({
                   icon,
                   active:
                     path === "/admin/users"
-                      ? inUsers && !activeRole
+                      ? inUsers
                       : adminPath === path ||
                         (children?.length > 0 && adminPath.startsWith(path + "/")),
                   selectionId: children?.length ? `parent-${path}` : undefined,
@@ -104,21 +100,6 @@ export default function WorkspaceNavigation({
                 )}
               </div>
             ))}
-            {label === "Customer Management" && inUsers && permittedRoles.length > 0 && (
-              <div
-                className="gw-admin-role-links"
-                role="group"
-                aria-label="Permitted role directories"
-              >
-                {permittedRoles.map((role) =>
-                  renderLink({
-                    label: `${role.name} directory`,
-                    to: `/admin/users?roleId=${encodeURIComponent(role.id)}`,
-                    active: activeRole === role,
-                  }),
-                )}
-              </div>
-            )}
           </div>
         ))}
       </nav>

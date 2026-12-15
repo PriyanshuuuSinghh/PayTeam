@@ -30,7 +30,7 @@ function validateChanges(purpose, body) {
   return request.validatedBody;
 }
 
-const account = req => ({ id: req.user.id, version: req.authVersion });
+const account = req => ({ id: String(req.user.id), version: req.authVersion });
 const reply = (res, data) => res.set("Cache-Control", "no-store").json({ success: true, data });
 
 router.post("/:purpose(profile|password)/request", ...allowed, asyncHandler(async (req, res) => {

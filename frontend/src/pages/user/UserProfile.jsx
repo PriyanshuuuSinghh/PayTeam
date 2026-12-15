@@ -50,7 +50,7 @@ export default function UserProfile({ targetUserId, resource }) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const id = targetUserId || params.id;
-  const { user: authenticatedUser, sessionTag, verifySession } = useAuth();
+  const { user: authenticatedUser, sessionTag, updateUser } = useAuth();
   // AdminProfile supplies its own reader; never start a second request for it.
   const localResource = useReadApi({
     key: ["profile", sessionTag, id ?? "me"],
@@ -86,13 +86,14 @@ export default function UserProfile({ targetUserId, resource }) {
   const ownProfile = !id || String(authenticatedUser?.id) === String(profile.id);
   const admin = Number(authenticatedUser?.role_id) === 1;
   const ownAdmin = ownProfile && admin && Number(profile.role_id) === 1;
-  function adminChangeSaved({ sessionsRevoked }) {
+  async function adminChangeSaved({ sessionsRevoked }) {
     if (sessionsRevoked) {
       window.dispatchEvent(new Event("payteam:session-invalidated"));
       return;
     }
-    void profileResource.refresh();
-    void verifySession();
+    // One authoritative profile read updates both this page and Redux.
+    const result = await profileResource.refresh();
+    if (result.data && !result.error && !result.aborted) updateUser(result.data);
   }
   const directoryBase = location.pathname.startsWith("/admin/users/")
     ? "/admin/users"
