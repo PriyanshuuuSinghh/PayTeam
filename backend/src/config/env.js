@@ -59,7 +59,7 @@ function getAppConfig(env = process.env) {
   return Object.freeze({
     name: env.APP_NAME?.trim() || "PayTeam",
     environment: getRuntimeEnvironment(env),
-    port: positiveInteger(env, "APP_PORT", 3000, 1, 65535),
+    port: positiveInteger(env, env.PORT ? "PORT" : "APP_PORT", 3000, 1, 65535),
   });
 }
 

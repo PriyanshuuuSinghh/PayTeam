@@ -1,4 +1,5 @@
 import express from "express";
+import { frontendHandler } from "./frontend.js";
 import helmet from "helmet";
 import cors from "cors";
 
@@ -61,6 +62,10 @@ app.use("/api/payments/callbacks", createPg1CallbackRouter());
 // Explicit opt-in. Provider initiation has its own separate readiness checks.
 if (payinRoutesEnabled()) {
   app.use("/api/payments", createPayinRouter());
+}
+
+if (process.env.SERVE_FRONTEND === "true") {
+  app.use(frontendHandler());
 }
 
 app.use(notFound);
