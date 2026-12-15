@@ -12,20 +12,23 @@ function createRealDigilockerProvider(options = {}) {
   const client = createIdtoHttpClient(options);
   return Object.freeze({
     mode: "idto",
-    initiateSession: (body, clientOptions = {}) => client.postJson(
-      ENDPOINTS.initiateSession,
-      body,
-      { ...clientOptions, expectedFields: ["status", "code", "url"] },
-    ),
-    getReference: (body, clientOptions = {}) => client.postJson(
-      ENDPOINTS.getReference,
-      body,
-      { ...clientOptions, expectedFields: ["reference_key", "expires_at", "chargeble", "user_consent"] },
-    ),
-    fetchAadhaar: (body, clientOptions = {}) => client.postXml(
-      ENDPOINTS.fetchAadhaar,
-      body,
-      {
+    initiateSession: (body, clientOptions = {}) =>
+      client.postJson(ENDPOINTS.initiateSession, body, {
+        ...clientOptions,
+        expectedFields: ["status", "code", "url"],
+      }),
+    getReference: (body, clientOptions = {}) =>
+      client.postJson(ENDPOINTS.getReference, body, {
+        ...clientOptions,
+        expectedFields: [
+          "reference_key",
+          "expires_at",
+          "chargeble",
+          "user_consent",
+        ],
+      }),
+    fetchAadhaar: (body, clientOptions = {}) =>
+      client.postXml(ENDPOINTS.fetchAadhaar, body, {
         ...clientOptions,
         statusMap: {
           403: "CONSENT_NOT_PROVIDED",
@@ -33,8 +36,7 @@ function createRealDigilockerProvider(options = {}) {
           410: "REFERENCE_KEY_EXPIRED",
           500: "DOC_UNAVAILABLE",
         },
-      },
-    ),
+      }),
   });
 }
 
@@ -58,15 +60,12 @@ function createDigilockerProvider(options = {}) {
     }
     return createMockDigilockerProvider(env);
   }
-  if (mode !== "idto") throw new DigiLockerProviderError("IDTO_INVALID_PROVIDER_MODE");
+  if (mode !== "idto")
+    throw new DigiLockerProviderError("IDTO_INVALID_PROVIDER_MODE");
   return createRealDigilockerProvider(options);
 }
 
 const defaultProvider = createDigilockerProvider();
 
-export {
-  createDigilockerProvider,
-  createRealDigilockerProvider,
-  ENDPOINTS,
-};
+export { createDigilockerProvider, createRealDigilockerProvider, ENDPOINTS };
 export default defaultProvider;

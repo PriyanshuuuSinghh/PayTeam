@@ -6,7 +6,12 @@ import { validatePanVerificationRequest } from "./pan.validator.js";
 export function createPanRoutes(guard = requireAuth) {
   const router = Router();
 
-  router.post("/pan/verify", guard, validatePanVerificationRequest, panController.verifyPan);
+  router.post(
+    "/pan/verify",
+    guard,
+    validatePanVerificationRequest,
+    panController.verifyPan,
+  );
   return router;
 }
 

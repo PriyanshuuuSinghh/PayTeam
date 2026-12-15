@@ -21,7 +21,10 @@ function validateConsent(body) {
     Object.keys(body).length !== 1 ||
     body.consent !== true
   ) {
-    throw validationError("Explicit user consent is required", "CONSENT_REQUIRED");
+    throw validationError(
+      "Explicit user consent is required",
+      "CONSENT_REQUIRED",
+    );
   }
   return { consent: true };
 }
@@ -41,14 +44,16 @@ function validateCallbackQuery(query) {
     throw validationError("Invalid DigiLocker callback", "INVALID_CALLBACK");
   }
 
-  const codeVerifier = query[hasCamelVerifier ? "codeVerifier" : "code_verifier"];
+  const codeVerifier =
+    query[hasCamelVerifier ? "codeVerifier" : "code_verifier"];
   const { code, state } = query;
   if (
     typeof code !== "string" ||
     code.length < 1 ||
     code.length > 512 ||
     /[\u0000-\u001f\u007f]/.test(code) ||
-    typeof codeVerifier !== "string" || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier) ||
+    typeof codeVerifier !== "string" ||
+    !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier) ||
     typeof state !== "string" ||
     !/^[A-Za-z0-9_-]{43}$/.test(state) ||
     (Object.hasOwn(query, "clientId") && typeof query.clientId !== "string")
@@ -62,40 +67,58 @@ function validateCallbackQuery(query) {
 }
 
 function callbackDiagnostic(query) {
-  const isObject = query !== null && typeof query === "object" && !Array.isArray(query);
+  const isObject =
+    query !== null && typeof query === "object" && !Array.isArray(query);
   const keys = isObject ? Object.keys(query) : [];
   const present = Object.fromEntries(
-    [...CALLBACK_FIELDS].map((field) => [field, isObject && Object.hasOwn(query, field)]),
+    [...CALLBACK_FIELDS].map((field) => [
+      field,
+      isObject && Object.hasOwn(query, field),
+    ]),
   );
   const invalidFields = [];
-  if (present.code && (
-    typeof query.code !== "string" ||
-    query.code.length < 1 ||
-    query.code.length > 512 ||
-    /[\u0000-\u001f\u007f]/.test(query.code)
-  )) invalidFields.push("code");
+  if (
+    present.code &&
+    (typeof query.code !== "string" ||
+      query.code.length < 1 ||
+      query.code.length > 512 ||
+      /[\u0000-\u001f\u007f]/.test(query.code))
+  )
+    invalidFields.push("code");
   const hasCamelVerifier = present.codeVerifier;
   const hasSnakeVerifier = present.code_verifier;
   const verifierCount = Number(hasCamelVerifier) + Number(hasSnakeVerifier);
   const verifierField = hasCamelVerifier ? "codeVerifier" : "code_verifier";
-  if (verifierCount === 1 && (
-    typeof query[verifierField] !== "string" ||
-    !/^[A-Za-z0-9._~-]{43,128}$/.test(query[verifierField])
-  )) invalidFields.push(verifierField);
-  if (present.state && (
-    typeof query.state !== "string" ||
-    !/^[A-Za-z0-9_-]{43}$/.test(query.state)
-  )) invalidFields.push("state");
-  if (present.clientId && typeof query.clientId !== "string") invalidFields.push("clientId");
+  if (
+    verifierCount === 1 &&
+    (typeof query[verifierField] !== "string" ||
+      !/^[A-Za-z0-9._~-]{43,128}$/.test(query[verifierField]))
+  )
+    invalidFields.push(verifierField);
+  if (
+    present.state &&
+    (typeof query.state !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(query.state))
+  )
+    invalidFields.push("state");
+  if (present.clientId && typeof query.clientId !== "string")
+    invalidFields.push("clientId");
 
-  const unexpectedParameterCount = keys.filter((key) => !CALLBACK_FIELDS.has(key)).length;
+  const unexpectedParameterCount = keys.filter(
+    (key) => !CALLBACK_FIELDS.has(key),
+  ).length;
   const missingFields = ["code", "state"].filter((field) => !present[field]);
   if (verifierCount === 0) missingFields.push("code_verifier");
-  const duplicateFields = keys.filter((field) => CALLBACK_FIELDS.has(field) && Array.isArray(query?.[field]));
-  if (hasCamelVerifier && hasSnakeVerifier) duplicateFields.push("codeVerifier/code_verifier");
+  const duplicateFields = keys.filter(
+    (field) => CALLBACK_FIELDS.has(field) && Array.isArray(query?.[field]),
+  );
+  if (hasCamelVerifier && hasSnakeVerifier)
+    duplicateFields.push("codeVerifier/code_verifier");
   const outcome = !isObject
     ? "invalid_query_shape"
-    : unexpectedParameterCount > 0 || missingFields.length > 0 || verifierCount !== 1
+    : unexpectedParameterCount > 0 ||
+        missingFields.length > 0 ||
+        verifierCount !== 1
       ? "invalid_parameter_set"
       : invalidFields.length > 0 || duplicateFields.length > 0
         ? "invalid_parameter_value"
@@ -125,10 +148,16 @@ function validateCallbackRequest(req, res, next) {
     req.validatedCallback = validateCallbackQuery(req.query);
     return next();
   } catch (error) {
-    if (error?.code === "INVALID_CALLBACK" && process.env.APP_ENV === "development") {
+    if (
+      error?.code === "INVALID_CALLBACK" &&
+      process.env.APP_ENV === "development"
+    ) {
       try {
         const diagnostic = callbackDiagnostic(req.query);
-        console.warn("[PayTeam DigiLocker] callback validation rejected", diagnostic);
+        console.warn(
+          "[PayTeam DigiLocker] callback validation rejected",
+          diagnostic,
+        );
       } catch {
         // Preserve the original INVALID_CALLBACK response if diagnostics cannot be emitted.
       }

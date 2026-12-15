@@ -44,26 +44,26 @@ All paths below have prefix `/api/kyc`. Customer browser requests use the existi
 authenticated session. Live customer mutations require the current consent header
 where applicable. No credential or full identity data should be included in logs.
 
-| Step | Endpoint | Responsibility |
-| --- | --- | --- |
-| Shared | GET /status?includeSubmission=true | Progress, submission and consent snapshot |
-| 1 | PUT /basic-details | Save basic details |
-| 1 | POST /basic-details/request-otp | Request challenge |
-| 1 | POST /basic-details/verify-otp | Verify challenge and complete Step 1 |
-| 2 | POST /digilocker/aadhaar/initiate | Create state-bound provider authorization |
-| 2 | GET /digilocker/callback | Public provider redirect; validate state, fetch and verify |
-| 2 | GET /digilocker/aadhaar/status | Authenticated verification status |
-| 2 | GET /aadhaar/details | Authenticated verified display details |
-| 3 | POST /pan/verify | Verify PAN directly through IDTO |
-| 4 | POST /bank-details/verify | Verify account and issue preview token |
-| 4 | POST /bank-details/confirm | Confirm preview and persist verified account |
-| 4 | GET /bank-details | Restore masked bank details |
-| 5 | POST /media/upload | Upload one required asset |
-| 5 | GET /media/status | Restore confirmed assets |
-| 5 | POST /media/restart | Reopen a rejected case at Step 5 |
-| 6 | GET /agreement | Load current agreement |
-| 6 | POST /agreement/accept | Record acceptance |
-| 7 | POST /submit | Validate all required steps and submit |
+| Step   | Endpoint                           | Responsibility                                             |
+| ------ | ---------------------------------- | ---------------------------------------------------------- |
+| Shared | GET /status?includeSubmission=true | Progress, submission and consent snapshot                  |
+| 1      | PUT /basic-details                 | Save basic details                                         |
+| 1      | POST /basic-details/request-otp    | Request challenge                                          |
+| 1      | POST /basic-details/verify-otp     | Verify challenge and complete Step 1                       |
+| 2      | POST /digilocker/aadhaar/initiate  | Create state-bound provider authorization                  |
+| 2      | GET /digilocker/callback           | Public provider redirect; validate state, fetch and verify |
+| 2      | GET /digilocker/aadhaar/status     | Authenticated verification status                          |
+| 2      | GET /aadhaar/details               | Authenticated verified display details                     |
+| 3      | POST /pan/verify                   | Verify PAN directly through IDTO                           |
+| 4      | POST /bank-details/verify          | Verify account and issue preview token                     |
+| 4      | POST /bank-details/confirm         | Confirm preview and persist verified account               |
+| 4      | GET /bank-details                  | Restore masked bank details                                |
+| 5      | POST /media/upload                 | Upload one required asset                                  |
+| 5      | GET /media/status                  | Restore confirmed assets                                   |
+| 5      | POST /media/restart                | Reopen a rejected case at Step 5                           |
+| 6      | GET /agreement                     | Load current agreement                                     |
+| 6      | POST /agreement/accept             | Record acceptance                                          |
+| 7      | POST /submit                       | Validate all required steps and submit                     |
 
 The capabilities endpoint and legacy GET /submit, GET /submission-status and
 PUT /bank-details routes have been removed. Use the consolidated status response

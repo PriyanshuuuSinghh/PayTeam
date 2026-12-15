@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createLoginOtpStore, TTL_SECONDS, MAX_ATTEMPTS } from "./loginOtpStore.js";
+import {
+  createLoginOtpStore,
+  TTL_SECONDS,
+  MAX_ATTEMPTS,
+} from "./loginOtpStore.js";
 
 const account = { id: "42", mobile: "+919876543210", token_version: 4 };
 
@@ -15,10 +19,18 @@ function fixture() {
     },
     async getConnection() {
       return {
-        async beginTransaction() { calls.push("begin"); },
-        async commit() { calls.push("commit"); },
-        async rollback() { calls.push("rollback"); },
-        release() { calls.push("release"); },
+        async beginTransaction() {
+          calls.push("begin");
+        },
+        async commit() {
+          calls.push("commit");
+        },
+        async rollback() {
+          calls.push("rollback");
+        },
+        release() {
+          calls.push("release");
+        },
         async execute(sql, values) {
           calls.push({ sql, values });
           if (sql.startsWith("SELECT ")) {
@@ -30,8 +42,18 @@ function fixture() {
       };
     },
   };
-  const store = createLoginOtpStore({ db, secret: "unit-test-secret", randomInt: () => ++code });
-  return { store, calls, setRow(value) { row = value; } };
+  const store = createLoginOtpStore({
+    db,
+    secret: "unit-test-secret",
+    randomInt: () => ++code,
+  });
+  return {
+    store,
+    calls,
+    setRow(value) {
+      row = value;
+    },
+  };
 }
 
 test("issue persists only keyed hashes, binds the account version, and waits for delivery confirmation", async () => {
@@ -45,7 +67,12 @@ test("issue persists only keyed hashes, binds the account version, and waits for
   assert.match(sql, /delivered_at = NULL/);
   assert.equal(values[0], "42");
   for (const hash of values.slice(1, 4)) assert.match(hash, /^[a-f0-9]{64}$/);
-  assert.deepEqual(values.slice(4), [4, MAX_ATTEMPTS, TTL_SECONDS, TTL_SECONDS]);
+  assert.deepEqual(values.slice(4), [
+    4,
+    MAX_ATTEMPTS,
+    TTL_SECONDS,
+    TTL_SECONDS,
+  ]);
   assert.ok(await store.confirmDelivery(challenge));
   assert.deepEqual(calls[1].values, [values[1], values[3]]);
 });
@@ -54,7 +81,14 @@ test("verification rejects an unconfirmed challenge and consumes a confirmed one
   const { store, calls, setRow } = fixture();
   const challenge = await store.issue(account);
   const [, , destination_hash, otp_hash] = calls[0].values;
-  const row = { id: 7, destination_hash, otp_hash, attempts: 0, max_attempts: MAX_ATTEMPTS, token_version_snapshot: 4 };
+  const row = {
+    id: 7,
+    destination_hash,
+    otp_hash,
+    attempts: 0,
+    max_attempts: MAX_ATTEMPTS,
+    token_version_snapshot: 4,
+  };
   setRow(row);
   assert.equal(await store.verify(challenge.loginToken, challenge.otp), null);
   row.delivered_at = new Date();
@@ -63,8 +97,14 @@ test("verification rejects an unconfirmed challenge and consumes a confirmed one
   const verified = await store.verify(challenge.loginToken, challenge.otp);
   assert.equal(verified.userId, "42");
   assert.equal(store.matchesAccount(account, verified), true);
-  assert.equal(store.matchesAccount({ ...account, token_version: 5 }, verified), false);
-  assert.equal(store.matchesAccount({ ...account, mobile: "+919876543211" }, verified), false);
+  assert.equal(
+    store.matchesAccount({ ...account, token_version: 5 }, verified),
+    false,
+  );
+  assert.equal(
+    store.matchesAccount({ ...account, mobile: "+919876543211" }, verified),
+    false,
+  );
   assert.equal(calls.at(-5), "begin");
   assert.match(calls.at(-4).sql, /FOR UPDATE/);
   assert.match(calls.at(-3).sql, /consumed_at = UTC_TIMESTAMP/);
@@ -78,7 +118,7 @@ test("login verification and resend use the same expiry and consumption predicat
   setRow({ expired: true });
   assert.equal(await store.verify(challenge.loginToken, challenge.otp), null);
   assert.equal(await store.resend(challenge.loginToken, account), null);
-  const reads = calls.filter(call => call.sql?.startsWith("SELECT "));
+  const reads = calls.filter((call) => call.sql?.startsWith("SELECT "));
   assert.equal(reads.length, 2);
   for (const { sql } of reads) {
     assert.match(sql, /expires_at > UTC_TIMESTAMP\(3\)/);
@@ -91,10 +131,21 @@ test("resend retains expiry and attempts and clears the prior delivery confirmat
   const { store, calls, setRow } = fixture();
   const challenge = await store.issue(account);
   const [, , destination_hash, otp_hash] = calls[0].values;
-  const row = { id: 7, destination_hash, otp_hash, attempts: 2, max_attempts: MAX_ATTEMPTS,
-    token_version_snapshot: 4, seconds_since_send: 10, resend_count: 0, ttl: "240" };
+  const row = {
+    id: 7,
+    destination_hash,
+    otp_hash,
+    attempts: 2,
+    max_attempts: MAX_ATTEMPTS,
+    token_version_snapshot: 4,
+    seconds_since_send: 10,
+    resend_count: 0,
+    ttl: "240",
+  };
   setRow(row);
-  assert.deepEqual(await store.resend(challenge.loginToken, account), { rateLimited: true });
+  assert.deepEqual(await store.resend(challenge.loginToken, account), {
+    rateLimited: true,
+  });
   row.seconds_since_send = 60;
   const resent = await store.resend(challenge.loginToken, account);
   assert.equal(resent.expiresIn, 240);
@@ -102,5 +153,7 @@ test("resend retains expiry and attempts and clears the prior delivery confirmat
   assert.match(calls.at(-3).sql, /delivered_at = NULL/);
   assert.doesNotMatch(calls.at(-3).sql, /\b(?:expires_at|attempts)\b/);
   row.resend_count = 3;
-  assert.deepEqual(await store.resend(challenge.loginToken, account), { rateLimited: true });
+  assert.deepEqual(await store.resend(challenge.loginToken, account), {
+    rateLimited: true,
+  });
 });

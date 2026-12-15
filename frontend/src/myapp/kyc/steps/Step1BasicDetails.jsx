@@ -8,9 +8,12 @@ export function Step1BasicDetails({ formData, onChange, errors = {} }) {
   return (
     <div className="space-y-6">
       <div className="border-b border-slate-200 pb-3">
-        <h3 className="text-base font-semibold text-slate-900">Personal & Business Information</h3>
+        <h3 className="text-base font-semibold text-slate-900">
+          Personal & Business Information
+        </h3>
         <p className="text-xs text-slate-500 mt-0.5">
-          Confirm your registered identity details and enter your primary commercial information.
+          Confirm your registered identity details and enter your primary
+          commercial information.
         </p>
       </div>
 
@@ -58,7 +61,9 @@ export function Step1BasicDetails({ formData, onChange, errors = {} }) {
                 value={value || ""}
                 readOnly={readOnly}
                 aria-readonly={readOnly ? "true" : undefined}
-                onChange={readOnly ? undefined : (e) => onChange(key, e.target.value)}
+                onChange={
+                  readOnly ? undefined : (e) => onChange(key, e.target.value)
+                }
                 placeholder={
                   key === "shopAddress"
                     ? "Enter your complete address (House No., Street, Area, City, State, Pincode)"

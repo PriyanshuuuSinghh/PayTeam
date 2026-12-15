@@ -24,15 +24,30 @@ const getKycStatus = asyncHandler(async (req, res) => {
     : await statusService.getKycStatus(userId);
   return res
     .status(httpStatus.OK)
-    .json(new ApiResponse(httpStatus.OK, includeSubmission ? { ...data, consent: getKycConsent() } : data, "KYC status retrieved successfully"));
+    .json(
+      new ApiResponse(
+        httpStatus.OK,
+        includeSubmission ? { ...data, consent: getKycConsent() } : data,
+        "KYC status retrieved successfully",
+      ),
+    );
 });
 
 const getVerifiedAadhaarDetails = asyncHandler(async (req, res) => {
   res.set("Cache-Control", "no-store");
   const userId = req.user?.id;
-  if (!userId) throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
+  if (!userId)
+    throw new ApiError(401, "Authentication required", [], "UNAUTHORIZED");
   const data = await statusService.getVerifiedAadhaarDetails(userId);
-  return res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, data, "Verified Aadhaar details retrieved"));
+  return res
+    .status(httpStatus.OK)
+    .json(
+      new ApiResponse(
+        httpStatus.OK,
+        data,
+        "Verified Aadhaar details retrieved",
+      ),
+    );
 });
 
 export { getKycStatus, getVerifiedAadhaarDetails };

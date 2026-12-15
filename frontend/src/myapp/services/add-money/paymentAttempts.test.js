@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readAttempts, readAttempt, rememberAttempt } from "./paymentAttempts.js";
+import {
+  readAttempts,
+  readAttempt,
+  rememberAttempt,
+} from "./paymentAttempts.js";
 
 function memoryStorage() {
   const values = new Map();
@@ -19,7 +23,12 @@ test("recovering one order preserves other orders and excludes another customer"
   const storage = memoryStorage();
   const owner = "payteam:pg5:attempt:1";
   const other = "payteam:pg5:attempt:10";
-  rememberAttempt(owner, { key: "first", requestId: "reference-1" }, null, storage);
+  rememberAttempt(
+    owner,
+    { key: "first", requestId: "reference-1" },
+    null,
+    storage,
+  );
   rememberAttempt(owner, { key: "second" }, null, storage);
   rememberAttempt(other, { key: "other" }, null, storage);
 
@@ -41,7 +50,12 @@ test("a legacy attempt is migrated without deleting another attempt", () => {
   storage.setItem(owner, JSON.stringify({ key: "legacy" }));
   rememberAttempt(owner, { key: "separate" }, null, storage);
   assert.equal(readAttempts(owner, storage).length, 2);
-  rememberAttempt(owner, { key: "legacy", requestId: "reference-1" }, null, storage);
+  rememberAttempt(
+    owner,
+    { key: "legacy", requestId: "reference-1" },
+    null,
+    storage,
+  );
   assert.equal(storage.getItem(owner), null);
   assert.equal(readAttempts(owner, storage).length, 2);
 });

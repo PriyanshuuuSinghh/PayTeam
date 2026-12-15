@@ -9,7 +9,9 @@ import {
 } from "./velarisRenderer.js";
 
 test("auth, onboarding and dashboard presets progressively reduce movement and intensity", () => {
-  const presets = ["auth", "kyc", "customer", "admin", "quiet"].map((key) => VELARIS_PRESETS[key]);
+  const presets = ["auth", "kyc", "customer", "admin", "quiet"].map(
+    (key) => VELARIS_PRESETS[key],
+  );
   for (let i = 1; i < presets.length; i++) {
     for (const property of ["intensity", "speed", "fps", "maxPixels"])
       assert.ok(presets[i][property] < presets[i - 1][property]);
@@ -18,7 +20,10 @@ test("auth, onboarding and dashboard presets progressively reduce movement and i
 test("workspace routing preserves onboarding and uses quiet financial views", () => {
   assert.equal(selectWorkspacePreset("/user/kyc/bank", { kyc: true }), "kyc");
   assert.equal(selectWorkspacePreset("/admin/kyc", { admin: true }), "admin");
-  assert.equal(selectWorkspacePreset("/admin/dashboard", { admin: true }), "admin");
+  assert.equal(
+    selectWorkspacePreset("/admin/dashboard", { admin: true }),
+    "admin",
+  );
   assert.equal(selectWorkspacePreset("/user/dashboard"), "customer");
   for (const path of [
     "/admin/analytics",
@@ -56,9 +61,13 @@ test("render pixel budget is bounded without increasing small canvas sizes", () 
 test("renderer cancels frames on hidden tabs and reduced motion, and releases resources on cleanup", async () => {
   const { mountVelaris } = await import("./velarisRenderer.js");
   const saved = Object.fromEntries(
-    ["window", "document", "requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"].map(
-      (k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)],
-    ),
+    [
+      "window",
+      "document",
+      "requestAnimationFrame",
+      "cancelAnimationFrame",
+      "ResizeObserver",
+    ].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]),
   );
   const frames = new Map();
   let next = 0,
@@ -69,7 +78,8 @@ test("renderer cancels frames on hidden tabs and reduced motion, and releases re
   const doc = Object.assign(target(), { hidden: false });
   const win = Object.assign(target(), {
     matchMedia(q) {
-      if (!media.has(q)) media.set(q, Object.assign(target(), { matches: false }));
+      if (!media.has(q))
+        media.set(q, Object.assign(target(), { matches: false }));
       return media.get(q);
     },
   });
@@ -90,7 +100,11 @@ test("renderer cancels frames on hidden tabs and reduced motion, and releases re
     },
     {
       get(o, k) {
-        return k in o ? o[k] : typeof k === "string" && /^[A-Z_]+$/.test(k) ? 1 : () => {};
+        return k in o
+          ? o[k]
+          : typeof k === "string" && /^[A-Z_]+$/.test(k)
+            ? 1
+            : () => {};
       },
     },
   );
@@ -111,7 +125,11 @@ test("renderer cancels frames on hidden tabs and reduced motion, and releases re
     ResizeObserver: undefined,
   };
   for (const [k, v] of Object.entries(globals))
-    Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
+    Object.defineProperty(globalThis, k, {
+      value: v,
+      configurable: true,
+      writable: true,
+    });
   let dispose;
   function tick(now) {
     const batch = [...frames.values()];

@@ -1,13 +1,16 @@
 // Display-only nearby suggestions; the user must explicitly choose the exact payable amount.
 export function isRoundAmount(value) {
   return (
-    /^(?:0|[1-9]\d{0,9})(?:\.0{1,2})?$/.test(value) && Number(value) > 0 && Number(value) % 10 === 0
+    /^(?:0|[1-9]\d{0,9})(?:\.0{1,2})?$/.test(value) &&
+    Number(value) > 0 &&
+    Number(value) % 10 === 0
   );
 }
 export function nearbyAmounts(value, random = Math.random, limits = {}) {
   if (!isRoundAmount(value)) return [];
   const original = Number(value);
-  const minimum = limits.minimum == null ? 100 : Math.max(100, Number(limits.minimum));
+  const minimum =
+    limits.minimum == null ? 100 : Math.max(100, Number(limits.minimum));
   const maximum = limits.maximum == null ? 9999999999 : Number(limits.maximum);
   if (
     !Number.isFinite(minimum) ||

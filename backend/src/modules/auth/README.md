@@ -41,14 +41,14 @@ The JWT verification middleware is maintained separately under `src/middlewares/
 
 **Base URL:** `http://localhost:3000`
 
-| Method | Endpoint                    | Purpose                                           |
-| ------ | --------------------------- | ------------------------------------------------- |
-| `POST` | `/api/auth/login`           | Verifies credentials and creates a MySQL-backed OTP challenge. |
-| `POST` | `/api/auth/login/verify-otp` | Consumes an OTP and issues a browser session or Bearer JWT. |
-| `POST` | `/api/auth/login/resend-otp` | Replaces the OTP within its original expiry window. |
-| `POST` | `/api/auth/forgot-password` | Initiates password recovery.                      |
-| `POST` | `/api/auth/reset-password`  | Resets a password using a valid recovery token.   |
-| `GET`  | `/api/auth/me`              | Returns information about the authenticated user. |
+| Method | Endpoint                     | Purpose                                                        |
+| ------ | ---------------------------- | -------------------------------------------------------------- |
+| `POST` | `/api/auth/login`            | Verifies credentials and creates a MySQL-backed OTP challenge. |
+| `POST` | `/api/auth/login/verify-otp` | Consumes an OTP and issues a browser session or Bearer JWT.    |
+| `POST` | `/api/auth/login/resend-otp` | Replaces the OTP within its original expiry window.            |
+| `POST` | `/api/auth/forgot-password`  | Initiates password recovery.                                   |
+| `POST` | `/api/auth/reset-password`   | Resets a password using a valid recovery token.                |
+| `GET`  | `/api/auth/me`               | Returns information about the authenticated user.              |
 
 ### Authentication Header
 
@@ -135,16 +135,16 @@ Confirm the exact environment variable names and required values in the current 
 
 The following checks were completed during the authentication integration.
 
-| Test / Check                   | Result                                                                   |
-| ------------------------------ | ------------------------------------------------------------------------ |
-| Automated authentication tests | Passed — 19 tests, 0 failures                                            |
-| Dependency verification        | Passed — `npm ls --depth=0`                                              |
+| Test / Check                   | Result                                                                        |
+| ------------------------------ | ----------------------------------------------------------------------------- |
+| Automated authentication tests | Passed — 19 tests, 0 failures                                                 |
+| Dependency verification        | Passed — `npm ls --depth=0`                                                   |
 | Database migration             | Authentication tables created in the isolated configured `payteam_*` database |
-| Initial schema and role seed   | Verified unchanged during integration                                    |
-| User-creation route protection | Authentication middleware added                                          |
-| JWT authentication             | Implemented; complete end-to-end verification should be performed        |
-| Password recovery and reset    | Automated tests passed; full database-backed workflow should be verified |
-| Production deployment          | Not yet verified                                                         |
+| Initial schema and role seed   | Verified unchanged during integration                                         |
+| User-creation route protection | Authentication middleware added                                               |
+| JWT authentication             | Implemented; complete end-to-end verification should be performed             |
+| Password recovery and reset    | Automated tests passed; full database-backed workflow should be verified      |
+| Production deployment          | Not yet verified                                                              |
 
 These results describe the checks performed during integration. They do not establish that the API has been fully tested in production.
 

@@ -15,7 +15,11 @@ class PageErrorBoundary extends Component {
       <section className="gw-panel space-y-2" role="alert">
         <h1 className="font-semibold">This admin page could not load</h1>
         <p>Try reloading the page, or open another section from the menu.</p>
-        <button type="button" className="gw-chip" onClick={() => window.location.reload()}>
+        <button
+          type="button"
+          className="gw-chip"
+          onClick={() => window.location.reload()}
+        >
           Reload page
         </button>
       </section>

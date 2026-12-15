@@ -7,7 +7,11 @@ const fail = (reason) => ({ ok: false, reason });
 
 // MediaPipe reports pixel-space boxes and normalized eye/nose/mouth keypoints.
 export function assessFaceGeometry(detections, width, height) {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || Math.min(width, height) < 240)
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    Math.min(width, height) < 240
+  )
     return fail("resolution");
   if (!Array.isArray(detections) || !detections.length) return fail("no_face");
   if (detections.length !== 1) return fail("multiple_faces");
@@ -100,7 +104,12 @@ export function assessFacePixels({ data, width, height }) {
   for (let y = 1; y < height - 1; y++)
     for (let x = 1; x < width - 1; x++) {
       const i = y * width + x;
-      const lap = gray[i - 1] + gray[i + 1] + gray[i - width] + gray[i + width] - 4 * gray[i];
+      const lap =
+        gray[i - 1] +
+        gray[i + 1] +
+        gray[i - width] +
+        gray[i + width] -
+        4 * gray[i];
       lapSum += lap;
       lapSquares += lap * lap;
       count++;
@@ -110,7 +119,11 @@ export function assessFacePixels({ data, width, height }) {
 }
 
 export function inspectSelfieFrame(detector, image, width, height, cropCanvas) {
-  const result = assessFaceGeometry(detector.detect(image).detections, width, height);
+  const result = assessFaceGeometry(
+    detector.detect(image).detections,
+    width,
+    height,
+  );
   if (!result.ok) return result;
   const { originX, originY, width: w, height: h } = result.box;
   const context = cropCanvas.getContext("2d", { willReadFrequently: true });
@@ -127,7 +140,9 @@ export function inspectSelfieFrame(detector, image, width, height, cropCanvas) {
     cropCanvas.width,
     cropCanvas.height,
   );
-  return assessFacePixels(context.getImageData(0, 0, cropCanvas.width, cropCanvas.height));
+  return assessFacePixels(
+    context.getImageData(0, 0, cropCanvas.width, cropCanvas.height),
+  );
 }
 
 export function createStabilityGate() {

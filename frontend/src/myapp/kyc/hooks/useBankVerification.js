@@ -5,8 +5,13 @@ import { verifyBankDetails, confirmBankDetails } from "../kycApi.js";
 
 // Step 4: verify first, let the customer review, then confirm.
 export function useBankVerification({
-  consentVersion, formData, setFormData, completedSteps, setCompletedSteps,
-  setCurrentStep, setIsSavingStep,
+  consentVersion,
+  formData,
+  setFormData,
+  completedSteps,
+  setCompletedSteps,
+  setCurrentStep,
+  setIsSavingStep,
 }) {
   const [bankPreview, setBankPreview] = useState(null);
   const [bankError, setBankError] = useState("");
@@ -57,7 +62,9 @@ export function useBankVerification({
         throw new Error("Bank verification was not confirmed");
       }
       setBankPreview(data);
-      toast.success("Bank account verified. Review the details before continuing.");
+      toast.success(
+        "Bank account verified. Review the details before continuing.",
+      );
     } catch (error) {
       setBankError(
         parseApiError(error).message ||
@@ -114,7 +121,11 @@ export function useBankVerification({
   };
 
   return {
-    bankPreview, bankError, bankRequestRef, resetBankPreview,
-    handleVerifyBank, handleConfirmBank,
+    bankPreview,
+    bankError,
+    bankRequestRef,
+    resetBankPreview,
+    handleVerifyBank,
+    handleConfirmBank,
   };
 }

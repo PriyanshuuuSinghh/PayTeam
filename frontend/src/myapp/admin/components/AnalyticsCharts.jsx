@@ -96,7 +96,11 @@ function VolumePanel({ series, hourly }) {
             );
           })}
           {bars.map((bar, index) => (
-            <rect key={bucketLabel(series[index])} {...bar} className="analytics-volume-bar">
+            <rect
+              key={bucketLabel(series[index])}
+              {...bar}
+              className="analytics-volume-bar"
+            >
               <title>{`${bucketLabel(series[index])} · ${formatInrPaise(series[index].successfulVolumePaise)}`}</title>
             </rect>
           ))}
@@ -106,7 +110,9 @@ function VolumePanel({ series, hourly }) {
             <span
               key={bucketLabel(series[index])}
               data-compact-hidden={!compact.includes(index)}
-              style={{ left: `${((bars[index].x + bars[index].width / 2) / width) * 100}%` }}
+              style={{
+                left: `${((bars[index].x + bars[index].width / 2) / width) * 100}%`,
+              }}
             >
               {bucketLabel(series[index])}
             </span>
@@ -115,10 +121,15 @@ function VolumePanel({ series, hourly }) {
       </div>
       <details className="analytics-chart-details">
         <summary>View volume values</summary>
-        <table className="analytics-gateway-table" aria-label="Successful top-up volume values">
+        <table
+          className="analytics-gateway-table"
+          aria-label="Successful top-up volume values"
+        >
           <thead>
             <tr>
-              <th scope="col">{hourly ? "Request hour (IST)" : "Request date (IST)"}</th>
+              <th scope="col">
+                {hourly ? "Request hour (IST)" : "Request date (IST)"}
+              </th>
               <th scope="col">Successful volume</th>
             </tr>
           </thead>
@@ -164,7 +175,8 @@ function OutcomesPanel({ totals, today }) {
 }
 
 export function AnalyticsCharts({ daily, hourly, totals }) {
-  const firstActiveHour = hourly?.findIndex((bucket) => bucket.requestCount > 0) ?? -1;
+  const firstActiveHour =
+    hourly?.findIndex((bucket) => bucket.requestCount > 0) ?? -1;
   const series = hourly?.slice(Math.max(0, firstActiveHour)) ?? daily;
   if (!series?.length) return null;
   return (

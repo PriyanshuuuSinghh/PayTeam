@@ -21,15 +21,17 @@ const submitKycApplication = asyncHandler(async (req, res) => {
     req.validatedBody,
   );
 
-  return res.status(httpStatus.OK).json(
-    new ApiResponse(
-      httpStatus.OK,
-      data,
-      data.alreadySubmitted
-        ? "KYC application has already been submitted"
-        : "KYC application submitted successfully",
-    ),
-  );
+  return res
+    .status(httpStatus.OK)
+    .json(
+      new ApiResponse(
+        httpStatus.OK,
+        data,
+        data.alreadySubmitted
+          ? "KYC application has already been submitted"
+          : "KYC application submitted successfully",
+      ),
+    );
 });
 
 export { submitKycApplication };
@@ -37,4 +39,3 @@ export { submitKycApplication };
 export default {
   submitKycApplication,
 };
-

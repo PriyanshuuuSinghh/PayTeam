@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAdminDashboard } from "../../myapp/admin/hooks/useAdminDashboard";
 import { loadAdminUserTable } from "../../myapp/admin/adminPageLoaders";
-import { schemeQueryId } from "../../myapp/admin/services/schemeManagerApi";
+import { schemeQueryId } from "../../myapp/schemes/utils/schemeValidation.js";
 
 const AdminUserTable = lazy(loadAdminUserTable);
 export default function AdminDashboardPage() {
@@ -14,13 +14,17 @@ export default function AdminDashboardPage() {
   const schemeReturnParams = new URLSearchParams();
   const versionId = schemeQueryId(searchParams.get("fromVersion"));
   if (versionId) schemeReturnParams.set("version", versionId);
-  const requestedPage = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1);
+  const requestedPage = Math.max(
+    1,
+    Number.parseInt(searchParams.get("page") || "1", 10) || 1,
+  );
   const customerMetric = searchParams.get("customers");
   const from = searchParams.get("from");
   const to = searchParams.get("to");
   const metricParams = useMemo(() => {
     if (customerMetric === "active") return { customers: "active" };
-    if (customerMetric === "signups" && from && to) return { customers: "signups", from, to };
+    if (customerMetric === "signups" && from && to)
+      return { customers: "signups", from, to };
     return null;
   }, [customerMetric, from, to]);
   const {
@@ -44,9 +48,12 @@ export default function AdminDashboardPage() {
     page: requestedPage,
   });
 
-  const directoryKey = metricParams ? new URLSearchParams(metricParams).toString() : "";
+  const directoryKey = metricParams
+    ? new URLSearchParams(metricParams).toString()
+    : "";
   const defaultDirectory = !metricParams;
-  const metricTitle = customerMetric === "active" ? "Active Customers" : "New Customer Signups";
+  const metricTitle =
+    customerMetric === "active" ? "Active Customers" : "New Customer Signups";
   const customerStats = useMemo(() => {
     if (!directorySummary) return null;
     return [
@@ -113,7 +120,9 @@ export default function AdminDashboardPage() {
                 ? `/admin/schemes/${preferredSchemeId}/services${schemeReturnParams.size ? `?${schemeReturnParams}` : ""}`
                 : null
             }
-            getCurrentRoleTitle={() => metricParams ? metricTitle : "Customers"}
+            getCurrentRoleTitle={() =>
+              metricParams ? metricTitle : "Customers"
+            }
             memberSearch={searchInput}
             setMemberSearch={setSearchInput}
             statusFilter={searchParams.get("status") || "All"}
@@ -122,7 +131,9 @@ export default function AdminDashboardPage() {
               lastUserLoad?.roleId !== directoryKey
                 ? []
                 : defaultDirectory
-                  ? filteredMembers.filter((member) => Number(member.role_id) === 2)
+                  ? filteredMembers.filter(
+                      (member) => Number(member.role_id) === 2,
+                    )
                   : filteredMembers
             }
             handleExportCSV={handleExportCSV}
@@ -130,11 +141,17 @@ export default function AdminDashboardPage() {
             onRefresh={loadUsers}
             isRefreshing={isRefreshingUsers}
             isLoadingUsers={isLoadingUsers}
-            loadError={userLoadError?.roleId === directoryKey ? userLoadError.message : undefined}
+            loadError={
+              userLoadError?.roleId === directoryKey
+                ? userLoadError.message
+                : undefined
+            }
             metricView
             customerStats={customerStats}
             directoryPagination={defaultDirectory ? directoryPagination : null}
-            onPageChange={(nextPage) => filter("page", nextPage > 1 ? String(nextPage) : "")}
+            onPageChange={(nextPage) =>
+              filter("page", nextPage > 1 ? String(nextPage) : "")
+            }
           />
         </>
       </Suspense>

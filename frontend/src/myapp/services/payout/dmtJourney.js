@@ -45,7 +45,8 @@ export function verificationStatus(bank) {
 export function bankRowAction(bank) {
   if (bank.status === "VERIFIED") return "Pay now";
   if (verificationOffer(bank)) return "Review verified details";
-  if (bank.status === "NOT_VERIFIED" && bank.attempt?.status === "UNKNOWN") return "Verify again";
+  if (bank.status === "NOT_VERIFIED" && bank.attempt?.status === "UNKNOWN")
+    return "Verify again";
   if (
     bank.status === "NOT_VERIFIED" &&
     ["QUEUED", "SUBMITTED", "PENDING"].includes(bank.attempt?.status)
@@ -53,10 +54,14 @@ export function bankRowAction(bank) {
     return "Check status";
   if (bank.attempt?.status === "DECLINED") return null;
   // A historical record-only attempt can be queued now that execution is enabled.
-  if (bank.status === "NOT_VERIFIED" && bank.attempt?.status === "BLOCKED") return "Verify bank";
+  if (bank.status === "NOT_VERIFIED" && bank.attempt?.status === "BLOCKED")
+    return "Verify bank";
   // No provider status enquiry is configured. Do not offer a button that only
   // reloads the same UNKNOWN, FAILED or expired-evidence state.
-  if (bank.attempt || ["PENDING", "UNKNOWN", "EVIDENCE_UNAVAILABLE"].includes(bank.status))
+  if (
+    bank.attempt ||
+    ["PENDING", "UNKNOWN", "EVIDENCE_UNAVAILABLE"].includes(bank.status)
+  )
     return null;
   if (bank.status === "NOT_VERIFIED") return "Verify bank";
   return null;
@@ -64,21 +69,29 @@ export function bankRowAction(bank) {
 
 export function dmtBankRows(recipient) {
   return [
-    ...(recipient?.verifiedBanks ?? []).map((bank) => ({ ...bank, status: "VERIFIED" })),
+    ...(recipient?.verifiedBanks ?? []).map((bank) => ({
+      ...bank,
+      status: "VERIFIED",
+    })),
     ...(recipient?.otherBanks ?? []).map((bank) =>
-      bank.status === "VERIFIED" ? { ...bank, status: "EVIDENCE_UNAVAILABLE" } : bank,
+      bank.status === "VERIFIED"
+        ? { ...bank, status: "EVIDENCE_UNAVAILABLE" }
+        : bank,
     ),
   ];
 }
 
 export function dmtStatusBadge(bank) {
-  if (bank.status === "VERIFIED") return { label: "Verified", tone: "Successful" };
+  if (bank.status === "VERIFIED")
+    return { label: "Verified", tone: "Successful" };
   if (bank.status === "EVIDENCE_UNAVAILABLE")
     return { label: "Evidence unavailable", tone: "Pending" };
   switch (bank.attempt?.status ?? bank.status) {
     case "AWAITING_ACCEPTANCE":
       return {
-        label: verificationOffer(bank) ? "Awaiting confirmation" : "Details unavailable",
+        label: verificationOffer(bank)
+          ? "Awaiting confirmation"
+          : "Details unavailable",
         tone: "Pending",
       };
     case "DECLINED":
@@ -117,7 +130,9 @@ export function dmtReviewCharges(review, developmentUnfunded = false) {
   return charges.map(({ label, value }) => ({
     label,
     amount:
-      typeof value === "string" && /^\d+$/.test(value) ? formatDmtPaise(value) : "Unavailable",
+      typeof value === "string" && /^\d+$/.test(value)
+        ? formatDmtPaise(value)
+        : "Unavailable",
   }));
 }
 
@@ -131,17 +146,20 @@ export function payoutSubmissionBlock({
   fundingMode,
   developmentAvailable,
 }) {
-  if (!modeAvailable) return "Payout is unavailable for this transfer mode. Choose another mode.";
+  if (!modeAvailable)
+    return "Payout is unavailable for this transfer mode. Choose another mode.";
   if (previousAttempt)
     return "An earlier payout may still be processing. Check that attempt before starting another transfer.";
   if (fundingMode === "DEVELOPMENT_TEST" && !developmentAvailable)
     return "Development provider testing is unavailable.";
-  if (!verifiedDestination) return "Wait for the verified bank details to load before paying.";
+  if (!verifiedDestination)
+    return "Wait for the verified bank details to load before paying.";
   if (!/^\+91[6-9]\d{9}$/.test(recipientNumber || ""))
     return "Confirm the recipient mobile number before paying.";
   if (!/^\S+@\S+\.\S+$/.test(email?.trim() || ""))
     return "Enter a valid recipient email address before paying.";
-  if (!location) return "Select Use my location to provide the payout location before paying.";
+  if (!location)
+    return "Select Use my location to provide the payout location before paying.";
   return "";
 }
 
@@ -258,7 +276,12 @@ export function validateDmtBankDetails({
 }) {
   return (
     Object.values(
-      dmtBankFieldErrors({ bankId, accountHolderName, accountNumber, accountNumberConfirmation }),
+      dmtBankFieldErrors({
+        bankId,
+        accountHolderName,
+        accountNumber,
+        accountNumberConfirmation,
+      }),
     )[0] ?? ""
   );
 }

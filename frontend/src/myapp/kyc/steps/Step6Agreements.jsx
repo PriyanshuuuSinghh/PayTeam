@@ -15,17 +15,28 @@ export function Step6Agreements({
     getAgreementDetails()
       .then((r) => {
         if (!cancelled) {
-          if (!r?.data?.content || !r.data.agreementCode || !r.data.agreementVersion)
+          if (
+            !r?.data?.content ||
+            !r.data.agreementCode ||
+            !r.data.agreementVersion
+          )
             throw new Error("Agreement unavailable");
           setDocument(r.data);
           onChange("agreementCode", r.data.agreementCode);
           onChange("agreementVersion", r.data.agreementVersion);
-          onChange("currentAgreementAccepted", Boolean(isStepCompleted && r.data.isAccepted));
-          onChange("agreedTerms", Boolean(isStepCompleted && r.data.isAccepted));
+          onChange(
+            "currentAgreementAccepted",
+            Boolean(isStepCompleted && r.data.isAccepted),
+          );
+          onChange(
+            "agreedTerms",
+            Boolean(isStepCompleted && r.data.isAccepted),
+          );
         }
       })
       .catch((err) => {
-        if (!cancelled) setError(parseApiError(err).message || "Agreement unavailable");
+        if (!cancelled)
+          setError(parseApiError(err).message || "Agreement unavailable");
       });
     return () => {
       cancelled = true;
@@ -70,7 +81,9 @@ export function Step6Agreements({
       <button
         type="button"
         className="pk-primary"
-        disabled={isSavingStep || !document || (!confirmed && !formData.agreedTerms)}
+        disabled={
+          isSavingStep || !document || (!confirmed && !formData.agreedTerms)
+        }
         onClick={onNext}
       >
         {isSavingStep ? "Saving…" : "Continue to review"}

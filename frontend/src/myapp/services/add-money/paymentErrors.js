@@ -1,11 +1,15 @@
 export function paymentErrorMessage(error) {
   const code = error?.response?.data?.code;
-  if (code === "PG5_POLICY_UNAVAILABLE") return "Payment configuration is temporarily unavailable.";
+  if (code === "PG5_POLICY_UNAVAILABLE")
+    return "Payment configuration is temporarily unavailable.";
   if (code === "PG5_AMOUNT_LIMIT")
     return "Choose an amount within the permitted transaction limits.";
   if (code === "PG5_INSTANT_FUNDING_UNAVAILABLE")
     return "Instant loading is currently unavailable. Choose T+1 instead.";
-  if (code === "PG5_METHOD_PRICING_INCOMPLETE" || code === "PG5_UNIFORM_PRICING_MISMATCH")
+  if (
+    code === "PG5_METHOD_PRICING_INCOMPLETE" ||
+    code === "PG5_UNIFORM_PRICING_MISMATCH"
+  )
     return "Payment method pricing is temporarily unavailable.";
   if (code === "PG5_NON_ROUND_AMOUNT_REQUIRED")
     return "Choose one of the nearby payment amounts first.";
@@ -15,15 +19,21 @@ export function paymentErrorMessage(error) {
     const messages = {
       IP_RESTRICTION:
         "The payment gateway rejected the server IP. Contact support to check its IP allowlist.",
-      AUTH_REJECTED: "The gateway rejected its API authentication. Contact support.",
-      RETURN_URL_REJECTED: "The gateway rejected the configured return URL. Contact support.",
-      AMOUNT_REJECTED: "The gateway rejected this amount. Check the allowed limits.",
+      AUTH_REJECTED:
+        "The gateway rejected its API authentication. Contact support.",
+      RETURN_URL_REJECTED:
+        "The gateway rejected the configured return URL. Contact support.",
+      AMOUNT_REJECTED:
+        "The gateway rejected this amount. Check the allowed limits.",
       SERVICE_REJECTED: "The payment gateway rejected the service request.",
       MOBILE_REJECTED: "The gateway rejected the registered mobile number.",
       EMAIL_REJECTED: "The gateway rejected the registered email address.",
-      CERT_HAS_EXPIRED: "The gateway has an expired TLS certificate. Contact support.",
-      UNABLE_TO_VERIFY_LEAF_SIGNATURE: "The gateway TLS certificate could not be verified.",
-      SELF_SIGNED_CERT_IN_CHAIN: "The gateway TLS certificate could not be verified.",
+      CERT_HAS_EXPIRED:
+        "The gateway has an expired TLS certificate. Contact support.",
+      UNABLE_TO_VERIFY_LEAF_SIGNATURE:
+        "The gateway TLS certificate could not be verified.",
+      SELF_SIGNED_CERT_IN_CHAIN:
+        "The gateway TLS certificate could not be verified.",
       REFERENCE_REJECTED: "The gateway rejected the payment reference.",
       TIMEOUT: "The gateway did not respond in time.",
       ETIMEDOUT: "The gateway connection timed out.",
@@ -40,14 +50,18 @@ export function paymentErrorMessage(error) {
     const message = Object.hasOwn(messages, reason)
       ? messages[reason]
       : "The gateway could not confirm checkout creation.";
-    return message + " Your reference is saved. Check its status before retrying.";
+    return (
+      message + " Your reference is saved. Check its status before retrying."
+    );
   }
   if (code === "PG5_INITIATION_IN_PROGRESS")
     return "The provider may still be processing this request. Verify again shortly.";
-  if (error?.response?.status === 429) return "Please wait before checking again.";
+  if (error?.response?.status === 429)
+    return "Please wait before checking again.";
   if (error?.response?.status === 404 || error?.response?.status === 503)
     return "Payment service is currently unavailable or the order could not be confirmed.";
-  if (error?.response?.status === 403) return "An eligible account with approved KYC is required.";
+  if (error?.response?.status === 403)
+    return "An eligible account with approved KYC is required.";
   if (error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT")
     return "The API request timed out. If a payment reference is not confirmed, recover the same attempt before paying again.";
   if (error?.code === "ERR_NETWORK")

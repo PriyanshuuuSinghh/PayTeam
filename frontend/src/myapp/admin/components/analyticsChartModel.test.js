@@ -97,5 +97,8 @@ test("compares integer paise and displays positive, negative, flat, and unavaila
   });
   assert.equal(volumeDelta("1", "0").tone, "neutral");
   assert.equal(volumeDelta("1", null).tone, "neutral");
-  assert.equal(volumeDelta("9007199254740994", "9007199254740993").text, "↑ <0.1%");
+  assert.equal(
+    volumeDelta("9007199254740994", "9007199254740993").text,
+    "↑ <0.1%",
+  );
 });

@@ -23,13 +23,25 @@ test("default range follows IST date, not UTC or browser timezone", () => {
 });
 test("wallet displays only real posted signed amounts", () => {
   assert.deepEqual(walletDisplay(null), { text: "—", tone: "neutral" });
-  assert.deepEqual(walletDisplay("-742.00"), { text: "−₹742.00", tone: "danger" });
-  assert.deepEqual(walletDisplay("96.53"), { text: "+₹96.53", tone: "success" });
+  assert.deepEqual(walletDisplay("-742.00"), {
+    text: "−₹742.00",
+    tone: "danger",
+  });
+  assert.deepEqual(walletDisplay("96.53"), {
+    text: "+₹96.53",
+    tone: "success",
+  });
   assert.equal(walletDisplay("0.00").tone, "neutral");
 });
 test("unknown and reconciliation statuses are not successful", () => {
-  assert.equal(reportStatus({ status: "PENDING", rawStatus: "UNKNOWN" }), "Pending review");
-  assert.equal(reportStatus({ status: "FAILED", rawStatus: "REVERSED" }), "Reversed");
+  assert.equal(
+    reportStatus({ status: "PENDING", rawStatus: "UNKNOWN" }),
+    "Pending review",
+  );
+  assert.equal(
+    reportStatus({ status: "FAILED", rawStatus: "REVERSED" }),
+    "Reversed",
+  );
 });
 test("CSV escapes provider formulas and quotes", () => {
   assert.equal(csvCell("=CMD(1)"), `"'=CMD(1)"`);

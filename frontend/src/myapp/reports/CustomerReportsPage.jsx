@@ -33,17 +33,31 @@ import {
 import "./customerReports.css";
 
 const metrics = [
-  { key: "total", label: "Total Transactions", Icon: ArrowLeftRight, tone: "neutral" },
-  { key: "successful", label: "Successful", Icon: CheckCircle2, tone: "success" },
+  {
+    key: "total",
+    label: "Total Transactions",
+    Icon: ArrowLeftRight,
+    tone: "neutral",
+  },
+  {
+    key: "successful",
+    label: "Successful",
+    Icon: CheckCircle2,
+    tone: "success",
+  },
   { key: "pending", label: "Pending", Icon: Clock3, tone: "warning" },
   { key: "failed", label: "Failed", Icon: XCircle, tone: "danger" },
 ];
 const number = new Intl.NumberFormat("en-IN");
 const count = (n) => (n == null ? "—" : number.format(n));
 const errorText = (error) =>
-  error?.response?.data?.message || "Reports could not be loaded. Please try again.";
+  error?.response?.data?.message ||
+  "Reports could not be loaded. Please try again.";
 async function readReport(report, params, signal) {
-  const response = await api.get("/customer/reports/" + report, { params, signal });
+  const response = await api.get("/customer/reports/" + report, {
+    params,
+    signal,
+  });
   const data = response.data?.data;
   if (
     !data ||
@@ -89,7 +103,11 @@ function Row({ row, includeWallet, copyReference }) {
       </td>
       <td>
         <span className="ptg-table-service">
-          {row.kind === "pg" ? <Wallet aria-hidden="true" /> : <ArrowUpRight aria-hidden="true" />}
+          {row.kind === "pg" ? (
+            <Wallet aria-hidden="true" />
+          ) : (
+            <ArrowUpRight aria-hidden="true" />
+          )}
           {row.service}
         </span>
       </td>
@@ -125,7 +143,11 @@ function Row({ row, includeWallet, copyReference }) {
         <span
           className="ptg-status ptr-status"
           data-tone={
-            row.status === "SUCCESS" ? "success" : row.status === "FAILED" ? "danger" : "warning"
+            row.status === "SUCCESS"
+              ? "success"
+              : row.status === "FAILED"
+                ? "danger"
+                : "warning"
           }
         >
           {reportStatus(row)}
@@ -141,7 +163,9 @@ function Row({ row, includeWallet, copyReference }) {
 }
 export default function CustomerReportsPage({ report = "all" }) {
   const { user, sessionTag } = useAuth();
-  const current = customerReportPages.find((page) => page.key === report) || customerReportPages[0];
+  const current =
+    customerReportPages.find((page) => page.key === report) ||
+    customerReportPages[0];
   const includeWallet = report === "all";
   const [draft, setDraft] = useState(initialReportFilters);
   const [applied, setApplied] = useState(draft);
@@ -152,8 +176,17 @@ export default function CustomerReportsPage({ report = "all" }) {
   const [notice, setNotice] = useState("");
   const exportRef = useRef(null);
   const query = useReadApi({
-    key: ["customer-reports", sessionTag, user?.id, report, applied, page, pageSize],
-    load: ({ signal }) => readReport(report, { ...applied, page, pageSize }, signal),
+    key: [
+      "customer-reports",
+      sessionTag,
+      user?.id,
+      report,
+      applied,
+      page,
+      pageSize,
+    ],
+    load: ({ signal }) =>
+      readReport(report, { ...applied, page, pageSize }, signal),
     enabled: Boolean(user?.id),
   });
   const data = query.failed ? null : query.data;
@@ -196,7 +229,8 @@ export default function CustomerReportsPage({ report = "all" }) {
     setPage(1);
     setShowFilters(false);
     const next = { ...draft, q: draft.q.trim() };
-    if (page === 1 && JSON.stringify(next) === JSON.stringify(applied)) void query.refresh();
+    if (page === 1 && JSON.stringify(next) === JSON.stringify(applied))
+      void query.refresh();
     else setApplied(next);
   }
   async function copyReference(reference) {
@@ -223,7 +257,9 @@ export default function CustomerReportsPage({ report = "all" }) {
       if (!result.available || result.rows.length !== result.stats.total)
         throw new Error("Incomplete report export");
       const url = URL.createObjectURL(
-        new Blob([reportCsv(result.rows, includeWallet)], { type: "text/csv;charset=utf-8" }),
+        new Blob([reportCsv(result.rows, includeWallet)], {
+          type: "text/csv;charset=utf-8",
+        }),
       );
       const link = document.createElement("a");
       link.href = url;
@@ -270,11 +306,14 @@ export default function CustomerReportsPage({ report = "all" }) {
       </div>
       {includeWallet && (
         <p className="ptr-coverage">
-          Coverage: Payment Gateway and Payout records. BBPS and offline credit-card reporting are
-          not connected yet.
+          Coverage: Payment Gateway and Payout records. BBPS and offline
+          credit-card reporting are not connected yet.
         </p>
       )}
-      <section className="ptg-panel ptr-report-panel" aria-label="Transaction report">
+      <section
+        className="ptg-panel ptr-report-panel"
+        aria-label="Transaction report"
+      >
         <form onSubmit={apply}>
           <div className="ptr-panel-heading">
             <header className="ptg-panel-head">
@@ -310,7 +349,11 @@ export default function CustomerReportsPage({ report = "all" }) {
                   onChange={(e) => change("to", e.target.value)}
                 />
               </label>
-              <button type="submit" className="ptg-pill ptr-primary" disabled={loading}>
+              <button
+                type="submit"
+                className="ptg-pill ptr-primary"
+                disabled={loading}
+              >
                 <RefreshCw size={16} /> Fetch
               </button>
             </div>
@@ -373,24 +416,36 @@ export default function CustomerReportsPage({ report = "all" }) {
               <div id="ptr-filters" className="ptr-filters">
                 <label>
                   Transaction status
-                  <select value={draft.status} onChange={(e) => change("status", e.target.value)}>
+                  <select
+                    value={draft.status}
+                    onChange={(e) => change("status", e.target.value)}
+                  >
                     <option value="all">All statuses</option>
                     <option value="SUCCESS">Successful</option>
                     <option value="PENDING">Pending / review</option>
-                    <option value="FAILED">Failed / reversed / cancelled</option>
+                    <option value="FAILED">
+                      Failed / reversed / cancelled
+                    </option>
                   </select>
                 </label>
                 {includeWallet && (
                   <label>
                     Service
-                    <select value={draft.kind} onChange={(e) => change("kind", e.target.value)}>
+                    <select
+                      value={draft.kind}
+                      onChange={(e) => change("kind", e.target.value)}
+                    >
                       <option value="all">All connected services</option>
                       <option value="pg">Payment Gateway</option>
                       <option value="payout">Payout</option>
                     </select>
                   </label>
                 )}
-                <button type="submit" className="ptg-pill ptr-primary" disabled={loading}>
+                <button
+                  type="submit"
+                  className="ptg-pill ptr-primary"
+                  disabled={loading}
+                >
                   Apply filters
                 </button>
                 <button
@@ -398,7 +453,9 @@ export default function CustomerReportsPage({ report = "all" }) {
                   className="ptg-pill"
                   onClick={() => {
                     setDraft(initialReportFilters());
-                    setNotice("Default filters restored. Select Fetch to apply.");
+                    setNotice(
+                      "Default filters restored. Select Fetch to apply.",
+                    );
                   }}
                 >
                   Reset filters
@@ -441,7 +498,10 @@ export default function CustomerReportsPage({ report = "all" }) {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={includeWallet ? 7 : 6} className="ptg-table-empty">
+                      <td
+                        colSpan={includeWallet ? 7 : 6}
+                        className="ptg-table-empty"
+                      >
                         <FileText aria-hidden="true" />
                         <strong>
                           {loading
@@ -517,9 +577,10 @@ export default function CustomerReportsPage({ report = "all" }) {
         </form>
         {includeWallet && (
           <p className="ptr-footnote">
-            Wallet shows the net amount actually posted to the main-wallet ledger for that
-            transaction (including cashback or reversals). A dash means no linked ledger entry.
-            Pending reservations are not final settlement.
+            Wallet shows the net amount actually posted to the main-wallet
+            ledger for that transaction (including cashback or reversals). A
+            dash means no linked ledger entry. Pending reservations are not
+            final settlement.
           </p>
         )}
       </section>

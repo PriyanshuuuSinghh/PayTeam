@@ -12,14 +12,27 @@ function createRealPanDocumentProvider(options = {}) {
     verifyPanLite: (body, clientOptions = {}) =>
       client.postJson(PAN_ENDPOINTS.panLite, body, {
         ...clientOptions,
-        expectedFields: ["status", "message", "error_code", "data", "tranx_id", "timestamp", "billed"],
+        expectedFields: [
+          "status",
+          "message",
+          "error_code",
+          "data",
+          "tranx_id",
+          "timestamp",
+          "billed",
+        ],
       }),
   });
 }
 
 function createMockPanLiteProvider({ env = process.env } = {}) {
-  if (!["development", "test"].includes(env.APP_ENV) || env.NODE_ENV === "production") {
-    const error = new Error("IDTO mock mode is unavailable outside development and test");
+  if (
+    !["development", "test"].includes(env.APP_ENV) ||
+    env.NODE_ENV === "production"
+  ) {
+    const error = new Error(
+      "IDTO mock mode is unavailable outside development and test",
+    );
     error.code = "IDTO_MOCK_MODE_FORBIDDEN";
     throw error;
   }
@@ -27,9 +40,15 @@ function createMockPanLiteProvider({ env = process.env } = {}) {
     mode: "mock",
     providerName: "idto_pan_lite_mock",
     async verifyPanLite(body) {
-      if (!body || typeof body.pan !== "string" || !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(body.pan) ||
-          typeof body.name !== "string" || !body.name.trim() ||
-          typeof body.dob !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(body.dob)) {
+      if (
+        !body ||
+        typeof body.pan !== "string" ||
+        !/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(body.pan) ||
+        typeof body.name !== "string" ||
+        !body.name.trim() ||
+        typeof body.dob !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(body.dob)
+      ) {
         const error = new Error("Invalid local PAN mock request");
         error.code = "PAN_MOCK_INVALID_REQUEST";
         throw error;

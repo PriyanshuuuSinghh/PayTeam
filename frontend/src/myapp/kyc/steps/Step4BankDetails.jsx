@@ -13,7 +13,8 @@ export function Step4BankDetails({
   onVerify,
   onEdit,
 }) {
-  if (!enabled && !isVerified) return <KycUnavailable title="Bank verification" />;
+  if (!enabled && !isVerified)
+    return <KycUnavailable title="Bank verification" />;
   const result = isVerified
     ? {
         accountHolderName: formData.accountHolderName,
@@ -28,11 +29,17 @@ export function Step4BankDetails({
   const confirmation = formData.confirmAccountNumber || "";
   const ifsc = (formData.ifscCode || "").trim().toUpperCase();
   const valid =
-    /^\d{9,18}$/.test(account) && account === confirmation && /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc);
+    /^\d{9,18}$/.test(account) &&
+    account === confirmation &&
+    /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc);
   return (
     <section className="pk-verification" aria-live="polite">
       <span className="pk-verification-icon">
-        {result ? <CheckCircle2 aria-hidden="true" /> : <Building2 aria-hidden="true" />}
+        {result ? (
+          <CheckCircle2 aria-hidden="true" />
+        ) : (
+          <Building2 aria-hidden="true" />
+        )}
       </span>
       <h3>{result ? "Bank account verified" : "Verify your bank account"}</h3>
       <p>
@@ -55,20 +62,31 @@ export function Step4BankDetails({
               </div>
               <div>
                 <dt>Bank name</dt>
-                <dd className="font-semibold break-words">{result.bankName || "Not available"}</dd>
+                <dd className="font-semibold break-words">
+                  {result.bankName || "Not available"}
+                </dd>
               </div>
               <div>
                 <dt>Account number</dt>
-                <dd className="font-semibold">{result.maskedNumber || "Number hidden"}</dd>
+                <dd className="font-semibold">
+                  {result.maskedNumber || "Number hidden"}
+                </dd>
               </div>
               <div>
                 <dt>IFSC</dt>
-                <dd className="font-semibold">{result.ifscCode || "Not available"}</dd>
+                <dd className="font-semibold">
+                  {result.ifscCode || "Not available"}
+                </dd>
               </div>
             </dl>
           </div>
           {!isVerified && (
-            <button type="button" className="pk-secondary" disabled={busy} onClick={onEdit}>
+            <button
+              type="button"
+              className="pk-secondary"
+              disabled={busy}
+              onClick={onEdit}
+            >
               <Pencil size={16} /> Edit bank details
             </button>
           )}
@@ -88,7 +106,9 @@ export function Step4BankDetails({
                 autoComplete="off"
                 maxLength={18}
                 value={account}
-                onChange={(e) => onChange("accountNumber", e.target.value.replace(/\D/g, ""))}
+                onChange={(e) =>
+                  onChange("accountNumber", e.target.value.replace(/\D/g, ""))
+                }
                 disabled={busy}
               />
             </label>
@@ -100,7 +120,10 @@ export function Step4BankDetails({
                 maxLength={18}
                 value={confirmation}
                 onChange={(e) =>
-                  onChange("confirmAccountNumber", e.target.value.replace(/\D/g, ""))
+                  onChange(
+                    "confirmAccountNumber",
+                    e.target.value.replace(/\D/g, ""),
+                  )
                 }
                 disabled={busy}
               />
@@ -111,7 +134,9 @@ export function Step4BankDetails({
                 autoComplete="off"
                 maxLength={11}
                 value={formData.ifscCode || ""}
-                onChange={(e) => onChange("ifscCode", e.target.value.toUpperCase())}
+                onChange={(e) =>
+                  onChange("ifscCode", e.target.value.toUpperCase())
+                }
                 disabled={busy}
               />
             </label>

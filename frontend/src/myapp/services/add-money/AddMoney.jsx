@@ -1,7 +1,12 @@
 import { paymentErrorMessage as errorText } from "./paymentErrors.js";
 import { getSessionTag } from "../../../api/sessionState";
 import { Component, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import { useAuth } from "../../auth/useAuth.js";
 import {
   getPaymentOverview,
@@ -11,7 +16,11 @@ import {
   getPayment,
   verifyPayment,
 } from "./payinApi";
-import { isRoundAmount, nearbyAmounts, withinAmountLimits } from "./amountOptions";
+import {
+  isRoundAmount,
+  nearbyAmounts,
+  withinAmountLimits,
+} from "./amountOptions";
 import {
   invoiceStatus,
   invoiceSettlement,
@@ -26,8 +35,16 @@ import {
   paymentFlowStep,
 } from "./publishedRates.js";
 import { GatewaySkeletonCards, GatewayRates } from "./GatewayCards.jsx";
-import { ReviewAmounts, PaymentInvoice, downloadReceipt } from "./PaymentInvoice.jsx";
-import { readAttempts, readAttempt, rememberAttempt } from "./paymentAttempts.js";
+import {
+  ReviewAmounts,
+  PaymentInvoice,
+  downloadReceipt,
+} from "./PaymentInvoice.jsx";
+import {
+  readAttempts,
+  readAttempt,
+  rememberAttempt,
+} from "./paymentAttempts.js";
 import "./addMoney.css";
 
 const route = "/user/payments/add-money";
@@ -52,8 +69,9 @@ class PaymentViewBoundary extends Component {
         <section className="ptg-panel pt-pay-invoice" role="alert">
           <h2>Unable to display payment details</h2>
           <p>
-            Your existing transaction is preserved. Reload this page or open transaction history. Do
-            not create a replacement payment for this order.
+            Your existing transaction is preserved. Reload this page or open
+            transaction history. Do not create a replacement payment for this
+            order.
           </p>
           <div className="pt-pay-actions">
             <button
@@ -117,7 +135,11 @@ function PaymentWorkspace({ owner, customer }) {
   const [payIntent, setPayIntent] = useState(null);
   const payIntentRef = useRef(null);
   const [chargesOpen, setChargesOpen] = useState(false);
-  const [previewState, setPreviewState] = useState({ key: null, status: "idle", message: "" });
+  const [previewState, setPreviewState] = useState({
+    key: null,
+    status: "idle",
+    message: "",
+  });
 
   const [data, setData] = useState(null);
   const [overview, setOverview] = useState(null);
@@ -164,7 +186,12 @@ function PaymentWorkspace({ owner, customer }) {
     let completedAt = 0;
     setGateways(null);
     async function load(force = false) {
-      if (!active() || inFlight || lock.current || (!force && Date.now() - completedAt < 500))
+      if (
+        !active() ||
+        inFlight ||
+        lock.current ||
+        (!force && Date.now() - completedAt < 500)
+      )
         return;
       inFlight = true;
       ratesBusy.current = true;
@@ -188,15 +215,23 @@ function PaymentWorkspace({ owner, customer }) {
             setSettlementType(
               change === "gateway"
                 ? ""
-                : defaultLoading(items.find((item) => item.gatewayCode === previous.gatewayCode)),
+                : defaultLoading(
+                    items.find(
+                      (item) => item.gatewayCode === previous.gatewayCode,
+                    ),
+                  ),
             );
             setAmount("");
             setSuggestions([]);
           } else {
             const mode = items
               .find((item) => item.gatewayCode === previous.gatewayCode)
-              ?.modes.find((item) => item.settlementType === previous.settlementType);
-            setSuggestions(mode ? nearbyAmounts(previous.amount, Math.random, mode) : []);
+              ?.modes.find(
+                (item) => item.settlementType === previous.settlementType,
+              );
+            setSuggestions(
+              mode ? nearbyAmounts(previous.amount, Math.random, mode) : [],
+            );
           }
           setRatesNotice(
             "Published pricing or availability changed. Review the latest charges before paying.",
@@ -211,7 +246,9 @@ function PaymentWorkspace({ owner, customer }) {
           // PayTeam distinguish gateway load failure from a successful empty list.
           setGateways([]);
           setQuote(null);
-          setRatesNotice("Could not refresh published charges. Refresh charges to try again.");
+          setRatesNotice(
+            "Could not refresh published charges. Refresh charges to try again.",
+          );
         }
       } finally {
         inFlight = false;
@@ -261,7 +298,8 @@ function PaymentWorkspace({ owner, customer }) {
     setData(null);
     setOverview(null);
     setError("");
-    if (!owner || (requestId && !invoiceRoute) || (invoiceRoute && !requestId)) return;
+    if (!owner || (requestId && !invoiceRoute) || (invoiceRoute && !requestId))
+      return;
     const controller = new AbortController();
     const session = current.current;
     let timer,
@@ -286,7 +324,11 @@ function PaymentWorkspace({ owner, customer }) {
         }
         let value = await getPayment(requestId, controller.signal);
         if (!active() || lock.current) return;
-        if (!value || value.request_id !== requestId || typeof value.status !== "string")
+        if (
+          !value ||
+          value.request_id !== requestId ||
+          typeof value.status !== "string"
+        )
           throw new Error("Invalid invoice response");
         // Do one immediate provider verification on entry. Afterwards read only the
         // persisted status; the backend worker continues checking without this page.
@@ -325,7 +367,10 @@ function PaymentWorkspace({ owner, customer }) {
             : value,
         );
         setError("");
-        if (invoiceIsFinal(value) && readAttempt(key, requestId)?.requestId === requestId)
+        if (
+          invoiceIsFinal(value) &&
+          readAttempt(key, requestId)?.requestId === requestId
+        )
           remember(null);
         again = invoiceCanVerify(value) || invoiceStatus(value) === "PENDING";
       } catch (failure) {
@@ -345,14 +390,19 @@ function PaymentWorkspace({ owner, customer }) {
   function updateAmount(value) {
     clearPayIntent();
     setAmount(value);
-    setSuggestions(selectedMode ? nearbyAmounts(value, Math.random, selectedMode) : []);
+    setSuggestions(
+      selectedMode ? nearbyAmounts(value, Math.random, selectedMode) : [],
+    );
     setQuote(null);
     setError("");
   }
   function chooseGateway(value) {
     if (lock.current || ratesBusy.current) return;
     const gateway = gateways?.find(
-      (item) => item.gatewayCode === value && item.available !== false && item.modes.length,
+      (item) =>
+        item.gatewayCode === value &&
+        item.available !== false &&
+        item.modes.length,
     );
     if (!gateway) return;
     setRecoveryDismissed(true);
@@ -412,7 +462,13 @@ function PaymentWorkspace({ owner, customer }) {
     }
   }
   const submitPayment = (savedAttempt = null) => {
-    if (lock.current || ratesBusy.current || !owner || (!savedAttempt && !quoteReady)) return;
+    if (
+      lock.current ||
+      ratesBusy.current ||
+      !owner ||
+      (!savedAttempt && !quoteReady)
+    )
+      return;
     // Create/recover the order first, then open its validated checkout in this tab.
     // The invoice is shown on provider return, not before opening checkout.
     return action(async (session) => {
@@ -427,7 +483,9 @@ function PaymentWorkspace({ owner, customer }) {
           return;
         }
         const similar = readAttempts(key).find(
-          (item) => item.gatewayCode === gatewayCode && Number(item.amount) === Number(amount),
+          (item) =>
+            item.gatewayCode === gatewayCode &&
+            Number(item.amount) === Number(amount),
         );
         if (
           similar &&
@@ -498,9 +556,19 @@ function PaymentWorkspace({ owner, customer }) {
         requestId: value.request_id,
         checkoutIssued: value.checkoutIssued === true,
       });
-      if (value.status === "PENDING" && value.payment_url && !value.reconciliation_required) {
+      if (
+        value.status === "PENDING" &&
+        value.payment_url &&
+        !value.reconciliation_required
+      ) {
         const url = new URL(value.payment_url);
-        if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash)
+        if (
+          url.protocol !== "https:" ||
+          url.username ||
+          url.password ||
+          url.port ||
+          url.hash
+        )
           throw new Error("Invalid checkout URL");
         // PG3 local returns may omit the reference; recover it only from this tab.
         try {
@@ -518,7 +586,10 @@ function PaymentWorkspace({ owner, customer }) {
           ? value.initiationReason
             ? errorText({
                 response: {
-                  data: { code: "PG5_RECONCILIATION_REQUIRED", reason: value.initiationReason },
+                  data: {
+                    code: "PG5_RECONCILIATION_REQUIRED",
+                    reason: value.initiationReason,
+                  },
                 },
               })
             : "The gateway rejected checkout creation. No checkout link was issued. Check transaction history for the saved reference."
@@ -533,12 +604,19 @@ function PaymentWorkspace({ owner, customer }) {
       const value = invoiceCanVerify(data)
         ? await verifyPayment(requestId)
         : await getPayment(requestId);
-      if (!value || value.request_id !== requestId || typeof value.status !== "string") {
+      if (
+        !value ||
+        value.request_id !== requestId ||
+        typeof value.status !== "string"
+      ) {
         throw new Error("Invalid payment status response");
       }
       if (!sameSession(session)) return;
       setData(value);
-      if (invoiceIsFinal(value) && readAttempt(key, requestId)?.requestId === requestId)
+      if (
+        invoiceIsFinal(value) &&
+        readAttempt(key, requestId)?.requestId === requestId
+      )
         remember(null);
     });
   function startSeparatePayment() {
@@ -549,12 +627,23 @@ function PaymentWorkspace({ owner, customer }) {
   const minimumAmount = selectedMode
     ? Math.max(100, Number(selectedMode.minimum)).toFixed(2)
     : null;
-  const validSuggestions = suggestions.filter((value) => withinAmountLimits(value, selectedMode));
-  const title = requestId ? "Payment invoice" : history ? "Transaction history" : "Add Money";
+  const validSuggestions = suggestions.filter((value) =>
+    withinAmountLimits(value, selectedMode),
+  );
+  const title = requestId
+    ? "Payment invoice"
+    : history
+      ? "Transaction history"
+      : "Add Money";
   const matchingInvoice = data?.request_id === requestId ? data : null;
   const showTopup = !invoiceRoute && !requestId && !history;
   // Keep the existing validated pricing phase; expose only two visual steps.
-  const flowStep = paymentFlowStep({ choosingGateway, selectedGateway, selectedMode, quote });
+  const flowStep = paymentFlowStep({
+    choosingGateway,
+    selectedGateway,
+    selectedMode,
+    quote,
+  });
   const step = flowStep === 1 ? 1 : 2;
   const sessionTag = getSessionTag();
   const previewSelectionKey = JSON.stringify([
@@ -578,18 +667,30 @@ function PaymentWorkspace({ owner, customer }) {
     /^[a-f0-9]{64}$/.test(quote.pricingFingerprint);
   const locked = busy || ratesRefreshing;
   const previewEligible = Boolean(
-    showTopup && step === 2 && selectedMode && amountAllowed && !isRoundAmount(amount),
+    showTopup &&
+    step === 2 &&
+    selectedMode &&
+    amountAllowed &&
+    !isRoundAmount(amount),
   );
-  const previewFailed = previewState.key === previewSelectionKey && previewState.status === "error";
+  const previewFailed =
+    previewState.key === previewSelectionKey && previewState.status === "error";
   const chargesVisible = Boolean(quoteReady && chargesOpen);
   const waitingToPay =
-    payIntent?.key === previewSelectionKey && payIntent?.sessionTag === sessionTag;
+    payIntent?.key === previewSelectionKey &&
+    payIntent?.sessionTag === sessionTag;
   function clearPayIntent() {
     payIntentRef.current = null;
     setPayIntent(null);
   }
   function pay() {
-    if (lock.current || ratesBusy.current || !previewEligible || payIntentRef.current) return;
+    if (
+      lock.current ||
+      ratesBusy.current ||
+      !previewEligible ||
+      payIntentRef.current
+    )
+      return;
     if (quoteReady) {
       void submitPayment();
       return;
@@ -598,7 +699,11 @@ function PaymentWorkspace({ owner, customer }) {
     payIntentRef.current = intent;
     setPayIntent(intent);
     if (previewFailed) {
-      setPreviewState({ key: previewSelectionKey, status: "pending", message: "" });
+      setPreviewState({
+        key: previewSelectionKey,
+        status: "pending",
+        message: "",
+      });
       setPreviewRetry((n) => n + 1);
     }
   }
@@ -670,7 +775,10 @@ function PaymentWorkspace({ owner, customer }) {
     const active = () => {
       const latest = latestRates.current;
       const mode = latest.gateways
-        ?.find((item) => item.gatewayCode === latest.gatewayCode && item.available !== false)
+        ?.find(
+          (item) =>
+            item.gatewayCode === latest.gatewayCode && item.available !== false,
+        )
         ?.modes.find((item) => item.settlementType === latest.settlementType);
       return (
         !controller.signal.aborted &&
@@ -678,7 +786,12 @@ function PaymentWorkspace({ owner, customer }) {
         !lock.current &&
         !ratesBusy.current &&
         selection ===
-          JSON.stringify([latest.gatewayCode, latest.settlementType, latest.amount, mode ?? null])
+          JSON.stringify([
+            latest.gatewayCode,
+            latest.settlementType,
+            latest.amount,
+            mode ?? null,
+          ])
       );
     };
     setPreviewState({ key: selection, status: "pending", message: "" });
@@ -686,7 +799,12 @@ function PaymentWorkspace({ owner, customer }) {
     async function fetchQuote(retried = false) {
       if (!active()) return;
       try {
-        const value = await previewPayment(amount, settlementType, controller.signal, gatewayCode);
+        const value = await previewPayment(
+          amount,
+          settlementType,
+          controller.signal,
+          gatewayCode,
+        );
         if (!active()) return;
         if (
           value?.gatewayCode !== gatewayCode ||
@@ -703,7 +821,12 @@ function PaymentWorkspace({ owner, customer }) {
         }
         setQuote(value);
         setRatesNotice("");
-        setPreviewState({ key: selection, status: "ready", message: "", sessionTag });
+        setPreviewState({
+          key: selection,
+          status: "ready",
+          message: "",
+          sessionTag,
+        });
       } catch (failure) {
         if (!active()) return;
         // A superseded preview may already have consumed the one-second Redis cooldown.
@@ -714,7 +837,11 @@ function PaymentWorkspace({ owner, customer }) {
           return;
         }
         setQuote(null);
-        setPreviewState({ key: selection, status: "error", message: errorText(failure) });
+        setPreviewState({
+          key: selection,
+          status: "error",
+          message: errorText(failure),
+        });
       }
     }
     const timer = setTimeout(() => {
@@ -725,20 +852,33 @@ function PaymentWorkspace({ owner, customer }) {
       clearTimeout(retryTimer);
       controller.abort();
     };
-  }, [previewEligible, quoteReady, locked, sessionTag, previewSelectionKey, previewRetry, key]);
+  }, [
+    previewEligible,
+    quoteReady,
+    locked,
+    sessionTag,
+    previewSelectionKey,
+    previewRetry,
+    key,
+  ]);
   useEffect(() => {
     if (!showTopup) {
       previousStep.current = null;
       return;
     }
-    const changed = previousStep.current !== null && previousStep.current !== step;
+    const changed =
+      previousStep.current !== null && previousStep.current !== step;
     previousStep.current = step;
     if (!changed) return;
     // The dashboard scrolls inside the workspace. Reset both the workspace
     // and any outer scroll container when entering a new payment step.
     const frame = paymentWorkspace.current?.closest(".gw-main");
     if (frame) frame.scrollTop = 0;
-    else paymentWorkspace.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    else
+      paymentWorkspace.current?.scrollIntoView({
+        block: "start",
+        behavior: "instant",
+      });
     stepHeading.current?.focus({ preventScroll: true });
   }, [showTopup, step]);
   return (
@@ -747,7 +887,11 @@ function PaymentWorkspace({ owner, customer }) {
       className={`pt-pay-workspace${showTopup ? " pt-pay-wizard" : ""}`}
       data-step={showTopup ? step : undefined}
     >
-      {!history && <h1 className="ptg-sr">{requestId ? "Payment details" : "Add Money"}</h1>}
+      {!history && (
+        <h1 className="ptg-sr">
+          {requestId ? "Payment details" : "Add Money"}
+        </h1>
+      )}
       {history && (
         <header className="ptg-panel pt-pay-header">
           <div>
@@ -793,10 +937,14 @@ function PaymentWorkspace({ owner, customer }) {
               {data.checkoutIssued === true ? (
                 <PaymentInvoice data={data} customer={customer} />
               ) : (
-                <section className="ptg-panel pt-pay-recovery" aria-label="Payment attempt status">
+                <section
+                  className="ptg-panel pt-pay-recovery"
+                  aria-label="Payment attempt status"
+                >
                   <h2>Payment attempt status</h2>
                   <p>
-                    No checkout link was confirmed. This is a status record, not a payment invoice.
+                    No checkout link was confirmed. This is a status record, not
+                    a payment invoice.
                   </p>
                   <div className="pt-pay-reference">
                     <span>Transaction reference</span>
@@ -807,15 +955,17 @@ function PaymentWorkspace({ owner, customer }) {
                     <strong>{invoiceStatus(data)}</strong>
                   </div>
                   <p className="pt-pay-muted">
-                    {invoiceSettlement(data)}. If money was debited, verify this attempt before
-                    paying again.
+                    {invoiceSettlement(data)}. If money was debited, verify this
+                    attempt before paying again.
                   </p>
                 </section>
               )}
               <div className="pt-pay-actions">
                 {(invoiceCanVerify(data) ||
                   invoiceStatus(data) === "PENDING" ||
-                  ["AWAITING_RELEASE", "AWAITING_FUNDS"].includes(data.settlementStatus)) && (
+                  ["AWAITING_RELEASE", "AWAITING_FUNDS"].includes(
+                    data.settlementStatus,
+                  )) && (
                   <button
                     type="button"
                     className="pt-pay-primary"
@@ -833,7 +983,12 @@ function PaymentWorkspace({ owner, customer }) {
                   attempt?.requestId === requestId &&
                   data.canResumeCheckout === true &&
                   !data.reconciliation_required && (
-                    <button type="button" className="ptg-pill" disabled={busy} onClick={recover}>
+                    <button
+                      type="button"
+                      className="ptg-pill"
+                      disabled={busy}
+                      onClick={recover}
+                    >
                       Resume checkout
                     </button>
                   )}
@@ -843,11 +998,17 @@ function PaymentWorkspace({ owner, customer }) {
                       type="button"
                       className="ptg-pill"
                       disabled={busy}
-                      onClick={() => action(() => downloadReceipt(data, customer))}
+                      onClick={() =>
+                        action(() => downloadReceipt(data, customer))
+                      }
                     >
                       Download invoice
                     </button>
-                    <button type="button" className="ptg-pill" onClick={() => window.print()}>
+                    <button
+                      type="button"
+                      className="ptg-pill"
+                      onClick={() => window.print()}
+                    >
                       Print invoice
                     </button>
                   </>
@@ -891,19 +1052,26 @@ function PaymentWorkspace({ owner, customer }) {
           )}
         </section>
       ) : history ? (
-        <section className="ptg-panel pt-pay-history" aria-busy={!overview && !error}>
+        <section
+          className="ptg-panel pt-pay-history"
+          aria-busy={!overview && !error}
+        >
           {overview ? (
             <>
               <div className="pt-pay-wallets">
                 <div className="pt-pay-wallet-main">
                   <span>Main Wallet</span>
-                  <strong>{overview.balance == null ? "—" : "₹" + overview.balance}</strong>
+                  <strong>
+                    {overview.balance == null ? "—" : "₹" + overview.balance}
+                  </strong>
                   <small>Available to spend</small>
                 </div>
                 <div className="pt-pay-wallet-other">
                   <span>Settlement Wallet</span>
                   <strong>
-                    {overview.settlementBalance == null ? "—" : "₹" + overview.settlementBalance}
+                    {overview.settlementBalance == null
+                      ? "—"
+                      : "₹" + overview.settlementBalance}
                   </strong>
                   <small>T+1 · not yet spendable</small>
                 </div>
@@ -934,14 +1102,22 @@ function PaymentWorkspace({ owner, customer }) {
                           </td>
                           <td>₹{row.amount}</td>
                           <td>
-                            <span className="pt-pay-status" data-status={invoiceStatus(row)}>
+                            <span
+                              className="pt-pay-status"
+                              data-status={invoiceStatus(row)}
+                            >
                               {invoiceStatus(row)}
                             </span>
                           </td>
                           <td>{invoiceSettlement(row)}</td>
                           <td>
-                            <Link className="pt-pay-back" to={invoicePath(row.request_id)}>
-                              {row.checkoutIssued === true ? "View invoice" : "Check status"}
+                            <Link
+                              className="pt-pay-back"
+                              to={invoicePath(row.request_id)}
+                            >
+                              {row.checkoutIssued === true
+                                ? "View invoice"
+                                : "Check status"}
                             </Link>
                           </td>
                         </tr>
@@ -954,7 +1130,9 @@ function PaymentWorkspace({ owner, customer }) {
               )}
             </>
           ) : (
-            <p role="status">{error ? "History unavailable." : "Loading history…"}</p>
+            <p role="status">
+              {error ? "History unavailable." : "Loading history…"}
+            </p>
           )}
         </section>
       ) : (
@@ -1066,10 +1244,16 @@ function PaymentWorkspace({ owner, customer }) {
                     : "No payment gateway is currently available for your scheme."}
                 </p>
               ) : (
-                <div className="pt-pay-card-grid" role="group" aria-label="Select payment gateway">
+                <div
+                  className="pt-pay-card-grid"
+                  role="group"
+                  aria-label="Select payment gateway"
+                >
                   {gateways.map((gateway) => {
-                    const available = gateway.available !== false && gateway.modes.length > 0;
-                    const selected = available && gatewayCode === gateway.gatewayCode;
+                    const available =
+                      gateway.available !== false && gateway.modes.length > 0;
+                    const selected =
+                      available && gatewayCode === gateway.gatewayCode;
                     return (
                       <article
                         key={gateway.gatewayCode}
@@ -1077,7 +1261,10 @@ function PaymentWorkspace({ owner, customer }) {
                         data-selected={selected}
                         data-available={available}
                       >
-                        <div className="pt-pay-gateway-select" style={{ cursor: "default" }}>
+                        <div
+                          className="pt-pay-gateway-select"
+                          style={{ cursor: "default" }}
+                        >
                           <span className="pt-pay-card-icon" aria-hidden="true">
                             <svg
                               viewBox="0 0 24 24"
@@ -1098,9 +1285,13 @@ function PaymentWorkspace({ owner, customer }) {
                                 gateway.modes.map((mode) => (
                                   <span
                                     key={mode.settlementType}
-                                    data-instant={mode.settlementType === "INSTANT"}
+                                    data-instant={
+                                      mode.settlementType === "INSTANT"
+                                    }
                                   >
-                                    {mode.settlementType === "INSTANT" ? "Instant" : "T+1"}
+                                    {mode.settlementType === "INSTANT"
+                                      ? "Instant"
+                                      : "T+1"}
                                   </span>
                                 ))
                               ) : (
@@ -1109,7 +1300,10 @@ function PaymentWorkspace({ owner, customer }) {
                             </span>
                           </span>
                           {selected && (
-                            <span className="pt-pay-card-radio" aria-label="Previously selected">
+                            <span
+                              className="pt-pay-card-radio"
+                              aria-label="Previously selected"
+                            >
                               ✓
                             </span>
                           )}
@@ -1144,9 +1338,13 @@ function PaymentWorkspace({ owner, customer }) {
                   })}
                 </div>
               )}
-              {gateways?.some((gateway) => gateway.available !== false && gateway.modes.length) && (
+              {gateways?.some(
+                (gateway) =>
+                  gateway.available !== false && gateway.modes.length,
+              ) && (
                 <p className="pt-pay-muted pt-pay-card-footnote">
-                  T+1: service charge only. Instant: service charge + instant charge.
+                  T+1: service charge only. Instant: service charge + instant
+                  charge.
                 </p>
               )}
             </section>
@@ -1180,7 +1378,10 @@ function PaymentWorkspace({ owner, customer }) {
                     disabled={busy || ratesRefreshing || !selectedGateway}
                   >
                     <div className="pt-pay-compact-field">
-                      <div className="pt-pay-field-label" id="pg5-loading-label">
+                      <div
+                        className="pt-pay-field-label"
+                        id="pg5-loading-label"
+                      >
                         Loading type
                       </div>
                       <div
@@ -1194,7 +1395,11 @@ function PaymentWorkspace({ owner, customer }) {
                             name: "Instant",
                             description: "Service + instant charge",
                           },
-                          { id: "T_PLUS_1", name: "T+1", description: "Service charge only" },
+                          {
+                            id: "T_PLUS_1",
+                            name: "T+1",
+                            description: "Service charge only",
+                          },
                         ].map((option) => (
                           <button
                             key={option.id}
@@ -1206,7 +1411,8 @@ function PaymentWorkspace({ owner, customer }) {
                             }
                             aria-pressed={settlementType === option.id}
                             onClick={() => {
-                              if (settlementType !== option.id) chooseSettlement(option.id);
+                              if (settlementType !== option.id)
+                                chooseSettlement(option.id);
                             }}
                           >
                             <strong>{option.name}</strong>
@@ -1216,7 +1422,10 @@ function PaymentWorkspace({ owner, customer }) {
                       </div>
                     </div>
                     <div className="pt-pay-compact-field">
-                      <label htmlFor="pg5-amount" className="pt-pay-field-label">
+                      <label
+                        htmlFor="pg5-amount"
+                        className="pt-pay-field-label"
+                      >
                         Amount (INR)
                       </label>
                       <div className="pt-pay-input">
@@ -1234,40 +1443,53 @@ function PaymentWorkspace({ owner, customer }) {
                       </div>
                       <p id="pt-pay-limits" className="pt-pay-muted">
                         {selectedMode
-                          ? "Minimum ₹" + minimumAmount + " · Maximum ₹" + selectedMode.maximum
+                          ? "Minimum ₹" +
+                            minimumAmount +
+                            " · Maximum ₹" +
+                            selectedMode.maximum
                           : "Select a loading type to enter an amount."}
                       </p>
                       {amount && !amountAllowed && (
                         <p className="pt-pay-muted" role="status">
-                          {selectedMode && Number(amount) < Number(minimumAmount)
+                          {selectedMode &&
+                          Number(amount) < Number(minimumAmount)
                             ? `Minimum amount required is ₹${minimumAmount}.`
                             : "Enter an amount within the permitted range."}
                         </p>
                       )}
-                      {selectedMode && amountAllowed && isRoundAmount(amount) && (
-                        <div className="pt-pay-compact-field">
-                          <span className="pt-pay-field-label">Select one amount</span>
-                          {validSuggestions.length ? (
-                            <div className="pt-pay-compact-options">
-                              {validSuggestions.map((value) => (
-                                <button
-                                  key={value}
-                                  type="button"
-                                  onClick={() => updateAmount(value)}
-                                >
-                                  ₹{value}
-                                </button>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="pt-pay-muted">Enter a different non-round amount.</p>
-                          )}
-                        </div>
-                      )}
+                      {selectedMode &&
+                        amountAllowed &&
+                        isRoundAmount(amount) && (
+                          <div className="pt-pay-compact-field">
+                            <span className="pt-pay-field-label">
+                              Select one amount
+                            </span>
+                            {validSuggestions.length ? (
+                              <div className="pt-pay-compact-options">
+                                {validSuggestions.map((value) => (
+                                  <button
+                                    key={value}
+                                    type="button"
+                                    onClick={() => updateAmount(value)}
+                                  >
+                                    ₹{value}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="pt-pay-muted">
+                                Enter a different non-round amount.
+                              </p>
+                            )}
+                          </div>
+                        )}
                     </div>
                   </fieldset>
                 </div>
-                <section className="pt-pay-refined-summary" aria-label="Payment summary">
+                <section
+                  className="pt-pay-refined-summary"
+                  aria-label="Payment summary"
+                >
                   <h3>Payment summary</h3>
                   {error && (
                     <div className="pt-pay-alert" role="alert">
@@ -1275,7 +1497,9 @@ function PaymentWorkspace({ owner, customer }) {
                     </div>
                   )}
                   <div className="pt-pay-refined-total">
-                    <span>{quoteReady ? "Final payable" : "Requested amount"}</span>
+                    <span>
+                      {quoteReady ? "Final payable" : "Requested amount"}
+                    </span>
                     <strong>
                       {quoteReady
                         ? "₹" + quote.amount
@@ -1285,7 +1509,11 @@ function PaymentWorkspace({ owner, customer }) {
                     </strong>
                   </div>
                   <div className="pt-pay-quote-status-row">
-                    <p id="pt-pay-quote-status" className="pt-pay-refined-status" role="status">
+                    <p
+                      id="pt-pay-quote-status"
+                      className="pt-pay-refined-status"
+                      role="status"
+                    >
                       {quoteReady
                         ? "Latest charges calculated. View fees before paying."
                         : previewEligible && !previewFailed
@@ -1318,9 +1546,13 @@ function PaymentWorkspace({ owner, customer }) {
                   </div>
                   {(selectedMode?.verificationPending ||
                     (quoteReady && quote.verificationPending)) && (
-                    <p id="pt-pay-review-warning" className="pt-pay-test-disclosure" role="status">
-                      Development test only — do not complete a real payment. Payment-method
-                      verification is not configured.
+                    <p
+                      id="pt-pay-review-warning"
+                      className="pt-pay-test-disclosure"
+                      role="status"
+                    >
+                      Development test only — do not complete a real payment.
+                      Payment-method verification is not configured.
                     </p>
                   )}
                   {previewEligible && !quoteReady && previewFailed && (
@@ -1337,7 +1569,8 @@ function PaymentWorkspace({ owner, customer }) {
                     type="button"
                     className="pt-pay-primary pt-pay-review-pay"
                     aria-describedby={
-                      selectedMode?.verificationPending || (quoteReady && quote.verificationPending)
+                      selectedMode?.verificationPending ||
+                      (quoteReady && quote.verificationPending)
                         ? "pt-pay-review-warning pt-pay-quote-status"
                         : "pt-pay-quote-status"
                     }

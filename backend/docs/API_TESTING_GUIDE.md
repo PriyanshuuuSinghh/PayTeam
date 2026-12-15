@@ -12,7 +12,7 @@ This guide provides end-to-end documentation for testing all endpoints in the Aq
   ```bash
   npm run dev
   ```
-  *(Using nodemon ensures any code edits automatically hot-reload)*
+  _(Using nodemon ensures any code edits automatically hot-reload)_
 - **Run Automated Test Suite (31 unit & integration tests)**:
   ```bash
   npm test
@@ -22,10 +22,10 @@ This guide provides end-to-end documentation for testing all endpoints in the Aq
 
 ## 2. Authentication Headers Reference
 
-| Header Name | Type | Purpose | Permitted Endpoints |
-| :--- | :--- | :--- | :--- |
-| **`x-user-id`** | Number / String | Identifies the caller/actor executing the request (e.g. `1` for Admin) | All `/api/users/*` endpoints |
-| **`Content-Type`** | String | Must be set to `application/json` | All `POST`, `PUT`, `PATCH` endpoints |
+| Header Name        | Type            | Purpose                                                                | Permitted Endpoints                  |
+| :----------------- | :-------------- | :--------------------------------------------------------------------- | :----------------------------------- |
+| **`x-user-id`**    | Number / String | Identifies the caller/actor executing the request (e.g. `1` for Admin) | All `/api/users/*` endpoints         |
+| **`Content-Type`** | String          | Must be set to `application/json`                                      | All `POST`, `PUT`, `PATCH` endpoints |
 
 ---
 
@@ -43,8 +43,9 @@ Level 0 / 1: Admin (System Owner — Global Visibility)
 ```
 
 ### Hierarchy Rules:
+
 1. **Creation Rule (`child.level > parent.level`)**:
-   - Any manager can create any role strictly *below* them in hierarchy.
+   - Any manager can create any role strictly _below_ them in hierarchy.
    - Nobody can create an account equal to or higher than their own level.
    - Retailer cannot create child users.
 2. **Branch Isolation**:
@@ -61,14 +62,15 @@ Level 0 / 1: Admin (System Owner — Global Visibility)
 ### 4.1 Health Check
 
 #### `GET /api/health`
+
 Verifies server health and uptime.
 
-* **Headers**: None required
-* **cURL**:
+- **Headers**: None required
+- **cURL**:
   ```bash
   curl -X GET http://localhost:3000/api/health
   ```
-* **Success Response (`200 OK`)**:
+- **Success Response (`200 OK`)**:
   ```json
   {
     "status": "UP",
@@ -88,12 +90,13 @@ Provision the first Admin from a trusted shell using the [bootstrap command](../
 ### 4.3 Create Child User
 
 #### `POST /api/users`
+
 Creates a new child account down in the caller's hierarchy.
 
-* **Headers**:
-  * `Content-Type: application/json`
-  * `x-user-id: 1` *(ID of the creator)*
-* **Request Body**:
+- **Headers**:
+  - `Content-Type: application/json`
+  - `x-user-id: 1` _(ID of the creator)_
+- **Request Body**:
   ```json
   {
     "name": "Rajesh Sharma",
@@ -105,14 +108,14 @@ Creates a new child account down in the caller's hierarchy.
     "roleId": 2
   }
   ```
-* **cURL**:
+- **cURL**:
   ```bash
   curl -X POST http://localhost:3000/api/users \
     -H "Content-Type: application/json" \
     -H "x-user-id: 1" \
     -d "{\"name\":\"Rajesh Sharma\",\"email\":\"rajesh.sa@aquapay.com\",\"mobile\":\"9811223344\",\"state\":\"Maharashtra\",\"city\":\"Mumbai\",\"password\":\"SecurePassword123!\",\"roleId\":2}"
   ```
-* **Success Response (`201 Created`)**:
+- **Success Response (`201 Created`)**:
   ```json
   {
     "statusCode": 201,
@@ -140,23 +143,24 @@ Creates a new child account down in the caller's hierarchy.
 ### 4.4 List Downline Users
 
 #### `GET /api/users`
+
 Retrieves paginated users in the caller's authorized downline.
 
-* **Headers**:
-  * `x-user-id: 1`
-* **Query Parameters (Optional)**:
-  * `page`: Page number (default: `1`)
-  * `limit`: Page size (default: `20`, max: `100`)
-  * `search`: Substring search matching `name`, `email`, or `mobile`
-  * `roleId`: Filter by role ID (e.g. `2`)
-  * `status`: Filter by status (`active`, `inactive`, `suspended`)
-  * `scope`: `all` (entire downline subtree) or `direct` (direct created children only)
-* **cURL**:
+- **Headers**:
+  - `x-user-id: 1`
+- **Query Parameters (Optional)**:
+  - `page`: Page number (default: `1`)
+  - `limit`: Page size (default: `20`, max: `100`)
+  - `search`: Substring search matching `name`, `email`, or `mobile`
+  - `roleId`: Filter by role ID (e.g. `2`)
+  - `status`: Filter by status (`active`, `inactive`, `suspended`)
+  - `scope`: `all` (entire downline subtree) or `direct` (direct created children only)
+- **cURL**:
   ```bash
   curl -X GET "http://localhost:3000/api/users?page=1&limit=20&scope=all" \
     -H "x-user-id: 1"
   ```
-* **Success Response (`200 OK`)**:
+- **Success Response (`200 OK`)**:
   ```json
   {
     "statusCode": 200,
@@ -189,16 +193,17 @@ Retrieves paginated users in the caller's authorized downline.
 ### 4.5 Get Single User Details
 
 #### `GET /api/users/:id`
+
 Retrieves a single user's safe profile within the caller's downline.
 
-* **Headers**:
-  * `x-user-id: 1`
-* **cURL**:
+- **Headers**:
+  - `x-user-id: 1`
+- **cURL**:
   ```bash
   curl -X GET http://localhost:3000/api/users/2 \
     -H "x-user-id: 1"
   ```
-* **Success Response (`200 OK`)**:
+- **Success Response (`200 OK`)**:
   ```json
   {
     "statusCode": 200,
@@ -223,26 +228,27 @@ Retrieves a single user's safe profile within the caller's downline.
 ### 4.6 Update User Profile
 
 #### `PUT /api/users/:id`
+
 Updates profile fields (`name`, `mobile`, `state`, `city`).
 
-* **Headers**:
-  * `Content-Type: application/json`
-  * `x-user-id: 1`
-* **Request Body**:
+- **Headers**:
+  - `Content-Type: application/json`
+  - `x-user-id: 1`
+- **Request Body**:
   ```json
   {
     "name": "Rajesh Kumar Sharma",
     "city": "Navi Mumbai"
   }
   ```
-* **cURL**:
+- **cURL**:
   ```bash
   curl -X PUT http://localhost:3000/api/users/2 \
     -H "Content-Type: application/json" \
     -H "x-user-id: 1" \
     -d "{\"name\":\"Rajesh Kumar Sharma\",\"city\":\"Navi Mumbai\"}"
   ```
-* **Success Response (`200 OK`)**:
+- **Success Response (`200 OK`)**:
   ```json
   {
     "statusCode": 200,
@@ -262,25 +268,26 @@ Updates profile fields (`name`, `mobile`, `state`, `city`).
 ### 4.7 Update User Status
 
 #### `PATCH /api/users/:id/status`
+
 Updates status (`active`, `inactive`, `suspended`). Cannot self-modify.
 
-* **Headers**:
-  * `Content-Type: application/json`
-  * `x-user-id: 1`
-* **Request Body**:
+- **Headers**:
+  - `Content-Type: application/json`
+  - `x-user-id: 1`
+- **Request Body**:
   ```json
   {
     "status": "suspended"
   }
   ```
-* **cURL**:
+- **cURL**:
   ```bash
   curl -X PATCH http://localhost:3000/api/users/2/status \
     -H "Content-Type: application/json" \
     -H "x-user-id: 1" \
     -d "{\"status\":\"suspended\"}"
   ```
-* **Success Response (`200 OK`)**:
+- **Success Response (`200 OK`)**:
   ```json
   {
     "statusCode": 200,
@@ -298,16 +305,17 @@ Updates status (`active`, `inactive`, `suspended`). Cannot self-modify.
 ### 4.8 Delete User
 
 #### `DELETE /api/users/:id`
+
 Deletes a user within the caller's downline. Cannot self-delete.
 
-* **Headers**:
-  * `x-user-id: 1`
-* **cURL**:
+- **Headers**:
+  - `x-user-id: 1`
+- **cURL**:
   ```bash
   curl -X DELETE http://localhost:3000/api/users/2 \
     -H "x-user-id: 1"
   ```
-* **Success Response (`200 OK`)**:
+- **Success Response (`200 OK`)**:
   ```json
   {
     "statusCode": 200,
@@ -324,7 +332,8 @@ Deletes a user within the caller's downline. Cannot self-delete.
 ## 5. Negative Test Scenarios & Validation Errors
 
 ### 5.1 Reject Numbers or Symbols in Name (`400 Bad Request`)
-* **Request**:
+
+- **Request**:
   ```json
   {
     "name": "Rajesh Kumar 123",
@@ -334,22 +343,21 @@ Deletes a user within the caller's downline. Cannot self-delete.
     "password": "Password@123"
   }
   ```
-* **Expected Response**:
+- **Expected Response**:
   ```json
   {
     "statusCode": 400,
     "success": false,
     "message": "Name must contain only letters and spaces",
-    "errors": [
-      "Name must contain only letters and spaces"
-    ],
+    "errors": ["Name must contain only letters and spaces"],
     "code": "VALIDATION_ERROR"
   }
   ```
 
 ### 5.2 Missing Authentication Header (`401 Unauthorized`)
-* **Request without `x-user-id` header**:
-* **Expected Response**:
+
+- **Request without `x-user-id` header**:
+- **Expected Response**:
   ```json
   {
     "statusCode": 401,
@@ -360,8 +368,9 @@ Deletes a user within the caller's downline. Cannot self-delete.
   ```
 
 ### 5.3 Hierarchy Violation: Creating Role Above Caller (`403 Forbidden`)
-* **Scenario**: Sub Admin (ID: 2) tries to create another Admin (Role ID: 1) or Sub Admin (Role ID: 2).
-* **Expected Response**:
+
+- **Scenario**: Sub Admin (ID: 2) tries to create another Admin (Role ID: 1) or Sub Admin (Role ID: 2).
+- **Expected Response**:
   ```json
   {
     "statusCode": 403,
@@ -372,8 +381,9 @@ Deletes a user within the caller's downline. Cannot self-delete.
   ```
 
 ### 5.4 Self Modification Prevention (`400 Bad Request`)
-* **Scenario**: User ID 1 tries to call `PATCH /api/users/1/status` or `DELETE /api/users/1`.
-* **Expected Response**:
+
+- **Scenario**: User ID 1 tries to call `PATCH /api/users/1/status` or `DELETE /api/users/1`.
+- **Expected Response**:
   ```json
   {
     "statusCode": 400,
@@ -384,8 +394,9 @@ Deletes a user within the caller's downline. Cannot self-delete.
   ```
 
 ### 5.5 Target Outside Downline (`404 Not Found`)
-* **Scenario**: Sub Admin A (ID: 2) tries to view or edit User created by Sub Admin B (ID: 8).
-* **Expected Response**:
+
+- **Scenario**: Sub Admin A (ID: 2) tries to view or edit User created by Sub Admin B (ID: 8).
+- **Expected Response**:
   ```json
   {
     "statusCode": 404,

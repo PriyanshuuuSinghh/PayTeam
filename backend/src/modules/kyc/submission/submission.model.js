@@ -133,4 +133,3 @@ export {
 };
 
 export default submissionModel;
-

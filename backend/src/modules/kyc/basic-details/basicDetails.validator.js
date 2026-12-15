@@ -1,9 +1,6 @@
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
-const ALLOWED_FIELDS = new Set([
-  "businessType",
-  "shopAddress",
-]);
+const ALLOWED_FIELDS = new Set(["businessType", "shopAddress"]);
 const BUSINESS_TYPES = new Set([
   "Sole Proprietorship",
   "Private Limited Company",
@@ -26,20 +23,21 @@ function validateBasicDetails(req, res, next) {
   }
 
   for (const field of Object.keys(body)) {
-    if (!ALLOWED_FIELDS.has(field)) errors.push(`Unexpected request field: ${field}`);
+    if (!ALLOWED_FIELDS.has(field))
+      errors.push(`Unexpected request field: ${field}`);
   }
 
-  const businessType = typeof body.businessType === "string"
-    ? body.businessType.trim()
-    : "";
-  const shopAddress = typeof body.shopAddress === "string"
-    ? body.shopAddress.trim()
-    : "";
+  const businessType =
+    typeof body.businessType === "string" ? body.businessType.trim() : "";
+  const shopAddress =
+    typeof body.shopAddress === "string" ? body.shopAddress.trim() : "";
   if (!businessType) errors.push("Business type is required");
-  else if (!BUSINESS_TYPES.has(businessType)) errors.push("Select a valid business constitution");
+  else if (!BUSINESS_TYPES.has(businessType))
+    errors.push("Select a valid business constitution");
 
   if (!shopAddress) errors.push("Shop address is required");
-  else if (shopAddress.length > 255) errors.push("Shop address must not exceed 255 characters");
+  else if (shopAddress.length > 255)
+    errors.push("Shop address must not exceed 255 characters");
 
   if (errors.length) {
     return next(

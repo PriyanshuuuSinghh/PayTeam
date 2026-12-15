@@ -6,10 +6,10 @@ This module implements **Step 6** of the Phase 2 KYC onboarding journey: **Agent
 
 ## 1. Endpoints
 
-| Method | Endpoint | Authorization | Description |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/kyc/agreement` | `requireAuth` | Fetches the 10 official agreement clauses, dynamically rendered agreement text, and agent signing section. |
-| `POST` | `/api/kyc/agreement/accept` | `requireAuth` | Records acceptance of the agreement terms, marks Step 6 completed, and increments durable KYC progress. |
+| Method | Endpoint                    | Authorization | Description                                                                                                |
+| :----- | :-------------------------- | :------------ | :--------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/kyc/agreement`        | `requireAuth` | Fetches the 10 official agreement clauses, dynamically rendered agreement text, and agent signing section. |
+| `POST` | `/api/kyc/agreement/accept` | `requireAuth` | Records acceptance of the agreement terms, marks Step 6 completed, and increments durable KYC progress.    |
 
 ---
 
@@ -31,9 +31,11 @@ This module implements **Step 6** of the Phase 2 KYC onboarding journey: **Agent
 ## 3. API Specifications
 
 ### `GET /api/kyc/agreement`
+
 Fetches the dynamic agreement document and signing metadata.
 
 #### Success Response (`200 OK`)
+
 ```json
 {
   "statusCode": 200,
@@ -85,9 +87,11 @@ Fetches the dynamic agreement document and signing metadata.
 ---
 
 ### `POST /api/kyc/agreement/accept`
+
 Records the agent's explicit acceptance of the 10 clauses.
 
 #### Request Body
+
 ```json
 {
   "accepted": true,
@@ -97,6 +101,7 @@ Records the agent's explicit acceptance of the 10 clauses.
 ```
 
 #### Success Response (`200 OK`)
+
 ```json
 {
   "statusCode": 200,

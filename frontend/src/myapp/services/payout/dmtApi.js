@@ -1,11 +1,19 @@
 import api from "../../../api/axios";
 
-const post = (path, data) => api.post("/dmt" + path, data).then((response) => response.data.data);
-export const lookupRecipient = (recipientNumber) => post("/recipients/lookup", { recipientNumber });
+const post = (path, data) =>
+  api.post("/dmt" + path, data).then((response) => response.data.data);
+export const lookupRecipient = (recipientNumber) =>
+  post("/recipients/lookup", { recipientNumber });
 export const registerRecipient = (details) => post("/recipients", details);
 export const readRecipient = (id, signal) =>
-  api.get("/dmt/recipients/" + encodeURIComponent(id), { signal }).then((r) => r.data.data);
-export const readVerifiedBankDestination = (recipientId, beneficiaryId, signal) =>
+  api
+    .get("/dmt/recipients/" + encodeURIComponent(id), { signal })
+    .then((r) => r.data.data);
+export const readVerifiedBankDestination = (
+  recipientId,
+  beneficiaryId,
+  signal,
+) =>
   api
     .get(
       `/dmt/recipients/${encodeURIComponent(recipientId)}/banks/${encodeURIComponent(beneficiaryId)}/destination`,
@@ -20,10 +28,14 @@ export const archiveUnknownBank = (recipientId, bankId) =>
     )
     .then((r) => r.data.data);
 export const searchBanks = (q, offset, signal) =>
-  api.get("/dmt/banks", { params: { q, offset, limit: 20 }, signal }).then((r) => r.data.data);
+  api
+    .get("/dmt/banks", { params: { q, offset, limit: 20 }, signal })
+    .then((r) => r.data.data);
 export const quoteVerificationFee = (beneficiaryId, signal) =>
   api
-    .get("/dmt/verification-fees/" + encodeURIComponent(beneficiaryId), { signal })
+    .get("/dmt/verification-fees/" + encodeURIComponent(beneficiaryId), {
+      signal,
+    })
     .then((r) => r.data.data);
 export const recordVerification = (
   beneficiaryId,
@@ -42,11 +54,16 @@ export const decideVerification = (beneficiaryId, attemptId, decision) =>
 export const previewDmtPayout = (terms) => post("/payout-preview", terms);
 export const reviewDmtPayout = (terms, { id, fingerprint }) =>
   post("/payout-preview/review", { ...terms, id, fingerprint });
-export const quoteDmtPayout = (terms, { id, fingerprint }, fundingMode = "WALLET") =>
-  post("/payout-quotes", { ...terms, id, fingerprint, fundingMode });
+export const quoteDmtPayout = (
+  terms,
+  { id, fingerprint },
+  fundingMode = "WALLET",
+) => post("/payout-quotes", { ...terms, id, fingerprint, fundingMode });
 export const payDmtPayout = (details, idempotencyKey) =>
   api
-    .post("/dmt/payout-pay", details, { headers: { "Idempotency-Key": idempotencyKey } })
+    .post("/dmt/payout-pay", details, {
+      headers: { "Idempotency-Key": idempotencyKey },
+    })
     .then((response) => response.data.data);
 export const readDmtPayoutAttempt = (key, signal) =>
   api

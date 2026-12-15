@@ -23,7 +23,9 @@ export function KycRejectedView({
   onRefresh,
   onLogout,
 }) {
-  const previousStepsVerified = [1, 2, 3, 4].every((step) => completedSteps.includes(step));
+  const previousStepsVerified = [1, 2, 3, 4].every((step) =>
+    completedSteps.includes(step),
+  );
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 font-sans">
@@ -42,8 +44,9 @@ export function KycRejectedView({
                   Your KYC needs corrections
                 </h1>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Your previous KYC submission was rejected during review. You can restart from the
-                  media upload step rather than submitting your identity and bank details again.
+                  Your previous KYC submission was rejected during review. You
+                  can restart from the media upload step rather than submitting
+                  your identity and bank details again.
                 </p>
               </div>
             </div>
@@ -76,7 +79,9 @@ export function KycRejectedView({
             </div>
 
             <div className="space-y-3">
-              <h2 className="text-sm font-semibold text-slate-900">What you'll do next</h2>
+              <h2 className="text-sm font-semibold text-slate-900">
+                What you'll do next
+              </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
                   {
@@ -98,15 +103,22 @@ export function KycRejectedView({
                     desc: "Send your application for another review",
                   },
                 ].map(({ icon: Icon, step, title, desc }) => (
-                  <div key={step} className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                  <div
+                    key={step}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                  >
                     <span className="inline-flex items-center justify-center h-8 w-8 rounded-lg bg-white border border-slate-200 text-blue-700 mb-3">
                       <Icon className="w-4 h-4" />
                     </span>
                     <p className="text-[11px] font-bold uppercase tracking-wide text-blue-700 mb-1">
                       {step}
                     </p>
-                    <p className="text-sm font-semibold text-slate-900">{title}</p>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">{desc}</p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {title}
+                    </p>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                      {desc}
+                    </p>
                   </div>
                 ))}
               </div>
@@ -132,15 +144,17 @@ export function KycRejectedView({
                 ) : (
                   <CheckCircle2 className="w-4 h-4" />
                 )}
-                {isRestarting ? "Restarting your KYC..." : "Restart KYC from Step 5"}
+                {isRestarting
+                  ? "Restarting your KYC..."
+                  : "Restart KYC from Step 5"}
                 {!isRestarting && <ArrowRight className="w-4 h-4" />}
               </button>
             </div>
           </div>
         </div>
         <p className="text-center text-xs text-slate-500">
-          Your previous media records remain in the compliance history. New uploads are required for
-          this attempt.
+          Your previous media records remain in the compliance history. New
+          uploads are required for this attempt.
         </p>
       </main>
     </div>

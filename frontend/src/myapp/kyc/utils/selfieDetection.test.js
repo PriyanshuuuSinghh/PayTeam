@@ -26,7 +26,10 @@ test("accepts one clear centered face and rejects no face, extra faces and weak 
   assert.equal(geometry([face]).ok, true);
   assert.equal(geometry([]).reason, "no_face");
   assert.equal(geometry([face, face]).reason, "multiple_faces");
-  assert.equal(geometry([{ ...face, categories: [{ score: 0.79 }] }]).reason, "confidence");
+  assert.equal(
+    geometry([{ ...face, categories: [{ score: 0.79 }] }]).reason,
+    "confidence",
+  );
 });
 test("rejects small, cropped, oversized, off-center and tilted faces", () => {
   for (const [box, reason] of [
@@ -36,7 +39,8 @@ test("rejects small, cropped, oversized, off-center and tilted faces", () => {
     [{ originX: 410 }, "position"],
   ]) {
     assert.equal(
-      geometry([{ ...face, boundingBox: { ...face.boundingBox, ...box } }]).reason,
+      geometry([{ ...face, boundingBox: { ...face.boundingBox, ...box } }])
+        .reason,
       reason,
     );
   }
@@ -72,7 +76,10 @@ test("distinguishes dark, overexposed, flat/blurred and detailed samples", () =>
   assert.equal(assessFacePixels(pixels(() => 10)).reason, "dark");
   assert.equal(assessFacePixels(pixels(() => 250)).reason, "bright");
   assert.equal(assessFacePixels(pixels(() => 110)).reason, "blur");
-  assert.equal(assessFacePixels(pixels((x, y) => ((x + y) % 2 ? 80 : 160))).ok, true);
+  assert.equal(
+    assessFacePixels(pixels((x, y) => ((x + y) % 2 ? 80 : 160))).ok,
+    true,
+  );
 });
 test("requires stable fresh observations, resets on a bad frame and on gaps", () => {
   const gate = createStabilityGate();
@@ -97,7 +104,10 @@ test("camera ownership is exclusive and stale releases cannot unlock another att
   assert.deepEqual(states, ["selfie", null, "video", null]);
 });
 test("accepts only nonempty JPEG files within the existing 5 MiB limit", () => {
-  assert.equal(isValidSelfieBlob({ type: "image/jpeg", size: SELFIE_MAX_BYTES }), true);
+  assert.equal(
+    isValidSelfieBlob({ type: "image/jpeg", size: SELFIE_MAX_BYTES }),
+    true,
+  );
   for (const blob of [
     { type: "image/jpeg", size: 0 },
     { type: "image/jpeg", size: SELFIE_MAX_BYTES + 1 },
@@ -121,18 +131,28 @@ test("final frame inspection does not trust earlier camera results", () => {
     }),
   };
   assert.equal(
-    inspectSelfieFrame({ detect: () => ({ detections: [] }) }, {}, W, H, crop).reason,
+    inspectSelfieFrame({ detect: () => ({ detections: [] }) }, {}, W, H, crop)
+      .reason,
     "no_face",
   );
   assert.equal(draws, 0);
   assert.equal(
-    inspectSelfieFrame({ detect: () => ({ detections: [face] }) }, {}, W, H, crop).reason,
+    inspectSelfieFrame(
+      { detect: () => ({ detections: [face] }) },
+      {},
+      W,
+      H,
+      crop,
+    ).reason,
     "dark",
   );
   assert.equal(draws, 1);
 });
 
-import { createRecordingAttempt, disposeRecordingAttempt } from "./liveVideoSession.js";
+import {
+  createRecordingAttempt,
+  disposeRecordingAttempt,
+} from "./liveVideoSession.js";
 test("camera disposal releases ownership exactly once after stopping tracks", () => {
   const calls = [],
     attempt = createRecordingAttempt();
@@ -145,5 +165,12 @@ test("camera disposal releases ownership exactly once after stopping tracks", ()
   disposeRecordingAttempt(attempt);
   assert.equal(lock.acquire("video"), null);
   unlock();
-  assert.deepEqual(calls, ["video", "stopped", null, "selfie", "stopped", null]);
+  assert.deepEqual(calls, [
+    "video",
+    "stopped",
+    null,
+    "selfie",
+    "stopped",
+    null,
+  ]);
 });

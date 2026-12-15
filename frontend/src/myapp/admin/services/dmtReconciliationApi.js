@@ -12,13 +12,18 @@ export async function fetchDmtReconciliationQueue(offset = 0, signal) {
 
 export async function submitDmtReconciliation(row, details) {
   const prefix =
-    row.source === "WALLET" ? "/admin/dmt-funded-payouts" : "/admin/dmt-development-payouts";
-  const { data } = await api.post(`${prefix}/${encodeURIComponent(row.requestId)}/reconcile`, {
-    amount: row.amount,
-    status: details.status,
-    evidenceReference: details.evidenceReference.trim(),
-    ...(details.status === "SUCCESS" ? { utr: details.utr.trim() } : {}),
-  });
+    row.source === "WALLET"
+      ? "/admin/dmt-funded-payouts"
+      : "/admin/dmt-development-payouts";
+  const { data } = await api.post(
+    `${prefix}/${encodeURIComponent(row.requestId)}/reconcile`,
+    {
+      amount: row.amount,
+      status: details.status,
+      evidenceReference: details.evidenceReference.trim(),
+      ...(details.status === "SUCCESS" ? { utr: details.utr.trim() } : {}),
+    },
+  );
   if (data?.success !== true || data?.data?.status !== details.status)
     throw new Error("Payout outcome was not confirmed");
   return data.data;

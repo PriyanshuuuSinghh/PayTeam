@@ -15,10 +15,15 @@ const saveBasicDetails = asyncHandler(async (req, res) => {
     );
   }
 
-  const data = await basicDetailsService.saveBasicDetails(userId, req.validatedBody);
+  const data = await basicDetailsService.saveBasicDetails(
+    userId,
+    req.validatedBody,
+  );
   return res
     .status(httpStatus.OK)
-    .json(new ApiResponse(httpStatus.OK, data, "Basic details saved successfully"));
+    .json(
+      new ApiResponse(httpStatus.OK, data, "Basic details saved successfully"),
+    );
 });
 
 const requestStep1Otp = asyncHandler(async (req, res) => {
@@ -32,7 +37,10 @@ const requestStep1Otp = asyncHandler(async (req, res) => {
     );
   }
 
-  const { deliveryMode, message } = await basicDetailsService.requestStep1Otp(userId, req.ip || req.socket?.remoteAddress);
+  const { deliveryMode, message } = await basicDetailsService.requestStep1Otp(
+    userId,
+    req.ip || req.socket?.remoteAddress,
+  );
   return res
     .status(httpStatus.OK)
     .json(new ApiResponse(httpStatus.OK, { deliveryMode }, message));
@@ -56,7 +64,13 @@ const verifyStep1Otp = asyncHandler(async (req, res) => {
   );
   return res
     .status(httpStatus.OK)
-    .json(new ApiResponse(httpStatus.OK, { steps_completed: data.steps_completed }, data.message));
+    .json(
+      new ApiResponse(
+        httpStatus.OK,
+        { steps_completed: data.steps_completed },
+        data.message,
+      ),
+    );
 });
 
 export { saveBasicDetails, requestStep1Otp, verifyStep1Otp };

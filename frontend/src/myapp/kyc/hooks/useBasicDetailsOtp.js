@@ -18,7 +18,10 @@ export function useBasicDetailsOtp({ setCompletedSteps, setCurrentStep }) {
 
   useEffect(() => {
     if (!step1OtpPhase || step1OtpTimer <= 0) return;
-    const timer = setTimeout(() => setStep1OtpTimer((value) => Math.max(0, value - 1)), 1000);
+    const timer = setTimeout(
+      () => setStep1OtpTimer((value) => Math.max(0, value - 1)),
+      1000,
+    );
     return () => clearTimeout(timer);
   }, [step1OtpPhase, step1OtpTimer]);
 
@@ -80,13 +83,19 @@ export function useBasicDetailsOtp({ setCompletedSteps, setCurrentStep }) {
       await verifyBasicDetailsOtp(otp);
       setCompletedSteps((prev) => Array.from(new Set([...prev, 1])));
       setStep1OtpPhase(false);
-      toast.success("Step 1 verified successfully! Proceeding to Aadhaar verification.");
+      toast.success(
+        "Step 1 verified successfully! Proceeding to Aadhaar verification.",
+      );
       setCurrentStep(2);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       const parsed = parseApiError(err);
-      setStep1OtpError(parsed.message || "Invalid or expired OTP. Please try again.");
-      toast.error(parsed.message || "Invalid or expired OTP. Please try again.");
+      setStep1OtpError(
+        parsed.message || "Invalid or expired OTP. Please try again.",
+      );
+      toast.error(
+        parsed.message || "Invalid or expired OTP. Please try again.",
+      );
     } finally {
       pending.current = false;
       setIsVerifyingStep1Otp(false);

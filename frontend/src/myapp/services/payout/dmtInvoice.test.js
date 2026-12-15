@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dmtInvoiceMessage, dmtInvoicePath, dmtInvoiceStatus } from "./dmtInvoice.js";
+import {
+  dmtInvoiceMessage,
+  dmtInvoicePath,
+  dmtInvoiceStatus,
+} from "./dmtInvoice.js";
 
 test("invoice path encodes the record ID and never invents a paid status", () => {
   assert.equal(

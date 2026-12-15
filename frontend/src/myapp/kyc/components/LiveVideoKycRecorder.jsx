@@ -55,7 +55,8 @@ export default function LiveVideoKycRecorder({
   const uploadRef = useRef(false);
   const mountedRef = useRef(false);
 
-  const isUploading = uploadState.status === "uploading" || phase === "uploading";
+  const isUploading =
+    uploadState.status === "uploading" || phase === "uploading";
   const isUploaded = uploadState.status === "uploaded";
   const isFailed = uploadState.status === "failed";
 
@@ -100,7 +101,10 @@ export default function LiveVideoKycRecorder({
   useEffect(() => {
     if (previewState !== "loading" || !previewUrl || isUploaded) return;
     const timeout = setTimeout(
-      () => setPreviewState((previous) => (previous === "loading" ? "error" : previous)),
+      () =>
+        setPreviewState((previous) =>
+          previous === "loading" ? "error" : previous,
+        ),
       15000,
     );
     return () => clearTimeout(timeout);
@@ -115,19 +119,27 @@ export default function LiveVideoKycRecorder({
 
   const stopRecording = () => {
     const attempt = attemptRef.current;
-    if (!attempt || attempt.stopping || attempt.recorder?.state !== "recording") return;
+    if (!attempt || attempt.stopping || attempt.recorder?.state !== "recording")
+      return;
     attempt.stopping = true;
     attempt.stoppedAt = performance.now();
     clearInterval(attempt.timer);
     setPhase("finalizing");
     attempt.stopTimer = setTimeout(
-      () => failAttempt(attempt, "Recording could not be finalized. Please record again."),
+      () =>
+        failAttempt(
+          attempt,
+          "Recording could not be finalized. Please record again.",
+        ),
       15000,
     );
     try {
       attempt.recorder.stop();
     } catch {
-      failAttempt(attempt, "Unable to finalize the recording. Please record again.");
+      failAttempt(
+        attempt,
+        "Unable to finalize the recording. Please record again.",
+      );
     }
   };
 
@@ -138,7 +150,10 @@ export default function LiveVideoKycRecorder({
     setCameraError("");
     setElapsedSeconds(0);
     setSizeNotice(false);
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    if (
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
       setCameraError(
         "Live recording is not supported here. Use a supported browser over HTTPS or localhost.",
       );
@@ -175,7 +190,10 @@ export default function LiveVideoKycRecorder({
       }
       const tracks = stream.getTracks();
       const ended = () =>
-        failAttempt(attempt, "Camera or microphone disconnected. Please record again.");
+        failAttempt(
+          attempt,
+          "Camera or microphone disconnected. Please record again.",
+        );
       tracks.forEach((track) => track.addEventListener("ended", ended));
       attempt.detachTracks = () =>
         tracks.forEach((track) => track.removeEventListener("ended", ended));
@@ -196,17 +214,26 @@ export default function LiveVideoKycRecorder({
         }
       };
       recorder.onerror = () =>
-        failAttempt(attempt, "A recording error occurred. Please record again.");
+        failAttempt(
+          attempt,
+          "A recording error occurred. Please record again.",
+        );
       recorder.onstop = () => {
         if (!current()) return;
         // A normal stop delivers the last dataavailable event before this event.
         if (!attempt.stopping) {
-          failAttempt(attempt, "Recording ended unexpectedly. Please record again.");
+          failAttempt(
+            attempt,
+            "Recording ended unexpectedly. Please record again.",
+          );
           return;
         }
         try {
           const file = finalizeRecording(attempt);
-          const duration = Math.max(1, Math.round((attempt.stoppedAt - attempt.startedAt) / 1000));
+          const duration = Math.max(
+            1,
+            Math.round((attempt.stoppedAt - attempt.startedAt) / 1000),
+          );
           const url = URL.createObjectURL(file);
           releaseAttempt(attempt);
           previewUrlRef.current = url;
@@ -216,7 +243,10 @@ export default function LiveVideoKycRecorder({
           setPreviewUrl(url);
           setPhase("preview");
         } catch (error) {
-          failAttempt(attempt, error.message || "Unable to read the recording.");
+          failAttempt(
+            attempt,
+            error.message || "Unable to read the recording.",
+          );
         }
       };
       attempt.startedAt = performance.now();
@@ -224,19 +254,26 @@ export default function LiveVideoKycRecorder({
       setPhase("recording");
       attempt.timer = setInterval(() => {
         if (current())
-          setElapsedSeconds(Math.floor((performance.now() - attempt.startedAt) / 1000));
+          setElapsedSeconds(
+            Math.floor((performance.now() - attempt.startedAt) / 1000),
+          );
       }, 250);
     } catch (error) {
       if (!current()) return;
-      const denied = ["NotAllowedError", "PermissionDeniedError"].includes(error?.name);
-      const missing = ["NotFoundError", "DevicesNotFoundError"].includes(error?.name);
+      const denied = ["NotAllowedError", "PermissionDeniedError"].includes(
+        error?.name,
+      );
+      const missing = ["NotFoundError", "DevicesNotFoundError"].includes(
+        error?.name,
+      );
       failAttempt(
         attempt,
         denied
           ? "Camera or microphone permission was denied. Allow access and try again."
           : missing
             ? "No camera or microphone was found."
-            : error?.message || "Unable to access the camera. Please try again.",
+            : error?.message ||
+              "Unable to access the camera. Please try again.",
       );
     }
   };
@@ -277,11 +314,15 @@ export default function LiveVideoKycRecorder({
       await onUpload(recordedFile, "consent_video", "videoFile");
     } catch {
       if (mountedRef.current)
-        toast.error("Unable to submit the recording. Check its upload status before retrying.");
+        toast.error(
+          "Unable to submit the recording. Check its upload status before retrying.",
+        );
     } finally {
       uploadRef.current = false;
       if (mountedRef.current)
-        setPhase((previous) => (previous === "uploading" ? "preview" : previous));
+        setPhase((previous) =>
+          previous === "uploading" ? "preview" : previous,
+        );
     }
   };
 
@@ -292,24 +333,35 @@ export default function LiveVideoKycRecorder({
           <Video className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-slate-900">Live Video KYC *</h3>
+          <h3 className="text-sm font-semibold text-slate-900">
+            Live Video KYC *
+          </h3>
           <p className="mt-1 text-xs leading-relaxed text-slate-500">
-            Record your KYC video now using your camera and microphone. Videos selected from your
-            gallery are not accepted here.
+            Record your KYC video now using your camera and microphone. Videos
+            selected from your gallery are not accepted here.
           </p>
         </div>
-        {isUploaded && <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />}
+        {isUploaded && (
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+        )}
       </div>
 
       {!isUploaded && phase === "requesting" && (
         <div role="status" className="space-y-2 text-sm">
           <p>Waiting for camera and microphone permission…</p>
-          <button type="button" className="pk-secondary" onClick={cancelRecording}>
+          <button
+            type="button"
+            className="pk-secondary"
+            onClick={cancelRecording}
+          >
             Cancel
           </button>
         </div>
       )}
-      {!isUploaded && (phase === "camera" || phase === "recording" || phase === "finalizing") ? (
+      {!isUploaded &&
+      (phase === "camera" ||
+        phase === "recording" ||
+        phase === "finalizing") ? (
         <div className="mx-auto w-full max-w-[560px] space-y-3">
           <div className="relative overflow-hidden rounded-xl bg-slate-950">
             <video
@@ -341,7 +393,11 @@ export default function LiveVideoKycRecorder({
             </span>
           </div>
           {phase === "camera" && (
-            <button type="button" className="pk-secondary" onClick={cancelRecording}>
+            <button
+              type="button"
+              className="pk-secondary"
+              onClick={cancelRecording}
+            >
               Cancel camera
             </button>
           )}
@@ -383,7 +439,8 @@ export default function LiveVideoKycRecorder({
                   setPreviewState("ready");
               }}
               onError={() => {
-                if (previewUrlRef.current === previewUrl) setPreviewState("error");
+                if (previewUrlRef.current === previewUrl)
+                  setPreviewState("error");
               }}
               className="aspect-video w-full object-contain"
             />
@@ -395,7 +452,9 @@ export default function LiveVideoKycRecorder({
                 : "Recorded video"}
             </span>
             {!isUploaded && previewState === "ready" && (
-              <span className="text-emerald-700">Preview your recording before submitting</span>
+              <span className="text-emerald-700">
+                Preview your recording before submitting
+              </span>
             )}
           </div>
           {!isUploaded && previewState === "loading" && (
@@ -405,13 +464,14 @@ export default function LiveVideoKycRecorder({
           )}
           {!isUploaded && previewState === "error" && (
             <p role="alert" className="text-xs text-rose-600">
-              The recording could not be played. Please retake it before submitting.
+              The recording could not be played. Please retake it before
+              submitting.
             </p>
           )}
           {!isUploaded && sizeNotice && (
             <p role="status" className="text-xs">
-              Recording stopped near the size limit. Review the full consent statement before
-              submitting; retake if incomplete.
+              Recording stopped near the size limit. Review the full consent
+              statement before submitting; retake if incomplete.
             </p>
           )}
           {!isUploaded && (
@@ -427,7 +487,12 @@ export default function LiveVideoKycRecorder({
               <button
                 type="button"
                 onClick={uploadRecording}
-                disabled={isUploading || busy || !recordedFile || previewState !== "ready"}
+                disabled={
+                  isUploading ||
+                  busy ||
+                  !recordedFile ||
+                  previewState !== "ready"
+                }
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0a1945] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#13286b] disabled:opacity-50"
               >
                 {isUploading ? (
@@ -435,7 +500,11 @@ export default function LiveVideoKycRecorder({
                 ) : (
                   <Upload className="h-4 w-4" />
                 )}
-                {isUploading ? "Uploading Video…" : isFailed ? "Retry Upload" : "Submit Video KYC"}
+                {isUploading
+                  ? "Uploading Video…"
+                  : isFailed
+                    ? "Retry Upload"
+                    : "Submit Video KYC"}
               </button>
             </div>
           )}
@@ -452,8 +521,11 @@ export default function LiveVideoKycRecorder({
           role="status"
           className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm font-semibold text-[var(--pk-ink)]"
         >
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" /> Video
-          uploaded and confirmed by server.
+          <CheckCircle2
+            className="h-5 w-5 shrink-0 text-emerald-600"
+            aria-hidden="true"
+          />{" "}
+          Video uploaded and confirmed by server.
         </div>
       )}
 
@@ -468,10 +540,13 @@ export default function LiveVideoKycRecorder({
             <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 text-blue-700">
               <Camera className="h-6 w-6" />
             </div>
-            <p className="text-sm font-semibold text-slate-900">Ready to record your KYC video?</p>
+            <p className="text-sm font-semibold text-slate-900">
+              Ready to record your KYC video?
+            </p>
             <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
-              Keep your face visible, speak clearly, and read the consent statement. Your browser
-              will ask for camera and microphone permission.
+              Keep your face visible, speak clearly, and read the consent
+              statement. Your browser will ask for camera and microphone
+              permission.
             </p>
             <button
               type="button"
@@ -483,8 +558,9 @@ export default function LiveVideoKycRecorder({
             </button>
           </div>
           <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
-            <ShieldCheck className="h-4 w-4 text-emerald-600" /> Recording is uploaded only after
-            you preview and submit it. Maximum size: {MAX_VIDEO_SIZE_LABEL}.
+            <ShieldCheck className="h-4 w-4 text-emerald-600" /> Recording is
+            uploaded only after you preview and submit it. Maximum size:{" "}
+            {MAX_VIDEO_SIZE_LABEL}.
           </p>
         </div>
       ) : null}

@@ -1,0 +1,48 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { refreshAdminData } from "../../../hooks/useReadApi.js";
+import {
+  getSchemeService,
+  getSchemeServices,
+  setServiceAvailability,
+} from "../schemeApi.js";
+import { SCHEME_PAGE_SIZE } from "../schemeConfig.js";
+import { schemeManagerError } from "../utils/schemeErrors.js";
+import { useSchemeRead } from "./useSchemeRead.js";
+
+export function useSchemeServices(schemeId, offset) {
+  const [pendingStatus, setPendingStatus] = useState(null);
+  const [statusError, setStatusError] = useState("");
+  const services = useSchemeRead(["services", schemeId, offset], (signal) =>
+    getSchemeServices(schemeId, { limit: SCHEME_PAGE_SIZE, offset }, signal),
+  );
+
+  async function changeStatus(item) {
+    if (pendingStatus || item.statusRevision == null) return;
+    const next = Number(item.liveStatus) === 1 ? 0 : 1;
+    setPendingStatus(item.uuid);
+    setStatusError("");
+    try {
+      const result = await setServiceAvailability(schemeId, item.uuid, {
+        status: next,
+        revision: item.statusRevision,
+      });
+      await refreshAdminData("schemes");
+      if (result?.uuid !== item.uuid || result.status !== next)
+        throw new Error("Status update could not be confirmed.");
+      toast.success(`${item.name} ${next ? "activated" : "deactivated"}.`);
+    } catch (failure) {
+      setStatusError(schemeManagerError(failure));
+    } finally {
+      setPendingStatus(null);
+    }
+  }
+
+  return { services, pendingStatus, statusError, changeStatus };
+}
+
+export function useSchemeService(schemeId, uuid, version) {
+  return useSchemeRead(["service", schemeId, uuid, version], (signal) =>
+    getSchemeService(schemeId, uuid, version, signal),
+  );
+}

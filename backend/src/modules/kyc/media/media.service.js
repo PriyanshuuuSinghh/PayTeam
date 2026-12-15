@@ -38,10 +38,7 @@ function serviceUnavailable() {
 function logMediaFailure(operation, error) {
   const details = {};
 
-  if (
-    typeof error?.code === "string" &&
-    /^[A-Z0-9_]+$/.test(error.code)
-  ) {
+  if (typeof error?.code === "string" && /^[A-Z0-9_]+$/.test(error.code)) {
     details.code = error.code;
   }
 
@@ -53,10 +50,7 @@ function logMediaFailure(operation, error) {
     details.errorType = error?.name || "UnknownError";
   }
 
-  console.error(
-    `[PayTeam Media] ${operation} failed`,
-    details,
-  );
+  console.error(`[PayTeam Media] ${operation} failed`, details);
 }
 
 /**
@@ -139,11 +133,7 @@ function validateUpload(assetType, file) {
  * Must be called inside a database transaction.
  */
 async function findEligibleCase(connection, userId) {
-  const cases =
-    await mediaModel.findCasesByUserIdForUpdate(
-      connection,
-      userId,
-    );
+  const cases = await mediaModel.findCasesByUserIdForUpdate(connection, userId);
 
   if (cases.length === 0) {
     throw new ApiError(
@@ -175,17 +165,13 @@ async function findEligibleCase(connection, userId) {
   }
 
   // Step 5 requires Step 4 to be completed.
-  const bankDetailsStep =
-    await mediaModel.findStepByCaseIdAndNumber(
-      connection,
-      kycCase.id,
-      4,
-    );
+  const bankDetailsStep = await mediaModel.findStepByCaseIdAndNumber(
+    connection,
+    kycCase.id,
+    4,
+  );
 
-  if (
-    !bankDetailsStep ||
-    bankDetailsStep.status !== "completed"
-  ) {
+  if (!bankDetailsStep || bankDetailsStep.status !== "completed") {
     throw new ApiError(
       httpStatus.CONFLICT,
       "Complete bank details verification before uploading media.",
@@ -195,12 +181,11 @@ async function findEligibleCase(connection, userId) {
   }
 
   // Verify Step 5 exists.
-  const step =
-    await mediaModel.findStepByCaseIdAndNumber(
-      connection,
-      kycCase.id,
-      MEDIA_STEP,
-    );
+  const step = await mediaModel.findStepByCaseIdAndNumber(
+    connection,
+    kycCase.id,
+    MEDIA_STEP,
+  );
 
   if (!step) {
     throw new ApiError(
@@ -234,10 +219,7 @@ async function verifyUploadEligibility(userId) {
   try {
     await connection.beginTransaction();
 
-    const caseId = await findEligibleCase(
-      connection,
-      userId,
-    );
+    const caseId = await findEligibleCase(connection, userId);
 
     await connection.commit();
 
@@ -264,26 +246,25 @@ function uploadToCloudinary(file, rules, caseId) {
     try {
       const cloudinary = getCloudinary();
 
-      const uploadStream =
-        cloudinary.uploader.upload_stream(
-          {
-            resource_type: rules.resourceType,
-            type: "authenticated",
-            folder: `payteam/kyc/${caseId}`,
-            public_id: crypto.randomUUID(),
-            overwrite: false,
-            use_filename: false,
-            unique_filename: false,
-          },
-          (error, result) => {
-            if (error) {
-              reject(error);
-              return;
-            }
+      const uploadStream = cloudinary.uploader.upload_stream(
+        {
+          resource_type: rules.resourceType,
+          type: "authenticated",
+          folder: `payteam/kyc/${caseId}`,
+          public_id: crypto.randomUUID(),
+          overwrite: false,
+          use_filename: false,
+          unique_filename: false,
+        },
+        (error, result) => {
+          if (error) {
+            reject(error);
+            return;
+          }
 
-            resolve(result);
-          },
-        );
+          resolve(result);
+        },
+      );
 
       uploadStream.end(file.buffer);
     } catch (error) {
@@ -296,10 +277,7 @@ function uploadToCloudinary(file, rules, caseId) {
  * Delete a Cloudinary asset if database persistence
  * fails after a successful upload.
  */
-async function cleanupCloudinaryAsset(
-  publicId,
-  resourceType,
-) {
+async function cleanupCloudinaryAsset(publicId, resourceType) {
   if (!publicId) return;
 
   try {
@@ -335,11 +313,7 @@ async function uploadMedia(userId, assetType, file) {
   let cloudinaryResult;
 
   try {
-    cloudinaryResult = await uploadToCloudinary(
-      file,
-      rules,
-      caseId,
-    );
+    cloudinaryResult = await uploadToCloudinary(file, rules, caseId);
   } catch (error) {
     logMediaFailure("Cloudinary upload", error);
 
@@ -369,10 +343,7 @@ async function uploadMedia(userId, assetType, file) {
     await connection.beginTransaction();
 
     // Recheck eligibility before database insertion.
-    const currentCaseId = await findEligibleCase(
-      connection,
-      userId,
-    );
+    const currentCaseId = await findEligibleCase(connection, userId);
 
     if (currentCaseId !== caseId) {
       throw new ApiError(
@@ -384,32 +355,24 @@ async function uploadMedia(userId, assetType, file) {
     }
 
     // Save new media metadata.
-    const mediaId = await mediaModel.insertMediaAsset(
-      connection,
-      {
-        caseId,
-        assetType,
-        storageProvider: "cloudinary",
-        storageKey: cloudinaryResult.public_id,
-        mimeType: file.detectedMimeType,
-        fileSizeBytes: file.size,
-      },
-    );
+    const mediaId = await mediaModel.insertMediaAsset(connection, {
+      caseId,
+      assetType,
+      storageProvider: "cloudinary",
+      storageKey: cloudinaryResult.public_id,
+      mimeType: file.detectedMimeType,
+      fileSizeBytes: file.size,
+    });
 
     // Step 5 is complete only when all required media
     // asset types exist with active upload statuses.
-    const allRequiredMediaUploaded =
-      await mediaModel.hasAllRequiredMedia(
-        connection,
-        caseId,
-      );
+    const allRequiredMediaUploaded = await mediaModel.hasAllRequiredMedia(
+      connection,
+      caseId,
+    );
 
     if (allRequiredMediaUploaded) {
-      const step5Completed =
-        await mediaModel.completeStep5(
-          connection,
-          caseId,
-        );
+      const step5Completed = await mediaModel.completeStep5(connection, caseId);
 
       if (!step5Completed) {
         throw new ApiError(
@@ -422,11 +385,10 @@ async function uploadMedia(userId, assetType, file) {
     }
 
     // Recalculate progress from completed step records.
-    const stepsCompleted =
-      await mediaModel.updateCompletedStepsCount(
-        connection,
-        caseId,
-      );
+    const stepsCompleted = await mediaModel.updateCompletedStepsCount(
+      connection,
+      caseId,
+    );
 
     await connection.commit();
     databaseSaved = true;
@@ -439,9 +401,7 @@ async function uploadMedia(userId, assetType, file) {
       fileSizeBytes: file.size,
       status: "uploaded",
       allUploadsComplete: allRequiredMediaUploaded,
-      ...(stepsCompleted !== null
-        ? { steps_completed: stepsCompleted }
-        : {}),
+      ...(stepsCompleted !== null ? { steps_completed: stepsCompleted } : {}),
     };
   } catch (error) {
     rollback = true;
@@ -481,10 +441,7 @@ async function uploadMedia(userId, assetType, file) {
  * Every database change occurs inside one transaction.
  */
 async function restartRejectedKyc(userId) {
-  if (
-    !Number.isSafeInteger(Number(userId)) ||
-    Number(userId) < 1
-  ) {
+  if (!Number.isSafeInteger(Number(userId)) || Number(userId) < 1) {
     throw new ApiError(
       httpStatus.UNAUTHORIZED,
       "Authentication required",
@@ -503,11 +460,10 @@ async function restartRejectedKyc(userId) {
     transactionStarted = true;
 
     // Find and lock the authenticated merchant's case.
-    const cases =
-      await mediaModel.findCasesByUserIdForUpdate(
-        connection,
-        Number(userId),
-      );
+    const cases = await mediaModel.findCasesByUserIdForUpdate(
+      connection,
+      Number(userId),
+    );
 
     if (cases.length === 0) {
       throw new ApiError(
@@ -544,12 +500,11 @@ async function restartRejectedKyc(userId) {
     // Preserve Steps 1-4.
     // Verify that each prerequisite was completed.
     for (const stepNumber of [1, 2, 3, 4]) {
-      const step =
-        await mediaModel.findStepByCaseIdAndNumber(
-          connection,
-          caseId,
-          stepNumber,
-        );
+      const step = await mediaModel.findStepByCaseIdAndNumber(
+        connection,
+        caseId,
+        stepNumber,
+      );
 
       if (!step || step.status !== "completed") {
         throw new ApiError(
@@ -563,12 +518,11 @@ async function restartRejectedKyc(userId) {
 
     // Ensure Step 5 ,6 and Step 7 records exist.
     for (const stepNumber of [5, 6, 7]) {
-      const step =
-        await mediaModel.findStepByCaseIdAndNumber(
-          connection,
-          caseId,
-          stepNumber,
-        );
+      const step = await mediaModel.findStepByCaseIdAndNumber(
+        connection,
+        caseId,
+        stepNumber,
+      );
 
       if (!step) {
         throw new ApiError(
@@ -582,25 +536,19 @@ async function restartRejectedKyc(userId) {
 
     // Invalidate media from earlier submissions.
     // Records and Cloudinary assets are preserved.
-    const invalidatedMediaCount =
-      await mediaModel.invalidatePreviousMedia(
-        connection,
-        caseId,
-      );
+    const invalidatedMediaCount = await mediaModel.invalidatePreviousMedia(
+      connection,
+      caseId,
+    );
 
     // Reset progress starting from Step 5.
-    const progress =
-      await mediaModel.resetKycProgressFromStep5(
-        connection,
-        caseId,
-      );
+    const progress = await mediaModel.resetKycProgressFromStep5(
+      connection,
+      caseId,
+    );
 
     // Reopen the case so new media can be uploaded.
-    const reopened =
-      await mediaModel.reopenRejectedKycCase(
-        connection,
-        caseId,
-      );
+    const reopened = await mediaModel.reopenRejectedKycCase(connection, caseId);
 
     if (!reopened) {
       throw new ApiError(
@@ -629,11 +577,7 @@ async function restartRejectedKyc(userId) {
       currentStep: progress.currentStep,
       stepsCompleted: progress.stepsCompleted,
       invalidatedMediaCount,
-      requiredMedia: [
-        "shop_image",
-        "selfie",
-        "consent_video",
-      ],
+      requiredMedia: ["shop_image", "selfie", "consent_video"],
       message: "KYC restarted from Step 5 successfully",
     };
   } catch (error) {
@@ -646,14 +590,8 @@ async function restartRejectedKyc(userId) {
     logMediaFailure("KYC restart", error);
     throw serviceUnavailable();
   } finally {
-    await releaseConnection(
-      connection,
-      transactionStarted,
-    );
+    await releaseConnection(connection, transactionStarted);
   }
 }
 
-export {
-  uploadMedia,
-  restartRejectedKyc,
-};
+export { uploadMedia, restartRejectedKyc };

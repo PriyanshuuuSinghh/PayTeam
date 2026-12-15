@@ -7,7 +7,11 @@ import jwt from "jsonwebtoken";
 import "../../auth/setupEnv.js";
 
 import app from "../../../app.js";
-import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../../config/auth.js";
+import {
+  getAuthConfig,
+  JWT_ISSUER,
+  JWT_AUDIENCE,
+} from "../../../config/auth.js";
 import authModel from "../../auth/auth.model.js";
 import redisConnection from "../../../config/redis.js";
 import { errorHandler } from "../../../middlewares/error.middleware.js";
@@ -100,13 +104,16 @@ function setupOtpContext({
       status: "active",
       ...userOverrides,
     }),
-    findCasesByUserIdForUpdate: async () => cases || [{
-      id: caseId,
-      user_id: userId,
-      business_type: "Sole Proprietorship",
-      status: caseStatus,
-      steps_completed: 2,
-    }],
+    findCasesByUserIdForUpdate: async () =>
+      cases || [
+        {
+          id: caseId,
+          user_id: userId,
+          business_type: "Sole Proprietorship",
+          status: caseStatus,
+          steps_completed: 2,
+        },
+      ],
     findStepByCaseIdAndNumber: async () => ({
       step_number: 1,
       status: state.stepStatus,
@@ -140,7 +147,8 @@ function createFakeOtpStore() {
     requestCount: 0,
     verificationCount: 0,
   };
-  const sameContext = (challenge, values) => challenge &&
+  const sameContext = (challenge, values) =>
+    challenge &&
     String(challenge.userId) === String(values.userId) &&
     String(challenge.caseId) === String(values.caseId) &&
     String(challenge.stepNumber) === String(values.stepNumber);
@@ -150,7 +158,8 @@ function createFakeOtpStore() {
       if (state.cooldownUntil > Date.now()) {
         return { status: "cooldown", retryAfter: 60 };
       }
-      if (state.requestCount >= 5) return { status: "rate_limited", retryAfter: 900 };
+      if (state.requestCount >= 5)
+        return { status: "rate_limited", retryAfter: 900 };
       state.requestCount += 1;
       state.challenge = {
         ...values,
@@ -163,23 +172,35 @@ function createFakeOtpStore() {
     },
     confirmDelivery: async ({ caseId, challengeId }) => {
       const challenge = state.challenge;
-      if (challenge?.caseId !== caseId || challenge.challengeId !== challengeId ||
-          challenge.status !== "pending_delivery" || challenge.expiresAt <= Date.now()) return false;
+      if (
+        challenge?.caseId !== caseId ||
+        challenge.challengeId !== challengeId ||
+        challenge.status !== "pending_delivery" ||
+        challenge.expiresAt <= Date.now()
+      )
+        return false;
       challenge.status = "active";
       return true;
     },
     claimChallenge: async (values) => {
       state.verificationCount += 1;
-      if (state.verificationCount > 10) return { status: "rate_limited", retryAfter: 900 };
+      if (state.verificationCount > 10)
+        return { status: "rate_limited", retryAfter: 900 };
       const challenge = state.challenge;
-      if (!sameContext(challenge, values) || challenge.expiresAt <= Date.now()) {
+      if (
+        !sameContext(challenge, values) ||
+        challenge.expiresAt <= Date.now()
+      ) {
         return { status: "invalid" };
       }
       if (challenge.detailsFingerprint !== values.detailsFingerprint) {
         challenge.status = "superseded";
         return { status: "invalid" };
       }
-      if (challenge.status === "verifying" && challenge.leaseUntil > Date.now()) {
+      if (
+        challenge.status === "verifying" &&
+        challenge.leaseUntil > Date.now()
+      ) {
         return { status: "invalid" };
       }
       if (challenge.status === "verifying") challenge.status = "active";
@@ -195,7 +216,11 @@ function createFakeOtpStore() {
     },
     rejectClaim: async (values) => {
       const challenge = state.challenge;
-      if (!sameContext(challenge, values) || challenge.claimId !== values.claimId) return false;
+      if (
+        !sameContext(challenge, values) ||
+        challenge.claimId !== values.claimId
+      )
+        return false;
       challenge.status = challenge.attempts >= 5 ? "locked" : "active";
       challenge.claimId = null;
       challenge.leaseUntil = 0;
@@ -203,7 +228,11 @@ function createFakeOtpStore() {
     },
     releaseClaim: async (values) => {
       const challenge = state.challenge;
-      if (!sameContext(challenge, values) || challenge.claimId !== values.claimId) return false;
+      if (
+        !sameContext(challenge, values) ||
+        challenge.claimId !== values.claimId
+      )
+        return false;
       challenge.attempts = Math.max(0, challenge.attempts - 1);
       challenge.status = "active";
       challenge.claimId = null;
@@ -212,7 +241,11 @@ function createFakeOtpStore() {
     },
     consumeClaim: async (values) => {
       const challenge = state.challenge;
-      if (!sameContext(challenge, values) || challenge.claimId !== values.claimId) return false;
+      if (
+        !sameContext(challenge, values) ||
+        challenge.claimId !== values.claimId
+      )
+        return false;
       challenge.status = "consumed";
       challenge.otpHash = null;
       challenge.claimId = null;
@@ -252,7 +285,9 @@ function mockExistingCase(connection, overrides = {}) {
     },
     findCasesByUserIdForUpdate: async (_connection, userId) => {
       modelCalls.push(["findCases", userId]);
-      return [{ id: 13, user_id: userId, status: "pending", ...overrides.kycCase }];
+      return [
+        { id: 13, user_id: userId, status: "pending", ...overrides.kycCase },
+      ];
     },
     findStepByCaseIdAndNumber: async (_connection, caseId, stepNumber) => {
       modelCalls.push(["findStep", caseId, stepNumber]);
@@ -295,30 +330,49 @@ test("basic-details validator normalizes supported fields and rejects unknown fi
   assert.equal(invalid.error.statusCode, 400);
   assert.equal(invalid.error.code, "VALIDATION_ERROR");
 
-  const legacyFields = runValidator({ ...validBody, city: "Pune", pincode: "411001" });
+  const legacyFields = runValidator({
+    ...validBody,
+    city: "Pune",
+    pincode: "411001",
+  });
   assert.equal(legacyFields.error.code, "VALIDATION_ERROR");
-  const invalidBusinessType = runValidator({ ...validBody, businessType: "Retail Store" });
+  const invalidBusinessType = runValidator({
+    ...validBody,
+    businessType: "Retail Store",
+  });
   assert.equal(invalidBusinessType.error.code, "VALIDATION_ERROR");
 });
 
 test("KYC OTP validators accept an empty request body and exactly six numeric digits", () => {
   const request = { body: {} };
   let requestError;
-  validateKycOtpRequest(request, {}, (error) => { requestError = error; });
+  validateKycOtpRequest(request, {}, (error) => {
+    requestError = error;
+  });
   assert.equal(requestError, undefined);
 
   const unexpectedRequest = { body: { userId: 52 } };
-  validateKycOtpRequest(unexpectedRequest, {}, (error) => { requestError = error; });
+  validateKycOtpRequest(unexpectedRequest, {}, (error) => {
+    requestError = error;
+  });
   assert.equal(requestError.code, "VALIDATION_ERROR");
 
   const validOtp = { body: { otp: "001234" } };
   let otpError;
-  validateKycOtp(validOtp, {}, (error) => { otpError = error; });
+  validateKycOtp(validOtp, {}, (error) => {
+    otpError = error;
+  });
   assert.equal(otpError, undefined);
   assert.equal(validOtp.validatedOtp, "001234");
 
-  for (const body of [{ otp: "12345" }, { otp: "12345x" }, { otp: "123456", userId: 52 }]) {
-    validateKycOtp({ body }, {}, (error) => { otpError = error; });
+  for (const body of [
+    { otp: "12345" },
+    { otp: "12345x" },
+    { otp: "123456", userId: 52 },
+  ]) {
+    validateKycOtp({ body }, {}, (error) => {
+      otpError = error;
+    });
     assert.equal(otpError.code, "VALIDATION_ERROR");
   }
 });
@@ -335,31 +389,39 @@ test("KYC OTP request stores a bound hash and prints only the OTP in development
   console.info = (message) => terminal.push(message);
 
   try {
-    const result = await basicDetailsService.requestStep1Otp("52", "203.0.113.10");
+    const result = await basicDetailsService.requestStep1Otp(
+      "52",
+      "203.0.113.10",
+    );
     const fingerprint = crypto
       .createHmac("sha256", process.env.KYC_OTP_SECRET)
-      .update(`payteam:kyc:step1:details:${JSON.stringify([
-        "52",
-        "13",
-        1,
-        "Sole Proprietorship",
-        "12 Market Road",
-        "",
-      ])}`)
+      .update(
+        `payteam:kyc:step1:details:${JSON.stringify([
+          "52",
+          "13",
+          1,
+          "Sole Proprietorship",
+          "12 Market Road",
+          "",
+        ])}`,
+      )
       .digest("hex");
     const expectedOtpHash = crypto
       .createHmac("sha256", process.env.KYC_OTP_SECRET)
-      .update(`payteam:kyc:step1:otp:${JSON.stringify([
-        "52",
-        "13",
-        1,
-        fingerprint,
-        "123456",
-      ])}`)
+      .update(
+        `payteam:kyc:step1:otp:${JSON.stringify([
+          "52",
+          "13",
+          1,
+          fingerprint,
+          "123456",
+        ])}`,
+      )
       .digest("hex");
 
     assert.deepEqual(result, {
-      message: "Development code available in the backend terminal", deliveryMode: "development_console",
+      message: "Development code available in the backend terminal",
+      deliveryMode: "development_console",
     });
     assert.equal(store.state.challenge.status, "active");
     assert.equal(store.state.challenge.otpHash, expectedOtpHash);
@@ -370,7 +432,11 @@ test("KYC OTP request stores a bound hash and prints only the OTP in development
     assert.match(terminal[0], /^\[PayTeam KYC DEVELOPMENT OTP\] 123456$/);
     assert.equal(JSON.stringify(result).includes("123456"), false);
     assert.equal(JSON.stringify(result).includes(expectedOtpHash), false);
-    assert.deepEqual(scenario.connections[0].calls, ["begin", "commit", "release"]);
+    assert.deepEqual(scenario.connections[0].calls, [
+      "begin",
+      "commit",
+      "release",
+    ]);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
@@ -382,20 +448,36 @@ test("KYC OTP request stores a bound hash and prints only the OTP in development
 
 test("KYC OTP fails closed when console delivery and cleanup fail", async (t) => {
   t.mock.method(crypto, "randomInt", () => 123456);
-  t.mock.method(console, "info", () => { throw new Error("synthetic console failure"); });
-  const previous = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
-  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
+  t.mock.method(console, "info", () => {
+    throw new Error("synthetic console failure");
+  });
+  const previous = {
+    APP_ENV: process.env.APP_ENV,
+    NODE_ENV: process.env.NODE_ENV,
+  };
+  Object.assign(process.env, {
+    APP_ENV: "development",
+    NODE_ENV: "development",
+  });
   const scenario = setupOtpContext();
   const store = createFakeOtpStore();
   const restore = replaceStoreMethods({
-    discardChallenge: async () => { throw new Error("synthetic cleanup failure"); },
+    discardChallenge: async () => {
+      throw new Error("synthetic cleanup failure");
+    },
   });
   try {
-    await assert.rejects(basicDetailsService.requestStep1Otp("52", "203.0.113.10"), { statusCode: 503 });
+    await assert.rejects(
+      basicDetailsService.requestStep1Otp("52", "203.0.113.10"),
+      { statusCode: 503 },
+    );
     assert.equal(store.state.challenge.status, "pending_delivery");
-    await assert.rejects(basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"), {
-      code: "INVALID_OR_EXPIRED_OTP",
-    });
+    await assert.rejects(
+      basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"),
+      {
+        code: "INVALID_OR_EXPIRED_OTP",
+      },
+    );
     assert.equal(scenario.state.completedCalls, 0);
   } finally {
     Object.assign(process.env, previous);
@@ -421,7 +503,8 @@ test("KYC OTP request fails closed outside development without logging or return
       process.env.APP_ENV = appEnv;
       await assert.rejects(
         basicDetailsService.requestStep1Otp("52", "203.0.113.10"),
-        (error) => error.statusCode === 503 && error.code === "SERVICE_UNAVAILABLE",
+        (error) =>
+          error.statusCode === 503 && error.code === "SERVICE_UNAVAILABLE",
       );
     }
     assert.deepEqual(terminal, []);
@@ -440,13 +523,20 @@ test("KYC SMS request and resend use the stored mobile and only activate after a
   const scenario = setupOtpContext({ userOverrides });
   const store = createFakeOtpStore();
   const env = {
-    APP_ENV: "development", NODE_ENV: "development",
+    APP_ENV: "development",
+    NODE_ENV: "development",
     MOBIROUTE_API_URL: "https://sms.example.test/domestic/sendsms/bulksms.php",
-    MOBIROUTE_USERNAME: "fixture", MOBIROUTE_PASSWORD: "fixture", MOBIROUTE_TYPE: "TEXT",
-    MOBIROUTE_SENDER_ID: "SENDER", MOBIROUTE_ENTITY_ID: "fixture-entity",
-    MOBIROUTE_KYC_TEMPLATE_ID: "kyc-template", MOBIROUTE_KYC_OTP_TEMPLATE: "KYC code: {{OTP}}",
+    MOBIROUTE_USERNAME: "fixture",
+    MOBIROUTE_PASSWORD: "fixture",
+    MOBIROUTE_TYPE: "TEXT",
+    MOBIROUTE_SENDER_ID: "SENDER",
+    MOBIROUTE_ENTITY_ID: "fixture-entity",
+    MOBIROUTE_KYC_TEMPLATE_ID: "kyc-template",
+    MOBIROUTE_KYC_OTP_TEMPLATE: "KYC code: {{OTP}}",
   };
-  const previous = Object.fromEntries(Object.keys(env).map(name => [name, process.env[name]]));
+  const previous = Object.fromEntries(
+    Object.keys(env).map((name) => [name, process.env[name]]),
+  );
   Object.assign(process.env, env);
   t.after(() => {
     for (const [name, value] of Object.entries(previous)) {
@@ -462,20 +552,30 @@ test("KYC SMS request and resend use the stored mobile and only activate after a
   const log = t.mock.method(console, "info", () => {});
   const request = t.mock.method(globalThis, "fetch", async (url, options) => {
     assert.equal(store.state.challenge.status, "pending_delivery");
-    assert.deepEqual(scenario.connections.at(-1).calls, ["begin", "commit", "release"]);
+    assert.deepEqual(scenario.connections.at(-1).calls, [
+      "begin",
+      "commit",
+      "release",
+    ]);
     assert.equal(options.method, "GET");
     assert.equal(url.searchParams.get("mobile"), "919876543210");
     assert.equal(url.searchParams.get("templateId"), "kyc-template");
     assert.equal(url.searchParams.get("message"), `KYC code: ${code}`);
-    if (outcome === "timeout") throw new DOMException("synthetic timeout", "TimeoutError");
-    return new Response(outcome === "accepted" ? "SUCCESS|fixture-reference" : "ERR_PARAMETER");
+    if (outcome === "timeout")
+      throw new DOMException("synthetic timeout", "TimeoutError");
+    return new Response(
+      outcome === "accepted" ? "SUCCESS|fixture-reference" : "ERR_PARAMETER",
+    );
   });
   const issue = () => basicDetailsService.requestStep1Otp("52", "203.0.113.10");
-  const verify = (otp) => basicDetailsService.verifyStep1Otp("52", otp, "203.0.113.10");
+  const verify = (otp) =>
+    basicDetailsService.verifyStep1Otp("52", otp, "203.0.113.10");
   for (outcome of ["rejected", "timeout"]) {
     await assert.rejects(issue(), { statusCode: 503 });
     assert.equal(store.state.challenge, null);
-    await assert.rejects(verify(String(code)), { code: "INVALID_OR_EXPIRED_OTP" });
+    await assert.rejects(verify(String(code)), {
+      code: "INVALID_OR_EXPIRED_OTP",
+    });
     store.state.cooldownUntil = 0;
   }
   outcome = "accepted";
@@ -487,7 +587,9 @@ test("KYC SMS request and resend use the stored mobile and only activate after a
   assert.equal((await issue()).deliveryMode, "sms");
   await assert.rejects(verify(initialCode), { code: "INVALID_OR_EXPIRED_OTP" });
   userOverrides.mobile = "+919876543211";
-  await assert.rejects(verify(String(code)), { code: "INVALID_OR_EXPIRED_OTP" });
+  await assert.rejects(verify(String(code)), {
+    code: "INVALID_OR_EXPIRED_OTP",
+  });
   assert.equal(scenario.state.completedCalls, 0);
   assert.equal(request.mock.callCount(), 4);
   assert.equal(log.mock.callCount(), 0);
@@ -499,7 +601,10 @@ test("KYC OTP request requires one saved case and valid saved details", async ()
   const scenario = setupOtpContext({ cases: [] });
   let issued = false;
   const storeRestore = replaceStoreMethods({
-    issueChallenge: async () => { issued = true; return { status: "issued" }; },
+    issueChallenge: async () => {
+      issued = true;
+      return { status: "issued" };
+    },
   });
   try {
     await assert.rejects(
@@ -507,7 +612,11 @@ test("KYC OTP request requires one saved case and valid saved details", async ()
       (error) => error.code === "KYC_CASE_NOT_FOUND",
     );
     assert.equal(issued, false);
-    assert.deepEqual(scenario.connections[0].calls, ["begin", "rollback", "release"]);
+    assert.deepEqual(scenario.connections[0].calls, [
+      "begin",
+      "rollback",
+      "release",
+    ]);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     scenario.restore();
@@ -516,12 +625,25 @@ test("KYC OTP request requires one saved case and valid saved details", async ()
 
   const ambiguousCases = setupOtpContext({
     cases: [
-      { id: 13, user_id: "52", business_type: "Sole Proprietorship", status: "pending" },
-      { id: 14, user_id: "52", business_type: "Sole Proprietorship", status: "pending" },
+      {
+        id: 13,
+        user_id: "52",
+        business_type: "Sole Proprietorship",
+        status: "pending",
+      },
+      {
+        id: 14,
+        user_id: "52",
+        business_type: "Sole Proprietorship",
+        status: "pending",
+      },
     ],
   });
   const ambiguousStore = replaceStoreMethods({
-    issueChallenge: async () => { issued = true; return { status: "issued" }; },
+    issueChallenge: async () => {
+      issued = true;
+      return { status: "issued" };
+    },
   });
   try {
     issued = false;
@@ -539,7 +661,10 @@ test("KYC OTP request requires one saved case and valid saved details", async ()
   const missingDetails = setupOtpContext({ userOverrides: { address: "" } });
   process.env.APP_ENV = process.env.NODE_ENV = "development";
   const missingStore = replaceStoreMethods({
-    issueChallenge: async () => { issued = true; return { status: "issued" }; },
+    issueChallenge: async () => {
+      issued = true;
+      return { status: "issued" };
+    },
   });
   try {
     await assert.rejects(
@@ -583,7 +708,11 @@ test("KYC OTP request enforces cooldown and a new request supersedes the prior O
       basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"),
       (error) => error.code === "INVALID_OR_EXPIRED_OTP",
     );
-    const result = await basicDetailsService.verifyStep1Otp("52", "654321", "203.0.113.10");
+    const result = await basicDetailsService.verifyStep1Otp(
+      "52",
+      "654321",
+      "203.0.113.10",
+    );
     assert.equal(result.steps_completed, 3);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
@@ -606,7 +735,11 @@ test("KYC OTP verification completes Step 1 once and recalculates completed prog
 
   try {
     await basicDetailsService.requestStep1Otp("52", "203.0.113.10");
-    const result = await basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10");
+    const result = await basicDetailsService.verifyStep1Otp(
+      "52",
+      "123456",
+      "203.0.113.10",
+    );
     assert.equal(result.message, "Step 1 verified successfully");
     assert.equal(result.steps_completed, 3);
     assert.equal(scenario.state.stepStatus, "completed");
@@ -614,7 +747,11 @@ test("KYC OTP verification completes Step 1 once and recalculates completed prog
     assert.equal(scenario.state.completedCalls, 1);
     assert.equal(store.state.challenge.status, "consumed");
     assert.equal(store.state.challenge.otpHash, null);
-    assert.deepEqual(scenario.connections.at(-1).calls, ["begin", "commit", "release"]);
+    assert.deepEqual(scenario.connections.at(-1).calls, [
+      "begin",
+      "commit",
+      "release",
+    ]);
 
     await assert.rejects(
       basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"),
@@ -677,19 +814,30 @@ test("KYC OTP verification rejects incorrect and expired codes without completin
 test("KYC cannot validate a login or recovery challenge hash even with matching digits and key", async (t) => {
   t.mock.method(crypto, "randomInt", () => 123456);
   t.mock.method(console, "info", () => {});
-  const previous = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
-  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
+  const previous = {
+    APP_ENV: process.env.APP_ENV,
+    NODE_ENV: process.env.NODE_ENV,
+  };
+  Object.assign(process.env, {
+    APP_ENV: "development",
+    NODE_ENV: "development",
+  });
   const scenario = setupOtpContext();
   const store = createFakeOtpStore();
   try {
     await basicDetailsService.requestStep1Otp("52", "203.0.113.10");
     const original = store.state.challenge.otpHash;
     for (const purpose of ["payteam:login:otp", "payteam:password-reset:otp"]) {
-      store.state.challenge.otpHash = crypto.createHmac("sha256", process.env.KYC_OTP_SECRET)
-        .update(`${purpose}:fixture-token:123456`).digest("hex");
-      await assert.rejects(basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"), {
-        code: "INVALID_OR_EXPIRED_OTP",
-      });
+      store.state.challenge.otpHash = crypto
+        .createHmac("sha256", process.env.KYC_OTP_SECRET)
+        .update(`${purpose}:fixture-token:123456`)
+        .digest("hex");
+      await assert.rejects(
+        basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"),
+        {
+          code: "INVALID_OR_EXPIRED_OTP",
+        },
+      );
     }
     assert.equal(scenario.state.completedCalls, 0);
     store.state.challenge.otpHash = original;
@@ -734,15 +882,22 @@ test("KYC OTP Redis failure returns 503 and does not change KYC progress", async
   process.env.APP_ENV = process.env.NODE_ENV = "development";
   const scenario = setupOtpContext();
   const storeRestore = replaceStoreMethods({
-    issueChallenge: async () => { throw new Error("Redis unavailable"); },
+    issueChallenge: async () => {
+      throw new Error("Redis unavailable");
+    },
   });
   try {
     await assert.rejects(
       basicDetailsService.requestStep1Otp("52", "203.0.113.10"),
-      (error) => error.statusCode === 503 && error.code === "SERVICE_UNAVAILABLE",
+      (error) =>
+        error.statusCode === 503 && error.code === "SERVICE_UNAVAILABLE",
     );
     assert.equal(scenario.state.stepStatus, "in_progress");
-    assert.deepEqual(scenario.connections[0].calls, ["begin", "rollback", "release"]);
+    assert.deepEqual(scenario.connections[0].calls, [
+      "begin",
+      "rollback",
+      "release",
+    ]);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     scenario.restore();
@@ -764,12 +919,17 @@ test("KYC MySQL failure releases the Redis verification claim for safe retry", a
     await basicDetailsService.requestStep1Otp("52", "203.0.113.10");
     await assert.rejects(
       basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"),
-      (error) => error.statusCode === 503 && error.code === "SERVICE_UNAVAILABLE",
+      (error) =>
+        error.statusCode === 503 && error.code === "SERVICE_UNAVAILABLE",
     );
     assert.equal(scenario.state.stepStatus, "in_progress");
     assert.equal(store.state.challenge.status, "active");
     assert.equal(store.state.challenge.attempts, 0);
-    assert.deepEqual(scenario.connections.at(-1).calls, ["begin", "rollback", "release"]);
+    assert.deepEqual(scenario.connections.at(-1).calls, [
+      "begin",
+      "rollback",
+      "release",
+    ]);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     crypto.randomInt = originalRandomInt;
@@ -795,8 +955,14 @@ test("concurrent KYC OTP verification requests complete Step 1 only once", async
       basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"),
       basicDetailsService.verifyStep1Otp("52", "123456", "203.0.113.10"),
     ]);
-    assert.equal(attempts.filter((attempt) => attempt.status === "fulfilled").length, 1);
-    assert.equal(attempts.filter((attempt) => attempt.status === "rejected").length, 1);
+    assert.equal(
+      attempts.filter((attempt) => attempt.status === "fulfilled").length,
+      1,
+    );
+    assert.equal(
+      attempts.filter((attempt) => attempt.status === "rejected").length,
+      1,
+    );
     assert.equal(scenario.state.completedCalls, 1);
     assert.equal(scenario.state.stepStatus, "completed");
   } finally {
@@ -811,15 +977,25 @@ test("concurrent KYC OTP verification requests complete Step 1 only once", async
 test("updating saved Basic Details invalidates the issued Step 1 OTP and rejects it on verify", async (t) => {
   t.mock.method(crypto, "randomInt", () => 123456);
   t.mock.method(console, "info", () => {});
-  const previous = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
-  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
+  const previous = {
+    APP_ENV: process.env.APP_ENV,
+    NODE_ENV: process.env.NODE_ENV,
+  };
+  Object.assign(process.env, {
+    APP_ENV: "development",
+    NODE_ENV: "development",
+  });
   const connection = createConnection();
   let address = validBody.shopAddress;
   const { modelCalls, restore } = mockExistingCase(connection, {
     stepStatus: "in_progress",
     kycCase: { business_type: validBody.businessType },
     model: {
-      findActiveUserForUpdate: async (_, id) => ({ id, status: "active", address }),
+      findActiveUserForUpdate: async (_, id) => ({
+        id,
+        status: "active",
+        address,
+      }),
       updateUserAddress: async (_, id, nextAddress) => {
         assert.equal(id, "52");
         address = nextAddress;
@@ -829,25 +1005,42 @@ test("updating saved Basic Details invalidates the issued Step 1 OTP and rejects
     },
   });
   const store = createFakeOtpStore();
-  t.mock.method(authModel, "isUserActive", async (id, version) => id === "52" && version === 0);
+  t.mock.method(
+    authModel,
+    "isUserActive",
+    async (id, version) => id === "52" && version === 0,
+  );
   const bearer = jwt.sign({ ver: 0 }, getAuthConfig().secret, {
-    subject: "52", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "5m",
+    subject: "52",
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+    expiresIn: "5m",
   });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
   const route = `http://127.0.0.1:${server.address().port}/api/kyc/basic-details`;
-  const request = (suffix, body, method = "POST") => fetch(route + suffix, {
-    method,
-    headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const request = (suffix, body, method = "POST") =>
+    fetch(route + suffix, {
+      method,
+      headers: {
+        authorization: `Bearer ${bearer}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
   try {
     const issued = await request("/request-otp", {});
     assert.equal(issued.status, 200);
-    assert.deepEqual((await issued.json()).data, { deliveryMode: "development_console" });
+    assert.deepEqual((await issued.json()).data, {
+      deliveryMode: "development_console",
+    });
     assert.equal(store.state.challenge.status, "active");
-    const saved = await request("", { ...validBody, shopAddress: "14 Market Road" }, "PUT");
+    const saved = await request(
+      "",
+      { ...validBody, shopAddress: "14 Market Road" },
+      "PUT",
+    );
     assert.equal(saved.status, 200);
     assert.equal(address, "14 Market Road");
     assert.equal(store.state.challenge, null);
@@ -893,7 +1086,11 @@ test("Redis scripts perform challenge lifecycle operations atomically through EV
       userRateHash: "d".repeat(64),
       ipRateHash: "e".repeat(64),
     });
-    await kycOtpStore.confirmDelivery({ caseId: 13, stepNumber: 1, challengeId: "internal-id" });
+    await kycOtpStore.confirmDelivery({
+      caseId: 13,
+      stepNumber: 1,
+      challengeId: "internal-id",
+    });
 
     assert.equal(calls.length, 3);
     assert.equal(calls[0].options.arguments[9], "60");
@@ -901,7 +1098,10 @@ test("Redis scripts perform challenge lifecycle operations atomically through EV
     assert.match(calls[0].script, /redis\.call\('DEL', KEYS\[1\]\)/);
     assert.match(calls[0].script, /redis\.call\('EXPIRE', KEYS\[1\]/);
     assert.match(calls[0].script, /'state', 'pending_delivery'/);
-    assert.match(calls[1].script, /redis\.call\('HINCRBY', KEYS\[1\], 'attempts', 1\)/);
+    assert.match(
+      calls[1].script,
+      /redis\.call\('HINCRBY', KEYS\[1\], 'attempts', 1\)/,
+    );
     assert.match(calls[1].script, /'state', 'verifying'/);
     assert.match(calls[2].script, /'state'\) ~= 'pending_delivery'/);
     assert.deepEqual(calls[2].options.arguments, ["internal-id"]);
@@ -918,9 +1118,8 @@ test("KYC OTP fails closed when Redis is not configured instead of using in-memo
   delete process.env.REDIS_HOST;
   process.env.APP_ENV = process.env.NODE_ENV = "test";
   try {
-    await assert.rejects(
-      redisConnection.getRedisClient(),
-      (error) => /REDIS_HOST is required/.test(error.message),
+    await assert.rejects(redisConnection.getRedisClient(), (error) =>
+      /REDIS_HOST is required/.test(error.message),
     );
   } finally {
     if (previousRedisHost === undefined) delete process.env.REDIS_HOST;
@@ -949,8 +1148,18 @@ test("KYC service-unavailable errors retain HTTP 503 without exposing internal d
   console.error = (...args) => logs.push(args);
   try {
     errorHandler(
-      new ApiError(503, "KYC service is temporarily unavailable", ["private"], "SERVICE_UNAVAILABLE"),
-      { method: "PUT", baseUrl: "/api/kyc", route: { path: "/basic-details" }, path: "/basic-details?search=private" },
+      new ApiError(
+        503,
+        "KYC service is temporarily unavailable",
+        ["private"],
+        "SERVICE_UNAVAILABLE",
+      ),
+      {
+        method: "PUT",
+        baseUrl: "/api/kyc",
+        route: { path: "/basic-details" },
+        path: "/basic-details?search=private",
+      },
       response,
       () => {},
     );
@@ -962,7 +1171,10 @@ test("KYC service-unavailable errors retain HTTP 503 without exposing internal d
     });
     assert.equal(JSON.stringify(response.body).includes("private"), false);
     assert.equal(JSON.stringify(logs).includes("private"), false);
-    assert.equal(JSON.stringify(logs).includes('"errorCode":"SERVICE_UNAVAILABLE"'), true);
+    assert.equal(
+      JSON.stringify(logs).includes('"errorCode":"SERVICE_UNAVAILABLE"'),
+      true,
+    );
     assert.equal(JSON.stringify(logs).includes("search=private"), false);
   } finally {
     console.error = originalError;
@@ -977,15 +1189,32 @@ test("production error logs omit diagnostic error codes", () => {
   const logs = [];
   const response = {
     headersSent: false,
-    status() { return this; },
-    json(body) { this.body = body; return this; },
+    status() {
+      return this;
+    },
+    json(body) {
+      this.body = body;
+      return this;
+    },
   };
   process.env.APP_ENV = process.env.NODE_ENV = "production";
   console.error = (...args) => logs.push(args);
   try {
-    const error = new ApiError(503, "Service unavailable", [], "SERVICE_UNAVAILABLE");
-    error.cause = Object.assign(new Error("secret detail"), { code: "ER_SECRET_DETAIL" });
-    errorHandler(error, { method: "PUT", path: "/api/kyc/basic-details" }, response, () => {});
+    const error = new ApiError(
+      503,
+      "Service unavailable",
+      [],
+      "SERVICE_UNAVAILABLE",
+    );
+    error.cause = Object.assign(new Error("secret detail"), {
+      code: "ER_SECRET_DETAIL",
+    });
+    errorHandler(
+      error,
+      { method: "PUT", path: "/api/kyc/basic-details" },
+      response,
+      () => {},
+    );
     assert.equal(JSON.stringify(logs).includes("errorCode"), false);
     assert.equal(JSON.stringify(logs).includes("ER_SECRET_DETAIL"), false);
     assert.equal(JSON.stringify(logs).includes("secret detail"), false);
@@ -1010,7 +1239,10 @@ test("KYC progress model completes Step 1 and recalculates only the approved com
   };
 
   assert.equal(await basicDetailsModel.completeStep1(connection, 13), true);
-  assert.equal(await basicDetailsModel.updateCompletedStepsCount(connection, 13), 3);
+  assert.equal(
+    await basicDetailsModel.updateCompletedStepsCount(connection, 13),
+    3,
+  );
   assert.match(calls[0].sql, /SET status = 'completed'/);
   assert.match(calls[0].sql, /completed_at = CURRENT_TIMESTAMP/);
   assert.match(calls[0].sql, /step_number = 1/);
@@ -1032,11 +1264,26 @@ test("basic-details service reuses the registered user's case and leaves Step 1 
   try {
     const result = await basicDetailsService.saveBasicDetails("52", validBody);
 
-    assert.equal(modelCalls.some(([name]) => name === "findCases"), true);
-    assert.equal(modelCalls.some(([name]) => name === "insertCase"), false);
-    assert.equal(modelCalls.some(([name]) => name === "resetStep1"), true);
-    assert.equal(modelCalls.some(([name]) => name === "updateCase"), true);
-    assert.equal(modelCalls.some(([name]) => name === "updateUser"), true);
+    assert.equal(
+      modelCalls.some(([name]) => name === "findCases"),
+      true,
+    );
+    assert.equal(
+      modelCalls.some(([name]) => name === "insertCase"),
+      false,
+    );
+    assert.equal(
+      modelCalls.some(([name]) => name === "resetStep1"),
+      true,
+    );
+    assert.equal(
+      modelCalls.some(([name]) => name === "updateCase"),
+      true,
+    );
+    assert.equal(
+      modelCalls.some(([name]) => name === "updateUser"),
+      true,
+    );
     assert.equal(getStep1Status(), "in_progress");
     assert.deepEqual(
       modelCalls.find(([name]) => name === "updateCase"),
@@ -1068,7 +1315,8 @@ test("basic-details service refuses to create a missing or ambiguous KYC case", 
   try {
     await assert.rejects(
       basicDetailsService.saveBasicDetails("52", validBody),
-      (error) => error.code === "KYC_CASE_NOT_FOUND" && error.statusCode === 404,
+      (error) =>
+        error.code === "KYC_CASE_NOT_FOUND" && error.statusCode === 404,
     );
     assert.deepEqual(connection.calls, ["begin", "rollback", "release"]);
 
@@ -1078,7 +1326,8 @@ test("basic-details service refuses to create a missing or ambiguous KYC case", 
     ];
     await assert.rejects(
       basicDetailsService.saveBasicDetails("52", validBody),
-      (error) => error.code === "KYC_CASE_AMBIGUOUS" && error.statusCode === 409,
+      (error) =>
+        error.code === "KYC_CASE_AMBIGUOUS" && error.statusCode === 409,
     );
   } finally {
     restore();
@@ -1094,7 +1343,8 @@ test("basic-details service rejects non-pending cases and rolls back database er
   try {
     await assert.rejects(
       basicDetailsService.saveBasicDetails("52", validBody),
-      (error) => error.code === "KYC_CASE_NOT_EDITABLE" && error.statusCode === 400,
+      (error) =>
+        error.code === "KYC_CASE_NOT_EDITABLE" && error.statusCode === 400,
     );
     assert.deepEqual(connection.calls, ["begin", "rollback", "release"]);
   } finally {
@@ -1111,7 +1361,8 @@ test("basic-details service rejects non-pending cases and rolls back database er
   try {
     await assert.rejects(
       basicDetailsService.saveBasicDetails("52", validBody),
-      (error) => error.code === "SERVICE_UNAVAILABLE" && error.statusCode === 503,
+      (error) =>
+        error.code === "SERVICE_UNAVAILABLE" && error.statusCode === 503,
     );
     assert.deepEqual(failingConnection.calls, ["begin", "rollback", "release"]);
   } finally {
@@ -1143,11 +1394,16 @@ test("basic-details controller derives the target user only from authenticated r
     await basicDetailsController.saveBasicDetails(
       { user: { id: "52" }, validatedBody: { ...validBody, userId: 99 } },
       res,
-      (error) => { throw error; },
+      (error) => {
+        throw error;
+      },
     );
     await new Promise((resolve) => setImmediate(resolve));
 
-    assert.deepEqual(captured, { userId: "52", body: { ...validBody, userId: 99 } });
+    assert.deepEqual(captured, {
+      userId: "52",
+      body: { ...validBody, userId: 99 },
+    });
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.success, true);
   } finally {
@@ -1163,11 +1419,14 @@ test("mounted KYC Basic Details route rejects unauthenticated requests", async (
       server.once("error", reject);
     });
     const address = server.address();
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/kyc/basic-details`, {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(validBody),
-    });
+    const response = await fetch(
+      `http://127.0.0.1:${address.port}/api/kyc/basic-details`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(validBody),
+      },
+    );
     const body = await response.json();
 
     assert.equal(response.status, 401);

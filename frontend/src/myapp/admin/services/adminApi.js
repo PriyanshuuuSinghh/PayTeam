@@ -41,8 +41,8 @@ export async function fetchAccountSummary(signal) {
   const { data } = await api.get("/admin/account-summary", { signal });
   const summary = data?.data;
   if (
-    !["approved", "rejected", "awaitingReview", "total", "active"].every((key) =>
-      Number.isInteger(summary?.[key]),
+    !["approved", "rejected", "awaitingReview", "total", "active"].every(
+      (key) => Number.isInteger(summary?.[key]),
     )
   ) {
     throw new Error("Invalid account summary");
@@ -66,7 +66,10 @@ export async function fetchPlatformHealth(signal) {
 }
 
 export async function fetchBusinessPerformance(params, signal) {
-  const { data } = await api.get("/admin/business-performance", { params, signal });
+  const { data } = await api.get("/admin/business-performance", {
+    params,
+    signal,
+  });
   const metrics = data?.data;
   if (!Number.isInteger(metrics?.signups?.current) || !metrics.walletBalance) {
     throw new Error("Invalid business performance response");
@@ -75,7 +78,10 @@ export async function fetchBusinessPerformance(params, signal) {
 }
 
 export async function fetchBusinessInsights(params, signal) {
-  const { data } = await api.get("/admin/business-insights", { params, signal });
+  const { data } = await api.get("/admin/business-insights", {
+    params,
+    signal,
+  });
   const insights = data?.data;
   if (
     !Number.isInteger(insights?.kycFunnel?.totalCases) ||
@@ -104,7 +110,10 @@ function isDailyBucket(bucket) {
 }
 
 export async function fetchAnalyticsSummary(signal, params) {
-  const { data } = await api.get("/admin/analytics-summary", { signal, params });
+  const { data } = await api.get("/admin/analytics-summary", {
+    signal,
+    params,
+  });
   const payload = data?.data;
   if (
     !payload ||
@@ -122,7 +131,8 @@ export async function fetchAnalyticsSummary(signal, params) {
     payload.daily.length === 0 ||
     !payload.daily.every(isDailyBucket) ||
     (params?.period && !Number.isFinite(Date.parse(payload.asOf))) ||
-    (params?.period === "today" && (!Array.isArray(payload.hourly) || !payload.hourly.length))
+    (params?.period === "today" &&
+      (!Array.isArray(payload.hourly) || !payload.hourly.length))
   ) {
     throw new Error("Invalid analytics summary response");
   }
@@ -130,7 +140,10 @@ export async function fetchAnalyticsSummary(signal, params) {
 }
 
 export async function fetchAnalyticsUnresolved(signal, params) {
-  const { data } = await api.get("/admin/analytics-summary/unresolved", { signal, params });
+  const { data } = await api.get("/admin/analytics-summary/unresolved", {
+    signal,
+    params,
+  });
   return data.data;
 }
 
@@ -149,34 +162,16 @@ export const setBackendUserStatus = async (id, status) => {
   return response.data;
 };
 
-export const resetBackendUserPassword = async (id, { newPassword, confirmPassword }) => {
-  const response = await api.post(`/users/${id}/reset-password`, { newPassword, confirmPassword });
+export const resetBackendUserPassword = async (
+  id,
+  { newPassword, confirmPassword },
+) => {
+  const response = await api.post(`/users/${id}/reset-password`, {
+    newPassword,
+    confirmPassword,
+  });
   return response.data;
 };
-
-export async function fetchSchemeAssignmentOptions(offset, signal) {
-  const { data } = await api.get("/admin/schemes/assignment-options", {
-    params: { offset },
-    signal,
-  });
-  return data.data;
-}
-
-export async function fetchCustomerSchemeResolution(id, signal) {
-  const { data } = await api.get(`/admin/schemes/customers/${id}/resolution`, { signal });
-  return data.data;
-}
-
-export async function assignCustomerSchemes(customerIds, schemeId) {
-  if (customerIds.length === 1) {
-    const { data } = await api.put(`/admin/schemes/customers/${customerIds[0]}/assignment`, {
-      schemeId,
-    });
-    return data.data.changed ? 1 : 0;
-  }
-  const { data } = await api.put("/admin/schemes/customers/assignments", { customerIds, schemeId });
-  return data.data.changedCount;
-}
 
 export default {
   getAdminProfile,

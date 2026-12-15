@@ -12,7 +12,9 @@ test("application startup rejects development signature bypass in production", a
     "DB_HOST",
     "DB_NAME",
   ];
-  const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  const previous = Object.fromEntries(
+    names.map((name) => [name, process.env[name]]),
+  );
   const previousExitCode = process.exitCode;
   Object.assign(process.env, {
     APP_ENV: "production",
@@ -38,7 +40,10 @@ test("application startup rejects development signature bypass in production", a
 
 test("startup rejects conflicting production and development settings", async (t) => {
   t.mock.method(console, "error", () => {});
-  const previous = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
+  const previous = {
+    APP_ENV: process.env.APP_ENV,
+    NODE_ENV: process.env.NODE_ENV,
+  };
   const exitCode = process.exitCode;
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
@@ -47,8 +52,14 @@ test("startup rejects conflicting production and development settings", async (t
     }
     process.exitCode = exitCode;
   });
-  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "production" });
+  Object.assign(process.env, {
+    APP_ENV: "development",
+    NODE_ENV: "production",
+  });
   assert.equal(await start(), null);
   assert.equal(process.exitCode, 1);
-  assert.match(console.error.mock.calls[0].arguments[1], /APP_ENV and NODE_ENV must match/);
+  assert.match(
+    console.error.mock.calls[0].arguments[1],
+    /APP_ENV and NODE_ENV must match/,
+  );
 });

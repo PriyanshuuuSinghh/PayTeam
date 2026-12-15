@@ -81,34 +81,66 @@ async function register({ name, email, mobile, password }) {
   const config = getAuthConfig();
   const passwordHash = await bcrypt.hash(password, config.bcryptSaltRounds);
   try {
-    return await authModel.registerCustomer({ name, email, mobile, passwordHash });
+    return await authModel.registerCustomer({
+      name,
+      email,
+      mobile,
+      passwordHash,
+    });
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(503, "Registration is temporarily unavailable", "SERVICE_UNAVAILABLE");
+    throw new ApiError(
+      503,
+      "Registration is temporarily unavailable",
+      "SERVICE_UNAVAILABLE",
+    );
   }
 }
 
 function getLoginOtpSender() {
-  const hasSmsSettings = ["MOBIROUTE_USERNAME", "MOBIROUTE_PASSWORD", "MOBIROUTE_API_KEY", "MOBIROUTE_OTP_TEMPLATE"]
-    .some(name => process.env[name]?.trim());
+  const hasSmsSettings = [
+    "MOBIROUTE_USERNAME",
+    "MOBIROUTE_PASSWORD",
+    "MOBIROUTE_API_KEY",
+    "MOBIROUTE_OTP_TEMPLATE",
+  ].some((name) => process.env[name]?.trim());
   if (!hasSmsSettings && isDevelopmentEnvironment()) {
     return {
       deliveryMode: "development_console",
-      send: async ({ otp }) => console.info(`[PayTeam DEVELOPMENT LOGIN OTP] ${otp}`),
+      send: async ({ otp }) =>
+        console.info(`[PayTeam DEVELOPMENT LOGIN OTP] ${otp}`),
     };
   }
   return { deliveryMode: "sms", send: createMobirouteLoginSender() };
 }
 
 function invalidLoginOtp() {
-  return new ApiError(401, "Invalid or expired login OTP. Sign in again if necessary.", "INVALID_LOGIN_OTP");
+  return new ApiError(
+    401,
+    "Invalid or expired login OTP. Sign in again if necessary.",
+    "INVALID_LOGIN_OTP",
+  );
 }
 
-async function deliverLoginChallenge(store, { send, deliveryMode }, user, challenge) {
-  await withAuthDependency(() => send({ mobile: user.mobile, otp: challenge.otp }));
-  const confirmed = await withAuthDependency(() => store.confirmDelivery(challenge));
+async function deliverLoginChallenge(
+  store,
+  { send, deliveryMode },
+  user,
+  challenge,
+) {
+  await withAuthDependency(() =>
+    send({ mobile: user.mobile, otp: challenge.otp }),
+  );
+  const confirmed = await withAuthDependency(() =>
+    store.confirmDelivery(challenge),
+  );
   if (!confirmed) throw invalidLoginOtp();
-  return { otpRequired: true, loginToken: challenge.loginToken, expiresIn: challenge.expiresIn, deliveryMode };
+  return {
+    otpRequired: true,
+    loginToken: challenge.loginToken,
+    expiresIn: challenge.expiresIn,
+    deliveryMode,
+  };
 }
 
 async function login({ identifier, type, password }) {
@@ -130,13 +162,19 @@ async function login({ identifier, type, password }) {
     passwordMatches = false;
   }
 
-  if (!user || user.status !== "active" || !user.password_hash || !passwordMatches) {
+  if (
+    !user ||
+    user.status !== "active" ||
+    !user.password_hash ||
+    !passwordMatches
+  ) {
     throw authFailure();
   }
 
   const roleId = Number(user.role_id);
   // Preserve legacy admin email/mobile login; customers must use email.
-  if (![1, 2].includes(roleId) || (roleId === 2 && type !== "email")) throw authFailure();
+  if (![1, 2].includes(roleId) || (roleId === 2 && type !== "email"))
+    throw authFailure();
   const sender = await withAuthDependency(getLoginOtpSender);
   const store = authModel.getLoginOtpStore();
   const challenge = await withAuthDependency(() => store.issue(user));
@@ -145,31 +183,65 @@ async function login({ identifier, type, password }) {
 
 async function verifyLoginOtp({ loginToken, otp }, { browser = false } = {}) {
   const store = authModel.getLoginOtpStore();
-  const verified = await withAuthDependency(() => store.verify(loginToken, otp));
+  const verified = await withAuthDependency(() =>
+    store.verify(loginToken, otp),
+  );
   if (!verified) throw invalidLoginOtp();
-  const account = await withAuthDependency(() => authModel.findLoginAccountById(verified.userId));
-  if (!account || ![1, 2].includes(Number(account.role_id)) || account.status !== "active" || !store.matchesAccount(account, verified)) throw invalidLoginOtp();
+  const account = await withAuthDependency(() =>
+    authModel.findLoginAccountById(verified.userId),
+  );
+  if (
+    !account ||
+    ![1, 2].includes(Number(account.role_id)) ||
+    account.status !== "active" ||
+    !store.matchesAccount(account, verified)
+  )
+    throw invalidLoginOtp();
   // Keep issuance tied to the same credential read that matched the OTP binding.
   // A password write between the reads must not upgrade an old challenge.
   const version = account.token_version;
-  if (!Number.isInteger(version) || version < 0 || version > 0xffffffff) throw invalidLoginOtp();
+  if (!Number.isInteger(version) || version < 0 || version > 0xffffffff)
+    throw invalidLoginOtp();
   const user = await withAuthDependency(() =>
-    authModel.findActiveUserById(verified.userId, version, { includeProfile: !browser }),
+    authModel.findActiveUserById(verified.userId, version, {
+      includeProfile: !browser,
+    }),
   );
-  if (!user || Number(user.role_id) !== Number(account.role_id) || user.status !== "active") throw invalidLoginOtp();
-  return browser ? { subject: String(user.id), version } : issueAccessToken(user, version);
+  if (
+    !user ||
+    Number(user.role_id) !== Number(account.role_id) ||
+    user.status !== "active"
+  )
+    throw invalidLoginOtp();
+  return browser
+    ? { subject: String(user.id), version }
+    : issueAccessToken(user, version);
 }
 
 async function resendLoginOtp({ loginToken }) {
   const store = authModel.getLoginOtpStore();
   const parsed = store.parseToken(loginToken);
   if (!parsed) throw invalidLoginOtp();
-  const user = await withAuthDependency(() => authModel.findLoginAccountById(parsed.userId));
-  if (!user || ![1, 2].includes(Number(user.role_id)) || user.status !== "active") throw invalidLoginOtp();
+  const user = await withAuthDependency(() =>
+    authModel.findLoginAccountById(parsed.userId),
+  );
+  if (
+    !user ||
+    ![1, 2].includes(Number(user.role_id)) ||
+    user.status !== "active"
+  )
+    throw invalidLoginOtp();
   const sender = await withAuthDependency(getLoginOtpSender);
-  const challenge = await withAuthDependency(() => store.resend(loginToken, user));
+  const challenge = await withAuthDependency(() =>
+    store.resend(loginToken, user),
+  );
   if (!challenge) throw invalidLoginOtp();
-  if (challenge.rateLimited) throw new ApiError(429, "Please wait before resending, or sign in again", "RATE_LIMITED");
+  if (challenge.rateLimited)
+    throw new ApiError(
+      429,
+      "Please wait before resending, or sign in again",
+      "RATE_LIMITED",
+    );
   return deliverLoginChallenge(store, sender, user, challenge);
 }
 
@@ -192,7 +264,9 @@ function issueAccessToken(user, version) {
 }
 
 async function getCurrentUser(userId, version) {
-  const user = await withAuthDependency(() => authModel.findActiveUserById(userId, version));
+  const user = await withAuthDependency(() =>
+    authModel.findActiveUserById(userId, version),
+  );
 
   if (!user) {
     throw new ApiError(401, "Invalid or expired access token", "UNAUTHORIZED");
@@ -206,7 +280,10 @@ async function forgotPassword({ identifier, type = "email" }) {
   const localDevelopment = recoveryDelivery.usesDevelopmentConsole(channel);
   const genericResponse = (token) => ({
     message: RECOVERY_MESSAGE,
-    ...(localDevelopment && { developmentResetToken: token ?? crypto.randomBytes(32).toString("base64url") }),
+    ...(localDevelopment && {
+      developmentResetToken:
+        token ?? crypto.randomBytes(32).toString("base64url"),
+    }),
   });
 
   // In development, recoveryDelivery logs the OTP locally.
@@ -342,24 +419,48 @@ async function changePassword(userId, { currentPassword, newPassword }) {
     newPassword.length < config.passwordMinLength ||
     Buffer.byteLength(newPassword, "utf8") > 72
   ) {
-    throw new ApiError(400, "New password does not meet the password policy", "VALIDATION_ERROR");
+    throw new ApiError(
+      400,
+      "New password does not meet the password policy",
+      "VALIDATION_ERROR",
+    );
   }
 
   let connection;
   try {
     connection = await authModel.getConnection();
     await connection.beginTransaction();
-    const account = await authModel.findPasswordHashForUpdate(connection, userId);
-    if (!account) throw new ApiError(401, "Invalid or inactive user", "UNAUTHORIZED");
+    const account = await authModel.findPasswordHashForUpdate(
+      connection,
+      userId,
+    );
+    if (!account)
+      throw new ApiError(401, "Invalid or inactive user", "UNAUTHORIZED");
     if (Number(account.role_id) === 1) {
-      throw new ApiError(403, "Use the Admin Profile password verification flow.", "ADMIN_OTP_REQUIRED");
+      throw new ApiError(
+        403,
+        "Use the Admin Profile password verification flow.",
+        "ADMIN_OTP_REQUIRED",
+      );
     }
-    const matches = await bcrypt.compare(currentPassword, account.password_hash);
+    const matches = await bcrypt.compare(
+      currentPassword,
+      account.password_hash,
+    );
     if (!matches) {
-      throw new ApiError(400, "Current password is incorrect", "CURRENT_PASSWORD_INVALID");
+      throw new ApiError(
+        400,
+        "Current password is incorrect",
+        "CURRENT_PASSWORD_INVALID",
+      );
     }
-    const passwordHash = await bcrypt.hash(newPassword, config.bcryptSaltRounds);
-    if (!(await authModel.updatePasswordHash(connection, userId, passwordHash))) {
+    const passwordHash = await bcrypt.hash(
+      newPassword,
+      config.bcryptSaltRounds,
+    );
+    if (
+      !(await authModel.updatePasswordHash(connection, userId, passwordHash))
+    ) {
       throw new Error("Password update failed");
     }
     await connection.commit();
@@ -367,7 +468,11 @@ async function changePassword(userId, { currentPassword, newPassword }) {
   } catch (error) {
     if (connection) await connection.rollback().catch(() => {});
     if (error instanceof ApiError) throw error;
-    throw new ApiError(503, "Authentication is temporarily unavailable", "SERVICE_UNAVAILABLE");
+    throw new ApiError(
+      503,
+      "Authentication is temporarily unavailable",
+      "SERVICE_UNAVAILABLE",
+    );
   } finally {
     connection?.release();
   }
@@ -384,6 +489,15 @@ const authService = {
   changePassword,
 };
 
-export { register, login, verifyLoginOtp, resendLoginOtp, getCurrentUser, forgotPassword, resetPassword, changePassword };
+export {
+  register,
+  login,
+  verifyLoginOtp,
+  resendLoginOtp,
+  getCurrentUser,
+  forgotPassword,
+  resetPassword,
+  changePassword,
+};
 
 export default authService;

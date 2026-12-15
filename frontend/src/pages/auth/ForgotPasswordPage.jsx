@@ -20,7 +20,11 @@ import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
 import { forgotPassword, resetPassword } from "../../myapp/auth/authApi.js";
 
-const SLIDES = ["/slide-utility-pay.jpg", "/slide-merchant-analytics.jpg", "/slide-bulk-batch.jpg"];
+const SLIDES = [
+  "/slide-utility-pay.jpg",
+  "/slide-merchant-analytics.jpg",
+  "/slide-bulk-batch.jpg",
+];
 
 export const ForgotPasswordPage = () => {
   const [searchParams] = useSearchParams();
@@ -72,7 +76,9 @@ export const ForgotPasswordPage = () => {
     const cleanId = identifier.trim();
 
     if (!cleanId) {
-      toast.error("Please enter your registered email address or mobile number.");
+      toast.error(
+        "Please enter your registered email address or mobile number.",
+      );
       return;
     }
 
@@ -139,7 +145,8 @@ export const ForgotPasswordPage = () => {
       const err = {
         type: "VALIDATION_ERROR",
         title: "Missing Security Token",
-        message: "Open the reset link from your recovery message, or request a new link.",
+        message:
+          "Open the reset link from your recovery message, or request a new link.",
       };
       setApiError(err);
       toast.error(err.message);
@@ -242,7 +249,10 @@ export const ForgotPasswordPage = () => {
 
                 <form onSubmit={handleRequestOtp} className="space-y-4">
                   {/* API Error Notification */}
-                  <ErrorAlert error={apiError} onDismiss={() => setApiError(null)} />
+                  <ErrorAlert
+                    error={apiError}
+                    onDismiss={() => setApiError(null)}
+                  />
                   {requestMessage && (
                     <p role="status" className="text-sm text-muted-foreground">
                       {requestMessage}
@@ -321,14 +331,18 @@ export const ForgotPasswordPage = () => {
                     SET NEW PASSWORD
                   </h1>
                   <p className="text-muted-foreground text-[13px] mt-1.5 leading-relaxed font-normal">
-                    Enter the six-digit code from your recovery message. For local development, use
-                    the code shown in the backend terminal.
+                    Enter the six-digit code from your recovery message. For
+                    local development, use the code shown in the backend
+                    terminal.
                   </p>
                 </div>
 
                 <form onSubmit={handleResetPassword} className="space-y-4">
                   {/* API Error Notification */}
-                  <ErrorAlert error={apiError} onDismiss={() => setApiError(null)} />
+                  <ErrorAlert
+                    error={apiError}
+                    onDismiss={() => setApiError(null)}
+                  />
 
                   {/* OTP Field */}
                   <div>
@@ -354,7 +368,10 @@ export const ForgotPasswordPage = () => {
                         disabled={resendCooldown > 0 || isLoading}
                         className="text-xs font-medium text-blue-600 hover:text-blue-700 disabled:text-muted-foreground disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
                       >
-                        <RefreshCw size={12} className={isLoading ? "animate-spin" : ""} />
+                        <RefreshCw
+                          size={12}
+                          className={isLoading ? "animate-spin" : ""}
+                        />
                         {resendCooldown > 0
                           ? `Resend in ${resendCooldown}s`
                           : identifier
@@ -367,7 +384,9 @@ export const ForgotPasswordPage = () => {
                       type="text"
                       maxLength={6}
                       value={otp}
-                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                      onChange={(e) =>
+                        setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
                       placeholder="• • • • • •"
                       className="w-full bg-[#f0f0f2] hover:bg-[#eaebee] focus:bg-white text-[#18181b] tracking-widest text-center placeholder-[#a1a1aa] text-lg font-bold rounded-xl px-4 py-2.5 outline-none transition-all duration-200 border border-border focus:border-ring focus:ring-2 focus:ring-ring/30"
                       disabled={isLoading}
@@ -452,7 +471,11 @@ export const ForgotPasswordPage = () => {
                         className="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 transition-colors cursor-pointer"
                         tabIndex={-1}
                       >
-                        {showConfirmPw ? <EyeOff size={16} /> : <Eye size={16} />}
+                        {showConfirmPw ? (
+                          <EyeOff size={16} />
+                        ) : (
+                          <Eye size={16} />
+                        )}
                       </button>
                     </div>
                   </div>
@@ -495,8 +518,8 @@ export const ForgotPasswordPage = () => {
                   PASSWORD CHANGED
                 </h1>
                 <p className="text-muted-foreground text-[13.5px] mt-2 mb-8 leading-relaxed">
-                  Your password has been successfully reset. You can now use your new credentials to
-                  sign in to your PayTeam account.
+                  Your password has been successfully reset. You can now use
+                  your new credentials to sign in to your PayTeam account.
                 </p>
 
                 <button
@@ -541,8 +564,8 @@ export const ForgotPasswordPage = () => {
               Secure Next-Gen Merchant Banking
             </h2>
             <p className="text-white/80 text-xs mt-2 max-w-md font-light leading-relaxed">
-              Instant settlements, enterprise KYC verification, and seamless payout rails engineered
-              for scale and ironclad compliance.
+              Instant settlements, enterprise KYC verification, and seamless
+              payout rails engineered for scale and ironclad compliance.
             </p>
 
             {/* Slide dots */}
@@ -566,7 +589,11 @@ export const ForgotPasswordPage = () => {
           {/* Navigation Arrows */}
           <button
             type="button"
-            onClick={() => setCurrentSlide((prev) => (prev - 1 + SLIDES.length) % SLIDES.length)}
+            onClick={() =>
+              setCurrentSlide(
+                (prev) => (prev - 1 + SLIDES.length) % SLIDES.length,
+              )
+            }
             className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 backdrop-blur-sm text-white/90 flex items-center justify-center transition-all cursor-pointer border border-white/10"
             aria-label="Previous slide"
           >
@@ -574,7 +601,9 @@ export const ForgotPasswordPage = () => {
           </button>
           <button
             type="button"
-            onClick={() => setCurrentSlide((prev) => (prev + 1) % SLIDES.length)}
+            onClick={() =>
+              setCurrentSlide((prev) => (prev + 1) % SLIDES.length)
+            }
             className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/40 hover:bg-black/70 backdrop-blur-sm text-white/90 flex items-center justify-center transition-all cursor-pointer border border-white/10"
             aria-label="Next slide"
           >

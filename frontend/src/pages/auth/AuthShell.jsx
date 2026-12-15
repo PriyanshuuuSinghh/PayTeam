@@ -59,7 +59,10 @@ export function AuthShell({ mode, verification = false, children }) {
                 <br />
                 pay, recharge and manage
               </h2>
-              <p>Your account, everyday payments and transaction insights — all in one place.</p>
+              <p>
+                Your account, everyday payments and transaction insights — all
+                in one place.
+              </p>
             </div>
             <WalletArtwork />
           </div>
@@ -70,7 +73,9 @@ export function AuthShell({ mode, verification = false, children }) {
               </span>
               <div>
                 <h3>Secure sign-in</h3>
-                <p>Password and verification code protect access to your account.</p>
+                <p>
+                  Password and verification code protect access to your account.
+                </p>
               </div>
             </article>
             <article className="pt-benefit">
@@ -79,7 +84,10 @@ export function AuthShell({ mode, verification = false, children }) {
               </span>
               <div>
                 <h3>Recharge &amp; BBPS</h3>
-                <p>Mobile, DTH and bill payments, subject to service availability.</p>
+                <p>
+                  Mobile, DTH and bill payments, subject to service
+                  availability.
+                </p>
               </div>
             </article>
             <article className="pt-benefit pt-benefit-wide">
@@ -96,7 +104,9 @@ export function AuthShell({ mode, verification = false, children }) {
             <span>Payment services require KYC approval and eligibility.</span>
           </div>
         </section>
-        <section className={`pt-form-side ${mode === "register" ? "pt-register" : ""}`}>
+        <section
+          className={`pt-form-side ${mode === "register" ? "pt-register" : ""}`}
+        >
           <Brand mobile />
           <div className="pt-form-content">{children}</div>
           <footer className="pt-footer">
@@ -120,7 +130,15 @@ export function AuthHeading({ title, description }) {
   );
 }
 
-export function AuthField({ id, label, icon: Icon, error, registration, type = "text", ...props }) {
+export function AuthField({
+  id,
+  label,
+  icon: Icon,
+  error,
+  registration,
+  type = "text",
+  ...props
+}) {
   const [visible, setVisible] = useState(false);
   const password = type === "password";
   return (

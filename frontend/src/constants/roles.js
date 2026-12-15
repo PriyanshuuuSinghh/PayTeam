@@ -31,9 +31,13 @@ export function isNormalUserRole(roleOrUser) {
     const name = String(roleOrUser.role_name || roleOrUser.name || "")
       .trim()
       .toUpperCase();
-    return roleId === 2 || slug === "US" || name === "USER" || name === "CUSTOMER";
+    return (
+      roleId === 2 || slug === "US" || name === "USER" || name === "CUSTOMER"
+    );
   }
-  return ["2", "US", "USER", "CUSTOMER"].includes(String(roleOrUser).trim().toUpperCase());
+  return ["2", "US", "USER", "CUSTOMER"].includes(
+    String(roleOrUser).trim().toUpperCase(),
+  );
 }
 
 export function getRoleMeta(roleOrUser) {
@@ -46,7 +50,11 @@ export function getRoleMeta(roleOrUser) {
   const slug =
     typeof roleOrUser === "object"
       ? String(
-          roleOrUser.role_slug || roleOrUser.slug || roleOrUser.role_name || roleOrUser.name || "",
+          roleOrUser.role_slug ||
+            roleOrUser.slug ||
+            roleOrUser.role_name ||
+            roleOrUser.name ||
+            "",
         )
           .trim()
           .toUpperCase()
@@ -56,4 +64,10 @@ export function getRoleMeta(roleOrUser) {
   return null;
 }
 
-export default { ROLES, NORMAL_USER_ROLES, isAdminRole, isNormalUserRole, getRoleMeta };
+export default {
+  ROLES,
+  NORMAL_USER_ROLES,
+  isAdminRole,
+  isNormalUserRole,
+  getRoleMeta,
+};
