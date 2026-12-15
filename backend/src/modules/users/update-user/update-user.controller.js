@@ -1,3 +1,4 @@
+
 import updateUserService from "./update-user.service.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
@@ -23,17 +24,9 @@ const setUserAccountStatus = asyncHandler(async (req, res) => {
   const user = await updateUserService.setUserAccountStatus({
     actorId: getActorId(req),
     targetUserId: req.params.id,
-    status: req.body?.status,
+    status: req.validatedBody.status,
   });
-  return res
-    .status(httpStatus.OK)
-    .json(
-      new ApiResponse(
-        httpStatus.OK,
-        user,
-        "Account status updated successfully",
-      ),
-    );
+  return res.status(httpStatus.OK).json(new ApiResponse(httpStatus.OK, user, "Account status updated successfully"));
 });
 
 const updateUser = asyncHandler(async (req, res) => {
@@ -43,11 +36,13 @@ const updateUser = asyncHandler(async (req, res) => {
     fields: req.validatedBody,
   });
 
-  return res
-    .status(httpStatus.OK)
-    .json(
-      new ApiResponse(httpStatus.OK, updatedUser, "User updated successfully"),
-    );
+  return res.status(httpStatus.OK).json(
+    new ApiResponse(
+      httpStatus.OK,
+      updatedUser,
+      "User updated successfully",
+    ),
+  );
 });
 
 export { updateUser, setUserAccountStatus };

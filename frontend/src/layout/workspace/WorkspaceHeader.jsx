@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { LogOut, Menu, Moon, Search, Sun, UserRound } from "lucide-react";
+import { LogOut, Menu, Moon, Search, Sun } from "lucide-react";
 import CustomerAccountMenu from "../../components/workspace/CustomerAccountMenu";
 
 export function WorkspaceBrand({ admin, verification = false }) {
@@ -10,9 +10,7 @@ export function WorkspaceBrand({ admin, verification = false }) {
       </span>
       <span>
         <strong>PayTeam</strong>
-        <small>
-          {admin ? "Admin workspace" : "Payments for everyday life"}
-        </small>
+        <small>{admin ? "Admin workspace" : "Payments for everyday life"}</small>
       </span>
     </>
   );
@@ -42,21 +40,14 @@ export default function WorkspaceHeader({
 }) {
   if (customerKycPage) {
     return (
-      <header
-        className="gw-header gw-kyc-branding"
-        aria-label="Verification workspace"
-      >
+      <header className="gw-header gw-kyc-branding" aria-label="Verification workspace">
         <WorkspaceBrand admin={admin} verification />
         <div className="gw-actions">
           <button
             type="button"
             className="gw-round"
             onClick={toggleTheme}
-            aria-label={
-              theme === "dark"
-                ? "Switch to light theme"
-                : "Switch to dark theme"
-            }
+            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
           >
             {theme === "dark" ? <Sun /> : <Moon />}
           </button>
@@ -98,23 +89,13 @@ export default function WorkspaceHeader({
         <span>Search workspace...</span>
         <kbd aria-hidden="true">Ctrl + K</kbd>
       </button>
-      {admin ? (
-        <Link
-          className="gw-round gw-admin-profile"
-          to="/admin/profile"
-          aria-label="My profile"
-          title="My profile"
-        >
-          <UserRound />
-        </Link>
-      ) : (
-        <CustomerAccountMenu
-          name={userName}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onSignOut={logout}
-        />
-      )}
+      <CustomerAccountMenu
+        admin={admin}
+        name={userName}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onSignOut={logout}
+      />
     </header>
   );
 }

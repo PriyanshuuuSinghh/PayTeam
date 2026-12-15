@@ -22,7 +22,6 @@ const profileFields = [
 
 let verification = null;
 let loggingOut = false;
-let lastVerificationAt = 0;
 const REPORT_INTERVAL = 30_000;
 const WARNING_MS = 30_000;
 const IDLE_MS = 300_000;
@@ -161,7 +160,6 @@ export function verifySession(invalidationCode) {
   if (verification) return verification;
 
   const revision = getSessionRevision();
-  lastVerificationAt = Date.now();
 
   const request = Promise.resolve().then(async () => {
     try {
@@ -287,7 +285,9 @@ export function startSession() {
       invalidateSession();
       return;
     }
-    if (Date.now() - lastVerificationAt >= 60_000) {
+    // A healthy session already has an expiry timer. Focus/visibility
+    // should only retry a failed session check, not reload the profile.
+    if (getSessionSnapshot().status === "unavailable") {
       void verifySession();
     }
   }

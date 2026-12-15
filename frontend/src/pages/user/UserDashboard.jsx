@@ -1,12 +1,5 @@
-import { getSessionTag, getSessionRevision } from "../../api/sessionState";
-import { useAuth } from "../../myapp/auth/useAuth.js";
 import React, { useEffect, useState } from "react";
-import {
-  Link,
-  useLocation,
-  useNavigate,
-  useOutletContext,
-} from "react-router-dom";
+import { Link, useLocation, useNavigate, useOutletContext } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import {
   Wallet,
@@ -29,28 +22,13 @@ import { services } from "../../myapp/services/serviceCatalog.js";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import { resolveAddMoneyAvailability } from "../../myapp/services/add-money/addMoneyAvailability";
-import { getDashboardOverview } from "../../myapp/dashboard/dashboardApi.js";
-import { mapDashboardOverview } from "../../myapp/dashboard/dashboardOverview";
-import {
-  TrendChart,
-  MonthSummary,
-} from "../../myapp/dashboard/DashboardCharts.jsx";
+import { TrendChart, MonthSummary } from "../../myapp/dashboard/DashboardCharts.jsx";
 export { smoothPath } from "../../myapp/dashboard/DashboardCharts.jsx";
 
-const serviceColors = {
-  green: "#07934a",
-  violet: "#7944e8",
-  amber: "#b97800",
-  aqua: "#007bda",
-};
-const quickServices = [
-  "Mobile recharge",
-  "DTH",
-  "Electricity",
-  "Water",
-  "Broadband",
-  "BBPS",
-].map((name) => services.find((service) => service.name === name));
+const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
+const quickServices = ["Mobile recharge", "DTH", "Electricity", "Water", "Broadband", "BBPS"].map(
+  (name) => services.find((service) => service.name === name),
+);
 const money = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -72,8 +50,7 @@ const unavailableFinancials = Object.freeze({
 });
 
 const formatAmount = (value) => (value == null ? "—" : money.format(value));
-const formatCount = (value) =>
-  value == null ? "—" : count.format(Math.round(value));
+const formatCount = (value) => (value == null ? "—" : count.format(Math.round(value)));
 const enter = (reduced, order) => ({
   initial: reduced ? false : { opacity: 0, y: 4 },
   animate: { opacity: 1, y: 0 },
@@ -86,11 +63,7 @@ const enter = (reduced, order) => ({
 
 function Panel({ className = "", order = 0, reduced, children, ...props }) {
   return (
-    <motion.section
-      {...enter(reduced, order)}
-      className={`ptg-panel ${className}`}
-      {...props}
-    >
+    <motion.section {...enter(reduced, order)} className={`ptg-panel ${className}`} {...props}>
       {children}
     </motion.section>
   );
@@ -98,22 +71,9 @@ function Panel({ className = "", order = 0, reduced, children, ...props }) {
 function AnimatedValue({ value, format }) {
   return value == null ? "—" : format(value);
 }
-function Metric({
-  title,
-  icon: Icon,
-  value,
-  format,
-  caption,
-  savings,
-  order,
-  reduced,
-}) {
+function Metric({ title, icon: Icon, value, format, caption, savings, order, reduced }) {
   return (
-    <Panel
-      reduced={reduced}
-      order={order}
-      className={`ptg-metric${savings ? " ptg-savings" : ""}`}
-    >
+    <Panel reduced={reduced} order={order} className={`ptg-metric${savings ? " ptg-savings" : ""}`}>
       <div className="ptg-metric-label">
         <Icon aria-hidden="true" />
         <h2>{title}</h2>
@@ -139,9 +99,7 @@ function KycNotice({ kyc, retryKyc }) {
         : "Complete your identity verification";
   return (
     <div className="ptg-kyc-notice" role="status">
-      <span className="ptg-notice-icon">
-        {review ? <Clock /> : <ShieldAlert />}
-      </span>
+      <span className="ptg-notice-icon">{review ? <Clock /> : <ShieldAlert />}</span>
       <div>
         <strong>{title}</strong>
         <p>
@@ -177,17 +135,11 @@ export function DashboardContent({
   const reduced = useReducedMotion();
   const f = financials;
   return (
-    <div
-      className="ptg-dashboard"
-      data-kyc-approved={kyc.status === "approved"}
-    >
+    <div className="ptg-dashboard" data-kyc-approved={kyc.status === "approved"}>
       <h1 className="ptg-sr">Customer dashboard</h1>
       <KycNotice kyc={kyc} retryKyc={retryKyc} />
       {refresh && (
-        <div
-          className="flex flex-wrap items-center justify-end gap-2 text-xs"
-          role="status"
-        >
+        <div className="flex flex-wrap items-center justify-end gap-2 text-xs" role="status">
           <span>
             {refresh.failed
               ? refresh.updatedAt
@@ -216,13 +168,7 @@ export function DashboardContent({
         </div>
       )}
       <div className="ptg-metrics">
-        <Panel
-          reduced={reduced}
-          order={0}
-          className="ptg-wallet"
-          id="wallet"
-          tabIndex={-1}
-        >
+        <Panel reduced={reduced} order={0} className="ptg-wallet" id="wallet" tabIndex={-1}>
           <div className="ptg-wallet-copy ptg-wallet-balances">
             <div className="ptg-wallet-balance ptg-wallet-main">
               <div className="ptg-metric-label">
@@ -230,16 +176,10 @@ export function DashboardContent({
                 <h2>Main Wallet</h2>
               </div>
               <strong className="ptg-wallet-value">
-                <AnimatedValue
-                  value={f.balance}
-                  format={formatAmount}
-                  reduced={reduced}
-                />
+                <AnimatedValue value={f.balance} format={formatAmount} reduced={reduced} />
               </strong>
               <p className="ptg-wallet-caption">
-                {f.balance == null
-                  ? "Balance unavailable"
-                  : "Available to spend"}
+                {f.balance == null ? "Balance unavailable" : "Available to spend"}
               </p>
             </div>
             <div className="ptg-wallet-balance ptg-wallet-settlement">
@@ -247,13 +187,9 @@ export function DashboardContent({
                 <Clock aria-hidden="true" />
                 <h2>Settlement Wallet</h2>
               </div>
-              <strong className="ptg-wallet-value">
-                {formatAmount(f.settlementBalance)}
-              </strong>
+              <strong className="ptg-wallet-value">{formatAmount(f.settlementBalance)}</strong>
               <p className="ptg-wallet-caption">
-                {f.settlementBalance == null
-                  ? "Balance unavailable"
-                  : "T+1 · not yet spendable"}
+                {f.settlementBalance == null ? "Balance unavailable" : "T+1 · not yet spendable"}
               </p>
             </div>
           </div>
@@ -266,9 +202,7 @@ export function DashboardContent({
           value={f.transactionCount}
           format={formatCount}
           caption={
-            f.transactionCount == null
-              ? "Data unavailable"
-              : "Add Money and payouts · all statuses"
+            f.transactionCount == null ? "Data unavailable" : "Add Money and payouts · all statuses"
           }
         />
         <Metric
@@ -279,9 +213,7 @@ export function DashboardContent({
           value={f.monthSpent}
           format={formatAmount}
           caption={
-            f.monthSpent == null
-              ? "Data unavailable"
-              : "Completed payouts + verification fees"
+            f.monthSpent == null ? "Data unavailable" : "Completed payouts + verification fees"
           }
         />
         <Metric
@@ -295,9 +227,7 @@ export function DashboardContent({
           caption={
             f.savings == null
               ? "Data unavailable"
-              : "Cashback credited · " +
-                (f.coinsCredited ?? "—") +
-                " coins credited"
+              : "Cashback credited · " + (f.coinsCredited ?? "—") + " coins credited"
           }
         />
       </div>
@@ -315,11 +245,7 @@ export function DashboardContent({
               <h2>Quick Services</h2>
               <p>Pay, recharge and manage your bills</p>
             </div>
-            <button
-              className="ptg-pill"
-              type="button"
-              onClick={() => openAction("services")}
-            >
+            <button className="ptg-pill" type="button" onClick={() => openAction("services")}>
               View All Services <ArrowRight aria-hidden="true" />
             </button>
           </header>
@@ -333,15 +259,8 @@ export function DashboardContent({
               <Plus aria-hidden="true" style={{ color: serviceColors.aqua }} />
               <span>Add Money</span>
             </button>
-            <Link
-              id="service-Payout"
-              className="ptg-service"
-              to="/user/payments/dmt"
-            >
-              <ArrowUpRight
-                aria-hidden="true"
-                style={{ color: serviceColors.green }}
-              />
+            <Link id="service-Payout" className="ptg-service" to="/user/payments/dmt">
+              <ArrowUpRight aria-hidden="true" style={{ color: serviceColors.green }} />
               <span>Payout</span>
             </Link>
             {quickServices.map(({ name, icon: Icon, color }) => (
@@ -353,10 +272,7 @@ export function DashboardContent({
                 className="ptg-service"
                 aria-label={`${name} — currently unavailable`}
               >
-                <Icon
-                  aria-hidden="true"
-                  style={{ color: serviceColors[color] }}
-                />
+                <Icon aria-hidden="true" style={{ color: serviceColors[color] }} />
                 <span>{name}</span>
               </button>
             ))}
@@ -373,20 +289,13 @@ export function DashboardContent({
         </Panel>
         <Panel className="ptg-month-panel" reduced={reduced} order={6}>
           <header className="ptg-panel-head">
-            <ChartNoAxesColumnIncreasing
-              className="ptg-summary-icon"
-              aria-hidden="true"
-            />
+            <ChartNoAxesColumnIncreasing className="ptg-summary-icon" aria-hidden="true" />
             <div>
               <h2>This Month Summary</h2>
               <p>Recorded wallet spending by service · this month (IST)</p>
             </div>
           </header>
-          <MonthSummary
-            categories={f.categories}
-            total={f.monthSpent}
-            reduced={reduced}
-          />
+          <MonthSummary categories={f.categories} total={f.monthSpent} reduced={reduced} />
         </Panel>
       </div>
       <Panel
@@ -402,11 +311,7 @@ export function DashboardContent({
             <h2>Recent Transactions</h2>
             <p>Your latest payment activities</p>
           </div>
-          <button
-            className="ptg-pill"
-            type="button"
-            onClick={() => openAction("transactions")}
-          >
+          <button className="ptg-pill" type="button" onClick={() => openAction("transactions")}>
             View All Transactions <ArrowUpRight aria-hidden="true" />
           </button>
         </header>
@@ -450,9 +355,7 @@ export function DashboardContent({
                     <td className="ptg-amount">{formatAmount(row.amount)}</td>
                     <td>
                       <span className="ptg-status" data-status={row.status}>
-                        {row.status === "Successful" && (
-                          <Check aria-hidden="true" />
-                        )}
+                        {row.status === "Successful" && <Check aria-hidden="true" />}
                         {row.status}
                       </span>
                     </td>
@@ -494,83 +397,17 @@ export default function UserDashboard() {
         : result.data?.status || "error";
   const kyc = { status };
   const navigate = useNavigate();
-  const { sessionTag } = useAuth();
-  const [snapshot, setSnapshot] = useState(null);
-  const [refreshRequest, setRefreshRequest] = useState(0);
   const [action, setAction] = useState(null);
-  const currentSnapshot =
-    status === "approved" &&
-    sessionTag &&
-    sessionTag === getSessionTag() &&
-    snapshot?.sessionTag === sessionTag &&
-    snapshot.revision === getSessionRevision()
-      ? snapshot
-      : null;
-  const financials = currentSnapshot?.financials ?? unavailableFinancials;
-  const refresh =
-    status === "approved"
-      ? {
-          failed: currentSnapshot?.failed ?? false,
-          updatedAt: currentSnapshot?.updatedAt,
-          loading: !currentSnapshot || Boolean(currentSnapshot.loading),
-          retry: () => setRefreshRequest((value) => value + 1),
-        }
-      : null;
-
-  useEffect(() => {
-    if (status !== "approved" || !sessionTag) return;
-
-    const controller = new AbortController();
-    const revision = getSessionRevision();
-    const active = () =>
-      !controller.signal.aborted &&
-      getSessionTag() === sessionTag &&
-      getSessionRevision() === revision;
-
-    const previousForSession = (previous) =>
-      previous?.sessionTag === sessionTag && previous.revision === revision
-        ? previous
-        : {};
-
-    setSnapshot((previous) => ({
-      ...previousForSession(previous),
-      sessionTag,
-      revision,
-      loading: true,
-      failed: false,
-    }));
-
-    async function loadDashboard() {
-      try {
-        const response = await getDashboardOverview(controller.signal);
-        const financials = mapDashboardOverview(response);
-
-        if (active()) {
-          setSnapshot({
-            sessionTag,
-            revision,
-            financials,
-            updatedAt: Date.now(),
-            loading: false,
-            failed: false,
-          });
-        }
-      } catch {
-        if (active()) {
-          setSnapshot((previous) => ({
-            ...previousForSession(previous),
-            sessionTag,
-            revision,
-            loading: false,
-            failed: true,
-          }));
-        }
+  const summary = result.summary;
+  const financials = status === "approved" ? summary.data ?? unavailableFinancials : unavailableFinancials;
+  const refresh = status === "approved"
+    ? {
+        failed: summary.failed,
+        updatedAt: summary.updatedAt,
+        loading: summary.fetching,
+        retry: summary.refresh,
       }
-    }
-
-    void loadDashboard();
-    return () => controller.abort();
-  }, [status, sessionTag, refreshRequest]);
+    : null;
 
   const location = useLocation();
   useEffect(() => {
@@ -590,15 +427,13 @@ export default function UserDashboard() {
     setAction(extra ? { kind: "service", name } : null);
   }, [location.pathname, location.hash]);
   const openAction = (kind, name) => {
-    if (kind === "addMoney" && status === "approved")
-      return navigate("/user/payments/add-money");
+    if (kind === "addMoney" && status === "approved") return navigate("/user/payments/add-money");
     if (kind === "transactions" && status === "approved")
       return navigate("/user/payments/transactions");
     setAction({ kind, name });
   };
   const close = () => setAction(null);
-  const addMoney =
-    action?.kind === "addMoney" ? resolveAddMoneyAvailability(status) : null;
+  const addMoney = action?.kind === "addMoney" ? resolveAddMoneyAvailability(status) : null;
   const title =
     action?.kind === "addMoney"
       ? "Add Money"
@@ -621,12 +456,7 @@ export default function UserDashboard() {
           <div className="ptg-dialog-inner">
             <header>
               <h2>{title}</h2>
-              <button
-                className="gw-round"
-                type="button"
-                aria-label="Close dialog"
-                onClick={close}
-              >
+              <button className="gw-round" type="button" aria-label="Close dialog" onClick={close}>
                 <X size={18} />
               </button>
             </header>

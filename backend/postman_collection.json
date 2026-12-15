@@ -132,8 +132,13 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/health",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "health"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
             }
           }
         }
@@ -178,18 +183,24 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "login"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
             }
           }
         }
       ]
     },
     {
-      "name": "03. User Management (Admin creates Agent)",
+      "name": "03. Customer Management",
       "item": [
         {
-          "name": "POST 1. Create Retailer Agent (Captures agentUserId)",
+          "name": "POST 1. Register customer (Captures agentUserId)",
           "event": [
             {
               "listen": "test",
@@ -207,19 +218,14 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              },
-              {
+            "header": [{
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"{{agentName}}\",\n  \"email\": \"{{agentEmail}}\",\n  \"mobile\": \"{{agentMobile}}\",\n  \"password\": \"{{agentPassword}}\",\n  \"role_id\": 8,\n  \"shopname\": \"Rohan Digital Kendra\",\n  \"address\": \"Shop 12, Main Bazar\",\n  \"state\": \"Delhi\",\n  \"city\": \"New Delhi\",\n  \"pincode\": \"110001\"\n}",
+              "raw": "{\n  \"name\": \"{{agentName}}\",\n  \"email\": \"{{agentEmail}}\",\n  \"mobile\": \"{{agentMobile}}\",\n  \"password\": \"{{agentPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -227,9 +233,11 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/api/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users"]
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": ["api", "auth", "register"]
             }
           }
         },
@@ -245,8 +253,13 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users"
+              ]
             }
           }
         },
@@ -262,8 +275,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/{{agentUserId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users", "{{agentUserId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{agentUserId}}"
+              ]
             }
           }
         },
@@ -292,8 +311,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/users/{{agentUserId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "users", "{{agentUserId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "{{agentUserId}}"
+              ]
             }
           }
         }
@@ -338,8 +363,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "login"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
             }
           }
         },
@@ -355,8 +386,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/auth/me",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "me"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
             }
           }
         },
@@ -396,8 +433,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/forgot-password",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "forgot-password"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "forgot-password"
+              ]
             }
           }
         },
@@ -422,8 +465,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/auth/reset-password",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "auth", "reset-password"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "reset-password"
+              ]
             }
           }
         }
@@ -444,8 +493,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/status?includeSubmission=true",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "status"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "status"
+              ],
               "query": [
                 {
                   "key": "includeSubmission",
@@ -499,8 +554,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/basic-details",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "basic-details"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "basic-details"
+              ]
             }
           }
         },
@@ -524,8 +585,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/basic-details/request-otp",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "basic-details", "request-otp"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "basic-details",
+                "request-otp"
+              ]
             }
           }
         },
@@ -554,8 +622,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/basic-details/verify-otp",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "basic-details", "verify-otp"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "basic-details",
+                "verify-otp"
+              ]
             }
           }
         }
@@ -593,8 +668,16 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/digilocker/aadhaar/initiate",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "digilocker", "aadhaar", "initiate"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "digilocker",
+                "aadhaar",
+                "initiate"
+              ]
             },
             "description": "Review the approved disclosure first. Open the returned authorizationUrl in the browser; allow IDTO to redirect to the configured callback. Do not construct callback parameters."
           },
@@ -624,8 +707,16 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/digilocker/aadhaar/status?sessionId={{digilockerSessionId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "digilocker", "aadhaar", "status"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "digilocker",
+                "aadhaar",
+                "status"
+              ],
               "query": [
                 {
                   "key": "sessionId",
@@ -647,8 +738,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/aadhaar/details",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "aadhaar", "details"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "aadhaar",
+                "details"
+              ]
             }
           }
         }
@@ -686,8 +784,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/pan/verify",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "pan", "verify"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "pan",
+                "verify"
+              ]
             }
           }
         }
@@ -725,8 +830,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/bank-details/verify",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "bank-details", "verify"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "bank-details",
+                "verify"
+              ]
             }
           },
           "event": [
@@ -772,8 +884,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/bank-details/confirm",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "bank-details", "confirm"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "bank-details",
+                "confirm"
+              ]
             },
             "description": "Confirm only after reviewing the returned account holder and bank name."
           },
@@ -782,7 +901,9 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.collectionVariables.unset('bankPreviewToken');"]
+                "exec": [
+                  "pm.collectionVariables.unset('bankPreviewToken');"
+                ]
               }
             }
           ]
@@ -799,8 +920,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/bank-details",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "bank-details"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "bank-details"
+              ]
             }
           }
         }
@@ -840,8 +967,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/media/upload",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "media", "upload"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "upload"
+              ]
             }
           }
         },
@@ -876,8 +1010,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/media/upload",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "media", "upload"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "upload"
+              ]
             }
           }
         },
@@ -912,8 +1053,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/media/upload",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "media", "upload"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "upload"
+              ]
             }
           }
         },
@@ -929,8 +1077,15 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/media/status",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "media", "status"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "status"
+              ]
             }
           }
         },
@@ -959,8 +1114,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/media/restart",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "media", "restart"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "media",
+                "restart"
+              ]
             }
           }
         }
@@ -981,8 +1143,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/agreement",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "agreement"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "agreement"
+              ]
             }
           },
           "event": [
@@ -1026,8 +1194,15 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/agreement/accept",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "agreement", "accept"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "agreement",
+                "accept"
+              ]
             }
           }
         }
@@ -1048,8 +1223,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/status?includeSubmission=true",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "status"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "status"
+              ],
               "query": [
                 {
                   "key": "includeSubmission",
@@ -1084,8 +1265,14 @@
             },
             "url": {
               "raw": "{{baseUrl}}/api/kyc/submit",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "submit"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "submit"
+              ]
             }
           }
         },
@@ -1101,8 +1288,14 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/kyc/status",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "kyc", "status"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "kyc",
+                "status"
+              ]
             }
           }
         }

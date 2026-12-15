@@ -1,11 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useReadApi } from "../../hooks/useReadApi.js";
-import {
-  Link,
-  useLocation,
-  useParams,
-  useSearchParams,
-} from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
   User,
   Mail,
@@ -43,7 +38,7 @@ export function AdminProfile({ targetUserId }) {
       responseData(
         targetUserId
           ? await fetchBackendUserById(targetUserId, { signal })
-          : await getCurrentUser(),
+          : await getCurrentUser({ signal }),
       ),
     group: "customers",
   });
@@ -55,40 +50,20 @@ export default function UserProfile({ targetUserId, resource }) {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const id = targetUserId || params.id;
-  const { user: authenticatedUser, verifySession } = useAuth();
-  const [localProfile, setProfile] = useState(null);
-  const [localLoading, setLoading] = useState(true);
-  const [localError, setError] = useState("");
-  const usingCache = Boolean(resource);
-  const profile = usingCache ? resource.data : localProfile;
-  const loading = usingCache ? resource.loading : localLoading;
-  const error = usingCache
-    ? resource.error &&
-      (resource.error.response?.data?.message || "Could not load this profile.")
-    : localError;
+  const { user: authenticatedUser, sessionTag, updateUser } = useAuth();
+  // AdminProfile supplies its own reader; never start a second request for it.
+  const localResource = useReadApi({
+    key: ["profile", sessionTag, id ?? "me"],
+    enabled: !resource && Boolean(sessionTag),
+    load: async ({ signal }) =>
+      responseData(id ? await fetchBackendUserById(id, { signal }) : await getCurrentUser({ signal })),
+  });
+  const profileResource = resource ?? localResource;
+  const { data: profile, loading } = profileResource;
+  const error = profileResource.error &&
+    (profileResource.error.response?.data?.message || "Could not load this profile.");
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [adminAction, setAdminAction] = useState(null);
-
-  const loadProfile = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const response = id
-        ? await fetchBackendUserById(id)
-        : await getCurrentUser();
-      setProfile(responseData(response));
-    } catch (requestError) {
-      setError(
-        requestError?.response?.data?.message || "Could not load this profile.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    if (!usingCache) loadProfile();
-  }, [loadProfile, usingCache]);
 
   if (loading)
     return (
@@ -106,22 +81,19 @@ export default function UserProfile({ targetUserId, resource }) {
       </div>
     );
 
-  const roleMeta = getRoleMeta(profile) || {
-    name: profile.role_name || "Partner",
-  };
+  const roleMeta = getRoleMeta(profile) || { name: profile.role_name || "Partner" };
   const status = String(profile.kyc?.status || "Not started").toLowerCase();
-  const ownProfile =
-    !id || String(authenticatedUser?.id) === String(profile.id);
+  const ownProfile = !id || String(authenticatedUser?.id) === String(profile.id);
   const admin = Number(authenticatedUser?.role_id) === 1;
   const ownAdmin = ownProfile && admin && Number(profile.role_id) === 1;
-  function adminChangeSaved({ sessionsRevoked }) {
+  async function adminChangeSaved({ sessionsRevoked }) {
     if (sessionsRevoked) {
       window.dispatchEvent(new Event("payteam:session-invalidated"));
       return;
     }
-    if (resource) void resource.refresh();
-    else void loadProfile();
-    void verifySession();
+    // One authoritative profile read updates both this page and Redux.
+    const result = await profileResource.refresh();
+    if (result.data && !result.error && !result.aborted) updateUser(result.data);
   }
   const directoryBase = location.pathname.startsWith("/admin/users/")
     ? "/admin/users"
@@ -148,9 +120,7 @@ export default function UserProfile({ targetUserId, resource }) {
     [
       Building,
       "Account Created",
-      profile.created_at
-        ? new Date(profile.created_at).toLocaleDateString()
-        : null,
+      profile.created_at ? new Date(profile.created_at).toLocaleDateString() : null,
     ],
   ];
 
@@ -180,12 +150,9 @@ export default function UserProfile({ targetUserId, resource }) {
               {profile.name?.charAt(0)?.toUpperCase() || "U"}
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900">
-                {profile.name || "PayTeam User"}
-              </h2>
+              <h2 className="text-lg font-bold text-slate-900">{profile.name || "PayTeam User"}</h2>
               <p className="text-xs text-slate-500 mt-0.5 font-mono">
-                {isAdminRole(profile) ? "Account" : "Customer"} ID: #
-                {profile.id} · {roleMeta.name}
+                {isAdminRole(profile) ? "Account" : "Customer"} ID: #{profile.id} · {roleMeta.name}
               </p>
               <p className="text-xs text-slate-500 mt-1">
                 Account: {profile.status || "Unavailable"}
@@ -194,19 +161,14 @@ export default function UserProfile({ targetUserId, resource }) {
           </div>
           {!isAdminRole(profile) && (
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 bg-blue-50 border border-blue-200 rounded-xl text-xs font-semibold text-blue-700">
-              <ShieldCheck className="w-4 h-4" /> KYC:{" "}
-              {status.replaceAll("_", " ")}
+              <ShieldCheck className="w-4 h-4" /> KYC: {status.replaceAll("_", " ")}
               {profile.kyc?.steps_completed !== undefined && (
                 <span>· {profile.kyc.steps_completed} steps</span>
               )}
             </div>
           )}
           {ownAdmin && (
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setAdminAction("profile")}
-            >
+            <Button type="button" variant="outline" onClick={() => setAdminAction("profile")}>
               <Pencil aria-hidden="true" /> Edit details
             </Button>
           )}
@@ -241,18 +203,12 @@ export default function UserProfile({ targetUserId, resource }) {
       {ownAdmin && (
         <section className="admin-glass-card bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-bold text-slate-900">
-              Password &amp; security
-            </h2>
+            <h2 className="text-sm font-bold text-slate-900">Password &amp; security</h2>
             <p className="mt-1 text-xs text-slate-500">
               Verify with your current password and registered mobile.
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setAdminAction("password")}
-          >
+          <Button type="button" variant="outline" onClick={() => setAdminAction("password")}>
             <KeyRound aria-hidden="true" /> Change password
           </Button>
         </section>
@@ -282,9 +238,7 @@ export default function UserProfile({ targetUserId, resource }) {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Reset User Password</DialogTitle>
-            <DialogDescription>
-              Set a new password for this account.
-            </DialogDescription>
+            <DialogDescription>Set a new password for this account.</DialogDescription>
           </DialogHeader>
           <PasswordUpdateForm
             targetUserId={profile.id}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mapDashboardOverview } from "./dashboardOverview.js";
+import { isOverviewPage, mapDashboardOverview, shouldRefreshOverview } from "./dashboardOverview.js";
 import { mapTransactionRow } from "../transactions/transactionHistory.js";
 const overview = () => ({
   balance: "0.00",
@@ -10,10 +10,7 @@ const overview = () => ({
   savings: "0.00",
   coinsCredited: "0.000000",
   categories: ["0.00", "0.00"],
-  trend: Array.from({ length: 7 }, (_, i) => ({
-    day: `2026-12-0${i + 2}`,
-    amount: "0.00",
-  })),
+  trend: Array.from({ length: 7 }, (_, i) => ({ day: `2026-12-0${i + 2}`, amount: "0.00" })),
   transactions: [
     {
       kind: "payin",
@@ -43,14 +40,8 @@ test("zero balances remain real values, full count not recent length, and invoic
   assert.equal(value.transactionCount, 25);
   assert.deepEqual(value.categories, [0, 0]);
   assert.equal(value.trend.length, 7);
-  assert.equal(
-    value.transactions[0].invoiceUrl,
-    "/user/payments/invoice?requestId=ABC-12345",
-  );
-  assert.equal(
-    value.transactions[1].invoiceUrl,
-    "/user/payments/dmt/invoice?payoutId=7",
-  );
+  assert.equal(value.transactions[0].invoiceUrl, "/user/payments/invoice?requestId=ABC-12345");
+  assert.equal(value.transactions[1].invoiceUrl, "/user/payments/dmt/invoice?payoutId=7");
   assert.equal(value.transactions[0].status, "Successful");
   assert.notEqual(value.transactions[0].id, value.transactions[1].id);
 });
@@ -75,10 +66,7 @@ test("merchant-funded payouts display the net transfer and open the separate rec
     createdAt: "2026-12-08T02:00:00Z",
   });
   const rows = mapDashboardOverview(data).transactions;
-  assert.equal(
-    rows[2].invoiceUrl,
-    "/user/payments/dmt/invoice?payoutId=7&source=development",
-  );
+  assert.equal(rows[2].invoiceUrl, "/user/payments/dmt/invoice?payoutId=7&source=development");
   assert.equal(rows[2].service, "DMT payout · Merchant funded");
   assert.equal(rows[2].amount, "120.00");
   assert.equal(rows[2].status, "Pending");
@@ -86,20 +74,36 @@ test("merchant-funded payouts display the net transfer and open the separate rec
   const { kind, ...merchant } = data.transactions[2];
   assert.equal(kind, "payout");
   assert.deepEqual(
-    mapTransactionRow({
-      ...merchant,
-      amount: "135.00",
-      transferAmount: "120.00",
-    }),
+    mapTransactionRow({ ...merchant, amount: "135.00", transferAmount: "120.00" }),
     rows[2],
   );
-  assert.equal(
-    mapTransactionRow({ ...merchant, status: "SUCCESS" }).status,
-    "Successful",
-  );
+  assert.equal(mapTransactionRow({ ...merchant, status: "SUCCESS" }).status, "Successful");
 });
 test("invalid response is rejected instead of inventing zeros", () => {
   const data = overview();
   data.balance = null;
   assert.throws(() => mapDashboardOverview(data), /Invalid dashboard amount/);
+});
+
+
+test("only dashboard, transactions and wallet share the overview", () => {
+  for (const path of ["/user/dashboard", "/user/transactions", "/user/wallet/"]) {
+    assert.equal(isOverviewPage(path), true);
+  }
+  for (const path of ["/user/payments/add-money", "/user/payments/invoice", "/user/payments/dmt", "/user/profile", "/kyc", "/admin/dashboard"]) {
+    assert.equal(isOverviewPage(path), false);
+  }
+});
+
+test("navigation reuses fresh data, refreshes stale or failed data, and avoids overlapping reads", () => {
+  const now = 100_000;
+  const current = { updatedAt: now - 29_999, fetching: false, failed: false };
+  const from = "/user/dashboard", to = "/user/transactions";
+  assert.equal(shouldRefreshOverview(from, to, current, now), false);
+  assert.equal(shouldRefreshOverview(from, to, { ...current, updatedAt: now - 30_000 }, now), true);
+  assert.equal(shouldRefreshOverview(from, to, { ...current, failed: true }, now), true);
+  assert.equal(shouldRefreshOverview(from, to, { ...current, updatedAt: undefined }, now), true);
+  assert.equal(shouldRefreshOverview(from, to, { ...current, fetching: true, failed: true }, now), false);
+  assert.equal(shouldRefreshOverview(from, from, { ...current, failed: true }, now), false);
+  assert.equal(shouldRefreshOverview("/user/payments/invoice", to, { ...current, failed: true }, now), false);
 });

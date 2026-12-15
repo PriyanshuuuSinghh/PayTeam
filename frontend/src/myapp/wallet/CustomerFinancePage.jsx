@@ -16,9 +16,7 @@ import {
 import { useAuth } from "../auth/useAuth.js";
 import { useReadApi } from "../../hooks/useReadApi.js";
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
-import { getDashboardOverview } from "../dashboard/dashboardApi.js";
 import { getCustomerActivity } from "./walletApi.js";
-import { mapDashboardOverview } from "../dashboard/dashboardOverview";
 import {
   gatewayName,
   invoiceStatus,
@@ -46,20 +44,14 @@ const dateFormat = new Intl.DateTimeFormat("en-IN", {
 const numberFormat = new Intl.NumberFormat("en-IN");
 const money = (value) => (value == null ? "—" : invoiceMoney(value));
 const time = (value) =>
-  value && Number.isFinite(new Date(value).getTime())
-    ? dateFormat.format(new Date(value))
-    : "—";
-const loadSummary = async (signal) =>
-  mapDashboardOverview(await getDashboardOverview(signal));
+  value && Number.isFinite(new Date(value).getTime()) ? dateFormat.format(new Date(value)) : "—";
 const loadActivity = async (signal, { kind, before }) => {
   const page = await getCustomerActivity(kind, before, signal);
   if (
     !page ||
     !Array.isArray(page.items) ||
     page.items.length > 20 ||
-    !page.items.every(
-      (item) => typeof item.id === "string" && /^[1-9]\d{0,19}$/.test(item.id),
-    ) ||
+    !page.items.every((item) => typeof item.id === "string" && /^[1-9]\d{0,19}$/.test(item.id)) ||
     (page.nextCursor !== null && page.nextCursor !== page.items.at(-1)?.id)
   )
     throw Error("Invalid activity response");
@@ -68,18 +60,13 @@ const loadActivity = async (signal, { kind, before }) => {
 
 function Metric({ icon: Icon, title, value, note, loading, wallet }) {
   return (
-    <section
-      className={`ptg-panel pt-fin-metric${wallet ? " ptg-wallet" : ""}`}
-    >
+    <section className={`ptg-panel pt-fin-metric${wallet ? " ptg-wallet" : ""}`}>
       <div className="ptg-metric-label">
         <Icon aria-hidden="true" />
         <h2>{title}</h2>
       </div>
       {loading ? (
-        <span
-          className="pt-fin-skeleton pt-fin-value-placeholder"
-          aria-hidden="true"
-        />
+        <span className="pt-fin-skeleton pt-fin-value-placeholder" aria-hidden="true" />
       ) : (
         <strong className="pt-fin-value">{value}</strong>
       )}
@@ -102,31 +89,19 @@ function ActivityChart({ trend, loading }) {
         </div>
       </div>
       {valid ? (
-        <div
-          className="pt-fin-chart"
-          role="group"
-          aria-label="Daily verified transaction volumes"
-        >
+        <div className="pt-fin-chart" role="group" aria-label="Daily verified transaction volumes">
           {trend.map((row, i) => (
             <div className="pt-fin-bar-col" key={i}>
-              <span className="pt-fin-chart-amount">
-                {money(row.amount.toFixed(2))}
-              </span>
+              <span className="pt-fin-chart-amount">{money(row.amount.toFixed(2))}</span>
               <div className="pt-fin-bar-track">
-                <div
-                  className="pt-fin-bar"
-                  style={{ height: `${(row.amount / max) * 100}%` }}
-                />
+                <div className="pt-fin-bar" style={{ height: `${(row.amount / max) * 100}%` }} />
               </div>
               <span>{row.label}</span>
             </div>
           ))}
         </div>
       ) : loading ? (
-        <div
-          className="pt-fin-chart-placeholder pt-fin-skeleton"
-          aria-hidden="true"
-        />
+        <div className="pt-fin-chart-placeholder pt-fin-skeleton" aria-hidden="true" />
       ) : (
         <p className="pt-fin-empty">Verified activity is unavailable.</p>
       )}
@@ -146,14 +121,7 @@ function Rows({ kind, page }) {
   const ledger = kind === "ledger";
   const columns = ledger
     ? ["Date & time", "Source", "Entry type", "Amount", "Balance after"]
-    : [
-        "Date & time",
-        "Transaction",
-        "Reference",
-        "Amount",
-        "Status",
-        "Details",
-      ];
+    : ["Date & time", "Transaction", "Reference", "Amount", "Status", "Details"];
   return (
     <div className="ptg-table-scroll pt-fin-table">
       <table>
@@ -183,12 +151,8 @@ function Rows({ kind, page }) {
                 <tr key={row.id}>
                   <td>{time(row.createdAt)}</td>
                   <td>
-                    <strong>
-                      {kind === "payin" ? gatewayName(row.gateway) : "Payout"}
-                    </strong>
-                    {kind === "payin" && (
-                      <small>{invoiceSettlement(row)}</small>
-                    )}
+                    <strong>{kind === "payin" ? gatewayName(row.gateway) : "Payout"}</strong>
+                    {kind === "payin" && <small>{invoiceSettlement(row)}</small>}
                   </td>
                   <td>
                     <span className="pt-fin-reference" title={row.requestId}>
@@ -197,27 +161,15 @@ function Rows({ kind, page }) {
                   </td>
                   <td className="pt-fin-number">{money(row.amount)}</td>
                   <td>
-                    <Status
-                      status={
-                        kind === "payin" ? invoiceStatus(row) : row.status
-                      }
-                    />
-                    {row.reconciliation_required && (
-                      <small>Reconciliation required</small>
-                    )}
+                    <Status status={kind === "payin" ? invoiceStatus(row) : row.status} />
+                    {row.reconciliation_required && <small>Reconciliation required</small>}
                   </td>
                   <td>
                     <Link
                       className="pt-fin-detail"
-                      to={
-                        kind === "payin"
-                          ? invoicePath(row.requestId)
-                          : dmtInvoicePath(row.id)
-                      }
+                      to={kind === "payin" ? invoicePath(row.requestId) : dmtInvoicePath(row.id)}
                     >
-                      {kind === "payin" &&
-                      !row.checkoutIssued &&
-                      row.status !== "SUCCESS"
+                      {kind === "payin" && !row.checkoutIssued && row.status !== "SUCCESS"
                         ? "Check status"
                         : "View details"}{" "}
                       <ArrowUpRight size={14} aria-hidden="true" />
@@ -252,10 +204,7 @@ function HistoryPanel({ wallet, session }) {
   const [kind, setKind] = useState(wallet ? "ledger" : "payin");
   const [cursors, setCursors] = useState([undefined]);
   const before = cursors.at(-1);
-  const params = useMemo(
-    () => ({ kind, before, session }),
-    [kind, before, session],
-  );
+  const params = useMemo(() => ({ kind, before, session }), [kind, before, session]);
   const result = useReadApi({
     key: ["wallet-activity", params],
     load: ({ signal }) => loadActivity(signal, params),
@@ -353,11 +302,7 @@ function HistoryPanel({ wallet, session }) {
     </section>
   );
 }
-function FinanceContent({ wallet, session }) {
-  const summary = useReadApi({
-    key: ["wallet-summary", session],
-    load: ({ signal }) => loadSummary(signal),
-  });
+function FinanceContent({ wallet, session, summary }) {
   const f = summary.data;
   return (
     <div className="pt-fin-page">
@@ -375,7 +320,7 @@ function FinanceContent({ wallet, session }) {
             type="button"
             className="ptg-pill"
             onClick={summary.refresh}
-            disabled={summary.loading}
+            disabled={summary.fetching}
           >
             <RefreshCw aria-hidden="true" /> Refresh summary
           </button>
@@ -401,9 +346,7 @@ function FinanceContent({ wallet, session }) {
           </button>
         </div>
       )}
-      <div
-        className={`pt-fin-metrics${wallet ? " pt-fin-wallet-metrics" : ""}`}
-      >
+      <div className={`pt-fin-metrics${wallet ? " pt-fin-wallet-metrics" : ""}`}>
         {wallet ? (
           <>
             <Metric
@@ -459,8 +402,8 @@ function FinanceContent({ wallet, session }) {
         <div className="pt-fin-wallet-note">
           <Clock size={18} aria-hidden="true" />
           <p>
-            Settlement funds become available only after verified release.
-            Pending transfers and reservations can affect spendable funds.
+            Settlement funds become available only after verified release. Pending transfers and
+            reservations can affect spendable funds.
           </p>
           <Link to={transactions} className="pt-fin-detail">
             Transaction history <ArrowUpRight size={14} aria-hidden="true" />
@@ -504,11 +447,5 @@ export default function CustomerFinancePage({ wallet = false }) {
       </section>
     );
   const session = `${sessionTag}:${getSessionRevision()}`;
-  return (
-    <FinanceContent
-      key={`${session}:${wallet}`}
-      wallet={wallet}
-      session={session}
-    />
-  );
+  return <FinanceContent key={`${session}:${wallet}`} wallet={wallet} session={session} summary={kyc.summary} />;
 }

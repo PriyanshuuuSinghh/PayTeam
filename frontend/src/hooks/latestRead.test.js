@@ -85,3 +85,19 @@ test("a failed read reports the error without an automatic retry", async () => {
   assert.equal(result.error, failure);
   assert.equal(calls, 1);
 });
+
+
+test("a setup cleaned up before dispatch does not send a duplicate request", async () => {
+  const reader = createLatestRead();
+  let requests = 0;
+  const values = [];
+  const load = async () => { requests++; return "confirmed"; };
+  const first = reader.run(load, () => assert.fail("Disposed setup must not commit"));
+  // StrictMode can replay an effect's setup and cleanup before the read starts.
+  reader.cancel();
+  const second = reader.run(load, result => values.push(result.data));
+  assert.deepEqual(await first, { aborted: true });
+  assert.deepEqual(await second, { data: "confirmed" });
+  assert.equal(requests, 1);
+  assert.deepEqual(values, ["confirmed"]);
+});

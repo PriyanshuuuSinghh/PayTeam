@@ -3,7 +3,7 @@ import { test } from "node:test";
 import pool from "../../../config/db.js";
 import userModel from "../user.model.js";
 import updateUserService from "./update-user.service.js";
-import { validateUpdateUser } from "./update-user.validator.js";
+import { validateUpdateUser, validateAccountStatus } from "./update-user.validator.js";
 
 function runValidator(body) {
   const req = { body };
@@ -221,7 +221,7 @@ function mockUpdateUserDependencies({
     getConnection: pool.getConnection,
     findUserForAuth: userModel.findUserForAuth,
     findUserSafeById: userModel.findUserSafeById,
-    lockUserContacts: userModel.lockUserContacts,
+    lockCustomerContacts: userModel.lockCustomerContacts,
     checkDuplicateUser: userModel.checkDuplicateUser,
     updateUserFields: userModel.updateUserFields,
   };
@@ -232,7 +232,7 @@ function mockUpdateUserDependencies({
 
   userModel.findUserForAuth = async () => actor;
 
-  userModel.lockUserContacts = async () => currentUser;
+  userModel.lockCustomerContacts = async () => currentUser;
   userModel.findUserSafeById = async () => updatedUser;
 
   userModel.checkDuplicateUser = async () => duplicate;
@@ -258,7 +258,7 @@ function mockUpdateUserDependencies({
       pool.getConnection = originals.getConnection;
       userModel.findUserForAuth = originals.findUserForAuth;
       userModel.findUserSafeById = originals.findUserSafeById;
-      userModel.lockUserContacts = originals.lockUserContacts;
+      userModel.lockCustomerContacts = originals.lockCustomerContacts;
       userModel.checkDuplicateUser = originals.checkDuplicateUser;
       userModel.updateUserFields = originals.updateUserFields;
     },
@@ -392,8 +392,7 @@ test("update-user service: skips unchanged normalized contacts", async () => {
 
   try {
     await updateUserService.updateUser({
-      actorId: 1,
-      targetUserId: 10,
+      actorId: 1, targetUserId: 10,
       fields: { email: " OLD@example.com ", mobile: "9876543210" },
     });
     assert.equal(mock.updateArguments, null);
@@ -569,6 +568,115 @@ test("update-user service: converts database duplicate-key errors to 409", async
 
     assert.deepEqual(mock.calls, ["begin", "rollback", "release"]);
   } finally {
+    mock.restore();
+  }
+});
+
+
+test("update-user validator: rejects array values for mobile and pincode", () => {
+  for (const body of [{ mobile: ["9876543210"] }, { pincode: ["390007"] }]) {
+    assert.equal(runValidator(body).error.statusCode, 400);
+  }
+});
+
+test("update-user service: rejects non-decimal target IDs before accessing the database", async () => {
+  for (const id of ["1e2", "0x10", " 10 ", "0", "-1", "1.5", "9007199254740992"]) {
+    await assert.rejects(updateUserService.updateUser({
+      actorId: 1, targetUserId: id, fields: { city: "Vadodara" },
+    }), { statusCode: 400, code: "VALIDATION_ERROR" });
+  }
+});
+
+test("update-user service: admin self-edit must use OTP", async () => {
+  const mock = mockUpdateUserDependencies();
+  try {
+    await assert.rejects(updateUserService.updateUser({
+      actorId: 1, targetUserId: 1, fields: { city: "Vadodara" },
+    }), { statusCode: 403, code: "ADMIN_OTP_REQUIRED" });
+    assert.equal(mock.updateArguments, null);
+    assert.deepEqual(mock.calls, ["begin", "rollback", "release"]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("update-user model: locks only customer targets", async () => {
+  let calls = 0;
+  const connection = {
+    async execute(sql, params) {
+      calls++;
+      assert.match(sql, /WHERE id = \? AND role_id = 2 FOR UPDATE/);
+      assert.deepEqual(params, [10]);
+      return [[{ id: 10 }]];
+    },
+  };
+  assert.deepEqual(await userModel.lockCustomerContacts(10, connection), { id: 10 });
+  assert.equal(calls, 1);
+});
+
+
+test("account status accepts only a single active/inactive field", () => {
+  for (const status of ["active", "inactive"]) {
+    const req = { body: { status } };
+    validateAccountStatus(req, {}, error => assert.equal(error, undefined));
+    assert.deepEqual(req.validatedBody, { status });
+  }
+  for (const body of [undefined, [], {}, { status: "blocked" }, { status: "active", role_id: 1 }]) {
+    validateAccountStatus({ body }, {}, error => assert.equal(error.statusCode, 400));
+  }
+});
+
+test("account status model updates customer only and increments token version", async () => {
+  const connection = {
+    async execute(sql, params) {
+      assert.match(sql, /token_version = token_version \+ 1/);
+      assert.match(sql, /WHERE id = \? AND role_id = 2/);
+      assert.deepEqual(params, ["inactive", 10]);
+      return [{ affectedRows: 1 }];
+    },
+  };
+  assert.equal(await userModel.updateCustomerStatus(10, "inactive", connection), true);
+});
+
+test("account status rejects blocked and unchanged states before writing", async () => {
+  for (const status of ["blocked", "active"]) {
+    const mock = mockUpdateUserDependencies({ currentUser: { id: 10, status } });
+    try {
+      await assert.rejects(updateUserService.setUserAccountStatus({
+        actorId: 1, targetUserId: 10, status: "active",
+      }), { statusCode: 409, code: status === "blocked" ? "ACCOUNT_BLOCKED" : "STATUS_UNCHANGED" });
+      assert.deepEqual(mock.calls, ["begin", "rollback", "release"]);
+    } finally { mock.restore(); }
+  }
+});
+
+
+test("account status writes customer state and audit event before commit", async () => {
+  const mock = mockUpdateUserDependencies({
+    currentUser: { id: 10, status: "active" },
+    updatedUser: { id: 10, status: "inactive" },
+  });
+  const original = userModel.updateCustomerStatus;
+  try {
+    userModel.updateCustomerStatus = async (id, status, connection) => {
+      assert.equal(id, 10);
+      assert.equal(status, "inactive");
+      assert.equal(connection, mock.connection);
+      mock.calls.push("status");
+      return true;
+    };
+    mock.connection.execute = async (sql, params) => {
+      assert.match(sql, /INSERT INTO account_security_events/);
+      assert.deepEqual(params, [1, 10, "account_deactivated"]);
+      mock.calls.push("audit");
+      return [{ affectedRows: 1 }];
+    };
+    assert.deepEqual(await updateUserService.setUserAccountStatus({
+      actorId: 1, targetUserId: "10", status: "inactive",
+    }), { id: 10, status: "inactive" });
+    assert.deepEqual(mock.calls, ["begin", "status", "audit", "commit", "release"]);
+  } finally {
+    userModel.updateCustomerStatus = original;
     mock.restore();
   }
 });

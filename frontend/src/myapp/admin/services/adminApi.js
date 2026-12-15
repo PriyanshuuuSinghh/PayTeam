@@ -6,7 +6,7 @@ import { isAdminRole } from "../../../constants/roles";
  * Admin Authentication & Backend-Backed API Service
  * Exclusively provides functionality backed by real backend endpoints:
  * - Authentication: POST /api/auth/login, GET /api/auth/me
- * - User Management: GET /api/users, POST /api/users, PATCH /api/users/:id, GET /api/users/:id
+ * - User Management: GET /api/users, PATCH /api/users/:id, GET /api/users/:id
  */
 
 export function isAdminUser(user) {
@@ -147,18 +147,8 @@ export async function fetchAnalyticsUnresolved(signal, params) {
   return data.data;
 }
 
-export const fetchBackendDescendantRoles = async ({ signal } = {}) => {
-  const response = await api.get("/users/roles/descendants", { signal });
-  return response.data;
-};
-
 export const fetchBackendUserById = async (id, { signal } = {}) => {
   const response = await api.get(`/users/${id}`, { signal });
-  return response.data;
-};
-
-export const createBackendUser = async (userData) => {
-  const response = await api.post("/users", userData);
   return response.data;
 };
 
@@ -187,9 +177,7 @@ export default {
   getAdminProfile,
   isAdminUser,
   fetchBackendUsers,
-  fetchBackendDescendantRoles,
   fetchBackendUserById,
-  createBackendUser,
   updateBackendUser,
   resetBackendUserPassword,
 };

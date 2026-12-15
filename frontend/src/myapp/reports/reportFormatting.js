@@ -1,7 +1,4 @@
-import {
-  gatewayName,
-  invoiceMoney,
-} from "../services/add-money/payinInvoice.js";
+import { gatewayName, invoiceMoney } from "../services/add-money/payinInvoice.js";
 
 const day = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kolkata",
@@ -23,9 +20,7 @@ const timeFormat = new Intl.DateTimeFormat("en-IN", {
   hour12: true,
 });
 const dayKey = (date) => {
-  const parts = Object.fromEntries(
-    day.formatToParts(date).map(({ type, value }) => [type, value]),
-  );
+  const parts = Object.fromEntries(day.formatToParts(date).map(({ type, value }) => [type, value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 export function initialReportFilters(now = new Date()) {
@@ -50,8 +45,7 @@ export function reportStatus(row) {
   if (row.rawStatus === "REVERSED") return "Reversed";
   if (row.rawStatus === "CANCELLED") return "Cancelled";
   if (row.status === "FAILED") return "Failed";
-  if (row.needsReconciliation || row.rawStatus === "UNKNOWN")
-    return "Pending review";
+  if (row.needsReconciliation || row.rawStatus === "UNKNOWN") return "Pending review";
   return "Pending";
 }
 export function walletDisplay(value) {
@@ -67,13 +61,13 @@ export function walletDisplay(value) {
 // Protect spreadsheet users from formula execution via provider-controlled strings.
 export function csvCell(value) {
   let text = String(value ?? "");
-  if (/^[\s\uFEFF]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text))
-    text = "'" + text;
+  if (/^[\s\uFEFF]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text;
   return '"' + text.replaceAll('"', '""') + '"';
 }
-export function reportCsv(rows, includeWallet) {
+export function reportCsv(rows, includeWallet, includeCustomer = false) {
   const headers = [
     "Date & Time (IST)",
+    ...(includeCustomer ? ["Customer ID", "Customer name"] : []),
     "Service",
     "Transaction Details",
     "PayTeam reference",
@@ -88,6 +82,7 @@ export function reportCsv(rows, includeWallet) {
   const values = rows.map((row) =>
     [
       reportDate(row.createdAt).join(" ").trim(),
+      ...(includeCustomer ? [row.customerId, row.customerName] : []),
       row.service,
       transactionDetail(row),
       row.requestId,

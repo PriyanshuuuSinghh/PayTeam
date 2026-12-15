@@ -28,8 +28,7 @@ export function mapDashboardOverview(data) {
   )
     throw new Error("Invalid dashboard response");
   const count = BigInt(data.transactionCount);
-  if (count > BigInt(Number.MAX_SAFE_INTEGER))
-    throw new Error("Unsupported transaction count");
+  if (count > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Unsupported transaction count");
   const categories = data.categories.map(chartAmount);
   const trend = data.trend.map((row) => ({
     label: dayFormat.format(new Date(row.day + "T00:00:00Z")),
@@ -47,4 +46,18 @@ export function mapDashboardOverview(data) {
     trend: trend.every((v) => v.amount !== null) ? trend : null,
     transactions,
   };
+}
+
+// Only the three summary pages share this short-lived, in-memory read.
+const overviewPaths = new Set(["/user/dashboard", "/user/transactions", "/user/wallet"]);
+const OVERVIEW_REUSE_MS = 30_000;
+
+export function isOverviewPage(pathname) {
+  return overviewPaths.has(pathname.toLowerCase().replace(/\/+$/, ""));
+}
+
+export function shouldRefreshOverview(previousPath, pathname, summary, now = Date.now()) {
+  return previousPath !== pathname && isOverviewPage(previousPath) &&
+    isOverviewPage(pathname) && !summary.fetching &&
+    (summary.failed || !summary.updatedAt || now - summary.updatedAt >= OVERVIEW_REUSE_MS);
 }

@@ -1,18 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
-import {
-  AnimatePresence,
-  MotionConfig,
-  motion,
-  useReducedMotion,
-} from "motion/react";
-import {
-  ArrowLeft,
-  ArrowUpRight,
-  ChartNoAxesCombined,
-  Search,
-  UserRound,
-} from "lucide-react";
+import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
+import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, Search, UserRound } from "lucide-react";
 import { useAuth } from "../../myapp/auth/useAuth.js";
 import { useTheme } from "../../context/ThemeContext";
 import { isCustomerKycPath } from "../../myapp/kyc/utils/kycAccess";
@@ -32,7 +21,6 @@ import "../../components/workspace/workspace-pages.css";
 
 export default function GlassWorkspace({
   admin = false,
-  permittedRoles = [],
   customerKycApproved = false,
   children,
 }) {
@@ -66,9 +54,8 @@ export default function GlassWorkspace({
       ? "/admin/users"
       : normalizedPath.startsWith("/admin/reports/")
         ? "/admin/reports"
-        : ["/admin/dashboard", "/admin/schemes", "/admin"].includes(
-              normalizedPath,
-            ) || normalizedPath.startsWith("/admin/schemes/")
+        : ["/admin/dashboard", "/admin/schemes", "/admin"].includes(normalizedPath) ||
+            normalizedPath.startsWith("/admin/schemes/")
           ? null
           : normalizedPath.startsWith("/admin/")
             ? "/admin/dashboard"
@@ -91,19 +78,12 @@ export default function GlassWorkspace({
                 locked: unavailable,
               })),
             ),
-            {
-              label: "Reports",
-              to: "/admin/reports",
-              icon: ChartNoAxesCombined,
-            },
+            { label: "Reports", to: "/admin/reports", icon: ChartNoAxesCombined },
             { label: "My profile", to: "/admin/profile", icon: UserRound },
           ]
         : [
             ...links.filter((link) => link.to !== "/user/reports"),
-            ...customerReportPages.map((page) => ({
-              ...page,
-              icon: ChartNoAxesCombined,
-            })),
+            ...customerReportPages.map((page) => ({ ...page, icon: ChartNoAxesCombined })),
             ...services
               .filter(({ name }) => name !== "Wallet")
               .map(({ name, icon }) => ({
@@ -140,9 +120,7 @@ export default function GlassWorkspace({
   useEffect(() => {
     if (!location.hash) return;
     const timer = window.setTimeout(() => {
-      const node = document.getElementById(
-        decodeURIComponent(location.hash.slice(1)),
-      );
+      const node = document.getElementById(decodeURIComponent(location.hash.slice(1)));
       node?.scrollIntoView({
         block: "nearest",
         inline: "nearest",
@@ -203,7 +181,6 @@ export default function GlassWorkspace({
         drawer={drawer}
         collapsed={collapsed}
         customerKycApproved={customerKycApproved}
-        permittedRoles={permittedRoles}
         close={closeDialog}
       />
     );
@@ -228,7 +205,7 @@ export default function GlassWorkspace({
         userName={user?.name}
         theme={theme}
         toggleTheme={toggleTheme}
-        logout={logout}
+        logout={admin ? adminLogout : logout}
         openMenu={() => setDialog("nav")}
         openSearch={openSearch}
       />
@@ -245,18 +222,13 @@ export default function GlassWorkspace({
             )}
             {children}
             {adminPath === "/admin/profile" && (
-              <section
-                className="gw-panel gw-admin-appearance"
-                aria-label="Appearance"
-              >
+              <section className="gw-panel gw-admin-appearance" aria-label="Appearance">
                 <div>
                   <h2>Appearance</h2>
                   <p>Current theme: {theme === "dark" ? "Dark" : "Light"}</p>
                 </div>
                 <button type="button" className="gw-chip" onClick={toggleTheme}>
-                  {theme === "dark"
-                    ? "Switch to light theme"
-                    : "Switch to dark theme"}
+                  {theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
                 </button>
               </section>
             )}
@@ -267,24 +239,14 @@ export default function GlassWorkspace({
               key={location.pathname}
               className={overview ? "gw-overview" : "gw-internal"}
               initial={reduced ? false : { opacity: 0, filter: "blur(3px)" }}
-              animate={{
-                opacity: 1,
-                filter: "none",
-                transition: { duration: 0.32 },
-              }}
-              exit={{
-                opacity: 0,
-                transition: { duration: reduced ? 0 : 0.14 },
-              }}
+              animate={{ opacity: 1, filter: "none", transition: { duration: 0.32 } }}
+              exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.14 } }}
               style={{ filter: "none" }}
             >
               {!customerKycPage &&
                 backDestination &&
                 (compactPaymentNavigation ? (
-                  <nav
-                    className="gw-payment-toolbar"
-                    aria-label="Payment navigation"
-                  >
+                  <nav className="gw-payment-toolbar" aria-label="Payment navigation">
                     <Link className="gw-page-back group" to={backDestination}>
                       <span className="gw-page-back__label">Back</span>
                       <span className="gw-page-back__icon" aria-hidden="true">
@@ -323,34 +285,20 @@ export default function GlassWorkspace({
         data-theme={theme}
       >
         <Velaris
-          preset={selectWorkspacePreset(location.pathname, {
-            admin,
-            kyc: customerKycPage,
-          })}
+          preset={selectWorkspacePreset(location.pathname, { admin, kyc: customerKycPage })}
           theme={theme}
         />
         {admin ? (
           workspace
         ) : (
-          <div
-            className={
-              customerKycPage
-                ? "gw-frame gw-kyc-frame"
-                : "gw-frame" + compactClass
-            }
-          >
+          <div className={customerKycPage ? "gw-frame gw-kyc-frame" : "gw-frame" + compactClass}>
             {workspace}
           </div>
         )}
         {!customerKycPage && (
           <AnimatePresence>
             {dialog === "nav" && (
-              <WorkspaceDialog
-                key="nav"
-                title="Navigation"
-                drawer
-                close={() => setDialog("")}
-              >
+              <WorkspaceDialog key="nav" title="Navigation" drawer close={() => setDialog("")}>
                 {navigation(true)}
                 {admin && (
                   <div className="gw-admin-sidebar-footer">
@@ -360,11 +308,7 @@ export default function GlassWorkspace({
               </WorkspaceDialog>
             )}
             {dialog === "search" && (
-              <WorkspaceDialog
-                key="search"
-                title="Search workspace"
-                close={() => setDialog("")}
-              >
+              <WorkspaceDialog key="search" title="Search workspace" close={() => setDialog("")}>
                 <label className="gw-search-input">
                   <Search size={18} />
                   <input
@@ -380,9 +324,7 @@ export default function GlassWorkspace({
                     <Link to={to} key={label} onClick={() => setDialog("")}>
                       <Icon size={17} />
                       {label}
-                      <small>
-                        {locked ? "Unavailable" : <ArrowUpRight size={14} />}
-                      </small>
+                      <small>{locked ? "Unavailable" : <ArrowUpRight size={14} />}</small>
                     </Link>
                   ))}
                   {!results.length && <p>No matching pages or services.</p>}

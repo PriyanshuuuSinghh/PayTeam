@@ -1,3 +1,4 @@
+
 import getUserModel from "./get-user.model.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
@@ -52,35 +53,23 @@ async function getUsers(actorId, options = {}) {
   let pageSize;
   if (pageRequested) {
     if (!isAdmin(actor)) {
-      throw new ApiError(
-        httpStatus.FORBIDDEN,
-        "Admin access required for paginated directory",
-        [],
-        "FORBIDDEN",
-      );
+      throw new ApiError(httpStatus.FORBIDDEN, "Admin access required for paginated directory", [], "FORBIDDEN");
     }
     page = Number(options.page);
     pageSize = options.pageSize === undefined ? 20 : Number(options.pageSize);
-    if (
-      !Number.isSafeInteger(page) ||
-      page < 1 ||
-      !Number.isSafeInteger(pageSize) ||
-      pageSize < 1 ||
-      pageSize > 100
-    ) {
-      throw new ApiError(
-        httpStatus.BAD_REQUEST,
-        "Invalid pagination parameters",
-        [],
-        "VALIDATION_ERROR",
-      );
+    if (!Number.isSafeInteger(page) || page < 1 ||
+        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+      throw new ApiError(httpStatus.BAD_REQUEST, "Invalid pagination parameters", [], "VALIDATION_ERROR");
     }
   }
 
   if (
     kycStatus !== undefined &&
     kycStatus !== null &&
-    (typeof kycStatus !== "string" || !VALID_KYC_STATUSES.has(kycStatus))
+    (
+      typeof kycStatus !== "string" ||
+      !VALID_KYC_STATUSES.has(kycStatus)
+    )
   ) {
     throw new ApiError(
       httpStatus.BAD_REQUEST,
@@ -90,112 +79,48 @@ async function getUsers(actorId, options = {}) {
     );
   }
 
-  if (
-    options.status !== undefined &&
-    !["active", "inactive"].includes(options.status)
-  ) {
-    throw new ApiError(
-      httpStatus.BAD_REQUEST,
-      "Invalid user status",
-      [],
-      "VALIDATION_ERROR",
-    );
+  if (options.status !== undefined && !["active", "inactive"].includes(options.status)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, "Invalid user status", [], "VALIDATION_ERROR");
   }
 
   // Search by name, mobile number, or email
-  const search =
-    typeof options.search === "string" ? options.search.trim() : "";
+  const search = typeof options.search === "string" ? options.search.trim() : "";
   const userOptions = { ...options };
   if (search) userOptions.search = search;
   else delete userOptions.search;
 
   if (options.customers !== undefined) {
-    if (!isAdmin(actor))
-      throw new ApiError(403, "Admin access required", [], "FORBIDDEN");
-    if (
-      options.roleId ||
-      !["directory", "active", "signups"].includes(options.customers)
-    ) {
-      throw new ApiError(
-        400,
-        "Invalid customer record filter",
-        [],
-        "VALIDATION_ERROR",
-      );
+    if (!isAdmin(actor)) throw new ApiError(403, "Admin access required", [], "FORBIDDEN");
+    if (options.roleId || !["directory", "active", "signups"].includes(options.customers)) {
+      throw new ApiError(400, "Invalid customer record filter", [], "VALIDATION_ERROR");
     }
     if (options.customers === "directory") userOptions.roleId = 2;
-    if (options.customers === "signups")
-      userOptions.metricWindow = parseMetricRecordWindow(
-        options.from,
-        options.to,
-      );
+    if (options.customers === "signups") userOptions.metricWindow = parseMetricRecordWindow(options.from, options.to);
   }
 
   if (options.limit !== undefined) {
-    const limit =
-      typeof options.limit === "string" && /^\d+$/.test(options.limit)
-        ? Number(options.limit)
-        : NaN;
-    if (
-      !isAdmin(actor) ||
-      !search ||
-      options.roleId ||
-      !Number.isInteger(limit) ||
-      limit < 1 ||
-      limit > 50
-    ) {
-      throw new ApiError(
-        400,
-        "Invalid admin search limit",
-        [],
-        "VALIDATION_ERROR",
-      );
+    const limit = typeof options.limit === "string" && /^\d+$/.test(options.limit) ? Number(options.limit) : NaN;
+    if (!isAdmin(actor) || !search || options.roleId || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+      throw new ApiError(400, "Invalid admin search limit", [], "VALIDATION_ERROR");
     }
     userOptions.limit = limit;
   }
 
   let selectedRoleId;
-  if (
-    !options.customers &&
-    options.roleId !== undefined &&
-    options.roleId !== null &&
-    options.roleId !== ""
-  ) {
+  if (!options.customers && options.roleId !== undefined && options.roleId !== null && options.roleId !== "") {
     selectedRoleId = Number(options.roleId);
     if (!Number.isSafeInteger(selectedRoleId) || selectedRoleId <= 0) {
-      throw new ApiError(
-        httpStatus.BAD_REQUEST,
-        "Invalid role ID",
-        [],
-        "VALIDATION_ERROR",
-      );
+      throw new ApiError(httpStatus.BAD_REQUEST, "Invalid role ID", [], "VALIDATION_ERROR");
     }
-    const permitted = await authorizationService.canCreateRole(
-      actor.role_id,
-      selectedRoleId,
-    );
+    const permitted = await authorizationService.canCreateRole(actor.role_id, selectedRoleId);
     if (!permitted) {
-      throw new ApiError(
-        httpStatus.FORBIDDEN,
-        "You are not authorized to view users in this role",
-        [],
-        "FORBIDDEN",
-      );
+      throw new ApiError(httpStatus.FORBIDDEN, "You are not authorized to view users in this role", [], "FORBIDDEN");
     }
     userOptions.roleId = selectedRoleId;
     if (pageRequested) {
-      throw new ApiError(
-        httpStatus.BAD_REQUEST,
-        "Pagination is currently supported for the admin customer directory only",
-        [],
-        "VALIDATION_ERROR",
-      );
+      throw new ApiError(httpStatus.BAD_REQUEST, "Pagination is currently supported for the admin customer directory only", [], "VALIDATION_ERROR");
     }
-    return getUserModel.findUsersInDescendantScope(
-      actor.id,
-      selectedRoleId,
-      userOptions,
-    );
+    return getUserModel.findUsersInDescendantScope(actor.id, selectedRoleId, userOptions);
   }
 
   if (isAdmin(actor)) {
@@ -209,12 +134,11 @@ async function getUsers(actorId, options = {}) {
         metricWindow: userOptions.metricWindow || null,
         sort: "created_at_asc",
       };
-      const loadPage = (requestedPage) =>
-        getUserModel.findAllUsersPaginated({
-          ...userOptions,
-          page: requestedPage,
-          pageSize,
-        });
+      const loadPage = (requestedPage) => getUserModel.findAllUsersPaginated({
+        ...userOptions,
+        page: requestedPage,
+        pageSize,
+      });
       return loadCachedPage({
         scope: { actorId: actor.id, roleId: actor.role_id },
         filters,
@@ -226,76 +150,32 @@ async function getUsers(actorId, options = {}) {
     return getUserModel.findAllUsers(userOptions);
   }
 
-  return getUserModel.findChildrenByParentId(actor.id, userOptions);
-}
-
-async function getUserById(actorId, userId) {
-  const actor = await getActor(actorId);
-
-  const childId = Number(userId);
-
-  if (!userId || !Number.isSafeInteger(childId) || childId <= 0) {
-    throw new ApiError(
-      httpStatus.BAD_REQUEST,
-      "Invalid user ID",
-      [],
-      "VALIDATION_ERROR",
-    );
-  }
-
-  if (isAdmin(actor)) {
-    const user = await getUserModel.findUserById(childId);
-
-    if (!user) {
-      throw new ApiError(
-        httpStatus.NOT_FOUND,
-        "User not found",
-        [],
-        "NOT_FOUND",
-      );
-    }
-
-    return user;
-  }
-
-  const child = await getUserModel.findDescendantUserById(childId, actor.id);
-
-  if (!child) {
-    throw new ApiError(
-      httpStatus.NOT_FOUND,
-      "Child user not found or not created by you",
-      [],
-      "NOT_FOUND",
-    );
-  }
-
-  const rolePermitted = await authorizationService.canCreateRole(
-    actor.role_id,
-    child.role_id,
+  return getUserModel.findChildrenByParentId(
+    actor.id,
+    userOptions,
   );
-  if (!rolePermitted) {
-    throw new ApiError(
-      httpStatus.NOT_FOUND,
-      "User not found or outside your authorized hierarchy",
-      [],
-      "NOT_FOUND",
-    );
-  }
-
-  return child;
 }
 
-async function getDescendantRoles(actorId) {
-  const actor = await getActor(actorId);
-  return getUserModel.findDescendantRoles(actor.id);
+// The route has already authenticated an active administrator.
+async function getUserById(userId) {
+  const id = Number(userId);
+  if (!/^[1-9]\d*$/.test(String(userId)) || !Number.isSafeInteger(id)) {
+    throw new ApiError(400, "Invalid user ID", [], "VALIDATION_ERROR");
+  }
+
+  const customer = await getUserModel.findCustomerById(id);
+  if (!customer) {
+    throw new ApiError(404, "Customer not found", [], "NOT_FOUND");
+  }
+
+  return customer;
 }
 
 const getUserService = {
   getUsers,
   getUserById,
-  getDescendantRoles,
 };
 
-export { getUsers, getUserById, getDescendantRoles };
+export { getUsers, getUserById };
 
 export default getUserService;
