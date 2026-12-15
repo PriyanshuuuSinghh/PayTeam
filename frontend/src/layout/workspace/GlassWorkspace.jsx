@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, ArrowUpRight, ChartNoAxesCombined, Search, UserRound } from "lucide-react";
+import { ArrowUpRight, ChartNoAxesCombined, Search, UserRound } from "lucide-react";
+import SeamlessBack from "./SeamlessBack";
 import { useAuth } from "../../myapp/auth/useAuth.js";
 import { useTheme } from "../../context/ThemeContext";
 import { isCustomerKycPath } from "../../myapp/kyc/utils/kycAccess";
@@ -50,22 +51,6 @@ export default function GlassWorkspace({
       !paymentParams.get("requestId") &&
       paymentParams.get("history") !== "1") ||
       normalizedPath === "/user/payments/invoice");
-  const backDestination = admin
-    ? normalizedPath.startsWith("/admin/users/")
-      ? "/admin/users"
-      : normalizedPath.startsWith("/admin/reports/")
-        ? "/admin/reports"
-        : ["/admin/dashboard", "/admin/schemes", "/admin"].includes(normalizedPath) ||
-            normalizedPath.startsWith("/admin/schemes/")
-          ? null
-          : normalizedPath.startsWith("/admin/")
-            ? "/admin/dashboard"
-            : null
-    : ["/user/dashboard", "/dashboard"].includes(normalizedPath) ||
-        normalizedPath === "/user/reports" ||
-        normalizedPath.startsWith("/user/reports/")
-      ? null
-      : "/user/dashboard";
   const searchItems =
     customerKycPage || dialog !== "search"
       ? []
@@ -214,14 +199,6 @@ export default function GlassWorkspace({
       <main className="gw-main" id="workspace-main" ref={mainRef}>
         {admin ? (
           <div className={overview ? "gw-overview" : "gw-internal"}>
-            {!customerKycPage && backDestination && (
-              <Link className="gw-page-back group" to={backDestination}>
-                <span className="gw-page-back__label">Back</span>
-                <span className="gw-page-back__icon" aria-hidden="true">
-                  <ArrowLeft size={16} />
-                </span>
-              </Link>
-            )}
             {children}
             {adminPath === "/admin/profile" && (
               <section className="gw-panel gw-admin-appearance" aria-label="Appearance">
@@ -244,28 +221,17 @@ export default function GlassWorkspace({
               animate={{ opacity: 1, transition: { duration: reduced ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] } }}
               exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12, ease: [0.4, 0, 1, 1] } }}
             >
-              {!customerKycPage &&
-                backDestination &&
-                (compactPaymentNavigation ? (
-                  <nav className="gw-payment-toolbar" aria-label="Payment navigation">
-                    <Link className="gw-page-back group" to={backDestination}>
-                      <span className="gw-page-back__label">Back</span>
-                      <span className="gw-page-back__icon" aria-hidden="true">
-                        <ArrowLeft size={16} />
-                      </span>
-                    </Link>
-                    <Link className="ptg-pill" to="/user/transactions">
-                      Transaction history
-                    </Link>
-                  </nav>
-                ) : (
-                  <Link className="gw-page-back group" to={backDestination}>
-                    <span className="gw-page-back__label">Back</span>
-                    <span className="gw-page-back__icon" aria-hidden="true">
-                      <ArrowLeft size={16} />
-                    </span>
+              {!customerKycPage && compactPaymentNavigation && (
+                <nav className="gw-payment-toolbar" aria-label="Payment navigation">
+                  <SeamlessBack
+                    to={normalizedPath === "/user/payments/invoice" ? "/user/transactions" : "/user/dashboard"}
+                    label={normalizedPath === "/user/payments/invoice" ? "Back to transactions" : "Back to dashboard"}
+                  />
+                  <Link className="ptg-pill" to="/user/transactions">
+                    Transaction history
                   </Link>
-                ))}
+                </nav>
+              )}
               {children}
             </motion.div>
           </AnimatePresence>

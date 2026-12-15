@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
+import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 import { readDmtPayout } from "./dmtApi";
 import { dmtInvoiceMessage, dmtInvoiceStatus } from "./dmtInvoice";
 
@@ -37,10 +38,10 @@ export default function DmtPayoutInvoicePage() {
 
   return (
     <main className="gw-panel mx-auto max-w-2xl space-y-4 p-5">
-      <Link to="/user/payments/dmt" className="ptg-pill inline-block">
-        Back to payout
-      </Link>
-      <h1 className="text-xl font-semibold">Payout invoice</h1>
+      <div className="flex items-center gap-3">
+        <SeamlessBack to="/user/payments/dmt" label="Back to payout" />
+        <h1 className="text-xl font-semibold">Payout invoice</h1>
+      </div>
       {busy && <p role="status">Loading payout status…</p>}
       {error && <p role="alert">{error}</p>}
       {payout && (

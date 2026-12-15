@@ -171,7 +171,7 @@ export function Step5MediaUploads({
           onClick={onNext}
           disabled={!allUploaded || mediaBusy}
         >
-          Continue to agreement
+          Continue to Step 6
         </button>
       </div>
     </section>
