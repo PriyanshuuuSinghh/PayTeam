@@ -64,6 +64,8 @@
 }
 
 :root {
+  --pt-motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --pt-motion-exit: cubic-bezier(0.4, 0, 1, 1);
   color-scheme: light;
   /* Light optical palette from the original Operations Dashboard. */
   --payteam-page: #a8bde0;

@@ -29,7 +29,7 @@ export default function WorkspaceDialog({ title, close, drawer, children }) {
       initial={reduced ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: reduced ? 0 : 4 }}
-      transition={{ duration: reduced ? 0 : 0.15, ease: [0.2, 0.75, 0.25, 1] }}
+      transition={{ duration: reduced ? 0 : 0.375, ease: [0.22, 1, 0.36, 1] }}
       className={drawer ? "gw-dialog gw-drawer" : "gw-dialog"}
       ref={ref}
       aria-labelledby={id}

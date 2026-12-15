@@ -1,5 +1,6 @@
 import { KeyRound } from "lucide-react";
 import { Link } from "react-router-dom";
+import SeamlessBack from "../../layout/workspace/SeamlessBack";
 import PasswordUpdateForm from "../../myapp/auth/components/PasswordUpdateForm";
 import { useAuth } from "../../myapp/auth/useAuth.js";
 
@@ -7,7 +8,10 @@ export default function UserSettings() {
   const { isAdmin } = useAuth();
   return (
     <div className="space-y-5 max-w-4xl mx-auto">
-      <h1>Account settings</h1>
+      <div className="flex items-center gap-3">
+        <SeamlessBack to={isAdmin ? "/admin/profile" : "/user/profile"} label="Back to profile" />
+        <h1>Account settings</h1>
+      </div>
       {isAdmin ? (
         <Link className="gw-chip" to="/admin/profile">
           <KeyRound size={15} />

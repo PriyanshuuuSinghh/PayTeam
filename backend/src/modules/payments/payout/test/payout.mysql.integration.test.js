@@ -2198,4 +2198,3 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     }
   });
 });
-

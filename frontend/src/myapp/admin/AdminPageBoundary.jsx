@@ -1,5 +1,6 @@
 import { Component, Suspense } from "react";
 import { useLocation } from "react-router-dom";
+import RouteSkeleton from "../../routes/RouteSkeleton";
 
 class PageErrorBoundary extends Component {
   state = { failed: false, path: this.props.path };
@@ -31,13 +32,7 @@ export default function AdminPageBoundary({ children }) {
   const { pathname } = useLocation();
   return (
     <PageErrorBoundary path={pathname}>
-      <Suspense
-        fallback={
-          <p role="status" className="gw-panel">
-            Loading admin page…
-          </p>
-        }
-      >
+      <Suspense fallback={<RouteSkeleton message="Loading admin page…" />}>
         {children}
       </Suspense>
     </PageErrorBoundary>

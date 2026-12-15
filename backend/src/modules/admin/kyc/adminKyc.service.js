@@ -1,5 +1,4 @@
-
-import adminKycModel from "./adminKyc.model.js";
+import adminKycModel, { findDirectorySelfies } from "./adminKyc.model.js";
 import ApiError from "../../../utils/ApiError.js";
 import { getKolkataDayWindow, parseMetricRecordWindow } from "../../../utils/metricRecordWindow.js";
 import { r2Storage } from "../../../config/r2.js";
@@ -29,9 +28,7 @@ const MAX_LIMIT = 100;
 
 const DOCUMENT_URL_TTL_SECONDS = 5 * 60;
 
-const APPROVABLE_STATUSES = ["submitted", "under_review"];
-
-const REJECTABLE_STATUSES = ["submitted", "under_review"];
+const REVIEWABLE_STATUSES = ["submitted", "under_review"];
 const MAX_REJECTION_REASON_LENGTH = 500;
 
 const MEDIA_FORMATS = new Set([
@@ -43,9 +40,8 @@ function parsePositiveId(value, fieldName) {
   const parsed = Number(value);
 
   if (
-    value === undefined ||
-    value === null ||
-    String(value).trim() === "" ||
+    (typeof value !== "number" &&
+      (typeof value !== "string" || !/^\d+$/.test(value))) ||
     !Number.isSafeInteger(parsed) ||
     parsed < 1
   ) {
@@ -60,10 +56,20 @@ function parsePositiveId(value, fieldName) {
   return parsed;
 }
 
+// HTTP query values must be decimal strings; internal callers may use integers.
+function isIntegerInput(value) {
+  return typeof value === "number"
+    ? Number.isSafeInteger(value)
+    : typeof value === "string" && /^\d+$/.test(value);
+}
+
 async function getKycApplications({ status, view, page, limit, from, to, step, userId } = {}) {
   let statuses = userId !== undefined ? ["draft", "pending", ...ALLOWED_STATUSES] : DEFAULT_STATUSES;
   let filters;
   if (userId !== undefined) {
+    if (!isIntegerInput(userId)) {
+      throw new ApiError(400, "Invalid user ID", [], "VALIDATION_ERROR");
+    }
     const parsedUserId = parsePositiveId(userId, "user ID");
     filters = { userId: parsedUserId };
   }
@@ -96,7 +102,10 @@ async function getKycApplications({ status, view, page, limit, from, to, step, u
   const parsedPage = page === undefined ? DEFAULT_PAGE : Number(page);
   const parsedLimit = limit === undefined ? DEFAULT_LIMIT : Number(limit);
 
-  if (!Number.isInteger(parsedPage) || parsedPage < 1) {
+  if (
+    (page !== undefined && !isIntegerInput(page)) ||
+    !Number.isSafeInteger(parsedPage) || parsedPage < 1
+  ) {
     throw new ApiError(
       400,
       "Page must be a positive integer",
@@ -106,7 +115,8 @@ async function getKycApplications({ status, view, page, limit, from, to, step, u
   }
 
   if (
-    !Number.isInteger(parsedLimit) ||
+    (limit !== undefined && !isIntegerInput(limit)) ||
+    !Number.isSafeInteger(parsedLimit) ||
     parsedLimit < 1 ||
     parsedLimit > MAX_LIMIT
   ) {
@@ -119,6 +129,9 @@ async function getKycApplications({ status, view, page, limit, from, to, step, u
   }
 
   const offset = (parsedPage - 1) * parsedLimit;
+  if (!Number.isSafeInteger(offset)) {
+    throw new ApiError(400, "Page offset is too large", [], "VALIDATION_ERROR");
+  }
   if (from !== undefined || to !== undefined || step !== undefined) {
     const window = parseMetricRecordWindow(from, to);
     if (step !== undefined && (typeof step !== "string" || !/^[1-7]$/.test(step))) {
@@ -203,22 +216,13 @@ async function getKycApplicationDetails(caseId) {
  */
 async function getUserSelfieDocumentAccess(userId) {
   const parsedUserId = parsePositiveId(userId, "user ID");
-  const application = await adminKycModel.findLatestKycCaseByUserId(parsedUserId);
-
-  if (!application) return null;
-
-  const media = await adminKycModel.findMediaDetailsByCaseId(application.case_id);
-  const selfies = media.filter((asset) =>
-    asset.asset_type === "selfie" &&
-    ["uploaded", "verified"].includes(asset.status) &&
-    ["image/jpeg", "image/png", "image/webp"].includes(asset.mime_type)
-  );
+  const selfies = await adminKycModel.findActiveSelfiesByUserId(parsedUserId);
 
   // Do not guess which upload is the profile photo if the case has
   // multiple active selfie assets.
   if (selfies.length !== 1) return null;
 
-  return getKycDocumentAccess(application.case_id, selfies[0].id);
+  return createDocumentAccess(selfies[0]);
 }
 
 async function getKycDocumentAccess(caseId, assetId) {
@@ -285,33 +289,20 @@ async function getKycDocumentAccess(caseId, assetId) {
 }
 
 /**
- * Approve a KYC application transactionally.
- *
- * The case update and status-history insert must either
- * both succeed or both roll back.
+ * Both review decisions must update the case and write its audit history
+ * in the same transaction. Lock the case before checking its status.
  */
-async function approveKycApplication(caseId, actorUserId) {
-  const parsedCaseId = parsePositiveId(caseId, "KYC case ID");
-  const parsedActorUserId = parsePositiveId(
-    actorUserId,
-    "admin user ID",
-  );
-
+async function reviewKycApplication(caseId, actorUserId, status, reason) {
+  const approving = status === "approved";
   let connection;
   let transactionStarted = false;
 
   try {
     connection = await adminKycModel.getConnection();
-
     await connection.beginTransaction();
     transactionStarted = true;
 
-    // Lock the case to prevent concurrent review decisions.
-    const application = await adminKycModel.findKycCaseForUpdate(
-      connection,
-      parsedCaseId,
-    );
-
+    const application = await adminKycModel.findKycCaseForUpdate(connection, caseId);
     if (!application) {
       throw new ApiError(
         404,
@@ -321,21 +312,19 @@ async function approveKycApplication(caseId, actorUserId) {
       );
     }
 
-    if (!APPROVABLE_STATUSES.includes(application.status)) {
+    const oldStatus = application.status;
+    if (!REVIEWABLE_STATUSES.includes(oldStatus)) {
       throw new ApiError(
         409,
-        `KYC application cannot be approved because its current status is '${application.status}'`,
+        `KYC application cannot be ${status} because its current status is '${oldStatus}'`,
         [],
         "INVALID_KYC_STATE",
       );
     }
 
-    const oldStatus = application.status;
-
-    const updated = await adminKycModel.approveKycCase(
-      connection,
-      parsedCaseId,
-    );
+    const updated = approving
+      ? await adminKycModel.approveKycCase(connection, caseId)
+      : await adminKycModel.rejectKycCase(connection, caseId, reason);
 
     if (!updated) {
       throw new ApiError(
@@ -347,21 +336,21 @@ async function approveKycApplication(caseId, actorUserId) {
     }
 
     await adminKycModel.insertStatusHistory(connection, {
-      caseId: parsedCaseId,
+      caseId,
       oldStatus,
-      newStatus: "approved",
-      actorUserId: parsedActorUserId,
-      reason: null,
+      newStatus: status,
+      actorUserId,
+      reason,
     });
 
     await connection.commit();
     transactionStarted = false;
 
     return {
-      caseId: parsedCaseId,
+      caseId,
       previousStatus: oldStatus,
-      status: "approved",
-      message: "KYC application approved successfully",
+      status,
+      message: `KYC application ${status} successfully`,
     };
   } catch (error) {
     if (connection && transactionStarted) {
@@ -371,22 +360,18 @@ async function approveKycApplication(caseId, actorUserId) {
         // Preserve the original error if rollback also fails.
       }
     }
-
     throw error;
   } finally {
-    if (connection) {
-      connection.release();
-    }
+    if (connection) connection.release();
   }
 }
 
+async function approveKycApplication(caseId, actorUserId) {
+  const parsedCaseId = parsePositiveId(caseId, "KYC case ID");
+  const parsedActorUserId = parsePositiveId(actorUserId, "admin user ID");
+  return reviewKycApplication(parsedCaseId, parsedActorUserId, "approved", null);
+}
 
-/**
- * Reject a KYC application transactionally.
- *
- * The rejection and status-history record must either
- * both succeed or both roll back.
- */
 async function rejectKycApplication(caseId, actorUserId, rejectionReason) {
   const parsedCaseId = parsePositiveId(caseId, "KYC case ID");
   const parsedActorUserId = parsePositiveId(
@@ -394,27 +379,15 @@ async function rejectKycApplication(caseId, actorUserId, rejectionReason) {
     "admin user ID",
   );
 
-  // Validate the rejection reason before opening a DB transaction.
+  // Reject invalid reasons before acquiring a database connection.
   if (typeof rejectionReason !== "string") {
-    throw new ApiError(
-      400,
-      "Rejection reason is required",
-      [],
-      "VALIDATION_ERROR",
-    );
+    throw new ApiError(400, "Rejection reason is required", [], "VALIDATION_ERROR");
   }
 
   const normalizedReason = rejectionReason.trim();
-
   if (!normalizedReason) {
-    throw new ApiError(
-      400,
-      "Rejection reason cannot be empty",
-      [],
-      "VALIDATION_ERROR",
-    );
+    throw new ApiError(400, "Rejection reason cannot be empty", [], "VALIDATION_ERROR");
   }
-
   if (normalizedReason.length > MAX_REJECTION_REASON_LENGTH) {
     throw new ApiError(
       400,
@@ -424,89 +397,7 @@ async function rejectKycApplication(caseId, actorUserId, rejectionReason) {
     );
   }
 
-  let connection;
-  let transactionStarted = false;
-
-  try {
-    connection = await adminKycModel.getConnection();
-
-    await connection.beginTransaction();
-    transactionStarted = true;
-
-    // Lock the KYC case to prevent concurrent admin decisions.
-    const application = await adminKycModel.findKycCaseForUpdate(
-      connection,
-      parsedCaseId,
-    );
-
-    if (!application) {
-      throw new ApiError(
-        404,
-        "KYC application not found",
-        [],
-        "NOT_FOUND",
-      );
-    }
-
-    if (!REJECTABLE_STATUSES.includes(application.status)) {
-      throw new ApiError(
-        409,
-        `KYC application cannot be rejected because its current status is '${application.status}'`,
-        [],
-        "INVALID_KYC_STATE",
-      );
-    }
-
-    const oldStatus = application.status;
-
-    const updated = await adminKycModel.rejectKycCase(
-      connection,
-      parsedCaseId,
-      normalizedReason,
-    );
-
-    if (!updated) {
-      throw new ApiError(
-        409,
-        "KYC application status changed. Please refresh and try again.",
-        [],
-        "INVALID_KYC_STATE",
-      );
-    }
-
-    // Record the rejection in the audit trail.
-    await adminKycModel.insertStatusHistory(connection, {
-      caseId: parsedCaseId,
-      oldStatus,
-      newStatus: "rejected",
-      actorUserId: parsedActorUserId,
-      reason: normalizedReason,
-    });
-
-    await connection.commit();
-    transactionStarted = false;
-
-    return {
-      caseId: parsedCaseId,
-      previousStatus: oldStatus,
-      status: "rejected",
-      message: "KYC application rejected successfully",
-    };
-  } catch (error) {
-    if (connection && transactionStarted) {
-      try {
-        await connection.rollback();
-      } catch {
-        // Preserve the original error if rollback also fails.
-      }
-    }
-
-    throw error;
-  } finally {
-    if (connection) {
-      connection.release();
-    }
-  }
+  return reviewKycApplication(parsedCaseId, parsedActorUserId, "rejected", normalizedReason);
 }
 
 const adminKycService = {

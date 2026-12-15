@@ -22,6 +22,22 @@ test("Kolkata day windows advance at local midnight, including across the year b
   });
 });
 
+test("selfie lookup reads only eligible assets from the latest case and detects ambiguity", async (t) => {
+  const rows = [{ id: 16 }, { id: 17 }];
+  const execute = t.mock.method(pool, "execute", async (sql, params) => {
+    assert.match(sql, /SELECT id FROM kyc_cases/);
+    assert.match(sql, /WHERE user_id = \?/);
+    assert.match(sql, /ORDER BY created_at DESC, id DESC/);
+    assert.match(sql, /asset_type = 'selfie'/);
+    assert.match(sql, /status IN \('uploaded', 'verified'\)/);
+    assert.match(sql, /LIMIT 2/);
+    assert.deepEqual(params, [52]);
+    return [rows];
+  });
+  assert.deepEqual(await adminKycModel.findActiveSelfiesByUserId(52), rows);
+  assert.equal(execute.mock.callCount(), 1);
+});
+
 test("review summary uses decision history and derives totals from numeric breakdowns", async (t) => {
   const mock = t.mock.method(pool, "execute", async (sql, params) => {
     assert.match(sql, /FROM kyc_status_history/);

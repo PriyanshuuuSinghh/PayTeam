@@ -1,4 +1,5 @@
 import FormDialog from "../../../components/workspace/FormDialog";
+import RouteSkeleton from "../../../routes/RouteSkeleton";
 import React, { useEffect, useRef, useState } from "react";
 import { useReadApi, refreshAdminData } from "../../../hooks/useReadApi.js";
 import { useAdminMetric } from "../hooks/useAdminMetric";
@@ -691,12 +692,8 @@ export default function AdminKycReview() {
             <tbody className="divide-y divide-slate-100 text-xs">
               {loading ? (
                 <tr>
-                  <td
-                    colSpan={5}
-                    className="px-5 py-12 text-center text-slate-400"
-                  >
-                    <Loader2 className="mx-auto mb-2 h-5 w-5 text-blue-600 motion-safe:animate-spin" />
-                    Loading KYC applications...
+                  <td colSpan={5} className="px-5 py-12 text-center text-slate-400">
+                    <RouteSkeleton compact message="Loading KYC applications…" />
                   </td>
                 </tr>
               ) : listError && !(applications?.length ?? 0) ? (
@@ -867,10 +864,7 @@ export default function AdminKycReview() {
                 </div>
               )}
               {detailLoading && (
-                <div className="flex justify-center gap-2 py-10 text-xs text-slate-600">
-                  <Loader2 className="h-4 w-4 text-blue-600 motion-safe:animate-spin" />{" "}
-                  Loading application details...
-                </div>
+                <RouteSkeleton compact message="Loading application details…" />
               )}
               {needsStatusCheck && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-3 text-sm text-amber-800">

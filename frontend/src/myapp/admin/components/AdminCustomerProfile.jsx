@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { Link } from "react-router-dom";
+import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 import {
-  ArrowLeft,
   BadgeCheck,
   CalendarDays,
   Camera,
@@ -248,13 +248,9 @@ export default function AdminCustomerProfile({ userId }) {
           {profileQuery.error?.response?.data?.message ||
             "The customer record could not be loaded."}
         </p>
-        <Link
-          to="/admin/users"
-          className="mt-4 inline-flex items-center gap-2 font-semibold underline"
-        >
-          <ArrowLeft className="size-4" />
-          Back to customers
-        </Link>
+        <div className="mt-4">
+          <SeamlessBack to="/admin/users" label="Back to customers" />
+        </div>
       </div>
     );
 
@@ -289,13 +285,16 @@ export default function AdminCustomerProfile({ userId }) {
     <main className="relative mx-auto w-full max-w-[1500px] space-y-5 rounded-[28px] bg-gradient-to-br from-[#f8fbff]/85 via-[#edf5ff]/70 to-[#e6f0ff]/80 px-3 py-4 text-slate-900 sm:space-y-6 sm:px-5 sm:py-5">
       {/* Page heading */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.13em] text-slate-400">
-            Customer management
-          </p>
-          <h1 className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-            User profile
-          </h1>
+        <div className="flex items-center gap-3">
+          <SeamlessBack to="/admin/users" label="Back to customers" />
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[0.13em] text-slate-400">
+              Customer management
+            </p>
+            <h1 className="mt-0.5 text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+              User profile
+            </h1>
+          </div>
         </div>
         <div className="text-right">
           <p className={label}>Customer ID</p>

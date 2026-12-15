@@ -136,7 +136,9 @@
   height: 100%;
   border-radius: inherit;
   background: var(--pk-accent);
-  transition: width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  width: 100%;
+  transform-origin: left center;
+  transition: transform 563ms var(--pt-motion-ease);
 }
 .pk-step-grid {
   display: grid;
@@ -166,9 +168,9 @@
   color: var(--pk-ink);
   box-shadow: var(--pk-shadow);
   transition:
-    transform 0.18s,
-    box-shadow 0.18s,
-    background 0.18s;
+    transform 225ms,
+    box-shadow 225ms,
+    background 225ms;
 }
 .pk-step-icon {
   width: 35px;
@@ -267,8 +269,8 @@
     inset 0 1px 2px #fff,
     0 5px 13px -9px #2b4a7e75;
   transition:
-    box-shadow 0.2s,
-    border-color 0.2s;
+    box-shadow 250ms,
+    border-color 250ms;
 }
 .pk-kyc
   :is(
@@ -313,8 +315,8 @@
   font-weight: 700;
   text-decoration: none;
   transition:
-    transform 0.18s,
-    box-shadow 0.18s;
+    transform 225ms,
+    box-shadow 225ms;
 }
 .pk-primary::after,
 .pk-kyc button:is(.bg-blue-600, .bg-emerald-600, .bg-slate-900)::after {
@@ -329,7 +331,7 @@
     transparent 65%
   );
   transform: translateX(-120%);
-  transition: transform 0.65s;
+  transition: transform 813ms;
 }
 .pk-primary:not(:disabled):hover::after,
 .pk-kyc button:not(:disabled):hover::after {
@@ -436,7 +438,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .pk-stepper,
   .pk-form-card {
-    animation: pk-enter 0.48s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation: pk-enter 600ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
   .pk-stepper {
     animation-delay: 0.06s;
@@ -445,7 +447,7 @@
     animation-delay: 0.12s;
   }
   .pk-form-card > div.pk-step-body {
-    animation: pk-enter 0.3s ease-out backwards;
+    animation: pk-enter 375ms var(--pt-motion-ease) backwards;
   }
 }
 @keyframes pk-enter {
@@ -960,10 +962,10 @@
   text-align: left;
   background: transparent;
   transition:
-    background 0.2s,
-    border-color 0.2s,
-    box-shadow 0.2s,
-    transform 0.2s;
+    background 250ms,
+    border-color 250ms,
+    box-shadow 250ms,
+    transform 250ms;
 }
 .gw.gw-kyc-shell .pk-step-nav:not(:disabled) {
   cursor: pointer;
@@ -1239,17 +1241,45 @@
   .gw.gw-kyc-shell .pk-step-nav-label {
     font-size: 13px;
   }
+  /* Keep the rounded glass shell stationary; scroll only its form body. */
   .gw.gw-kyc-shell .pk-main-column {
     padding-bottom: 6px;
+    overflow: visible;
   }
   .gw.gw-kyc-shell .pk-main-column > .pk-layout {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .gw.gw-kyc-shell .pk-main-column > .pk-layout > .pk-form-card {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+    border-radius: var(--kyc-panel-radius);
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .gw.gw-kyc-shell .pk-form-card > :not(.pk-step-body) {
     flex: 0 0 auto;
   }
   .gw.gw-kyc-shell .pk-form-card > .pk-step-body {
-    min-height: clamp(200px, 31vh, 300px);
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--kyc-control-line) transparent;
+    scroll-padding-block: 16px;
     padding-block: clamp(16px, 2.6vh, 32px);
   }
 }
+/* Let the existing glass card provide one continuous surface. */
+.gw.gw-kyc-shell .pk-form-card > div:first-child:not(.pk-step-body):not(:only-child),
+.gw.gw-kyc-shell .pk-form-card > div:last-child[class*="border-t"] {
+  background: transparent;
+  border-color: transparent;
+}
+
 
 /* Compact desktop/laptop height: spend less vertical space on decoration,
    while retaining all seven steps and readable controls. */

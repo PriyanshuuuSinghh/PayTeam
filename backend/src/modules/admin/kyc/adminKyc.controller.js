@@ -43,7 +43,7 @@ async function getKycApplicationsController(req, res, next) {
       userId,
     });
 
-    return res.status(200).json({
+    return res.set("Cache-Control", "no-store").status(200).json({
       success: true,
       message: "KYC applications fetched successfully",
       data: result,
@@ -63,7 +63,7 @@ async function getKycApplicationDetailsController(req, res, next) {
 
     const result = await adminKycService.getKycApplicationDetails(caseId);
 
-    return res.status(200).json({
+    return res.set("Cache-Control", "no-store").status(200).json({
       success: true,
       message: "KYC application details fetched successfully",
       data: result,
@@ -74,8 +74,8 @@ async function getKycApplicationDetailsController(req, res, next) {
 }
 
 /**
- * GET /api/admin/kyc/:caseId/documents/:assetId
- * Generate temporary secure access to a KYC document.
+ * GET /api/admin/kyc/users/:userId/selfie
+ * Resolve the customer's single active selfie.
  */
 async function getUserSelfieDocumentAccessController(req, res, next) {
   try {
@@ -103,7 +103,7 @@ async function getKycDocumentAccessController(req, res, next) {
 
     const result = await adminKycService.getKycDocumentAccess(caseId, assetId);
 
-    return res.status(200).json({
+    return res.set("Cache-Control", "no-store").status(200).json({
       success: true,
       message: "KYC document access generated successfully",
       data: result,

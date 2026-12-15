@@ -1,4 +1,5 @@
-import { ArrowLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 export function PageState({ resource, empty, children }) {
@@ -45,37 +46,16 @@ export function Breadcrumbs({ items }) {
   );
 }
 
-export function BackButton({ to, state }) {
+export function BackButton({ to, state, label = "Back to previous page" }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const content = (
-    <>
-      <span className="w-full text-center transition-opacity duration-500 group-hover:opacity-0">
-        Back
-      </span>
-      <span
-        aria-hidden="true"
-        className="absolute inset-y-0 left-0 z-10 grid w-9 place-items-center bg-primary-foreground/15 transition-all duration-500 group-hover:w-full"
-      >
-        <ArrowLeft className="opacity-60" size={16} strokeWidth={2} />
-      </span>
-    </>
-  );
-  const className =
-    "scheme-button scheme-button--secondary group relative w-[132px] overflow-hidden";
-
   return to ? (
-    <Link to={to} state={state} className={className}>
-      {content}
-    </Link>
+    <SeamlessBack to={to} state={state} label={label} />
   ) : (
-    <button
-      type="button"
-      className={className}
+    <SeamlessBack
+      label={label}
       onClick={() => navigate(location.key === "default" ? "/admin" : -1)}
-    >
-      {content}
-    </button>
+    />
   );
 }
 
@@ -85,7 +65,7 @@ export function Header({ title, subtitle, breadcrumbs = [], backTo, action }) {
       {breadcrumbs.length > 0 && <Breadcrumbs items={breadcrumbs} />}
       <header className="scheme-manager__header">
         <div className="flex flex-wrap items-center gap-3">
-          <BackButton to={backTo} />
+          {backTo && <BackButton to={backTo} />}
           <div>
             <h1 className="text-2xl font-semibold">{title}</h1>
             {subtitle && (

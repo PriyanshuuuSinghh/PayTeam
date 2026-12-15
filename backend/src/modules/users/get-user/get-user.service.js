@@ -44,21 +44,33 @@ function isAdmin(actor) {
   return Number(actor.role_id) === 1 || actor.role_slug === "AD";
 }
 
+// Query parameters arrive as strings; reject arrays, booleans and non-decimal values.
+function isIntegerInput(value) {
+  return typeof value === "number"
+    ? Number.isSafeInteger(value)
+    : typeof value === "string" && /^\d+$/.test(value);
+}
+
 async function getUsers(actorId, options = {}) {
   const actor = await getActor(actorId);
+  const actorIsAdmin = isAdmin(actor);
 
   const kycStatus = options.kycStatus;
   const pageRequested = options.page !== undefined;
   let page;
   let pageSize;
   if (pageRequested) {
-    if (!isAdmin(actor)) {
+    if (!actorIsAdmin) {
       throw new ApiError(httpStatus.FORBIDDEN, "Admin access required for paginated directory", [], "FORBIDDEN");
     }
     page = Number(options.page);
     pageSize = options.pageSize === undefined ? 20 : Number(options.pageSize);
-    if (!Number.isSafeInteger(page) || page < 1 ||
-        !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+    if (
+      !isIntegerInput(options.page) || !Number.isSafeInteger(page) || page < 1 ||
+      (options.pageSize !== undefined && !isIntegerInput(options.pageSize)) ||
+      !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100 ||
+      !Number.isSafeInteger((page - 1) * pageSize)
+    ) {
       throw new ApiError(httpStatus.BAD_REQUEST, "Invalid pagination parameters", [], "VALIDATION_ERROR");
     }
   }
@@ -83,14 +95,17 @@ async function getUsers(actorId, options = {}) {
     throw new ApiError(httpStatus.BAD_REQUEST, "Invalid user status", [], "VALIDATION_ERROR");
   }
 
-  // Search by name, mobile number, or email
-  const search = typeof options.search === "string" ? options.search.trim() : "";
+  // Search by name, mobile number, or email.
+  if (options.search !== undefined && typeof options.search !== "string") {
+    throw new ApiError(400, "Invalid search filter", [], "VALIDATION_ERROR");
+  }
+  const search = options.search?.trim() || "";
   const userOptions = { ...options };
   if (search) userOptions.search = search;
   else delete userOptions.search;
 
   if (options.customers !== undefined) {
-    if (!isAdmin(actor)) throw new ApiError(403, "Admin access required", [], "FORBIDDEN");
+    if (!actorIsAdmin) throw new ApiError(403, "Admin access required", [], "FORBIDDEN");
     if (options.roleId || !["directory", "active", "signups"].includes(options.customers)) {
       throw new ApiError(400, "Invalid customer record filter", [], "VALIDATION_ERROR");
     }
@@ -100,7 +115,7 @@ async function getUsers(actorId, options = {}) {
 
   if (options.limit !== undefined) {
     const limit = typeof options.limit === "string" && /^\d+$/.test(options.limit) ? Number(options.limit) : NaN;
-    if (!isAdmin(actor) || !search || options.roleId || !Number.isInteger(limit) || limit < 1 || limit > 50) {
+    if (!actorIsAdmin || !search || options.roleId || !Number.isInteger(limit) || limit < 1 || limit > 50) {
       throw new ApiError(400, "Invalid admin search limit", [], "VALIDATION_ERROR");
     }
     userOptions.limit = limit;
@@ -109,7 +124,7 @@ async function getUsers(actorId, options = {}) {
   let selectedRoleId;
   if (!options.customers && options.roleId !== undefined && options.roleId !== null && options.roleId !== "") {
     selectedRoleId = Number(options.roleId);
-    if (!Number.isSafeInteger(selectedRoleId) || selectedRoleId <= 0) {
+    if (!isIntegerInput(options.roleId) || !Number.isSafeInteger(selectedRoleId) || selectedRoleId <= 0) {
       throw new ApiError(httpStatus.BAD_REQUEST, "Invalid role ID", [], "VALIDATION_ERROR");
     }
     const permitted = await authorizationService.canCreateRole(actor.role_id, selectedRoleId);
@@ -123,37 +138,37 @@ async function getUsers(actorId, options = {}) {
     return getUserModel.findUsersInDescendantScope(actor.id, selectedRoleId, userOptions);
   }
 
-  if (isAdmin(actor)) {
-    if (pageRequested) {
-      const filters = {
-        roleId: userOptions.roleId || null,
-        search: userOptions.search || "",
-        status: userOptions.status || null,
-        kycStatus: userOptions.kycStatus || null,
-        customers: userOptions.customers || null,
-        metricWindow: userOptions.metricWindow || null,
-        sort: "created_at_asc",
-      };
-      const loadPage = (requestedPage) => getUserModel.findAllUsersPaginated({
-        ...userOptions,
-        page: requestedPage,
-        pageSize,
-      });
-      return loadCachedPage({
-        scope: { actorId: actor.id, roleId: actor.role_id },
-        filters,
-        page,
-        pageSize,
-        loadPage,
-      });
-    }
+  // Preserve the existing scoped directory for compatibility callers.
+  if (!actorIsAdmin) {
+    return getUserModel.findChildrenByParentId(actor.id, userOptions);
+  }
+
+  if (!pageRequested) {
     return getUserModel.findAllUsers(userOptions);
   }
 
-  return getUserModel.findChildrenByParentId(
-    actor.id,
-    userOptions,
-  );
+  // Only the requested admin directory page is loaded or cached.
+  const filters = {
+    roleId: userOptions.roleId || null,
+    search: userOptions.search || "",
+    status: userOptions.status || null,
+    kycStatus: userOptions.kycStatus || null,
+    customers: userOptions.customers || null,
+    metricWindow: userOptions.metricWindow || null,
+    sort: "created_at_asc",
+  };
+
+  return loadCachedPage({
+    scope: { actorId: actor.id, roleId: actor.role_id },
+    filters,
+    page,
+    pageSize,
+    loadPage: (requestedPage) => getUserModel.findAllUsersPaginated({
+      ...userOptions,
+      page: requestedPage,
+      pageSize,
+    }),
+  });
 }
 
 // The route has already authenticated an active administrator.

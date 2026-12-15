@@ -1,0 +1,128 @@
+/* Ice Glass: the wave itself is frosted glass, not a popup or an overlay. */
+.pt-ice-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  text-align: center;
+  color: var(--payteam-text, #183153);
+  --ice-height: 54px;
+  --ice-width: 10px;
+  --ice-gap: 6px;
+  --ice-fill: linear-gradient(90deg, #ffffff99, #ffffff25 45%, #aacaf94d);
+  --ice-rim: #ffffff;
+  --ice-shadow: inset 0 1px 4px #ffffff, 0 4px 12px #6391d13b;
+  --ice-reflection: linear-gradient(180deg, transparent, #4a9affac, transparent);
+}
+
+.pt-ice-loader--page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 24px;
+  --ice-height: 70px;
+  --ice-width: 13px;
+  --ice-gap: 7px;
+  background: radial-gradient(ellipse at 50% 45%, #d6e7fc, #f9fcff 70%);
+}
+
+.pt-ice-loader--content {
+  min-height: 240px;
+  padding: 20px;
+}
+
+/* Table, chart and dialog loading states keep their existing surrounding UI. */
+.pt-ice-loader--compact {
+  min-height: 84px;
+  padding: 8px;
+  --ice-height: 40px;
+  --ice-width: 8px;
+  --ice-gap: 5px;
+  gap: 10px;
+}
+
+.pt-ice-loader__wave {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ice-gap);
+  height: var(--ice-height);
+  flex: none;
+}
+
+.pt-ice-loader__bar {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--ice-width);
+  overflow: hidden;
+  border-radius: 999px;
+  border: 1px solid var(--ice-rim);
+  background: var(--ice-fill);
+  box-shadow: var(--ice-shadow);
+  transform-origin: center;
+  animation: pt-ice-wave 1.25s ease-in-out infinite;
+  animation-delay: var(--pt-ice-delay);
+}
+
+.pt-ice-loader__bar::after {
+  content: "";
+  position: absolute;
+  inset: -25% 0;
+  border-radius: inherit;
+  background: var(--ice-reflection);
+  animation: pt-ice-light 1.25s ease-in-out infinite;
+  animation-delay: inherit;
+  pointer-events: none;
+}
+
+.pt-ice-loader__message {
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.5;
+  color: var(--payteam-muted, #526b8c);
+  white-space: normal;
+}
+
+.dark .pt-ice-loader,
+[data-theme="dark"] .pt-ice-loader {
+  --ice-fill: linear-gradient(90deg, #e1f3ff66, #d0e7ff18 45%, #669ce666);
+  --ice-rim: #c2ddffb0;
+  --ice-shadow: inset 0 1px 4px #e0f0ffb3, 0 4px 12px #0b234a66;
+  --ice-reflection: linear-gradient(180deg, transparent, #75b8ffe0, transparent);
+  color: #e1eeff;
+}
+
+.dark .pt-ice-loader--page,
+[data-theme="dark"] .pt-ice-loader--page {
+  background: radial-gradient(ellipse at 50% 45%, #294b75, #12243b 75%);
+}
+
+.dark .pt-ice-loader__message,
+[data-theme="dark"] .pt-ice-loader__message {
+  color: var(--payteam-muted, #b8cee9);
+}
+
+@keyframes pt-ice-wave {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.6); }
+}
+
+@keyframes pt-ice-light {
+  0%, 100% { transform: translateY(24%); opacity: 0.4; }
+  50% { transform: translateY(-24%); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-ice-loader__bar,
+  .pt-ice-loader__bar::after { animation: none; }
+  .pt-ice-loader__bar::after { opacity: 0.8; }
+}
+
+@media (forced-colors: active) {
+  .pt-ice-loader__bar { background: Highlight; border-color: CanvasText; box-shadow: none; }
+  .pt-ice-loader__bar::after { display: none; }
+}

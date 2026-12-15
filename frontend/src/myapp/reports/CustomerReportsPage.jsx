@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import RouteSkeleton from "../../routes/RouteSkeleton";
 import { useReadApi } from "../../hooks/useReadApi.js";
 import { Link } from "react-router-dom";
 import {
@@ -498,29 +499,28 @@ export default function CustomerReportsPage({ report = "all" }) {
                     ))
                   ) : (
                     <tr>
-                      <td
-                        colSpan={includeWallet ? 7 : 6}
-                        className="ptg-table-empty"
-                      >
-                        <FileText aria-hidden="true" />
-                        <strong>
-                          {loading
-                            ? "Loading transactions…"
-                            : query.failed
-                              ? "Report unavailable"
-                              : unavailable
-                                ? "Reporting source not connected"
-                                : "No transactions found"}
-                        </strong>
-                        <span>
-                          {query.failed
-                            ? errorText(query.error)
-                            : unavailable
-                              ? "This service has no confirmed reporting integration yet."
-                              : loading
-                                ? "Retrieving your transaction records."
-                                : "Choose a different date range or adjust the filters."}
-                        </span>
+                      <td colSpan={includeWallet ? 7 : 6} className="ptg-table-empty">
+                        {loading ? (
+                          <RouteSkeleton compact message="Loading transactions…" />
+                        ) : (
+                          <>
+                            <FileText aria-hidden="true" />
+                            <strong>
+                              {query.failed
+                                ? "Report unavailable"
+                                : unavailable
+                                  ? "Reporting source not connected"
+                                  : "No transactions found"}
+                            </strong>
+                            <span>
+                              {query.failed
+                                ? errorText(query.error)
+                                : unavailable
+                                  ? "This service has no confirmed reporting integration yet."
+                                  : "Choose a different date range or adjust the filters."}
+                            </span>
+                          </>
+                        )}
                       </td>
                     </tr>
                   )}

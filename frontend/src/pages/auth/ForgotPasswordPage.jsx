@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
+import SeamlessBack from "../../layout/workspace/SeamlessBack";
 import {
   Eye,
   EyeOff,
-  ArrowLeft,
   Mail,
   KeyRound,
   Lock,
@@ -224,14 +224,7 @@ export const ForgotPasswordPage = () => {
                 className="h-10 w-10 object-contain select-none cursor-pointer"
                 onClick={() => navigate("/login")}
               />
-              <button
-                type="button"
-                onClick={() => navigate("/login")}
-                className="inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              >
-                <ArrowLeft size={16} />
-                Back to Login
-              </button>
+              <SeamlessBack label="Back to login" onClick={() => navigate("/login")} />
             </div>
 
             {/* STEP 1: Enter Email / Mobile */}

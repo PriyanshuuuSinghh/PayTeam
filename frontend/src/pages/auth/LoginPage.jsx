@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { LockKeyhole, Mail, ShieldCheck, X, RotateCw } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import SeamlessBack from "../../layout/workspace/SeamlessBack";
 import { toast } from "sonner";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
@@ -62,7 +63,8 @@ function OtpDialog({
       return;
     }
     setClosing(true);
-    exitTimer.current = setTimeout(onBack, 250);
+    // Keep the fallback aligned with the CSS exit duration (300ms).
+    exitTimer.current = setTimeout(onBack, 300);
   };
   useEffect(() => () => clearTimeout(exitTimer.current), []);
   useEffect(() => {
@@ -163,7 +165,7 @@ function OtpDialog({
             <div className="pt-otp-progress" aria-hidden="true">
               <span
                 style={{
-                  width: `${Math.min(100, Math.max(0, (remaining / Math.max(duration, 1)) * 100))}%`,
+                  transform: `scaleX(${Math.min(1, Math.max(0, remaining / Math.max(duration, 1)))})`,
                 }}
               />
             </div>
@@ -174,13 +176,7 @@ function OtpDialog({
               {busy ? "Verifying…" : "Verify and sign in"}
             </AuthButton>
             <div className="pt-otp-actions">
-              <button
-                type="button"
-                disabled={busy || closing}
-                onClick={requestClose}
-              >
-                ← Back to login
-              </button>
+              <SeamlessBack label="Back to login" disabled={busy || closing} onClick={requestClose} />
               <button
                 type="button"
                 disabled={busy || closing || resendWait > 0 || remaining === 0}

@@ -1,12 +1,6 @@
 import React, { lazy, Suspense } from "react";
-import {
-  Routes,
-  Route,
-  Navigate,
-  Link,
-  useParams,
-  useSearchParams,
-} from "react-router-dom";
+import { Routes, Route, Navigate, useParams, useSearchParams } from "react-router-dom";
+import SeamlessBack from "../layout/workspace/SeamlessBack";
 import {
   loadAdminAnalytics,
   loadAdminDirectory,
@@ -107,9 +101,7 @@ function AdminUnavailable({ label }) {
       {label ? (
         <p>This module is not yet available in PayTeam.</p>
       ) : (
-        <Link className="gw-chip" to="/admin/dashboard">
-          Back to dashboard
-        </Link>
+        <SeamlessBack to="/admin/dashboard" label="Back to dashboard" />
       )}
     </section>
   );
@@ -122,7 +114,7 @@ export function AppRoutes() {
       <Route
         path="/login"
         element={
-          <Suspense fallback={<p role="status">Loading sign in…</p>}>
+          <Suspense fallback={<RouteSkeleton fullPage message="Loading sign in…" />}>
             <LoginPage />
           </Suspense>
         }
@@ -130,7 +122,7 @@ export function AppRoutes() {
       <Route
         path="/register"
         element={
-          <Suspense fallback={<p role="status">Loading registration…</p>}>
+          <Suspense fallback={<RouteSkeleton fullPage message="Loading registration…" />}>
             <RegisterPage />
           </Suspense>
         }
@@ -145,7 +137,7 @@ export function AppRoutes() {
       <Route
         path="/forgot-password"
         element={
-          <Suspense fallback={<p role="status">Loading password recovery…</p>}>
+          <Suspense fallback={<RouteSkeleton fullPage message="Loading password recovery…" />}>
             <ForgotPasswordPage />
           </Suspense>
         }
@@ -153,7 +145,7 @@ export function AppRoutes() {
       <Route
         path="/reset-password"
         element={
-          <Suspense fallback={<p role="status">Loading password recovery…</p>}>
+          <Suspense fallback={<RouteSkeleton fullPage message="Loading password recovery…" />}>
             <ForgotPasswordPage />
           </Suspense>
         }
@@ -186,7 +178,7 @@ export function AppRoutes() {
           <Route
             path="/user/profile"
             element={
-              <Suspense fallback={<p role="status">Loading profile…</p>}>
+              <Suspense fallback={<RouteSkeleton message="Loading profile…" />}>
                 <UserProfile />
               </Suspense>
             }
@@ -194,7 +186,7 @@ export function AppRoutes() {
           <Route
             path="/user/settings"
             element={
-              <Suspense fallback={<p role="status">Loading settings…</p>}>
+              <Suspense fallback={<RouteSkeleton message="Loading settings…" />}>
                 <UserSettings />
               </Suspense>
             }

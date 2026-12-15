@@ -78,16 +78,16 @@ export function Step6Agreements({
           )}
         </>
       )}
-      <button
-        type="button"
-        className="pk-primary"
-        disabled={
-          isSavingStep || !document || (!confirmed && !formData.agreedTerms)
-        }
-        onClick={onNext}
-      >
-        {isSavingStep ? "Saving…" : "Continue to review"}
-      </button>
+      <div className="pk-step-actions !justify-end">
+        <button
+          type="button"
+          className="pk-primary"
+          disabled={isSavingStep || !document || (!confirmed && !formData.agreedTerms)}
+          onClick={onNext}
+        >
+          {isSavingStep ? "Saving…" : "Continue to review"}
+        </button>
+      </div>
     </section>
   );
 }

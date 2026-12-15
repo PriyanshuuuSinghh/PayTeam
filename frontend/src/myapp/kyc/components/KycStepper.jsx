@@ -36,7 +36,7 @@ export function KycStepper({
           aria-valuenow={progress}
           aria-valuetext={`${completedCount} of ${steps.length} completed`}
         >
-          <span style={{ width: `${progress}%` }} />
+          <span style={{ transform: `scaleX(${progress / 100})` }} />
         </div>
       </div>
       <ol className="pk-step-list">

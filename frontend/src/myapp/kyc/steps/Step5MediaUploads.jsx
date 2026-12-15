@@ -188,14 +188,14 @@ export function Step5MediaUploads({
           uploaded.
         </p>
       )}
-      <div className="pk-step-actions">
+      <div className="pk-step-actions !justify-end">
         <button
           type="button"
           className="pk-primary"
           onClick={onNext}
           disabled={!allUploaded || mediaBusy}
         >
-          Continue to agreement
+          Continue to Step 6
         </button>
       </div>
     </section>

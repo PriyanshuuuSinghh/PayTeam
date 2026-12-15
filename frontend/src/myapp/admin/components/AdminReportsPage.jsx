@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import RouteSkeleton from "../../../routes/RouteSkeleton";
 import api from "../../../api/axios";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { useAuth } from "../../auth/useAuth.js";
@@ -198,10 +199,12 @@ function TransactionTrend({ report, sessionKey, enabled }) {
       </header>
       {points.length ? (
         <FrostedTrendChart key={report + range} points={points} />
+      ) : query.loading ? (
+        <RouteSkeleton compact message="Loading trend…" />
       ) : (
         <div className="pt-chart-empty">
           <BarChart3 size={26} aria-hidden="true" />
-          <strong>{query.loading ? "Loading trend…" : query.failed ? errorText(query.error) : "Trend data unavailable"}</strong>
+          <strong>{query.failed ? errorText(query.error) : "Trend data unavailable"}</strong>
           {query.failed && <button className="pt-button" onClick={() => void query.refresh()}>Retry</button>}
         </div>
       )}
@@ -369,11 +372,15 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
                 {!rows.length && (
                   <tr>
                     <td colSpan={tableColumns.length}>
-                      <div className="pt-no-data">
-                        <FileText size={32} aria-hidden="true" />
-                        <strong>{query.loading ? "Loading transactions…" : query.failed ? "Report unavailable" : data?.available === false ? "Reporting data unavailable" : "No matching transactions"}</strong>
-                        <span>{query.failed ? errorText(query.error) : data?.available === false ? unavailable : query.loading ? "" : "Try another date range or filter."}</span>
-                      </div>
+                      {query.loading ? (
+                        <RouteSkeleton compact message="Loading transactions…" />
+                      ) : (
+                        <div className="pt-no-data">
+                          <FileText size={32} aria-hidden="true" />
+                          <strong>{query.failed ? "Report unavailable" : data?.available === false ? "Reporting data unavailable" : "No matching transactions"}</strong>
+                          <span>{query.failed ? errorText(query.error) : data?.available === false ? unavailable : "Try another date range or filter."}</span>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 )}

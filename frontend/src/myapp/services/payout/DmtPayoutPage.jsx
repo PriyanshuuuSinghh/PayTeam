@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 import { useAuth } from "../../auth/useAuth.js";
 import {
   archiveUnknownBank,
@@ -768,19 +769,11 @@ export default function DmtPayoutPage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
       <header className="space-y-3">
-        <Link
-          to="/user/dashboard"
-          className="inline-flex text-sm font-semibold text-[var(--payteam-link)]"
-        >
-          Back to dashboard
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          Send money
-        </h1>
-        <ol
-          aria-label="Payout steps"
-          className="flex flex-wrap gap-2 text-sm font-semibold"
-        >
+        <div className="flex items-center gap-3">
+          <SeamlessBack to="/user/dashboard" label="Back to dashboard" />
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Send money</h1>
+        </div>
+        <ol aria-label="Payout steps" className="flex flex-wrap gap-2 text-sm font-semibold">
           {["Recipient", "Bank account", "Review"].map((label, index) => (
             <li
               key={label}
@@ -887,18 +880,15 @@ export default function DmtPayoutPage() {
             </div>
           )}
           {editingRecipient && data && (
-            <button
-              className="ptg-pill"
-              type="button"
+            <SeamlessBack
+              label="Back to saved banks"
               disabled={busy}
               onClick={() => {
                 setEditingRecipient(false);
                 setError("");
                 requestFocus("banks");
               }}
-            >
-              Back to saved banks
-            </button>
+            />
           )}
         </section>
       )}
@@ -1459,18 +1449,15 @@ export default function DmtPayoutPage() {
                   </div>
                 </div>
                 <footer className="sticky bottom-[-20px] z-10 -mx-5 flex flex-wrap items-center justify-between gap-3 border-t border-current/15 bg-[var(--payteam-field)] px-5 py-3 shadow-[0_-8px_22px_#17294514] lg:col-span-2">
-                  <button
-                    className="ptg-pill"
-                    type="button"
+                  <SeamlessBack
+                    label="Back to banks"
                     disabled={busy}
                     onClick={() => {
                       selectBankForReview("");
                       setPayout(null);
                       setError("");
                     }}
-                  >
-                    Back to banks
-                  </button>
+                  />
                   {payoutModes.includes(payout.terms.mode) && (
                     <button
                       className={primary}
@@ -1498,18 +1485,15 @@ export default function DmtPayoutPage() {
             {error && <p role="alert">{error}</p>}
             {notice && <p role="status">{notice}</p>}
             {!payout && (
-              <button
-                className="ptg-pill"
-                type="button"
+              <SeamlessBack
+                label="Back to saved banks"
                 disabled={busy}
                 onClick={() => {
                   selectBankForReview("");
                   setPayout(null);
                   setError("");
                 }}
-              >
-                Back to saved banks
-              </button>
+              />
             )}
           </div>
         </FormDialog>

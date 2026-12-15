@@ -38,7 +38,10 @@ export function useAdminDashboard({
     ],
     group: "customers",
     load: async ({ signal }) => {
-      const response = await fetchBackendUsers(directoryParams, { signal });
+      const params = isCustomerDirectory
+        ? { ...directoryParams, includeSelfies: "1" }
+        : directoryParams;
+      const response = await fetchBackendUsers(params, { signal });
       if (Array.isArray(response?.data)) return { items: response.data, pagination: null };
       if (!Array.isArray(response?.data?.items) || !response.data.pagination) {
         throw new Error("Invalid directory response");

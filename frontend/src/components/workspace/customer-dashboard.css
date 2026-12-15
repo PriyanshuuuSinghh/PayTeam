@@ -26,9 +26,9 @@
     0 5px 13px rgb(var(--ptg-shadow) / 13%);
   color: var(--ptg-ink);
   transition:
-    background 0.18s,
-    box-shadow 0.2s,
-    transform 0.18s;
+    background 225ms,
+    box-shadow 250ms,
+    transform 225ms;
 }
 .ptg-dashboard {
   min-width: 0;
@@ -339,7 +339,7 @@
   white-space: nowrap;
 }
 .ptg-line-reveal {
-  animation: ptg-line-in 0.74s 0.14s both cubic-bezier(0.22, 1, 0.36, 1);
+  animation: ptg-line-in 925ms 0.14s both cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes ptg-line-in {
   from {
@@ -388,10 +388,10 @@
   margin-top: 4px;
 }
 .ptg-donut-segment {
-  transition: opacity 0.22s;
+  transition: opacity 275ms;
 }
 .ptg-donut-reveal {
-  animation: ptg-ring-in 0.76s 0.16s both cubic-bezier(0.22, 1, 0.36, 1);
+  animation: ptg-ring-in 950ms 0.16s both cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes ptg-ring-in {
   from {
@@ -467,9 +467,9 @@
     0 5px 11px rgb(var(--ptg-shadow) / 13%);
   color: var(--ptg-ink);
   transition:
-    transform 0.2s,
-    background 0.2s,
-    box-shadow 0.2s;
+    transform 250ms,
+    background 250ms,
+    box-shadow 250ms;
   text-align: center;
 }
 .ptg-service:hover {
@@ -843,9 +843,9 @@
   .ptg-service,
   .ptg-pill {
     transition:
-      transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-      box-shadow 0.24s ease,
-      background 0.24s ease;
+      transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 300ms ease,
+      background 300ms ease;
   }
   .ptg-service:hover::after,
   .ptg-add-money:hover::after,
@@ -855,7 +855,7 @@
   .ptg-service::after,
   .ptg-add-money::after,
   .ptg-pill::after {
-    transition: opacity 0.24s ease;
+    transition: opacity 300ms ease;
   }
 }
 @media (min-width: 1181px) {
@@ -1485,8 +1485,8 @@
 }
 .gw:not(.gw-admin-shell) :is(.ptg-pill, .ptg-add-money, .ptg-service) {
   transition:
-    transform 0.16s ease,
-    opacity 0.16s ease;
+    transform 200ms ease,
+    opacity 200ms ease;
 }
 @media (max-width: 900px) {
   .gw:not(.gw-admin-shell) {
@@ -1836,8 +1836,8 @@
   color: white;
   box-shadow: var(--ptg-primary-shadow);
   transition:
-    transform 0.16s ease,
-    opacity 0.16s ease;
+    transform 200ms ease,
+    opacity 200ms ease;
 }
 .gw:not(.gw-admin-shell) .admin-glass-workview > form button[type="submit"] {
   border-radius: 999px;
@@ -1856,14 +1856,12 @@
 }
 .gw:not(.gw-admin-shell) .pk-kyc .pk-step {
   transition:
-    transform 0.16s ease,
-    opacity 0.16s ease;
+    transform 200ms ease,
+    opacity 200ms ease;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .gw:not(.gw-admin-shell)
-    .pk-kyc
-    :is(.pk-page-head, .pk-stepper, .pk-form-card, .pk-step-body) {
-    animation-duration: 0.24s;
+  .gw:not(.gw-admin-shell) .pk-kyc :is(.pk-page-head, .pk-stepper, .pk-form-card, .pk-step-body) {
+    animation-duration: 300ms;
     animation-delay: 0s;
   }
 }

@@ -2,6 +2,7 @@ import { paymentErrorMessage as errorText } from "./paymentErrors.js";
 import { getSessionTag } from "../../../api/sessionState";
 import { Component, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 import { useAuth } from "../../auth/useAuth.js";
 import {
   getPaymentGateways,
@@ -590,9 +591,7 @@ function PaymentWorkspace({ owner, customer }) {
       {history && (
         <header className="ptg-panel pt-pay-header">
           <div>
-            <Link className="pt-pay-back" to="/user/dashboard">
-              ← Dashboard
-            </Link>
+            <SeamlessBack to="/user/dashboard" label="Back to dashboard" />
             <div className="pt-pay-eyebrow">PAYTEAM / WALLET</div>
             <h1>{title}</h1>
             <p>
@@ -691,14 +690,7 @@ function PaymentWorkspace({ owner, customer }) {
                     </button>
                   </>
                 )}
-                <button
-                  type="button"
-                  className="ptg-pill"
-                  disabled={busy}
-                  onClick={startSeparatePayment}
-                >
-                  Back to Add Money
-                </button>
+                <SeamlessBack label="Back to Add Money" disabled={busy} onClick={startSeparatePayment} />
               </div>
             </>
           ) : (

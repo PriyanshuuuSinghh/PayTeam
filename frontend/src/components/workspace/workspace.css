@@ -80,8 +80,8 @@
     0 28px 43px -15px #373e5263;
   backdrop-filter: blur(22px);
   transition:
-    grid-template-columns 0.28s ease,
-    background 0.2s;
+    grid-template-columns 350ms ease,
+    background 250ms;
 }
 .gw[data-theme="dark"] .gw-frame {
   background: linear-gradient(130deg, #a4a7b11c, #12161c44 70%, #6b717920);
@@ -540,7 +540,7 @@
 }
 .gw-curve {
   stroke-dasharray: 1;
-  animation: gw-draw 0.76s ease-out both;
+  animation: gw-draw 950ms ease-out both;
 }
 .gw-chart-hit {
   position: absolute;
@@ -606,8 +606,8 @@
   stroke: var(--grid);
 }
 .gw-ring-piece {
-  animation: gw-ring 0.75s ease-out both;
-  transition: opacity 0.16s;
+  animation: gw-ring 938ms ease-out both;
+  transition: opacity 200ms;
 }
 .gw-ring-value {
   position: absolute;
@@ -834,9 +834,9 @@
 .gw a {
   cursor: pointer;
   transition:
-    background-color 0.18s,
-    box-shadow 0.18s,
-    transform 0.15s;
+    background-color 225ms,
+    box-shadow 225ms,
+    transform 188ms;
 }
 .gw :is(a, button):not(:disabled):active {
   transform: translateY(1px);
@@ -916,12 +916,10 @@
   from {
     opacity: 0;
     transform: translateY(7px);
-    filter: blur(3px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
-    filter: none;
   }
 }
 @keyframes gw-draw {
@@ -950,7 +948,7 @@
   .gw-analytics,
   .gw-shortcuts,
   .gw-table-panel {
-    animation: gw-enter 0.48s backwards;
+    animation: gw-enter 525ms var(--pt-motion-ease) backwards;
   }
   .gw-metric:nth-child(2) {
     animation-delay: 25ms;
@@ -1014,10 +1012,9 @@
     transform: translateZ(0) scale(1);
     transform-origin: center;
     transition:
-      transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      background 180ms ease,
-      box-shadow 180ms ease;
-    will-change: transform;
+      transform 275ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      background 225ms ease,
+      box-shadow 225ms ease;
   }
 
   .gw.gw-admin-shell.gw-compact
@@ -1055,7 +1052,7 @@
     a:focus-visible
     .gw-nav-icon {
     transform: scale(1.08);
-    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 275ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .gw.gw-admin-shell.gw-compact
@@ -1108,11 +1105,10 @@
     transform: translate3d(0, 0, 0) scale(1);
     transform-origin: center center;
     transition:
-      transform 300ms cubic-bezier(0.2, 0.75, 0.25, 1),
-      background 220ms ease,
-      box-shadow 220ms ease,
-      color 180ms ease;
-    will-change: transform;
+      transform 375ms cubic-bezier(0.2, 0.75, 0.25, 1),
+      background 275ms ease,
+      box-shadow 275ms ease,
+      color 225ms ease;
     backface-visibility: hidden;
   }
 
@@ -1155,11 +1151,8 @@
     transform: translate3d(0, 0, 0) scale(1);
   }
 
-  .gw.gw-admin-shell.gw-compact
-    .gw-sidebar:has(.gw-admin-nav)
-    .gw-admin-nav
-    .gw-nav-icon {
-    transition: transform 300ms cubic-bezier(0.2, 0.75, 0.25, 1);
+  .gw.gw-admin-shell.gw-compact .gw-sidebar:has(.gw-admin-nav) .gw-admin-nav .gw-nav-icon {
+    transition: transform 375ms cubic-bezier(0.2, 0.75, 0.25, 1);
   }
   .gw.gw-admin-shell.gw-compact
     .gw-sidebar:has(.gw-admin-nav)
@@ -1295,9 +1288,9 @@
   font-weight: 650;
   text-decoration: none;
   transition:
-    background-color 0.3s ease,
-    border-color 0.3s ease,
-    transform 0.3s ease;
+    background-color 375ms ease,
+    border-color 375ms ease,
+    transform 375ms ease;
 }
 .gw-page-back:hover {
   background: var(--tint);
@@ -1307,7 +1300,7 @@
 .gw-page-back__label {
   width: 100%;
   text-align: center;
-  transition: opacity 0.5s ease;
+  transition: opacity 625ms ease;
 }
 .gw-page-back__icon {
   position: absolute;
@@ -1317,7 +1310,7 @@
   width: 36px;
   place-items: center;
   background: transparent;
-  transition: width 0.5s ease;
+  transition: width 625ms ease;
 }
 .gw-page-back:hover .gw-page-back__label {
   opacity: 0;
@@ -1356,9 +1349,9 @@
   -webkit-backdrop-filter: blur(22px) saturate(1.35);
   backdrop-filter: blur(22px) saturate(1.35);
   transition:
-    background 0.22s ease,
-    box-shadow 0.22s ease,
-    border-color 0.22s ease;
+    background 275ms ease,
+    box-shadow 275ms ease,
+    border-color 275ms ease;
 }
 .gw .gw-header::before {
   content: "";
