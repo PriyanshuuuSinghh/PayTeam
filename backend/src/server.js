@@ -4,6 +4,7 @@ import {
   getRedisConfig,
   validateProductionIntegrations,
 } from "./config/env.js";
+import { checkKycStartup } from "./staging.js";
 import { fileURLToPath } from "url";
 
 import { getAuthConfig } from "./config/auth.js";
@@ -49,14 +50,13 @@ async function start() {
 
     // Load routes only after dotenv has populated the environment. DigiLocker selects
     // its real or mock provider and registers the mock-only route during module load.
-    const { default: app } = await import("./app.js");
+    const { default: app, staging } = await import("./app.js");
 
     // Verify DB connection before starting server
     await database.verifyDatabaseConnection();
     const { default: digilockerModel } =
       await import("./modules/kyc/document-verification/digilocker/digilocker.model.js");
-    await digilockerModel.assertSessionSchema();
-    await digilockerModel.assertNoDevelopmentUnverifiedRecords();
+    await checkKycStartup(digilockerModel, staging);
     const port = appConfig.port;
 
     const { default: digilockerProvider } =
@@ -78,12 +78,12 @@ async function start() {
 
     const { payinRoutesEnabled } =
       await import("./modules/payments/payinGateways.js");
-    if (payinRoutesEnabled()) {
+    if (!staging && payinRoutesEnabled()) {
       const { createPayinWorker } =
         await import("./modules/payments/payin.service.js");
       settlementWorker = createPayinWorker(pool);
     }
-    if (process.env.NIXASOFT_DMT_PAYOUT_ENABLED === "true") {
+    if (!staging && process.env.NIXASOFT_DMT_PAYOUT_ENABLED === "true") {
       const { configuredDmtPayoutPolicy } =
         await import("./modules/payments/payout/dmtPayoutPolicy.js");
       const allowedModes =

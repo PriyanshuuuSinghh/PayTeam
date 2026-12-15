@@ -16,6 +16,7 @@ for (const key of Object.keys(process.env)) {
 
 Object.assign(process.env, {
   APP_ENV: "test",
+  PAYTEAM_STAGING_MODE: "false",
   NODE_ENV: "test",
   PAYTEAM_LIVE_KYC_ENABLED: "false",
   PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "false",

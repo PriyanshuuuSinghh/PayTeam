@@ -34,3 +34,24 @@ Serving the UI is opt-in and requires frontend/dist/index.html at startup.
 - Check frontend build, lint and both test suites before enabling auto-deploy.
   Verify login, refresh, logout, a direct React route and a missing API path.
   The health endpoint checks the process only. Test database and Redis separately.
+
+## Restricted staging with pre-existing development records
+
+Use only with authorized test data. Set PAYTEAM_STAGING_MODE=true on Render
+with APP_ENV=production and NODE_ENV=production. Leave it unset locally.
+Keep all payment and verification flags above off, including PG1 callback
+pricing, fee waivers and development payouts. Conflicting flags stop startup.
+
+Only the development verification and agreement check is skipped. The schema,
+production configuration, encryption, authentication and TLS settings still apply.
+The app allows the frontend, health, login (including OTP), session activity,
+logout and selected dashboard, user, catalogue and scheme reads. Other APIs
+return 403 STAGING_RESTRICTED, including KYC changes, reconciliation and
+payment callbacks. Neither payment worker starts. This does not test settlement.
+
+Use dedicated Redis and auth secrets. Login can send SMS and update auth state.
+The restriction applies only to this process. Other services or developers using
+the same database can still change data. Do not connect to real customer data.
+Check /api/health, login, refresh, dashboard and logout after deployment.
+For production use a clean, verified database and remove the flag or set it
+to false. The original production record checks will run again.
