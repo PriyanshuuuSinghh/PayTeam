@@ -17,7 +17,11 @@ export const adminNavigationGroups = [
   {
     items: [
       { label: "Dashboard", icon: LayoutGrid, path: "/admin/dashboard" },
-      { label: "Analytics", icon: ChartNoAxesColumnIncreasing, path: "/admin/analytics" },
+      {
+        label: "Analytics",
+        icon: ChartNoAxesColumnIncreasing,
+        path: "/admin/analytics",
+      },
     ],
   },
   {
@@ -39,13 +43,30 @@ export const adminNavigationGroups = [
           { label: "PG Reports", path: "/admin/reports/pg" },
           { label: "Payout Reports", path: "/admin/reports/payout" },
           { label: "BBPS Reports", path: "/admin/reports/bbps" },
-          { label: "Offline Credit Card Report", path: "/admin/reports/offline-credit-card" },
+          {
+            label: "Offline Credit Card Report",
+            path: "/admin/reports/offline-credit-card",
+          },
         ],
       },
       { label: "Wallet Management", icon: Wallet, path: "/admin/wallet" },
-      { label: "Withdrawals", icon: SquarePlus, path: "/admin/withdrawals", unavailable: true },
-      { label: "Refunds", icon: RotateCcw, path: "/admin/refunds", unavailable: true },
-      { label: "Reconciliation", icon: ClipboardList, path: "/admin/reconciliation" },
+      {
+        label: "Withdrawals",
+        icon: SquarePlus,
+        path: "/admin/withdrawals",
+        unavailable: true,
+      },
+      {
+        label: "Refunds",
+        icon: RotateCcw,
+        path: "/admin/refunds",
+        unavailable: true,
+      },
+      {
+        label: "Reconciliation",
+        icon: ClipboardList,
+        path: "/admin/reconciliation",
+      },
     ],
   },
   {
@@ -63,16 +84,33 @@ export const adminNavigationGroups = [
   {
     label: "System",
     items: [
-      { label: "Notifications", icon: Bell, path: "/admin/notifications", unavailable: true },
-      { label: "Risk & Fraud", icon: ShieldAlert, path: "/admin/risk", unavailable: true },
-      { label: "Admin & Roles", icon: Users, path: "/admin/roles", unavailable: true },
+      {
+        label: "Notifications",
+        icon: Bell,
+        path: "/admin/notifications",
+        unavailable: true,
+      },
+      {
+        label: "Risk & Fraud",
+        icon: ShieldAlert,
+        path: "/admin/risk",
+        unavailable: true,
+      },
+      {
+        label: "Admin & Roles",
+        icon: Users,
+        path: "/admin/roles",
+        unavailable: true,
+      },
       { label: "Settings", icon: Settings, path: "/admin/settings" },
     ],
   },
 ];
 
 const unavailableModules = [
-  ...adminNavigationGroups.flatMap(({ items }) => items.filter((item) => item.unavailable)),
+  ...adminNavigationGroups.flatMap(({ items }) =>
+    items.filter((item) => item.unavailable),
+  ),
 ];
 
 export function getUnavailableAdminModule(pathname) {

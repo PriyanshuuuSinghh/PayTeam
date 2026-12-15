@@ -18,13 +18,15 @@ const getAgreementDetails = asyncHandler(async (req, res) => {
 
   const data = await agreementService.getAgreementDetails(userId);
 
-  return res.status(httpStatus.OK).json(
-    new ApiResponse(
-      httpStatus.OK,
-      data,
-      "Customer agreement details retrieved successfully",
-    ),
-  );
+  return res
+    .status(httpStatus.OK)
+    .json(
+      new ApiResponse(
+        httpStatus.OK,
+        data,
+        "Customer agreement details retrieved successfully",
+      ),
+    );
 });
 
 const acceptAgreement = asyncHandler(async (req, res) => {
@@ -44,13 +46,15 @@ const acceptAgreement = asyncHandler(async (req, res) => {
     req.validatedBody,
   );
 
-  return res.status(httpStatus.OK).json(
-    new ApiResponse(
-      httpStatus.OK,
-      data,
-      "Customer agreement accepted successfully",
-    ),
-  );
+  return res
+    .status(httpStatus.OK)
+    .json(
+      new ApiResponse(
+        httpStatus.OK,
+        data,
+        "Customer agreement accepted successfully",
+      ),
+    );
 });
 
 export { getAgreementDetails, acceptAgreement };
@@ -59,4 +63,3 @@ export default {
   getAgreementDetails,
   acceptAgreement,
 };
-

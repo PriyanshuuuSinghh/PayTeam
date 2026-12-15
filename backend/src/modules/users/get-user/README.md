@@ -6,10 +6,10 @@ This module provides user retrieval endpoints for the AQUAPAY fintech platform. 
 
 ## 1. Endpoints
 
-| Method | Endpoint | Authorization | Description |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/users` | Bearer Token (`requireAuth`) | List all users for Admin or list child users for non-admin users. Supports the `kyc_status` filter. |
-| `GET` | `/api/users/:id` | Bearer Token (`requireAuth`) | Get a user by ID, including the simplified KYC status and progress information. |
+| Method | Endpoint         | Authorization                | Description                                                                                         |
+| :----- | :--------------- | :--------------------------- | :-------------------------------------------------------------------------------------------------- |
+| `GET`  | `/api/users`     | Bearer Token (`requireAuth`) | List all users for Admin or list child users for non-admin users. Supports the `kyc_status` filter. |
+| `GET`  | `/api/users/:id` | Bearer Token (`requireAuth`) | Get a user by ID, including the simplified KYC status and progress information.                     |
 
 ---
 
@@ -140,13 +140,13 @@ Authorization: Bearer <valid_jwt_token>
 
 ### KYC Status Definitions
 
-| Status | Meaning |
-| :--- | :--- |
-| `pending` | KYC has not yet been submitted for review. |
-| `submitted` | All required KYC steps have been completed and the application has been submitted for review. |
-| `under_review` | An authorized reviewer is reviewing the submitted application. |
-| `approved` | KYC has been approved by an authorized reviewer. |
-| `rejected` | KYC has been rejected by an authorized reviewer. |
+| Status         | Meaning                                                                                       |
+| :------------- | :-------------------------------------------------------------------------------------------- |
+| `pending`      | KYC has not yet been submitted for review.                                                    |
+| `submitted`    | All required KYC steps have been completed and the application has been submitted for review. |
+| `under_review` | An authorized reviewer is reviewing the submitted application.                                |
+| `approved`     | KYC has been approved by an authorized reviewer.                                              |
+| `rejected`     | KYC has been rejected by an authorized reviewer.                                              |
 
 ### KYC Progress
 

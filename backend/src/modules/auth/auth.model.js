@@ -107,7 +107,11 @@ async function registerCustomer({ name, email, mobile, passwordHash }) {
   }
 }
 
-async function findActiveUserById(userId, version, { includeProfile = true } = {}) {
+async function findActiveUserById(
+  userId,
+  version,
+  { includeProfile = true } = {},
+) {
   if (!includeProfile) {
     const [rows] = await pool.execute(
       `SELECT u.id, u.role_id, u.status

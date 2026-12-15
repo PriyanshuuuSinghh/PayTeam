@@ -23,7 +23,9 @@ function Count({ value }) {
     const start = performance.now();
     function tick(now) {
       const t = Math.min(1, (now - start) / 680);
-      element.textContent = count.format(Math.round(value * (1 - (1 - t) ** 3)));
+      element.textContent = count.format(
+        Math.round(value * (1 - (1 - t) ** 3)),
+      );
       if (t < 1) animation.frame = requestAnimationFrame(tick);
     }
     animation.frame = requestAnimationFrame(tick);
@@ -36,10 +38,21 @@ function Count({ value }) {
   );
 }
 
-export function Metric({ title, icon: Icon, value, detail, result, primary, to }) {
+export function Metric({
+  title,
+  icon: Icon,
+  value,
+  detail,
+  result,
+  primary,
+  to,
+}) {
   const Tag = to ? Link : "article";
   return (
-    <Tag {...(to && { to })} className={"gw-panel gw-metric" + (primary ? " gw-emerald" : "")}>
+    <Tag
+      {...(to && { to })}
+      className={"gw-panel gw-metric" + (primary ? " gw-emerald" : "")}
+    >
       <div className="gw-metric-heading">
         {title}
         <span className="gw-icon">
@@ -47,10 +60,16 @@ export function Metric({ title, icon: Icon, value, detail, result, primary, to }
         </span>
       </div>
       <strong className={value == null ? "gw-no-value" : ""}>
-        {typeof value === "number" ? <Count value={value} /> : (value ?? metricState(result))}
+        {typeof value === "number" ? (
+          <Count value={value} />
+        ) : (
+          (value ?? metricState(result))
+        )}
       </strong>
       <small>
-        {result?.failed || result?.stale ? "Refresh failed · check latest data" : detail}
+        {result?.failed || result?.stale
+          ? "Refresh failed · check latest data"
+          : detail}
       </small>
     </Tag>
   );
@@ -89,17 +108,30 @@ export function ServiceTiles() {
   function scroll(direction) {
     track.current.scrollBy({
       left: direction * track.current.clientWidth * 0.7,
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
     });
   }
   return (
     <section className="gw-panel gw-services" id="services" tabIndex={-1}>
-      <PanelHeading title="Quick services" detail="Payment services are currently unavailable.">
+      <PanelHeading
+        title="Quick services"
+        detail="Payment services are currently unavailable."
+      >
         <div className="gw-tile-arrows">
-          <button aria-label="Previous services" disabled={edges.start} onClick={() => scroll(-1)}>
+          <button
+            aria-label="Previous services"
+            disabled={edges.start}
+            onClick={() => scroll(-1)}
+          >
             <ChevronLeft size={14} />
           </button>
-          <button aria-label="More services" disabled={edges.end} onClick={() => scroll(1)}>
+          <button
+            aria-label="More services"
+            disabled={edges.end}
+            onClick={() => scroll(1)}
+          >
             <ChevronRight size={14} />
           </button>
         </div>
@@ -136,7 +168,11 @@ export function RingPanel({ title, detail, items, total, unit, result }) {
             {total > 0 &&
               items.map(({ label, value, tone }, index) => {
                 const start =
-                  (items.slice(0, index).reduce((sum, item) => sum + item.value, 0) * 100) / total;
+                  (items
+                    .slice(0, index)
+                    .reduce((sum, item) => sum + item.value, 0) *
+                    100) /
+                  total;
                 const length = (value * 100) / total;
                 return (
                   value > 0 && (
@@ -150,10 +186,14 @@ export function RingPanel({ title, detail, items, total, unit, result }) {
                       transform="rotate(-90 60 60)"
                       style={{
                         stroke: tone,
-                        "--arc": String(Math.max(0, length - (length < 100 ? 0.3 : 0))),
+                        "--arc": String(
+                          Math.max(0, length - (length < 100 ? 0.3 : 0)),
+                        ),
                         opacity: hovered && hovered !== label ? 0.5 : 1,
                       }}
-                      strokeDasharray={Math.max(0, length - (length < 100 ? 0.3 : 0)) + " 100"}
+                      strokeDasharray={
+                        Math.max(0, length - (length < 100 ? 0.3 : 0)) + " 100"
+                      }
                       strokeDashoffset={-start}
                     />
                   )
@@ -176,7 +216,9 @@ export function RingPanel({ title, detail, items, total, unit, result }) {
               onBlur={() => setHovered(null)}
               title={
                 total > 0
-                  ? Math.round((value * 100) / total) + "% of " + unit.toLowerCase()
+                  ? Math.round((value * 100) / total) +
+                    "% of " +
+                    unit.toLowerCase()
                   : undefined
               }
             >
@@ -188,7 +230,9 @@ export function RingPanel({ title, detail, items, total, unit, result }) {
         </ul>
       </div>
       {total == null && <small role="status">{metricState(result)}</small>}
-      {result?.failed && total != null && <small>Showing last successful values</small>}
+      {result?.failed && total != null && (
+        <small>Showing last successful values</small>
+      )}
     </section>
   );
 }
@@ -210,10 +254,18 @@ export function KycOverview({ to, label, value, detail }) {
 
 export function TransactionPanel({ admin = false }) {
   return (
-    <section className="gw-panel gw-table-panel" id="transactions" tabIndex={-1}>
+    <section
+      className="gw-panel gw-table-panel"
+      id="transactions"
+      tabIndex={-1}
+    >
       <PanelHeading
         title="Recent transactions"
-        detail={admin ? "Customer payments across services" : "Your payment and recharge history"}
+        detail={
+          admin
+            ? "Customer payments across services"
+            : "Your payment and recharge history"
+        }
       >
         <LockKeyhole size={17} />
       </PanelHeading>
@@ -221,7 +273,13 @@ export function TransactionPanel({ admin = false }) {
         <table>
           <thead>
             <tr>
-              {["Date & time", "Service", "Description", "Amount", "Status"].map((title) => (
+              {[
+                "Date & time",
+                "Service",
+                "Description",
+                "Amount",
+                "Status",
+              ].map((title) => (
                 <th key={title}>{title}</th>
               ))}
             </tr>

@@ -35,7 +35,9 @@ export function interpretKycStatus(data, { reviewAadhaar = false } = {}) {
   }
 
   if (data.hasCase !== true) {
-    throw new Error("KYC application status is unavailable. Refresh to try again.");
+    throw new Error(
+      "KYC application status is unavailable. Refresh to try again.",
+    );
   }
 
   const status = String(data.status || "").toLowerCase();
@@ -71,7 +73,9 @@ export function interpretKycStatus(data, { reviewAadhaar = false } = {}) {
   }
 
   if (status !== "pending") {
-    throw new Error("Unknown KYC status. Contact support before updating your application.");
+    throw new Error(
+      "Unknown KYC status. Contact support before updating your application.",
+    );
   }
 
   // Prevent inconsistent backend progress from opening the wizard.
@@ -84,10 +88,12 @@ export function interpretKycStatus(data, { reviewAadhaar = false } = {}) {
 
   // Normally resume the first incomplete step. After a successful DigiLocker
   // return, let the customer review already-verified Aadhaar before continuing.
-  const nextStep = KYC_STEPS.find((step) => !completedSteps.includes(step)) || 7;
-  const currentStep = reviewAadhaar && nextStep === 3 && completedSteps.length === 2
-    ? 2
-    : nextStep;
+  const nextStep =
+    KYC_STEPS.find((step) => !completedSteps.includes(step)) || 7;
+  const currentStep =
+    reviewAadhaar && nextStep === 3 && completedSteps.length === 2
+      ? 2
+      : nextStep;
 
   return {
     status,
@@ -100,7 +106,10 @@ export function interpretKycStatus(data, { reviewAadhaar = false } = {}) {
 /**
  * Restore the merchant's media upload state.
  */
-export function currentMediaState(uploadedTypes = [], isStep5Completed = false) {
+export function currentMediaState(
+  uploadedTypes = [],
+  isStep5Completed = false,
+) {
   const uploadedMedia = new Set(uploadedTypes);
 
   const createMediaState = (type, label) => {
@@ -124,8 +133,13 @@ export function currentMediaState(uploadedTypes = [], isStep5Completed = false) 
 export function interpretKycOverview(data, options) {
   const state = interpretKycStatus(data, options);
   const submission = data.submission ?? null;
-  if (data.hasCase && (!submission || String(submission.status).toLowerCase() !== state.status)) {
-    throw new Error("KYC review status changed while loading. Refresh to get the latest result.");
+  if (
+    data.hasCase &&
+    (!submission || String(submission.status).toLowerCase() !== state.status)
+  ) {
+    throw new Error(
+      "KYC review status changed while loading. Refresh to get the latest result.",
+    );
   }
   return {
     data,

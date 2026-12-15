@@ -3,7 +3,9 @@ export function dmtInvoicePath(payoutId, developmentUnfunded = false) {
 }
 
 export function dmtInvoiceStatus(payout) {
-  return ["PENDING", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED"].includes(payout?.status)
+  return ["PENDING", "SUCCESS", "FAILED", "UNKNOWN", "CANCELLED"].includes(
+    payout?.status,
+  )
     ? payout.status
     : "UNKNOWN";
 }

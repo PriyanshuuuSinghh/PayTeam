@@ -24,7 +24,11 @@ export default function FormDialog({
     <dialog
       ref={ref}
       aria-label={title}
-      className={"gw-form-dialog" + (wide ? " gw-wide" : "") + (drawer ? " gw-side-drawer" : "")}
+      className={
+        "gw-form-dialog" +
+        (wide ? " gw-wide" : "") +
+        (drawer ? " gw-side-drawer" : "")
+      }
       onCancel={(event) => {
         event.preventDefault();
         close();

@@ -7,13 +7,19 @@ export function KycUnavailable({ title }) {
       </span>
       <h3>{title} unavailable</h3>
       <p>
-        The required provider and approved PayTeam configuration is not available. Contact support
-        or refresh to check again.
+        The required provider and approved PayTeam configuration is not
+        available. Contact support or refresh to check again.
       </p>
     </section>
   );
 }
-export function KycDisclosure({ text, checked, onChange, disabled, retention }) {
+export function KycDisclosure({
+  text,
+  checked,
+  onChange,
+  disabled,
+  retention,
+}) {
   return (
     <div className="pk-disclosure">
       <p className="pk-disclosure-text">{text}</p>

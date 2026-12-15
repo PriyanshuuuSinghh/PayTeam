@@ -53,17 +53,30 @@ function PasswordField({ name, label, autoComplete, value, onChange }) {
           className="absolute right-1 top-1 grid size-7 place-items-center rounded-md text-slate-500 hover:bg-slate-100"
           onClick={() => setVisible((value) => !value)}
         >
-          {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+          {visible ? (
+            <EyeOff size={17} aria-hidden="true" />
+          ) : (
+            <Eye size={17} aria-hidden="true" />
+          )}
         </button>
       </div>
     </div>
   );
 }
 
-export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSaved }) {
+export default function AdminAccountOtpDialog({
+  purpose,
+  profile,
+  onClose,
+  onSaved,
+}) {
   const password = purpose === "password";
   const [fields, setFields] = useState(() =>
-    password ? {} : Object.fromEntries(profileFields.map(([key]) => [key, profile[key] ?? ""])),
+    password
+      ? {}
+      : Object.fromEntries(
+          profileFields.map(([key]) => [key, profile[key] ?? ""]),
+        ),
   );
   const [challenge, setChallenge] = useState(null);
   const [otp, setOtp] = useState("");
@@ -73,9 +86,14 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
   const inFlight = useRef(false);
   const mobile = String(profile.mobile || "").replace(/\D/g, "");
   const masked =
-    challenge?.maskedMobile ?? (mobile.length >= 10 ? "••••••" + mobile.slice(-4) : null);
-  const remaining = challenge ? Math.max(0, Math.ceil((challenge.deadline - now) / 1000)) : 0;
-  const cooldown = challenge ? Math.max(0, Math.ceil((challenge.resendAt - now) / 1000)) : 0;
+    challenge?.maskedMobile ??
+    (mobile.length >= 10 ? "••••••" + mobile.slice(-4) : null);
+  const remaining = challenge
+    ? Math.max(0, Math.ceil((challenge.deadline - now) / 1000))
+    : 0;
+  const cooldown = challenge
+    ? Math.max(0, Math.ceil((challenge.resendAt - now) / 1000))
+    : 0;
 
   useEffect(() => {
     if (!challenge) return;
@@ -107,10 +125,15 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
     setError("");
     if (action === "resend") setOtp("");
     try {
-      const { data } = await api.post("/auth/admin-account/" + purpose + "/" + action, payload);
+      const { data } = await api.post(
+        "/auth/admin-account/" + purpose + "/" + action,
+        payload,
+      );
       if (action === "verify") {
         onClose();
-        toast.success(password ? "Password changed." : "Profile details updated.");
+        toast.success(
+          password ? "Password changed." : "Profile details updated.",
+        );
         onSaved(data.data);
       } else {
         acceptChallenge(data.data, payload.changes);
@@ -120,7 +143,8 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
       setError(
         response?.code === "ADMIN_SMS_UNAVAILABLE"
           ? "We couldn't confirm the SMS request. Check access to your registered mobile or contact support."
-          : response?.message || "The request could not be completed. Please try again.",
+          : response?.message ||
+              "The request could not be completed. Please try again.",
       );
     } finally {
       inFlight.current = false;
@@ -147,7 +171,9 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
     const changes = password
       ? { ...fields }
       : Object.fromEntries(
-          Object.entries(fields).filter(([key, value]) => value !== (profile[key] ?? "")),
+          Object.entries(fields).filter(
+            ([key, value]) => value !== (profile[key] ?? ""),
+          ),
         );
     if (!Object.keys(changes).length) {
       setError("Enter a profile change first.");
@@ -165,12 +191,14 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
     >
       <DialogContent className="admin-glass-card max-h-[85vh] overflow-y-auto sm:max-w-lg p-6">
         <DialogHeader>
-          <DialogTitle>{password ? "Change password" : "Edit details"}</DialogTitle>
+          <DialogTitle>
+            {password ? "Change password" : "Edit details"}
+          </DialogTitle>
           <DialogDescription>
             {masked ? (
               <>
-                Verification uses your current registered mobile ending in <strong>{masked}</strong>
-                .
+                Verification uses your current registered mobile ending in{" "}
+                <strong>{masked}</strong>.
               </>
             ) : (
               "A current registered mobile is required. Contact support if you cannot access it."
@@ -228,7 +256,9 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
                   maxLength={6}
                   value={otp}
                   disabled={!remaining || Boolean(busy)}
-                  onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                  onChange={(event) =>
+                    setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
                   required
                 />
               </label>
@@ -244,7 +274,9 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
                 type="button"
                 variant="outline"
                 disabled={Boolean(busy) || !remaining || cooldown > 0}
-                onClick={() => void send("resend", { challengeId: challenge.challengeId })}
+                onClick={() =>
+                  void send("resend", { challengeId: challenge.challengeId })
+                }
               >
                 {busy === "resend"
                   ? "Requesting code…"
@@ -255,7 +287,12 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
             </>
           )}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="outline" disabled={Boolean(busy)} onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={Boolean(busy)}
+              onClick={onClose}
+            >
               Cancel
             </Button>
             {challenge && !remaining && (
@@ -274,7 +311,9 @@ export default function AdminAccountOtpDialog({ purpose, profile, onClose, onSav
             {(!challenge || remaining > 0) && (
               <Button
                 type="submit"
-                disabled={Boolean(busy) || (challenge ? otp.length !== 6 : !masked)}
+                disabled={
+                  Boolean(busy) || (challenge ? otp.length !== 6 : !masked)
+                }
               >
                 {busy === "request"
                   ? "Requesting code…"

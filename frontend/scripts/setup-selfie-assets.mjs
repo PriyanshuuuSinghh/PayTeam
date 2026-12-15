@@ -1,16 +1,30 @@
 // Run from the frontend after installing the pinned MediaPipe package.
 // Downloads only the public model; no customer images or credentials are involved.
-import { readFile, writeFile, mkdir, cp, stat, rename, rm } from "node:fs/promises";
+import {
+  readFile,
+  writeFile,
+  mkdir,
+  cp,
+  stat,
+  rename,
+  rm,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 const VERSION = "0.10.32";
 const MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite";
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const sdkRoot = dirname(fileURLToPath(import.meta.resolve("@mediapipe/tasks-vision")));
-const metadata = JSON.parse(await readFile(join(sdkRoot, "package.json"), "utf8"));
+const sdkRoot = dirname(
+  fileURLToPath(import.meta.resolve("@mediapipe/tasks-vision")),
+);
+const metadata = JSON.parse(
+  await readFile(join(sdkRoot, "package.json"), "utf8"),
+);
 if (metadata.version !== VERSION)
-  throw new Error(`Expected @mediapipe/tasks-vision@${VERSION}; install the pinned version first.`);
+  throw new Error(
+    `Expected @mediapipe/tasks-vision@${VERSION}; install the pinned version first.`,
+  );
 const output = join(root, "public", "models", "selfie");
 const wasm = join(output, `wasm-${VERSION}`);
 await mkdir(output, { recursive: true });
@@ -40,9 +54,11 @@ if (!existing || !valid(existing)) {
     signal: AbortSignal.timeout(60000),
     redirect: "error",
   });
-  if (!response.ok) throw new Error(`Model download failed (HTTP ${response.status}).`);
+  if (!response.ok)
+    throw new Error(`Model download failed (HTTP ${response.status}).`);
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (!valid(bytes)) throw new Error("Downloaded file is not a valid TFLite model container.");
+  if (!valid(bytes))
+    throw new Error("Downloaded file is not a valid TFLite model container.");
   const temp = `${model}.${process.pid}.tmp`;
   try {
     await writeFile(temp, bytes);

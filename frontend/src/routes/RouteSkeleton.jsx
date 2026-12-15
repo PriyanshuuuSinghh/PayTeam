@@ -37,7 +37,9 @@ function DashboardPlaceholder() {
         {Array.from({ length: 4 }, (_, index) => (
           <Panel
             key={index}
-            className={index === 0 || index === 3 ? "col-span-2 xl:col-span-1" : ""}
+            className={
+              index === 0 || index === 3 ? "col-span-2 xl:col-span-1" : ""
+            }
           >
             <Line className="w-2/3" />
             <Line className="h-7 w-1/2" />
@@ -94,7 +96,9 @@ export default function RouteSkeleton({
       role="status"
       aria-live="polite"
       className={
-        fullPage ? "min-h-screen bg-slate-100 p-4 text-slate-700 sm:p-6" : "w-full p-2 text-inherit"
+        fullPage
+          ? "min-h-screen bg-slate-100 p-4 text-slate-700 sm:p-6"
+          : "w-full p-2 text-inherit"
       }
     >
       <p className={`mb-3 text-sm ${auth ? "text-center" : ""}`}>{message}</p>

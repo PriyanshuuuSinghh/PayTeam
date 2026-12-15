@@ -9,8 +9,12 @@ export function KycStepper({
   lockedBeforeStep = 1,
   isSubmitted,
 }) {
-  const completedCount = steps.filter((step) => completedSteps.includes(step.id)).length;
-  const progress = steps.length ? Math.round((completedCount / steps.length) * 100) : 0;
+  const completedCount = steps.filter((step) =>
+    completedSteps.includes(step.id),
+  ).length;
+  const progress = steps.length
+    ? Math.round((completedCount / steps.length) * 100)
+    : 0;
 
   return (
     <aside className="pk-panel pk-stepper" aria-label="KYC verification steps">
@@ -59,7 +63,9 @@ export function KycStepper({
                   {done ? <Check size={17} /> : <span>{step.id}</span>}
                 </span>
                 <span className="pk-step-nav-label">{step.name}</span>
-                {!done && !allowed && <Lock className="pk-step-lock" size={13} />}
+                {!done && !allowed && (
+                  <Lock className="pk-step-lock" size={13} />
+                )}
               </button>
             </li>
           );

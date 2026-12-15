@@ -56,13 +56,20 @@ api.interceptors.response.use(
     rejectStale(error.config);
     const url = error.config?.url;
 
-    if (url && !publicAuth.has(url) && !["/auth/me", "/auth/logout"].includes(url)) {
+    if (
+      url &&
+      !publicAuth.has(url) &&
+      !["/auth/me", "/auth/logout"].includes(url)
+    ) {
       const code = error.response?.data?.code;
       if (error.response?.status === 401 || code === "SESSION_CHANGED") {
         window.dispatchEvent(
           new CustomEvent("payteam:session-invalidated", { detail: { code } }),
         );
-      } else if (error.response?.status === 403 && window.location.pathname.startsWith("/admin")) {
+      } else if (
+        error.response?.status === 403 &&
+        window.location.pathname.startsWith("/admin")
+      ) {
         window.dispatchEvent(new Event("payteam:session-check"));
       }
     }

@@ -27,16 +27,16 @@ Content-Type: application/json
 
 ## Allowed Fields
 
-| Field | Description |
-|---|---|
-| `name` | User's name |
-| `email` | User's email address |
-| `mobile` | User's mobile number |
+| Field      | Description           |
+| ---------- | --------------------- |
+| `name`     | User's name           |
+| `email`    | User's email address  |
+| `mobile`   | User's mobile number  |
 | `shopname` | Shop or business name |
-| `address` | User's address |
-| `state` | State |
-| `city` | City |
-| `pincode` | Postal code |
+| `address`  | User's address        |
+| `state`    | State                 |
+| `city`     | City                  |
+| `pincode`  | Postal code           |
 
 Fields omitted from the request remain unchanged. Fields outside the allowed list cannot be updated through this endpoint.
 

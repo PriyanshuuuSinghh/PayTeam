@@ -188,20 +188,20 @@ async function updateCompletedStepsCount(connection, caseId) {
 async function resetKycProgressFromStep5(connection, caseId) {
   // Reset media-upload and final-submission steps.
   // Reset media upload, agreement acceptance,
-// and final submission steps.
-const [stepResult] = await connection.execute(
-  `UPDATE kyc_steps
+  // and final submission steps.
+  const [stepResult] = await connection.execute(
+    `UPDATE kyc_steps
       SET status = 'pending',
           completed_at = NULL,
           failure_code = NULL,
           updated_at = CURRENT_TIMESTAMP
     WHERE case_id = ?
       AND step_number IN (5, 6, 7)`,
-  [caseId],
-);
+    [caseId],
+  );
 
-// Steps 1-4 remain unchanged.
-// Calculate completed steps count from DB.
+  // Steps 1-4 remain unchanged.
+  // Calculate completed steps count from DB.
   const [rows] = await connection.execute(
     `SELECT COUNT(*) AS completed_count
        FROM kyc_steps
@@ -247,22 +247,16 @@ async function reopenRejectedKycCase(connection, caseId) {
   return Number(result.affectedRows || 0) === 1;
 }
 
-
 async function insertRestartStatusHistory(connection, caseId, actorUserId) {
   const [result] = await connection.execute(
     `INSERT INTO kyc_status_history
        (case_id, old_status, new_status, actor_user_id, reason)
      VALUES (?, 'rejected', 'pending', ?, ?)`,
-    [
-      caseId,
-      actorUserId,
-      "Merchant restarted KYC from Step 5 after rejection",
-    ],
+    [caseId, actorUserId, "Merchant restarted KYC from Step 5 after rejection"],
   );
 
   return result.insertId;
 }
-
 
 export {
   getConnection,

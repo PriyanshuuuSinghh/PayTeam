@@ -99,12 +99,7 @@ async function insertBankAccount(connection, caseId, bankDetails) {
   return Number(result.insertId);
 }
 
-async function updateBankAccount(
-  connection,
-  accountId,
-  caseId,
-  bankDetails,
-) {
+async function updateBankAccount(connection, accountId, caseId, bankDetails) {
   const [result] = await connection.execute(
     `UPDATE bank_accounts
         SET account_holder_name = ?,

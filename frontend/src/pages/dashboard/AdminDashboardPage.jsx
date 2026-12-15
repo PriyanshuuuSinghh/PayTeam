@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext, useSearchParams } from "react-router-dom";
 import { useAdminDashboard } from "../../myapp/admin/hooks/useAdminDashboard";
 import { loadAdminUserTable } from "../../myapp/admin/adminPageLoaders";
-import { schemeQueryId } from "../../myapp/admin/services/schemeManagerApi";
+import { schemeQueryId } from "../../myapp/schemes/utils/schemeValidation.js";
 
 const AdminUserTable = lazy(loadAdminUserTable);
 const AddAgentModal = lazy(() =>
@@ -22,14 +22,18 @@ export default function AdminDashboardPage() {
   const versionId = schemeQueryId(searchParams.get("fromVersion"));
   if (versionId) schemeReturnParams.set("version", versionId);
   const requestedRoleId = searchParams.get("roleId") || "";
-  const requestedPage = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1);
+  const requestedPage = Math.max(
+    1,
+    Number.parseInt(searchParams.get("page") || "1", 10) || 1,
+  );
   const showRoles = searchParams.get("roles") === "1";
   const customerMetric = searchParams.get("customers");
   const from = searchParams.get("from");
   const to = searchParams.get("to");
   const metricParams = useMemo(() => {
     if (customerMetric === "active") return { customers: "active" };
-    if (customerMetric === "signups" && from && to) return { customers: "signups", from, to };
+    if (customerMetric === "signups" && from && to)
+      return { customers: "signups", from, to };
     return null;
   }, [customerMetric, from, to]);
   const {
@@ -63,13 +67,16 @@ export default function AdminDashboardPage() {
     page: requestedPage,
   });
 
-  const selectedRole = permittedRoles.find((role) => String(role.id) === requestedRoleId);
+  const selectedRole = permittedRoles.find(
+    (role) => String(role.id) === requestedRoleId,
+  );
   const directoryRoleId = selectedRole ? String(selectedRole.id) : "";
   const directoryKey = metricParams
     ? new URLSearchParams(metricParams).toString()
     : directoryRoleId;
   const defaultDirectory = !requestedRoleId && !metricParams;
-  const metricTitle = customerMetric === "active" ? "Active Customers" : "New Customer Signups";
+  const metricTitle =
+    customerMetric === "active" ? "Active Customers" : "New Customer Signups";
   const customerStats = useMemo(() => {
     if (!directorySummary) return null;
     return [
@@ -112,7 +119,8 @@ export default function AdminDashboardPage() {
   }, [searchInput, searchParams, setSearchParams]);
 
   useEffect(() => {
-    if (previousDirectoryRef.current !== directoryRoleId) setAddAgentModalOpen(false);
+    if (previousDirectoryRef.current !== directoryRoleId)
+      setAddAgentModalOpen(false);
     previousDirectoryRef.current = directoryRoleId;
   }, [directoryRoleId, setAddAgentModalOpen]);
 
@@ -162,7 +170,9 @@ export default function AdminDashboardPage() {
               lastUserLoad?.roleId !== directoryKey
                 ? []
                 : defaultDirectory
-                  ? filteredMembers.filter((member) => Number(member.role_id) === 2)
+                  ? filteredMembers.filter(
+                      (member) => Number(member.role_id) === 2,
+                    )
                   : directoryKey
                     ? filteredMembers
                     : []
@@ -171,13 +181,21 @@ export default function AdminDashboardPage() {
             onToggleUserStatus={handleToggleUserStatus}
             onRefresh={loadUsers}
             isRefreshing={isRefreshingUsers}
-            isLoadingUsers={(defaultDirectory || Boolean(directoryKey)) && isLoadingUsers}
-            loadError={userLoadError?.roleId === directoryKey ? userLoadError.message : undefined}
+            isLoadingUsers={
+              (defaultDirectory || Boolean(directoryKey)) && isLoadingUsers
+            }
+            loadError={
+              userLoadError?.roleId === directoryKey
+                ? userLoadError.message
+                : undefined
+            }
             selectedRoleId={metricParams ? "" : directoryRoleId}
             metricView={Boolean(metricParams) || defaultDirectory}
             customerStats={customerStats}
             directoryPagination={defaultDirectory ? directoryPagination : null}
-            onPageChange={(nextPage) => filter("page", nextPage > 1 ? String(nextPage) : "")}
+            onPageChange={(nextPage) =>
+              filter("page", nextPage > 1 ? String(nextPage) : "")
+            }
           />
         </>
       </Suspense>

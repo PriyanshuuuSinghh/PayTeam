@@ -44,7 +44,9 @@ export async function getAdminUserSelfie(userId, signal) {
 }
 
 export async function getAdminKycDocument(caseId, assetId, signal) {
-  const { data } = await api.get(`${root}/${caseId}/documents/${assetId}`, { signal });
+  const { data } = await api.get(`${root}/${caseId}/documents/${assetId}`, {
+    signal,
+  });
   return data.data;
 }
 
@@ -54,6 +56,8 @@ export async function approveAdminKyc(caseId) {
 }
 
 export async function rejectAdminKyc(caseId, rejectionReason) {
-  const { data } = await api.patch(`${root}/${caseId}/reject`, { rejectionReason });
+  const { data } = await api.patch(`${root}/${caseId}/reject`, {
+    rejectionReason,
+  });
   return data.data;
 }

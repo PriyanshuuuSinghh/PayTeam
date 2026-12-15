@@ -13,13 +13,20 @@ export async function getPaymentGateways(signal) {
   return unwrap(response);
 }
 
-export async function previewPayment(amount, settlementType, signal, gatewayCode) {
+export async function previewPayment(
+  amount,
+  settlementType,
+  signal,
+  gatewayCode,
+) {
   const body = {
     amount,
     settlementType,
     ...(gatewayCode ? { gatewayCode } : {}),
   };
-  const response = await api.post(base + "/add-money/preview", body, { signal });
+  const response = await api.post(base + "/add-money/preview", body, {
+    signal,
+  });
   return unwrap(response);
 }
 
@@ -44,7 +51,9 @@ export async function initiatePayment({
 }
 
 export async function getPayment(requestId, signal) {
-  const response = await api.get(base + "/" + encodeURIComponent(requestId), { signal });
+  const response = await api.get(base + "/" + encodeURIComponent(requestId), {
+    signal,
+  });
   return unwrap(response);
 }
 

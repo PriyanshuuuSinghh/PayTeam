@@ -82,7 +82,8 @@ async function createUser({
     );
 
     if (duplicate) {
-      const field = duplicate.email === normalizedEmail ? "Email" : "Mobile number";
+      const field =
+        duplicate.email === normalizedEmail ? "Email" : "Mobile number";
       throw new ApiError(
         httpStatus.CONFLICT,
         `${field} already exists`,
@@ -109,7 +110,10 @@ async function createUser({
         "VALIDATION_ERROR",
       );
     }
-    const passwordHash = await bcrypt.hash(password, passwordConfig.bcryptSaltRounds);
+    const passwordHash = await bcrypt.hash(
+      password,
+      passwordConfig.bcryptSaltRounds,
+    );
 
     // 6. Parent ID is the authenticated creator
     const parentId = actor.id;
@@ -180,8 +184,6 @@ const userService = {
   createUser,
 };
 
-export {
-  createUser,
-};
+export { createUser };
 
 export default userService;

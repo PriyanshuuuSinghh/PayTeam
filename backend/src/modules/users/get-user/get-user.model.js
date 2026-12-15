@@ -1,4 +1,3 @@
-
 import pool from "../../../config/db.js";
 
 const USER_PROJECTION = `
@@ -100,7 +99,9 @@ async function findAllUsers(options = {}) {
   if (options.customers) conditions.push("r.slug = 'US'");
   if (options.customers === "active") conditions.push("u.status = 'active'");
   if (options.metricWindow) {
-    conditions.push("UNIX_TIMESTAMP(u.created_at) >= ? AND UNIX_TIMESTAMP(u.created_at) < ?");
+    conditions.push(
+      "UNIX_TIMESTAMP(u.created_at) >= ? AND UNIX_TIMESTAMP(u.created_at) < ?",
+    );
     params.push(options.metricWindow.start, options.metricWindow.end);
   }
 
@@ -167,7 +168,6 @@ async function findUsersInDescendantScope(actorId, roleId, options = {}) {
   return rows.map(formatUserRow);
 }
 
-
 async function findAllUsersPaginated(options = {}) {
   const conditions = [];
   const params = [];
@@ -175,7 +175,9 @@ async function findAllUsersPaginated(options = {}) {
   if (options.customers) conditions.push("r.slug = 'US'");
   if (options.customers === "active") conditions.push("u.status = 'active'");
   if (options.metricWindow) {
-    conditions.push("u.created_at >= FROM_UNIXTIME(?) AND u.created_at < FROM_UNIXTIME(?)");
+    conditions.push(
+      "u.created_at >= FROM_UNIXTIME(?) AND u.created_at < FROM_UNIXTIME(?)",
+    );
     params.push(options.metricWindow.start, options.metricWindow.end);
   }
   if (options.kycStatus) {
@@ -191,7 +193,9 @@ async function findAllUsersPaginated(options = {}) {
     params.push(options.status);
   }
   if (options.search) {
-    conditions.push("(u.name LIKE ? OR u.mobile LIKE ? OR u.email LIKE ? OR u.shopname LIKE ? OR CAST(u.id AS CHAR) LIKE ?)");
+    conditions.push(
+      "(u.name LIKE ? OR u.mobile LIKE ? OR u.email LIKE ? OR u.shopname LIKE ? OR CAST(u.id AS CHAR) LIKE ?)",
+    );
     const value = `%${options.search}%`;
     params.push(value, value, value, value, value);
   }
@@ -297,7 +301,6 @@ async function findChildrenByParentId(parentId, options = {}) {
   const [rows] = await pool.execute(query, params);
   return rows.map(formatUserRow);
 }
-
 
 async function findChildByIdAndParentId(childId, parentId) {
   const [rows] = await pool.execute(

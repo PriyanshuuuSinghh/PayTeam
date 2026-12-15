@@ -28,7 +28,8 @@ export function mapDashboardOverview(data) {
   )
     throw new Error("Invalid dashboard response");
   const count = BigInt(data.transactionCount);
-  if (count > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Unsupported transaction count");
+  if (count > BigInt(Number.MAX_SAFE_INTEGER))
+    throw new Error("Unsupported transaction count");
   const categories = data.categories.map(chartAmount);
   const trend = data.trend.map((row) => ({
     label: dayFormat.format(new Date(row.day + "T00:00:00Z")),

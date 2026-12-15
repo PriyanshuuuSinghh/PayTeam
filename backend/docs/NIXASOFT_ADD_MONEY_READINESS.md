@@ -25,10 +25,10 @@ NixaSoft has confirmed that callback authentication uses source-IP allowlisting.
 
 ### Configuration contract
 
-| Variable | Exact meaning |
-| --- | --- |
-| `NIXASOFT_CALLBACK_PROFILE` | Selects `sandbox` or `production`. Empty leaves verification disabled. `APP_ENV=production` rejects the `sandbox` profile. |
-| `NIXASOFT_CALLBACK_IP_ALLOWLIST_SANDBOX` | Comma-separated public IP addresses or canonical CIDR networks for sandbox/UAT callbacks. Used only when the profile is `sandbox`; must be empty otherwise. |
+| Variable                                    | Exact meaning                                                                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NIXASOFT_CALLBACK_PROFILE`                 | Selects `sandbox` or `production`. Empty leaves verification disabled. `APP_ENV=production` rejects the `sandbox` profile.                                    |
+| `NIXASOFT_CALLBACK_IP_ALLOWLIST_SANDBOX`    | Comma-separated public IP addresses or canonical CIDR networks for sandbox/UAT callbacks. Used only when the profile is `sandbox`; must be empty otherwise.   |
 | `NIXASOFT_CALLBACK_IP_ALLOWLIST_PRODUCTION` | Comma-separated public IP addresses or canonical CIDR networks for production callbacks. Used only when the profile is `production`; must be empty otherwise. |
 
 Validation rejects empty segments, whitespace, malformed IP/CIDR syntax, duplicate entries, CIDRs with host bits set, IPv4-mapped IPv6 entries, non-unicast addresses, and any entry overlapping private, loopback, link-local, multicast, unspecified, carrier-grade NAT, documentation, benchmarking, or other special-purpose space. An empty or missing active allowlist denies callbacks. Setting both allowlists, or setting an allowlist without a profile, is rejected as ambiguous configuration.

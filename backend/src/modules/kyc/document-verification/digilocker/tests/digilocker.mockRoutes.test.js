@@ -10,9 +10,11 @@ process.env.IDTO_MOCK_BASE_URL = "http://127.0.0.1:3000";
 process.env.PAYTEAM_LIVE_KYC_ENABLED = "false";
 
 const { default: kycRoutes } = await import("../../../kyc.routes.js");
-const { default: aadhaarRoutes, createAadhaarRoutes } = await import("../../aadhaar/aadhaar.routes.js");
+const { default: aadhaarRoutes, createAadhaarRoutes } =
+  await import("../../aadhaar/aadhaar.routes.js");
 const { default: digilockerRoutes } = await import("../digilocker.routes.js");
-const { default: panRoutes, createPanRoutes } = await import("../../pan/pan.routes.js");
+const { default: panRoutes, createPanRoutes } =
+  await import("../../pan/pan.routes.js");
 
 async function checkRoutes(router, requests) {
   const app = express();
@@ -26,12 +28,16 @@ async function checkRoutes(router, requests) {
   try {
     const address = server.address();
     for (const [method, path, expectedStatus] of requests) {
-      const response = await fetch(`http://127.0.0.1:${address.port}${path}`, { method });
+      const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+        method,
+      });
       assert.equal(response.status, expectedStatus, `${method} ${path}`);
       await response.text();
     }
   } finally {
-    await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
   }
 }
 
@@ -41,7 +47,11 @@ test("Disabled integrations require authentication; provider callback and mock r
     ["GET", "/api/kyc/submit", 404],
     ["GET", "/api/kyc/submission-status", 404],
     ["GET", "/api/kyc/status?includeSubmission=true", 401],
-    ["GET", "/api/kyc/digilocker/mock-authorize?state=state&document=ADHAR", 404],
+    [
+      "GET",
+      "/api/kyc/digilocker/mock-authorize?state=state&document=ADHAR",
+      404,
+    ],
     ["POST", "/api/kyc/digilocker/aadhaar/initiate", 401],
     ["GET", "/api/kyc/digilocker/aadhaar/status/", 401],
     ["GET", "/api/kyc/digilocker/callback", 404],
@@ -55,7 +65,11 @@ test("Isolated document routers retain mock authorization validation and bearer 
   const isolated = express.Router();
   isolated.use(aadhaarRoutes, digilockerRoutes, panRoutes);
   await checkRoutes(isolated, [
-    ["GET", "/api/kyc/digilocker/mock-authorize?state=state&document=ADHAR", 400],
+    [
+      "GET",
+      "/api/kyc/digilocker/mock-authorize?state=state&document=ADHAR",
+      400,
+    ],
     ["POST", "/api/kyc/digilocker/aadhaar/initiate", 401],
     ["GET", "/api/kyc/digilocker/aadhaar/status/", 401],
     ["POST", "/api/kyc/pan/verify", 401],
@@ -69,8 +83,14 @@ test("Isolated document routers retain mock authorization validation and bearer 
 test("Live document route factories execute the supplied guard once", async () => {
   let authenticationCalls = 0;
   let consentCalls = 0;
-  const authenticate = (_req, _res, next) => { authenticationCalls += 1; next(); };
-  const denyConsent = (_req, res) => { consentCalls += 1; res.sendStatus(403); };
+  const authenticate = (_req, _res, next) => {
+    authenticationCalls += 1;
+    next();
+  };
+  const denyConsent = (_req, res) => {
+    consentCalls += 1;
+    res.sendStatus(403);
+  };
   const guard = [authenticate, denyConsent];
   const isolated = express.Router();
   isolated.use(createAadhaarRoutes(guard), createPanRoutes(guard));

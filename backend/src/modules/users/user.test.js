@@ -166,7 +166,7 @@ test("user.validator: rejects invalid input", () => {
 test("user.validator: rejects invalid mobile numbers", () => {
   const invalidNumbers = [
     "5876543210", // starts with 5
-    "12345",      // too short
+    "12345", // too short
     "abcdefghij", // non-numeric
     "0000000000", // invalid prefix
     "",
@@ -196,7 +196,11 @@ test("user.validator: validates password bounds including multibyte characters",
   });
   assert.ok(shortResult.error);
   assert.equal(shortResult.error.statusCode, 400);
-  assert.ok(shortResult.error.errors.includes("Password must contain at least 8 characters"));
+  assert.ok(
+    shortResult.error.errors.includes(
+      "Password must contain at least 8 characters",
+    ),
+  );
 
   // Exceeding 72 UTF-8 bytes (ASCII 73 chars)
   const longResult = runValidator({
@@ -208,7 +212,9 @@ test("user.validator: validates password bounds including multibyte characters",
   });
   assert.ok(longResult.error);
   assert.equal(longResult.error.statusCode, 400);
-  assert.ok(longResult.error.errors.includes("Password must not exceed 72 bytes"));
+  assert.ok(
+    longResult.error.errors.includes("Password must not exceed 72 bytes"),
+  );
 
   // Multibyte exceeding 72 UTF-8 bytes (25 * 3 = 75 bytes)
   const multibyteLong = runValidator({
@@ -220,7 +226,9 @@ test("user.validator: validates password bounds including multibyte characters",
   });
   assert.ok(multibyteLong.error);
   assert.equal(multibyteLong.error.statusCode, 400);
-  assert.ok(multibyteLong.error.errors.includes("Password must not exceed 72 bytes"));
+  assert.ok(
+    multibyteLong.error.errors.includes("Password must not exceed 72 bytes"),
+  );
 
   // Valid multibyte password within 72 bytes
   const multibyteValid = runValidator({
@@ -236,14 +244,18 @@ test("user.validator: validates password bounds including multibyte characters",
 
 test("get-user service: admin gets all users, non-admin gets only created users", async () => {
   const getUserModel = (await import("./get-user/get-user.model.js")).default;
-  const getUserService = (await import("./get-user/get-user.service.js")).default;
-  const authorizationService = (await import("../authorization/authorization.service.js")).default;
+  const getUserService = (await import("./get-user/get-user.service.js"))
+    .default;
+  const authorizationService = (
+    await import("../authorization/authorization.service.js")
+  ).default;
 
   const originalFindActorRole = getUserModel.findActorRole;
   const originalFindAllUsers = getUserModel.findAllUsers;
   const originalFindChildrenByParentId = getUserModel.findChildrenByParentId;
   const originalFindUserById = getUserModel.findUserById;
-  const originalFindChildByIdAndParentId = getUserModel.findChildByIdAndParentId;
+  const originalFindChildByIdAndParentId =
+    getUserModel.findChildByIdAndParentId;
   const originalFindDescendantUserById = getUserModel.findDescendantUserById;
   const originalCanCreateRole = authorizationService.canCreateRole;
 
@@ -259,7 +271,10 @@ test("get-user service: admin gets all users, non-admin gets only created users"
     getUserModel.findAllUsers = async (options) => {
       called = "findAllUsers";
       allUserOptions = options;
-      return [{ id: 10, name: "User 10" }, { id: 20, name: "User 20" }];
+      return [
+        { id: 10, name: "User 10" },
+        { id: 20, name: "User 20" },
+      ];
     };
 
     getUserModel.findChildrenByParentId = async (parentId) => {
@@ -285,11 +300,23 @@ test("get-user service: admin gets all users, non-admin gets only created users"
     await getUserService.getUsers(1, { search: " User ", limit: "11" });
     assert.equal(allUserOptions.limit, 11);
     assert.equal(allUserOptions.search, "User");
-    await getUserService.getUsers(1, { customers: "signups", from: "10", to: "20" });
+    await getUserService.getUsers(1, {
+      customers: "signups",
+      from: "10",
+      to: "20",
+    });
     assert.deepEqual(allUserOptions.metricWindow, { start: 10, end: 20 });
-    await assert.rejects(getUserService.getUsers(5, { customers: "active" }), { statusCode: 403 });
-    await assert.rejects(getUserService.getUsers(1, { search: "User", limit: "51" }), { statusCode: 400 });
-    await assert.rejects(getUserService.getUsers(5, { search: "User", limit: "11" }), { statusCode: 400 });
+    await assert.rejects(getUserService.getUsers(5, { customers: "active" }), {
+      statusCode: 403,
+    });
+    await assert.rejects(
+      getUserService.getUsers(1, { search: "User", limit: "51" }),
+      { statusCode: 400 },
+    );
+    await assert.rejects(
+      getUserService.getUsers(5, { search: "User", limit: "11" }),
+      { statusCode: 400 },
+    );
 
     // 2. Non-admin gets only their children
     const nonAdminUsers = await getUserService.getUsers(5);
@@ -318,34 +345,54 @@ test("get-user service: admin gets all users, non-admin gets only created users"
 
 test("get-user service authorizes selected roles server-side and scopes records to descendant users", async () => {
   const getUserModel = (await import("./get-user/get-user.model.js")).default;
-  const getUserService = (await import("./get-user/get-user.service.js")).default;
-  const authorizationService = (await import("../authorization/authorization.service.js")).default;
+  const getUserService = (await import("./get-user/get-user.service.js"))
+    .default;
+  const authorizationService = (
+    await import("../authorization/authorization.service.js")
+  ).default;
   const originals = {
     findActorRole: getUserModel.findActorRole,
     findUsersInDescendantScope: getUserModel.findUsersInDescendantScope,
     canCreateRole: authorizationService.canCreateRole,
   };
   try {
-    getUserModel.findActorRole = async () => ({ id: 10, role_id: 3, role_slug: "NSM" });
-    authorizationService.canCreateRole = async (actorRoleId, roleId) => actorRoleId === 3 && roleId === 8;
-    getUserModel.findUsersInDescendantScope = async (actorId, roleId, options) => {
+    getUserModel.findActorRole = async () => ({
+      id: 10,
+      role_id: 3,
+      role_slug: "NSM",
+    });
+    authorizationService.canCreateRole = async (actorRoleId, roleId) =>
+      actorRoleId === 3 && roleId === 8;
+    getUserModel.findUsersInDescendantScope = async (
+      actorId,
+      roleId,
+      options,
+    ) => {
       assert.equal(actorId, 10);
       assert.equal(roleId, 8);
       assert.equal(options.roleId, 8);
       return [{ id: 99, role_id: 8 }];
     };
-    assert.deepEqual(await getUserService.getUsers(10, { roleId: "8" }), [{ id: 99, role_id: 8 }]);
-    await assert.rejects(getUserService.getUsers(10, { roleId: "2" }), (error) => error.statusCode === 403);
+    assert.deepEqual(await getUserService.getUsers(10, { roleId: "8" }), [
+      { id: 99, role_id: 8 },
+    ]);
+    await assert.rejects(
+      getUserService.getUsers(10, { roleId: "2" }),
+      (error) => error.statusCode === 403,
+    );
   } finally {
     getUserModel.findActorRole = originals.findActorRole;
-    getUserModel.findUsersInDescendantScope = originals.findUsersInDescendantScope;
+    getUserModel.findUsersInDescendantScope =
+      originals.findUsersInDescendantScope;
     authorizationService.canCreateRole = originals.canCreateRole;
   }
 });
 
 test("admin password reset is restricted to Admin and returns no password material", async () => {
-  const model = (await import("./reset-password/reset-password.model.js")).default;
-  const service = (await import("./reset-password/reset-password.service.js")).default;
+  const model = (await import("./reset-password/reset-password.model.js"))
+    .default;
+  const service = (await import("./reset-password/reset-password.service.js"))
+    .default;
   const bcrypt = (await import("bcryptjs")).default;
   const originals = {
     getConnection: model.getConnection,
@@ -366,8 +413,17 @@ test("admin password reset is restricted to Admin and returns no password materi
       rollback: async () => calls.push("rollback"),
       release: () => calls.push("release"),
     });
-    model.findActiveUserForUpdate = async (_connection, actorId) => ({ id: actorId, role_id: actorRoleId, status: "active" });
-    model.findTargetForUpdate = async (_connection, targetId) => ({ id: targetId, role_id: 8, parent_id: 20, status: "active" });
+    model.findActiveUserForUpdate = async (_connection, actorId) => ({
+      id: actorId,
+      role_id: actorRoleId,
+      status: "active",
+    });
+    model.findTargetForUpdate = async (_connection, targetId) => ({
+      id: targetId,
+      role_id: 8,
+      parent_id: 20,
+      status: "active",
+    });
     model.isDescendant = async () => true;
     bcrypt.hash = async (password) => {
       assert.equal(password, "NewSecurePassword123");
@@ -379,21 +435,36 @@ test("admin password reset is restricted to Admin and returns no password materi
       return true;
     };
     model.recordAccountSecurityEvent = async (_connection, event) => {
-      assert.deepEqual(event, { actorId: 1, targetId: 52, eventType: "admin_password_reset" });
+      assert.deepEqual(event, {
+        actorId: 1,
+        targetId: 52,
+        eventType: "admin_password_reset",
+      });
       calls.push("audit");
     };
 
     await assert.rejects(
-      service.resetSubordinatePassword({ actorId: 20, targetUserId: 52, newPassword: "NewSecurePassword123" }),
+      service.resetSubordinatePassword({
+        actorId: 20,
+        targetUserId: 52,
+        newPassword: "NewSecurePassword123",
+      }),
       (error) => error.statusCode === 403 && error.code === "FORBIDDEN",
     );
     assert.equal(calls.includes("commit"), false);
 
     actorRoleId = 1;
-    const result = await service.resetSubordinatePassword({ actorId: 1, targetUserId: 52, newPassword: "NewSecurePassword123" });
+    const result = await service.resetSubordinatePassword({
+      actorId: 1,
+      targetUserId: 52,
+      newPassword: "NewSecurePassword123",
+    });
     assert.deepEqual(result, { message: "User password reset successfully" });
     assert.equal(writtenHash, "bcrypt-hash-only");
-    assert.equal(JSON.stringify(result).includes("NewSecurePassword123"), false);
+    assert.equal(
+      JSON.stringify(result).includes("NewSecurePassword123"),
+      false,
+    );
     assert.equal(JSON.stringify(result).includes("bcrypt-hash-only"), false);
     assert.equal(calls.at(-1), "release");
     assert.deepEqual(calls.slice(-3), ["audit", "commit", "release"]);
@@ -411,7 +482,9 @@ test("admin password reset is restricted to Admin and returns no password materi
 test("user.service: createUser initializes KYC case and returns user with KYC state", async () => {
   const userModel = (await import("./user.model.js")).default;
   const userService = (await import("./user.service.js")).default;
-  const authorizationService = (await import("../authorization/authorization.service.js")).default;
+  const authorizationService = (
+    await import("../authorization/authorization.service.js")
+  ).default;
   const pool = (await import("../../config/db.js")).default;
 
   const originalGetConnection = pool.getConnection;
@@ -427,10 +500,10 @@ test("user.service: createUser initializes KYC case and returns user with KYC st
 
   try {
     pool.getConnection = async () => ({
-      beginTransaction: async () => { },
-      commit: async () => { },
-      rollback: async () => { },
-      release: () => { },
+      beginTransaction: async () => {},
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
     });
 
     userModel.findUserForAuth = async () => ({
@@ -504,7 +577,9 @@ test("user.service: createUser initializes KYC case and returns user with KYC st
 test("user.service: normalizes mobile number across formats before duplicate check and insertion", async () => {
   const userModel = (await import("./user.model.js")).default;
   const userService = (await import("./user.service.js")).default;
-  const authorizationService = (await import("../authorization/authorization.service.js")).default;
+  const authorizationService = (
+    await import("../authorization/authorization.service.js")
+  ).default;
   const pool = (await import("../../config/db.js")).default;
 
   const originalGetConnection = pool.getConnection;
@@ -539,7 +614,12 @@ test("user.service: normalizes mobile number across formats before duplicate che
 
     authorizationService.canCreateRole = async () => true;
 
-    const formats = ["9876543210", "09876543210", "919876543210", "+919876543210"];
+    const formats = [
+      "9876543210",
+      "09876543210",
+      "919876543210",
+      "+919876543210",
+    ];
 
     for (const rawMobile of formats) {
       let duplicateCheckMobile = null;
@@ -556,7 +636,10 @@ test("user.service: normalizes mobile number across formats before duplicate che
       };
 
       userModel.initKycCaseForUser = async () => ({});
-      userModel.findUserSafeById = async (userId) => ({ id: userId, mobile: insertedMobile });
+      userModel.findUserSafeById = async (userId) => ({
+        id: userId,
+        mobile: insertedMobile,
+      });
 
       await userService.createUser({
         actorId: 1,
@@ -585,7 +668,9 @@ test("user.service: normalizes mobile number across formats before duplicate che
 test("user.service: detects duplicate mobile across different formats", async () => {
   const userModel = (await import("./user.model.js")).default;
   const userService = (await import("./user.service.js")).default;
-  const authorizationService = (await import("../authorization/authorization.service.js")).default;
+  const authorizationService = (
+    await import("../authorization/authorization.service.js")
+  ).default;
   const pool = (await import("../../config/db.js")).default;
 
   const originalGetConnection = pool.getConnection;
@@ -620,13 +705,22 @@ test("user.service: detects duplicate mobile across different formats", async ()
     // Simulate existing user with canonical +919876543210
     userModel.checkDuplicateUser = async ({ mobile }) => {
       if (mobile === "+919876543210") {
-        return { id: 50, email: "existing@example.com", mobile: "+919876543210" };
+        return {
+          id: 50,
+          email: "existing@example.com",
+          mobile: "+919876543210",
+        };
       }
       return null;
     };
 
     // Attempting to create with any representation should hit duplicate check
-    const rawFormats = ["9876543210", "09876543210", "919876543210", "+919876543210"];
+    const rawFormats = [
+      "9876543210",
+      "09876543210",
+      "919876543210",
+      "+919876543210",
+    ];
 
     for (const rawMobile of rawFormats) {
       await assert.rejects(
@@ -658,7 +752,9 @@ test("user.service: detects duplicate mobile across different formats", async ()
 test("user.service: validates password and uses configured bcrypt salt rounds before hashing", async () => {
   const userModel = (await import("./user.model.js")).default;
   const userService = (await import("./user.service.js")).default;
-  const authorizationService = (await import("../authorization/authorization.service.js")).default;
+  const authorizationService = (
+    await import("../authorization/authorization.service.js")
+  ).default;
   const pool = (await import("../../config/db.js")).default;
   const bcrypt = (await import("bcryptjs")).default;
   const { getAuthConfig } = await import("../../config/auth.js");
@@ -714,7 +810,10 @@ test("user.service: validates password and uses configured bcrypt salt rounds be
       }),
       (err) => {
         assert.equal(err.statusCode, 400);
-        assert.equal(err.message, "Password must contain at least 8 characters");
+        assert.equal(
+          err.message,
+          "Password must contain at least 8 characters",
+        );
         return true;
       },
     );
@@ -827,7 +926,8 @@ test("get-user model: formatUserRow correctly formats KYC details", async () => 
 
 test("get-user service: passes kycStatus filter to model", async () => {
   const getUserModel = (await import("./get-user/get-user.model.js")).default;
-  const getUserService = (await import("./get-user/get-user.service.js")).default;
+  const getUserService = (await import("./get-user/get-user.service.js"))
+    .default;
 
   const originalFindActorRole = getUserModel.findActorRole;
   const originalFindAllUsers = getUserModel.findAllUsers;
@@ -865,7 +965,8 @@ test("get-user service: passes kycStatus filter to model", async () => {
 
 test("get-user service: rejects invalid KYC status without querying users", async () => {
   const getUserModel = (await import("./get-user/get-user.model.js")).default;
-  const getUserService = (await import("./get-user/get-user.service.js")).default;
+  const getUserService = (await import("./get-user/get-user.service.js"))
+    .default;
 
   const originalFindActorRole = getUserModel.findActorRole;
   const originalFindAllUsers = getUserModel.findAllUsers;

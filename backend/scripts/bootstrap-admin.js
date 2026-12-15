@@ -34,12 +34,16 @@ async function bootstrap() {
   let pool;
   try {
     pool = (await import("../src/config/db.js")).default;
-    const { createAdmin } = await import("../src/modules/admin/admin.service.js");
+    const { createAdmin } =
+      await import("../src/modules/admin/admin.service.js");
     const admin = await createAdmin(input);
     console.log(`Admin created (ID ${admin.id}).`);
   } catch (error) {
-    console.error(error.statusCode === 409 ? error.message :
-      "Admin provisioning failed. Check database configuration, permissions and migrations.");
+    console.error(
+      error.statusCode === 409
+        ? error.message
+        : "Admin provisioning failed. Check database configuration, permissions and migrations.",
+    );
     process.exitCode = 1;
   } finally {
     await pool?.end();

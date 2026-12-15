@@ -226,16 +226,28 @@ export function AddAgentModal({
               </div>
               <div className="text-xs text-slate-700 grid grid-cols-2 gap-2 pt-1 border-t border-emerald-100">
                 <div>
-                  <span className="text-slate-500 block text-[11px]">Full Name</span>
-                  <span className="font-semibold text-slate-900">{createdAgent.name}</span>
+                  <span className="text-slate-500 block text-[11px]">
+                    Full Name
+                  </span>
+                  <span className="font-semibold text-slate-900">
+                    {createdAgent.name}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px]">Email</span>
-                  <span className="font-mono text-slate-900">{createdAgent.email}</span>
+                  <span className="text-slate-500 block text-[11px]">
+                    Email
+                  </span>
+                  <span className="font-mono text-slate-900">
+                    {createdAgent.email}
+                  </span>
                 </div>
                 <div>
-                  <span className="text-slate-500 block text-[11px]">Mobile</span>
-                  <span className="font-mono text-slate-900">{createdAgent.mobile}</span>
+                  <span className="text-slate-500 block text-[11px]">
+                    Mobile
+                  </span>
+                  <span className="font-mono text-slate-900">
+                    {createdAgent.mobile}
+                  </span>
                 </div>
               </div>
             </div>
@@ -246,7 +258,9 @@ export function AddAgentModal({
                 <span className="text-xs font-semibold text-slate-700">
                   Initial Temporary Password
                 </span>
-                <span className="text-[11px] text-amber-600 font-medium">Handoff to agent</span>
+                <span className="text-[11px] text-amber-600 font-medium">
+                  Handoff to agent
+                </span>
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -261,22 +275,30 @@ export function AddAgentModal({
                   className="p-2 text-slate-500 hover:text-slate-700 border border-slate-200 rounded-lg bg-white hover:bg-slate-50 transition-colors"
                   title={showPassword ? "Hide password" : "Show password"}
                 >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={handleCopyPassword}
                   className="flex items-center gap-1.5 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-medium transition-colors cursor-pointer"
                 >
-                  {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {copied ? (
+                    <Check className="w-4 h-4" />
+                  ) : (
+                    <Copy className="w-4 h-4" />
+                  )}
                   <span>{copied ? "Copied" : "Copy"}</span>
                 </button>
               </div>
               <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                 <span>
-                  Please share this password with the agent. It is cleared once you close this
-                  modal.
+                  Please share this password with the agent. It is cleared once
+                  you close this modal.
                 </span>
               </p>
             </div>
@@ -294,14 +316,18 @@ export function AddAgentModal({
           <form onSubmit={handleSubmit} className="mt-4 space-y-3 text-xs">
             {/* Full Name */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Full Name *</label>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Full Name *
+              </label>
               <input
                 type="text"
                 name="agentName"
                 required
                 placeholder="e.g. Ramesh Kumar (letters only)"
                 className={`w-full bg-slate-50 border rounded-lg p-2 text-xs focus:outline-none focus:border-blue-500 ${
-                  fieldErrors.name ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
+                  fieldErrors.name
+                    ? "border-rose-400 bg-rose-50/20"
+                    : "border-slate-200"
                 }`}
               />
               {fieldErrors.name && (
@@ -314,7 +340,9 @@ export function AddAgentModal({
 
             {/* Mobile Number */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Mobile Number *</label>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Mobile Number *
+              </label>
               <input
                 type="tel"
                 name="mobile"
@@ -322,24 +350,32 @@ export function AddAgentModal({
                 required
                 placeholder="10-digit mobile"
                 className={`w-full bg-slate-50 border rounded-lg p-2 text-xs focus:outline-none focus:border-blue-500 ${
-                  fieldErrors.mobile ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
+                  fieldErrors.mobile
+                    ? "border-rose-400 bg-rose-50/20"
+                    : "border-slate-200"
                 }`}
               />
               {fieldErrors.mobile && (
-                <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.mobile}</p>
+                <p className="text-[11px] text-rose-500 mt-1 font-medium">
+                  {fieldErrors.mobile}
+                </p>
               )}
             </div>
 
             {/* Email Address */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Email Address *</label>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Email Address *
+              </label>
               <input
                 type="email"
                 name="email"
                 required
                 placeholder="agent@example.com"
                 className={`w-full bg-slate-50 border rounded-lg p-2 text-xs focus:outline-none focus:border-blue-500 ${
-                  fieldErrors.email ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
+                  fieldErrors.email
+                    ? "border-rose-400 bg-rose-50/20"
+                    : "border-slate-200"
                 }`}
               />
               {fieldErrors.email && (
@@ -380,7 +416,9 @@ export function AddAgentModal({
                   minLength={8}
                   placeholder="Enter or generate password"
                   className={`w-full bg-slate-50 border rounded-lg p-2 pr-16 text-xs focus:outline-none focus:border-blue-500 ${
-                    fieldErrors.password ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
+                    fieldErrors.password
+                      ? "border-rose-400 bg-rose-50/20"
+                      : "border-slate-200"
                   }`}
                 />
                 <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
@@ -389,7 +427,9 @@ export function AddAgentModal({
                     onClick={() => setShowPassword(!showPassword)}
                     className="p-1.5 text-slate-400 hover:text-slate-600 transition-colors"
                     title={showPassword ? "Hide password" : "Show password"}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    aria-label={
+                      showPassword ? "Hide password" : "Show password"
+                    }
                   >
                     {showPassword ? (
                       <EyeOff className="w-3.5 h-3.5" />
@@ -413,7 +453,9 @@ export function AddAgentModal({
                 </div>
               </div>
               {fieldErrors.password && (
-                <p className="text-[11px] text-rose-500 mt-1 font-medium">{fieldErrors.password}</p>
+                <p className="text-[11px] text-rose-500 mt-1 font-medium">
+                  {fieldErrors.password}
+                </p>
               )}
             </div>
 
@@ -431,7 +473,9 @@ export function AddAgentModal({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">City</label>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  City
+                </label>
                 <input
                   type="text"
                   name="city"
@@ -444,7 +488,9 @@ export function AddAgentModal({
             {/* State & Pincode */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">State</label>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  State
+                </label>
                 <input
                   type="text"
                   name="state"
@@ -453,14 +499,18 @@ export function AddAgentModal({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Pincode</label>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Pincode
+                </label>
                 <input
                   type="text"
                   name="pincode"
                   maxLength={6}
                   placeholder="6-digit PIN"
                   className={`w-full bg-slate-50 border rounded-lg p-2 text-xs focus:outline-none focus:border-blue-500 ${
-                    fieldErrors.pincode ? "border-rose-400 bg-rose-50/20" : "border-slate-200"
+                    fieldErrors.pincode
+                      ? "border-rose-400 bg-rose-50/20"
+                      : "border-slate-200"
                   }`}
                 />
                 {fieldErrors.pincode && (
@@ -473,7 +523,9 @@ export function AddAgentModal({
 
             {/* Address */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Address</label>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Address
+              </label>
               <input
                 type="text"
                 name="address"
@@ -497,7 +549,9 @@ export function AddAgentModal({
                 disabled={isLoading || !isPasswordValid}
                 className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg text-xs transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
               >
-                {isLoading ? "Creating Agent in Database..." : "Create Agent Account"}
+                {isLoading
+                  ? "Creating Agent in Database..."
+                  : "Create Agent Account"}
               </button>
             </div>
           </form>

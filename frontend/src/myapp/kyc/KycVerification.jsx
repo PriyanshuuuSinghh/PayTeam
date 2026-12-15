@@ -41,7 +41,10 @@ const Step6Agreements = lazy(() => import("./steps/Step6Agreements"));
 
 function KycStepLoading() {
   return (
-    <div role="status" className="min-h-[380px] space-y-4 rounded-xl p-4 text-sm text-slate-600">
+    <div
+      role="status"
+      className="min-h-[380px] space-y-4 rounded-xl p-4 text-sm text-slate-600"
+    >
       <p>Loading verification step…</p>
       <div aria-hidden="true" className="space-y-4">
         <div className="h-5 w-2/5 rounded bg-slate-200" />
@@ -67,7 +70,8 @@ export function KycVerificationPage() {
   const consentVersion = consent?.consentVersion;
   // Missing approved text is different from provider availability: never
   // request consent for a notice we cannot display.
-  const hasDisclosure = (step) => Boolean(consentVersion && consent?.disclosures?.[step]);
+  const hasDisclosure = (step) =>
+    Boolean(consentVersion && consent?.disclosures?.[step]);
   const { user: storedUser, updateUser, logout } = useAuth();
   const isAdmin = isAdminRole(storedUser);
 
@@ -79,10 +83,14 @@ export function KycVerificationPage() {
   const [kycStatusError, setKycStatusError] = useState("");
   const [isRestarting, setIsRestarting] = useState(false);
   const [refreshStatusKey, setRefreshStatusKey] = useState(0);
-  const restartFlagKey = storedUser?.id ? `aquapay_kyc_restarted_${storedUser.id}` : null;
+  const restartFlagKey = storedUser?.id
+    ? `aquapay_kyc_restarted_${storedUser.id}`
+    : null;
   const [isRestartFlow, setIsRestartFlow] = useState(() => {
     try {
-      return Boolean(restartFlagKey && localStorage.getItem(restartFlagKey) === "true");
+      return Boolean(
+        restartFlagKey && localStorage.getItem(restartFlagKey) === "true",
+      );
     } catch {
       return false;
     }
@@ -108,18 +116,34 @@ export function KycVerificationPage() {
   } = useBasicDetailsOtp({ setCompletedSteps, setCurrentStep });
 
   const [formData, setFormData] = useState(() => initialKycForm(storedUser));
-  const { panLoading, panError, handleVerifyPan } =
-    usePanVerification({ consentVersion, formData, setFormData, setCompletedSteps });
+  const { panLoading, panError, handleVerifyPan } = usePanVerification({
+    consentVersion,
+    formData,
+    setFormData,
+    setCompletedSteps,
+  });
   const panVerified = completedSteps.includes(3);
   const {
-    bankPreview, bankError, bankRequestRef, resetBankPreview,
-    handleVerifyBank, handleConfirmBank,
+    bankPreview,
+    bankError,
+    bankRequestRef,
+    resetBankPreview,
+    handleVerifyBank,
+    handleConfirmBank,
   } = useBankVerification({
-    consentVersion, formData, setFormData, completedSteps, setCompletedSteps,
-    setCurrentStep, setIsSavingStep,
+    consentVersion,
+    formData,
+    setFormData,
+    completedSteps,
+    setCompletedSteps,
+    setCurrentStep,
+    setIsSavingStep,
   });
-  const { uploadStates, setUploadStates, handleFileUpload } =
-    useMediaUploads({ consentVersion, formData, setFormData });
+  const { uploadStates, setUploadStates, handleFileUpload } = useMediaUploads({
+    consentVersion,
+    formData,
+    setFormData,
+  });
   const {
     sessionStatus,
     aadhaarErrorMessage,
@@ -150,7 +174,9 @@ export function KycVerificationPage() {
       setIsLoadingKycStatus(true);
       setKycStatusError("");
       try {
-        const reviewAadhaar = new URLSearchParams(window.location.search).get("review") === "aadhaar";
+        const reviewAadhaar =
+          new URLSearchParams(window.location.search).get("review") ===
+          "aadhaar";
         const { data, state, submission, loadMedia, media, bank } =
           await getKycOverview(controller.signal, { reviewAadhaar });
         if (cancelled) return;
@@ -166,7 +192,11 @@ export function KycVerificationPage() {
           return;
         }
 
-        setRejectionReason(state.status === "rejected" ? submission.rejectionReason || null : null);
+        setRejectionReason(
+          state.status === "rejected"
+            ? submission.rejectionReason || null
+            : null,
+        );
 
         if (state.view === "approved") {
           if (restartFlagKey) localStorage.removeItem(restartFlagKey);
@@ -178,7 +208,9 @@ export function KycVerificationPage() {
           setIsSubmitted(true);
           setIsRestartFlow(false);
           setReferenceId(
-            submission.caseId ? `AQP-${String(submission.caseId).padStart(6, "0")}` : "",
+            submission.caseId
+              ? `AQP-${String(submission.caseId).padStart(6, "0")}`
+              : "",
           );
           return;
         }
@@ -205,9 +237,9 @@ export function KycVerificationPage() {
           ? Boolean(media.isRestartAttempt && state.status === "pending")
           : Boolean(
               loadMedia &&
-                restartFlagKey &&
-                localStorage.getItem(restartFlagKey) === "true" &&
-                state.status === "pending",
+              restartFlagKey &&
+              localStorage.getItem(restartFlagKey) === "true" &&
+              state.status === "pending",
             );
 
         setIsRestartFlow(restarted);
@@ -221,7 +253,10 @@ export function KycVerificationPage() {
         }
 
         setUploadStates(
-          currentMediaState(media?.uploadedTypes || [], state.completedSteps.includes(5)),
+          currentMediaState(
+            media?.uploadedTypes || [],
+            state.completedSteps.includes(5),
+          ),
         );
 
         setFormData((prev) => ({
@@ -238,15 +273,21 @@ export function KycVerificationPage() {
           // authenticated KYC status. The PAN verification API is unchanged.
           const verifiedPan = data.pan;
           const mask = verifiedPan?.maskedIdentifier;
-          const validMask = typeof mask === "string" && /^X{6}[0-9]{3}[A-Z]$/.test(mask);
+          const validMask =
+            typeof mask === "string" && /^X{6}[0-9]{3}[A-Z]$/.test(mask);
 
           setFormData((prev) => ({
             ...prev,
             panMasked: validMask ? mask : "",
-            ...(verifiedPan?.verifiedName ? { panName: verifiedPan.verifiedName } : {}),
+            ...(verifiedPan?.verifiedName
+              ? { panName: verifiedPan.verifiedName }
+              : {}),
           }));
         }
-        if (state.completedSteps.includes(4) && bank?.verificationStatus === "verified") {
+        if (
+          state.completedSteps.includes(4) &&
+          bank?.verificationStatus === "verified"
+        ) {
           setFormData((prev) => ({
             ...prev,
             accountHolderName: bank.accountHolderName || "",
@@ -259,7 +300,9 @@ export function KycVerificationPage() {
       } catch (error) {
         if (!cancelled) {
           setKycStatusError(
-            error?.message || parseApiError(error).message || "Unable to load KYC status.",
+            error?.message ||
+              parseApiError(error).message ||
+              "Unable to load KYC status.",
           );
         }
       } finally {
@@ -271,7 +314,14 @@ export function KycVerificationPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [navigate, restoreVerifiedAadhaar, refreshStatusKey, isAdmin, restartFlagKey, setUploadStates]);
+  }, [
+    navigate,
+    restoreVerifiedAadhaar,
+    refreshStatusKey,
+    isAdmin,
+    restartFlagKey,
+    setUploadStates,
+  ]);
 
   const handleRefreshStatus = () => setRefreshStatusKey((value) => value + 1);
 
@@ -280,7 +330,10 @@ export function KycVerificationPage() {
     setIsRestarting(true);
     try {
       const response = await restartRejectedKyc();
-      if (response?.data?.status !== "pending" || Number(response?.data?.currentStep) !== 5) {
+      if (
+        response?.data?.status !== "pending" ||
+        Number(response?.data?.currentStep) !== 5
+      ) {
         throw new Error(
           "The server did not confirm a restart at Step 5. Refresh KYC status before continuing.",
         );
@@ -305,7 +358,9 @@ export function KycVerificationPage() {
       }));
       setIsRestartFlow(true);
       if (restartFlagKey) localStorage.setItem(restartFlagKey, "true");
-      updateUser({ kyc: { ...storedUser?.kyc, status: "pending", currentStep: 5 } });
+      updateUser({
+        kyc: { ...storedUser?.kyc, status: "pending", currentStep: 5 },
+      });
       toast.success("KYC reopened. Please upload all three fresh media files.");
       window.scrollTo({ top: 0, behavior: "smooth" });
       handleRefreshStatus();
@@ -320,7 +375,14 @@ export function KycVerificationPage() {
   };
 
   const handleChange = (field, value) => {
-    if (["accountNumber", "confirmAccountNumber", "ifscCode", "bankConsent"].includes(field)) {
+    if (
+      [
+        "accountNumber",
+        "confirmAccountNumber",
+        "ifscCode",
+        "bankConsent",
+      ].includes(field)
+    ) {
       resetBankPreview();
     }
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -350,7 +412,9 @@ export function KycVerificationPage() {
       }
       const isValid = validateStep1();
       if (!isValid) {
-        toast.error("Please fill in all required fields accurately before proceeding.");
+        toast.error(
+          "Please fill in all required fields accurately before proceeding.",
+        );
         return;
       }
 
@@ -368,7 +432,10 @@ export function KycVerificationPage() {
         if (parsed.fieldErrors && Object.keys(parsed.fieldErrors).length > 0) {
           setStep1Errors((prev) => ({ ...prev, ...parsed.fieldErrors }));
         }
-        toast.error(parsed.message || "Failed to save Basic Details. Please verify your data.");
+        toast.error(
+          parsed.message ||
+            "Failed to save Basic Details. Please verify your data.",
+        );
       } finally {
         setIsSavingStep(false);
       }
@@ -379,9 +446,13 @@ export function KycVerificationPage() {
     if (currentStep === 2) {
       if (!aadhaarVerified) {
         if (["pending", "processing"].includes(sessionStatus)) {
-          toast.error("Complete DigiLocker authorization and check verification status.");
+          toast.error(
+            "Complete DigiLocker authorization and check verification status.",
+          );
         } else {
-          toast.error("Complete Aadhaar verification before proceeding to Step 3.");
+          toast.error(
+            "Complete Aadhaar verification before proceeding to Step 3.",
+          );
         }
         return;
       }
@@ -417,12 +488,17 @@ export function KycVerificationPage() {
     // STEP 5 VALIDATION (Media Uploads)
     if (currentStep === 5) {
       const missing = [];
-      if (uploadStates.selfie.status !== "uploaded") missing.push("Signatory Photo (Selfie)");
-      if (uploadStates.video.status !== "uploaded") missing.push("Consent Video Clip");
-      if (uploadStates.shop.status !== "uploaded") missing.push("Commercial Premise Photo");
+      if (uploadStates.selfie.status !== "uploaded")
+        missing.push("Signatory Photo (Selfie)");
+      if (uploadStates.video.status !== "uploaded")
+        missing.push("Consent Video Clip");
+      if (uploadStates.shop.status !== "uploaded")
+        missing.push("Commercial Premise Photo");
 
       if (missing.length > 0) {
-        toast.error(`Please complete all 3 required media uploads: missing ${missing.join(", ")}`);
+        toast.error(
+          `Please complete all 3 required media uploads: missing ${missing.join(", ")}`,
+        );
         return;
       }
 
@@ -435,7 +511,9 @@ export function KycVerificationPage() {
           return;
         }
       } catch (err) {
-        toast.error(parseApiError(err).message || "Unable to confirm media uploads.");
+        toast.error(
+          parseApiError(err).message || "Unable to confirm media uploads.",
+        );
         return;
       }
       setCompletedSteps((prev) => Array.from(new Set([...prev, 5])));
@@ -457,7 +535,9 @@ export function KycVerificationPage() {
         !formData.agreementCode ||
         !formData.agreementVersion
       ) {
-        toast.error("Please review and accept the current customer agreement before proceeding.");
+        toast.error(
+          "Please review and accept the current customer agreement before proceeding.",
+        );
         return;
       }
       setIsSavingStep(true);
@@ -493,7 +573,9 @@ export function KycVerificationPage() {
       return;
     }
     if (stepId > 1 && !completedSteps.includes(1)) {
-      toast.error("You must complete Step 1 (Basic Details) before moving to subsequent steps.");
+      toast.error(
+        "You must complete Step 1 (Basic Details) before moving to subsequent steps.",
+      );
       return;
     }
 
@@ -502,7 +584,9 @@ export function KycVerificationPage() {
       .every((s) => completedSteps.includes(s.id));
 
     if (!precedingDone && stepId > 1) {
-      toast.error(`Please complete preceding steps before accessing Step ${stepId}.`);
+      toast.error(
+        `Please complete preceding steps before accessing Step ${stepId}.`,
+      );
       return;
     }
 
@@ -548,7 +632,8 @@ export function KycVerificationPage() {
   if (isLoadingKycStatus) {
     return (
       <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center gap-3 text-sm text-slate-600">
-        <Loader2 className="w-5 h-5 animate-spin text-blue-600" /> Checking your KYC status...
+        <Loader2 className="w-5 h-5 animate-spin text-blue-600" /> Checking your
+        KYC status...
       </div>
     );
   }
@@ -557,7 +642,9 @@ export function KycVerificationPage() {
     return (
       <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center p-4">
         <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl p-7 shadow-sm text-center space-y-4">
-          <h1 className="text-lg font-semibold text-slate-900">Unable to load KYC status</h1>
+          <h1 className="text-lg font-semibold text-slate-900">
+            Unable to load KYC status
+          </h1>
           <p className="text-sm text-slate-600">{kycStatusError}</p>
           <button
             type="button"
@@ -589,7 +676,8 @@ export function KycVerificationPage() {
       <div className="min-h-screen bg-[#f8fafc] flex flex-col items-center justify-center p-6 text-slate-700 gap-4">
         <h2 className="text-lg font-semibold">KYC status unavailable</h2>
         <p className="text-sm">
-          We couldn't confirm your application is editable. No changes were made.
+          We couldn't confirm your application is editable. No changes were
+          made.
         </p>
         <button
           type="button"
@@ -636,7 +724,9 @@ export function KycVerificationPage() {
               <div className="px-6 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
                 <div className="flex items-center space-x-3">
                   <div className="p-2 rounded-lg bg-white text-blue-700 border border-slate-200 shadow-xs">
-                    {React.createElement(steps[currentStep - 1].icon, { className: "w-4 h-4" })}
+                    {React.createElement(steps[currentStep - 1].icon, {
+                      className: "w-4 h-4",
+                    })}
                   </div>
                   <div>
                     <span className="text-xs text-slate-500 font-medium">
@@ -731,7 +821,12 @@ export function KycVerificationPage() {
               {currentStep === 5 && (
                 <Suspense fallback={<KycStepLoading />}>
                   <Step5MediaUploads
-                    enabled={hasDisclosure("media") && Boolean(consent?.mediaRetention && consent?.videoConsentScript)}
+                    enabled={
+                      hasDisclosure("media") &&
+                      Boolean(
+                        consent?.mediaRetention && consent?.videoConsentScript,
+                      )
+                    }
                     disclosure={consent?.disclosures?.media}
                     retention={consent?.mediaRetention}
                     videoConsentScript={consent?.videoConsentScript}
@@ -769,59 +864,62 @@ export function KycVerificationPage() {
             </div>
 
             {/* Stepper Footer Controls */}
-            {!isSubmitted && currentStep !== 5 && currentStep !== 6 && !step1OtpPhase && (
-              <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200 flex items-center justify-between">
-                <div className="flex items-center justify-end space-x-3">
-                  {currentStep < 7 ? (
-                    <button
-                      type="button"
-                      onClick={handleNextStep}
-                      disabled={
-                        isSavingStep ||
-                        (currentStep === 2 && !aadhaarVerified) ||
-                        (currentStep === 3 && !panVerified) ||
-                        (currentStep === 4 &&
-                          !completedSteps.includes(4) &&
-                          (!formData.bankConsent ||
-                            !bankPreview?.previewToken))
-                      }
-                      className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] disabled:opacity-60 text-white text-xs font-medium px-6 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
-                    >
-                      {isSavingStep ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>Saving Details...</span>
-                        </>
-                      ) : (
-                        <>
-                          <span>Continue to Step {currentStep + 1}</span>
-                          <ChevronRight className="w-4 h-4" />
-                        </>
-                      )}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleSubmitApplication}
-                      disabled={isSubmitting || !formData.agreedTerms}
-                      className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-medium px-7 py-2.5 rounded-xl shadow-xs transition disabled:opacity-50 cursor-pointer"
-                    >
-                      {isSubmitting ? (
-                        <>
-                          <RefreshCw className="w-4 h-4 animate-spin" />
-                          <span>Submitting Application...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Send className="w-4 h-4" />
-                          <span>Submit Verification</span>
-                        </>
-                      )}
-                    </button>
-                  )}
+            {!isSubmitted &&
+              currentStep !== 5 &&
+              currentStep !== 6 &&
+              !step1OtpPhase && (
+                <div className="px-6 py-4 bg-slate-50/80 border-t border-slate-200 flex items-center justify-between">
+                  <div className="flex items-center justify-end space-x-3">
+                    {currentStep < 7 ? (
+                      <button
+                        type="button"
+                        onClick={handleNextStep}
+                        disabled={
+                          isSavingStep ||
+                          (currentStep === 2 && !aadhaarVerified) ||
+                          (currentStep === 3 && !panVerified) ||
+                          (currentStep === 4 &&
+                            !completedSteps.includes(4) &&
+                            (!formData.bankConsent ||
+                              !bankPreview?.previewToken))
+                        }
+                        className="flex items-center space-x-2 bg-blue-600 hover:bg-blue-700 active:scale-[0.99] disabled:opacity-60 text-white text-xs font-medium px-6 py-2.5 rounded-xl shadow-xs transition cursor-pointer"
+                      >
+                        {isSavingStep ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Saving Details...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Continue to Step {currentStep + 1}</span>
+                            <ChevronRight className="w-4 h-4" />
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleSubmitApplication}
+                        disabled={isSubmitting || !formData.agreedTerms}
+                        className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-medium px-7 py-2.5 rounded-xl shadow-xs transition disabled:opacity-50 cursor-pointer"
+                      >
+                        {isSubmitting ? (
+                          <>
+                            <RefreshCw className="w-4 h-4 animate-spin" />
+                            <span>Submitting Application...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Send className="w-4 h-4" />
+                            <span>Submit Verification</span>
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
           </div>
         </div>
       </section>

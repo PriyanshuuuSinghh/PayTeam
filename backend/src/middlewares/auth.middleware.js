@@ -1,4 +1,3 @@
-
 import jwt from "jsonwebtoken";
 import authModel from "../modules/auth/auth.model.js";
 import authService from "../modules/auth/auth.service.js";
@@ -18,9 +17,7 @@ function forbidden(message = "Admin access required") {
 function verifiedBearer(req) {
   const header = req.get("authorization");
   const match =
-    typeof header === "string"
-      ? header.match(/^Bearer\s+(\S+)$/i)
-      : null;
+    typeof header === "string" ? header.match(/^Bearer\s+(\S+)$/i) : null;
 
   if (!match) throw unauthorized();
 
@@ -78,7 +75,9 @@ async function authenticate(req, res, next, adminOnly) {
   try {
     const access = adminOnly
       ? await authModel.getAdminAccess(subject, version)
-      : (await authModel.isUserActive(subject, version) ? "active" : "inactive");
+      : (await authModel.isUserActive(subject, version))
+        ? "active"
+        : "inactive";
     if (access === "inactive") {
       return next(unauthorized("Invalid or expired access token"));
     }

@@ -19,5 +19,7 @@ export function isCustomerKycPath(pathname) {
   const path = String(pathname || "")
     .toLowerCase()
     .replace(/\/+$/, "");
-  return path === "/kyc" || path === "/user/kyc" || path.startsWith("/user/kyc/");
+  return (
+    path === "/kyc" || path === "/user/kyc" || path.startsWith("/user/kyc/")
+  );
 }

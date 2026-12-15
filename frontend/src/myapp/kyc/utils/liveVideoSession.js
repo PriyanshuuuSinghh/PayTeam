@@ -1,7 +1,10 @@
 // Keep the backend's existing 20 MiB limit. Leave room for final container data.
 export const MAX_VIDEO_SIZE = 20 * 1024 * 1024;
 export const STOP_VIDEO_SIZE = 18 * 1024 * 1024;
-export const RECORDING_OPTIONS = { videoBitsPerSecond: 1_500_000, audioBitsPerSecond: 96_000 };
+export const RECORDING_OPTIONS = {
+  videoBitsPerSecond: 1_500_000,
+  audioBitsPerSecond: 96_000,
+};
 
 export function stopStream(stream) {
   stream?.getTracks().forEach((track) => track.stop());
@@ -67,7 +70,8 @@ export function waitForCameraPreview(attempt, getVideo, timeoutMs = 15000) {
       if (error) reject(error);
       else resolve();
     };
-    attempt.cancelPreview = () => finish(new Error("Camera initialization cancelled."));
+    attempt.cancelPreview = () =>
+      finish(new Error("Camera initialization cancelled."));
     const check = () => {
       if (settled) return;
       const video = getVideo();
@@ -97,14 +101,21 @@ export function waitForCameraPreview(attempt, getVideo, timeoutMs = 15000) {
         }
         return;
       }
-      if (playing && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0)
+      if (
+        playing &&
+        video.readyState >= 2 &&
+        video.videoWidth > 0 &&
+        video.videoHeight > 0
+      )
         finish();
     };
     poll = setInterval(check, 75);
     timeout = setTimeout(
       () =>
         finish(
-          new Error("Camera preview timed out. Check that your camera is available and try again."),
+          new Error(
+            "Camera preview timed out. Check that your camera is available and try again.",
+          ),
         ),
       timeoutMs,
     );
@@ -119,16 +130,23 @@ export function createMediaRecorder(stream, Recorder = MediaRecorder) {
     "video/webm",
     "video/mp4",
   ];
-  const probe = typeof document !== "undefined" ? document.createElement("video") : null;
+  const probe =
+    typeof document !== "undefined" ? document.createElement("video") : null;
   for (const mimeType of candidates) {
-    if (!Recorder.isTypeSupported(mimeType) || (probe && !probe.canPlayType(mimeType))) continue;
+    if (
+      !Recorder.isTypeSupported(mimeType) ||
+      (probe && !probe.canPlayType(mimeType))
+    )
+      continue;
     try {
       return new Recorder(stream, { mimeType, ...RECORDING_OPTIONS });
     } catch {
       /* Some browsers advertise a codec they cannot initialize. */
     }
   }
-  throw new Error("No compatible video recording format is available in this browser.");
+  throw new Error(
+    "No compatible video recording format is available in this browser.",
+  );
 }
 
 export function appendRecordingChunk(attempt, chunk) {
@@ -148,9 +166,14 @@ export function finalizeRecording(attempt) {
     .split(";")[0]
     .trim()
     .toLowerCase();
-  const extensions = { "video/webm": "webm", "video/mp4": "mp4", "video/quicktime": "mov" };
+  const extensions = {
+    "video/webm": "webm",
+    "video/mp4": "mp4",
+    "video/quicktime": "mov",
+  };
   const blob = new Blob(attempt.chunks, { type: mimeType });
-  if (!blob.size) throw new Error("No video data was captured. Please record again.");
+  if (!blob.size)
+    throw new Error("No video data was captured. Please record again.");
   if (blob.size > MAX_VIDEO_SIZE)
     throw new Error(
       `Recording is ${(blob.size / 1024 / 1024).toFixed(2)} MB; the maximum is 20 MB. Please record again.`,
@@ -159,8 +182,12 @@ export function finalizeRecording(attempt) {
     throw new Error(
       "The recorded video format is not supported. Please try another supported browser.",
     );
-  return new File([blob], `payteam-video-kyc-${Date.now()}.${extensions[mimeType]}`, {
-    type: mimeType,
-    lastModified: Date.now(),
-  });
+  return new File(
+    [blob],
+    `payteam-video-kyc-${Date.now()}.${extensions[mimeType]}`,
+    {
+      type: mimeType,
+      lastModified: Date.now(),
+    },
+  );
 }

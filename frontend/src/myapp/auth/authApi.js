@@ -18,7 +18,10 @@ export const getCurrentUser = async ({ restoreSession = false } = {}) =>
   (await api.get("/auth/me", { payteamRestoreSession: restoreSession })).data;
 
 export const requestLoginOtp = async ({ identifier, password }) => {
-  const { data: response } = await api.post("/auth/login", { identifier, password });
+  const { data: response } = await api.post("/auth/login", {
+    identifier,
+    password,
+  });
   const challenge = response?.data;
   if (
     !response?.success ||

@@ -77,7 +77,11 @@
   font-size: 12px;
 }
 .analytics-period {
-  background: color-mix(in srgb, var(--analytics-link) 12%, var(--analytics-surface));
+  background: color-mix(
+    in srgb,
+    var(--analytics-link) 12%,
+    var(--analytics-surface)
+  );
   font-weight: 650;
 }
 button.analytics-filter,
@@ -120,7 +124,11 @@ button.analytics-filter,
 }
 .analytics-sample-toggle {
   color: var(--analytics-accent);
-  background: color-mix(in srgb, var(--analytics-accent) 12%, var(--analytics-surface));
+  background: color-mix(
+    in srgb,
+    var(--analytics-accent) 12%,
+    var(--analytics-surface)
+  );
   border-radius: 8px;
   font-size: 12px;
   font-weight: 650;
@@ -407,7 +415,11 @@ button.analytics-filter,
   padding: 3px 7px;
   border-radius: 5px;
   color: var(--analytics-accent);
-  background: color-mix(in srgb, var(--analytics-accent) 11%, var(--analytics-surface));
+  background: color-mix(
+    in srgb,
+    var(--analytics-accent) 11%,
+    var(--analytics-surface)
+  );
   font-weight: 700;
 }
 .analytics-notice {

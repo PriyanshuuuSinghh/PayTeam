@@ -29,7 +29,13 @@ const metrics = [
   { label: "Pending", icon: Clock3, tone: "warning" },
   { label: "Failed", icon: X, tone: "danger" },
 ];
-const chartRanges = ["Last 7 Days", "Today", "Yesterday", "Last 30 Days", "This Month"];
+const chartRanges = [
+  "Last 7 Days",
+  "Today",
+  "Yesterday",
+  "Last 30 Days",
+  "This Month",
+];
 const unavailable = "Admin reporting data source is not connected yet.";
 const columns = [
   "Date & Time",
@@ -43,7 +49,9 @@ const columns = [
 
 function initialFilters() {
   const to = analyticsToday();
-  const from = new Date(Date.parse(`${to}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
+  const from = new Date(Date.parse(`${to}T00:00:00Z`) - 6 * 86400000)
+    .toISOString()
+    .slice(0, 10);
   return { from, to, search: "", kind: "all", status: "all", method: "all" };
 }
 
@@ -84,7 +92,9 @@ function TransactionTrend() {
       <div className="pt-chart-empty">
         <BarChart3 size={26} aria-hidden="true" />
         <strong>Trend data unavailable</strong>
-        <span>Transaction volume will appear when the reporting source is connected.</span>
+        <span>
+          Transaction volume will appear when the reporting source is connected.
+        </span>
       </div>
     </section>
   );
@@ -96,11 +106,15 @@ function TransactionReport({ includeWallet }) {
   const [draft, setDraft] = useState(initialFilters);
   const [showFilters, setShowFilters] = useState(false);
   const [pageSize, setPageSize] = useState(50);
-  const change = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
+  const change = (key, value) =>
+    setDraft((previous) => ({ ...previous, [key]: value }));
   const tableColumns = includeWallet ? [...columns, "Wallet"] : columns;
   const today = analyticsToday();
   return (
-    <section className="pt-panel pt-report-panel" aria-label="Transaction report">
+    <section
+      className="pt-panel pt-report-panel"
+      aria-label="Transaction report"
+    >
       <form onSubmit={(event) => event.preventDefault()}>
         <div className="pt-panel-heading">
           <div className="pt-title-group">
@@ -134,7 +148,12 @@ function TransactionReport({ includeWallet }) {
                 onChange={(event) => change("to", event.target.value)}
               />
             </label>
-            <button className="pt-button pt-primary" type="submit" disabled title={unavailable}>
+            <button
+              className="pt-button pt-primary"
+              type="submit"
+              disabled
+              title={unavailable}
+            >
               <RefreshCw size={16} aria-hidden="true" /> Fetch
             </button>
           </div>
@@ -152,13 +171,26 @@ function TransactionReport({ includeWallet }) {
               />
             </label>
             <div className="pt-actions">
-              <span className="pt-total" title="Filtered transaction value unavailable">
+              <span
+                className="pt-total"
+                title="Filtered transaction value unavailable"
+              >
                 ₹ —<small>Filtered value</small>
               </span>
-              <button className="pt-button" type="button" disabled title={unavailable}>
+              <button
+                className="pt-button"
+                type="button"
+                disabled
+                title={unavailable}
+              >
                 <Download size={16} aria-hidden="true" /> Export
               </button>
-              <button className="pt-button" type="button" disabled title={unavailable}>
+              <button
+                className="pt-button"
+                type="button"
+                disabled
+                title={unavailable}
+              >
                 <RefreshCw size={16} aria-hidden="true" /> Refresh
               </button>
               <button
@@ -172,11 +204,18 @@ function TransactionReport({ includeWallet }) {
               </button>
             </div>
           </div>
-          <div id="pt-admin-report-filters" className="pt-filters" hidden={!showFilters}>
+          <div
+            id="pt-admin-report-filters"
+            className="pt-filters"
+            hidden={!showFilters}
+          >
             {includeWallet && (
               <label>
                 Service
-                <select value={draft.kind} onChange={(event) => change("kind", event.target.value)}>
+                <select
+                  value={draft.kind}
+                  onChange={(event) => change("kind", event.target.value)}
+                >
                   <option value="all">All services</option>
                   {reportTypes.slice(1).map(({ label, key }) => (
                     <option key={key} value={key}>
@@ -211,14 +250,28 @@ function TransactionReport({ includeWallet }) {
                 <option>Credit Card (Offline)</option>
               </select>
             </label>
-            <button className="pt-button pt-primary" type="submit" disabled title={unavailable}>
+            <button
+              className="pt-button pt-primary"
+              type="submit"
+              disabled
+              title={unavailable}
+            >
               Apply filters
             </button>
-            <button className="pt-button" type="button" onClick={() => setDraft(initialFilters())}>
+            <button
+              className="pt-button"
+              type="button"
+              onClick={() => setDraft(initialFilters())}
+            >
               Reset filters
             </button>
           </div>
-          <div className="pt-table-wrap" tabIndex={0} role="region" aria-label="Transaction table">
+          <div
+            className="pt-table-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label="Transaction table"
+          >
             <table className="pt-table">
               <thead>
                 <tr>
@@ -236,8 +289,8 @@ function TransactionReport({ includeWallet }) {
                       <FileText size={32} aria-hidden="true" />
                       <strong>Reporting data unavailable</strong>
                       <span>
-                        {unavailable} Transaction records and exports will be available once it is
-                        connected.
+                        {unavailable} Transaction records and exports will be
+                        available once it is connected.
                       </span>
                     </div>
                   </td>
@@ -259,11 +312,21 @@ function TransactionReport({ includeWallet }) {
                   ))}
                 </select>
               </label>
-              <button className="pt-button" type="button" disabled aria-label="Previous page">
+              <button
+                className="pt-button"
+                type="button"
+                disabled
+                aria-label="Previous page"
+              >
                 <ChevronLeft size={17} />
               </button>
               <span>Page 1 of —</span>
-              <button className="pt-button" type="button" disabled aria-label="Next page">
+              <button
+                className="pt-button"
+                type="button"
+                disabled
+                aria-label="Next page"
+              >
                 <ChevronRight size={17} />
               </button>
             </div>
@@ -275,7 +338,8 @@ function TransactionReport({ includeWallet }) {
 }
 
 export default function AdminReportsPage({ report = "all" }) {
-  const current = reportTypes.find((item) => item.key === report) || reportTypes[0];
+  const current =
+    reportTypes.find((item) => item.key === report) || reportTypes[0];
   const includeWallet = current.key === "all";
   return (
     <section className="pt-reports" aria-labelledby="admin-report-title">

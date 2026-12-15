@@ -11,7 +11,12 @@ import {
 } from "../ui/dropdown-menu";
 import "./customer-workspace-interactions.css";
 
-export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSignOut }) {
+export default function CustomerAccountMenu({
+  name,
+  theme,
+  onToggleTheme,
+  onSignOut,
+}) {
   const navigate = useNavigate();
   const displayName = name?.trim() || "My account";
   const initials = displayName
@@ -48,16 +53,31 @@ export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSign
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator className="ptg-account-divider" />
-        <DropdownMenuItem className="ptg-account-item" onClick={() => navigate("/user/profile")}>
+        <DropdownMenuItem
+          className="ptg-account-item"
+          onClick={() => navigate("/user/profile")}
+        >
           <UserRound aria-hidden="true" /> My profile
         </DropdownMenuItem>
         {onToggleTheme && (
-          <DropdownMenuItem className="ptg-account-item" onClick={onToggleTheme}>
-            {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
-            {theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          <DropdownMenuItem
+            className="ptg-account-item"
+            onClick={onToggleTheme}
+          >
+            {theme === "dark" ? (
+              <Sun aria-hidden="true" />
+            ) : (
+              <Moon aria-hidden="true" />
+            )}
+            {theme === "dark"
+              ? "Switch to light theme"
+              : "Switch to dark theme"}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem className="ptg-account-item ptg-account-signout" onClick={onSignOut}>
+        <DropdownMenuItem
+          className="ptg-account-item ptg-account-signout"
+          onClick={onSignOut}
+        >
           <LogOut aria-hidden="true" /> Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>

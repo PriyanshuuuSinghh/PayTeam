@@ -1,4 +1,3 @@
-
 import {
   normalizeString,
   normalizeMobile,
@@ -33,9 +32,7 @@ function validateUpdateUser(req, res, next) {
     errors.push("Request body must be a JSON object");
   } else {
     const fields = Object.keys(body);
-    const invalidFields = fields.filter(
-      (field) => !ALLOWED_FIELDS.has(field),
-    );
+    const invalidFields = fields.filter((field) => !ALLOWED_FIELDS.has(field));
 
     if (invalidFields.length > 0) {
       errors.push(`Fields cannot be updated: ${invalidFields.join(", ")}`);
@@ -55,17 +52,16 @@ function validateUpdateUser(req, res, next) {
       }
     }
 
-
     if (body.email !== undefined) {
-    if (typeof body.email !== "string" || !body.email.trim()) {
+      if (typeof body.email !== "string" || !body.email.trim()) {
         errors.push("Email cannot be empty");
-    } else if (body.email.trim().length > 254) {
+      } else if (body.email.trim().length > 254) {
         errors.push("Email cannot exceed 254 characters");
-    } else if (!isValidEmail(body.email)) {
+      } else if (!isValidEmail(body.email)) {
         errors.push("Invalid email format");
-    } else {
+      } else {
         validatedBody.email = normalizeEmail(body.email);
-    }
+      }
     }
 
     if (body.mobile !== undefined) {
@@ -105,8 +101,7 @@ function validateUpdateUser(req, res, next) {
     }
 
     if (body.pincode !== undefined) {
-      const pincode =
-        body.pincode === null ? "" : String(body.pincode).trim();
+      const pincode = body.pincode === null ? "" : String(body.pincode).trim();
 
       if (
         body.pincode !== null &&

@@ -392,7 +392,8 @@ test("update-user service: skips unchanged normalized contacts", async () => {
 
   try {
     await updateUserService.updateUser({
-      actorId: 1, targetUserId: 10,
+      actorId: 1,
+      targetUserId: 10,
       fields: { email: " OLD@example.com ", mobile: "9876543210" },
     });
     assert.equal(mock.updateArguments, null);

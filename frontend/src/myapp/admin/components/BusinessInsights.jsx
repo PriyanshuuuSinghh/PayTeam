@@ -1,14 +1,23 @@
 import React, { memo } from "react";
 import { Link } from "react-router-dom";
 import { Tooltip } from "@base-ui/react/tooltip";
-import { ChartNoAxesCombined, Gift, Info, Lightbulb, Users } from "lucide-react";
+import {
+  ChartNoAxesCombined,
+  Gift,
+  Info,
+  Lightbulb,
+  Users,
+} from "lucide-react";
 import { Card, CardContent } from "../../../components/ui/card";
 import { fetchBusinessInsights } from "../services/adminApi";
 import { useAdminMetric } from "../hooks/useAdminMetric";
 import { MetricFreshness } from "./MetricFreshness";
 
 const number = new Intl.NumberFormat("en-IN");
-const percent = new Intl.NumberFormat("en-IN", { style: "percent", maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat("en-IN", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
 
 function MetricTooltip({ label, children }) {
   return (
@@ -31,14 +40,24 @@ function MetricTooltip({ label, children }) {
   );
 }
 
-function InsightCard({ title, icon: Icon, tooltip, appearance = "", children }) {
+function InsightCard({
+  title,
+  icon: Icon,
+  tooltip,
+  appearance = "",
+  children,
+}) {
   return (
     <Card className={`admin-glass-card gap-0 border py-0 ring-0 ${appearance}`}>
       <CardContent className="p-3">
         <div className="mb-2 flex items-center gap-1">
-          {Icon && <Icon aria-hidden="true" className="mr-1 size-4 text-emerald-700" />}
+          {Icon && (
+            <Icon aria-hidden="true" className="mr-1 size-4 text-emerald-700" />
+          )}
           <h3 className="text-base font-semibold text-slate-950">{title}</h3>
-          {tooltip && <MetricTooltip label={`About ${title}`}>{tooltip}</MetricTooltip>}
+          {tooltip && (
+            <MetricTooltip label={`About ${title}`}>{tooltip}</MetricTooltip>
+          )}
         </div>
         {children}
       </CardContent>
@@ -55,14 +74,19 @@ function KycFunnel({ funnel, status, window }) {
     );
 
   const hasCases = funnel.totalCases > 0;
-  const cohortUrl = window ? `/admin/kyc?from=${window.start}&to=${window.end}` : null;
+  const cohortUrl = window
+    ? `/admin/kyc?from=${window.start}&to=${window.end}`
+    : null;
   return (
     <>
       <div className="mb-3 min-h-10 text-sm text-slate-600">
         {hasCases ? (
           <p>
             {cohortUrl ? (
-              <Link to={cohortUrl} className="font-semibold text-blue-800 underline">
+              <Link
+                to={cohortUrl}
+                className="font-semibold text-blue-800 underline"
+              >
                 {number.format(funnel.totalCases)} customer cases
               </Link>
             ) : (
@@ -72,7 +96,8 @@ function KycFunnel({ funnel, status, window }) {
           </p>
         ) : (
           <p role="status">
-            No customer KYC cases opened in this period. Percentages are unavailable.
+            No customer KYC cases opened in this period. Percentages are
+            unavailable.
           </p>
         )}
       </div>
@@ -167,7 +192,10 @@ function Insight({ icon: Icon, color, title, value, detail, to, freshness }) {
   );
 }
 
-export const BusinessInsights = memo(function BusinessInsights({ filter, refreshVersion }) {
+export const BusinessInsights = memo(function BusinessInsights({
+  filter,
+  refreshVersion,
+}) {
   const current = useAdminMetric("insights", loadInsights, {
     params: filter,
     refreshVersion,
@@ -179,7 +207,10 @@ export const BusinessInsights = memo(function BusinessInsights({ filter, refresh
     <div className="min-w-0">
       <Tooltip.Provider>
         {current?.failed && (
-          <p role="status" className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950">
+          <p
+            role="status"
+            className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950"
+          >
             Could not refresh the KYC funnel and active customer count.
             {data ? " Showing the last successful values." : ""}{" "}
             <button
@@ -197,7 +228,11 @@ export const BusinessInsights = memo(function BusinessInsights({ filter, refresh
             appearance="admin-glass-kyc-card"
             tooltip="Each bar counts cases that have currently completed this step and every preceding step. The selected period filters when cases opened. Approval is a separate review outcome for the same cohort."
           >
-            <KycFunnel funnel={data?.kycFunnel} status={status} window={data?.window} />
+            <KycFunnel
+              funnel={data?.kycFunnel}
+              status={status}
+              window={data?.window}
+            />
             <MetricFreshness {...current} />
           </InsightCard>
 

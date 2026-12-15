@@ -377,7 +377,9 @@
     min-width: 116px;
   }
 }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+@media (prefers-reduced-transparency: reduce),
+  (prefers-contrast: more),
+  (forced-colors: active) {
   .gw.gw-admin-shell .pt-reports .pt-metric,
   .gw.gw-admin-shell[data-theme="dark"] .pt-reports .pt-metric {
     background: var(--pt-surface);

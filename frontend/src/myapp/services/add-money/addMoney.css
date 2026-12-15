@@ -154,7 +154,8 @@
   min-width: 0;
   border: 1px solid var(--ptg-rim, #b8cbe4);
   border-radius: 16px;
-  background: linear-gradient(140deg, #ffffffa0, #dce9ff55), var(--ptg-inner, #f2f7ff);
+  background:
+    linear-gradient(140deg, #ffffffa0, #dce9ff55), var(--ptg-inner, #f2f7ff);
   color: inherit;
   cursor: pointer;
 }
@@ -1030,7 +1031,10 @@
 .pt-pay-card-grid {
   --pt-pay-gateway-width: 340px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, min(100%, var(--pt-pay-gateway-width)));
+  grid-template-columns: repeat(
+    auto-fill,
+    min(100%, var(--pt-pay-gateway-width))
+  );
   justify-content: start;
   gap: 16px;
   align-items: start;
@@ -1464,7 +1468,8 @@
 .pt-pay-wizard .pt-pay-wizard-progress li {
   padding-block: 8px;
 }
-.pt-pay-wizard :is(.pt-pay-gateway-card, .pt-pay-review-hero, .pt-pay-review-disclosure) {
+.pt-pay-wizard
+  :is(.pt-pay-gateway-card, .pt-pay-review-hero, .pt-pay-review-disclosure) {
   background: var(--ptg-optical-raised, var(--ptg-inner, #f2f7ff));
   border: 1px solid var(--ptg-rim, #c5d5ed);
   box-shadow: var(--ptg-tile-shadow, 0 3px 9px #294b7f20);
@@ -2052,7 +2057,10 @@
   padding: 11px 12px;
   box-shadow: none;
 }
-.pt-pay-wizard .pt-pay-refined-entry .pt-pay-compact-modes button[aria-pressed="true"] {
+.pt-pay-wizard
+  .pt-pay-refined-entry
+  .pt-pay-compact-modes
+  button[aria-pressed="true"] {
   background: var(--ptg-accent, #0755d9);
   color: #fff;
   box-shadow: none;
@@ -2202,7 +2210,10 @@
 
 /* PayTeam optional checkout charges */
 /* Use exactly the same optical blue as the Pay button for either selected mode. */
-.pt-pay-wizard .pt-pay-refined-entry .pt-pay-compact-modes button[aria-pressed="true"] {
+.pt-pay-wizard
+  .pt-pay-refined-entry
+  .pt-pay-compact-modes
+  button[aria-pressed="true"] {
   background: var(--ptg-primary, linear-gradient(135deg, #0877ed, #0648c5));
   box-shadow: var(--ptg-primary-shadow, 0 5px 13px #1c59bd35);
   border-color: #c7efff;
@@ -2410,10 +2421,16 @@
   height: 40px;
   vertical-align: middle;
 }
-.pt-pay-skeleton-card .pt-pay-operator-table td:first-child .pt-pay-placeholder {
+.pt-pay-skeleton-card
+  .pt-pay-operator-table
+  td:first-child
+  .pt-pay-placeholder {
   width: 85%;
 }
-.pt-pay-skeleton-card .pt-pay-operator-table :is(th, td):last-child .pt-pay-placeholder {
+.pt-pay-skeleton-card
+  .pt-pay-operator-table
+  :is(th, td):last-child
+  .pt-pay-placeholder {
   width: 55%;
   margin-left: auto;
 }

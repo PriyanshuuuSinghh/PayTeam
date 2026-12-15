@@ -181,7 +181,8 @@ async function updateUserFields(userId, fields, connection) {
 
   const assignments = entries.map(([field]) => `\`${field}\` = ?`);
   if (fields.email !== undefined) assignments.push("email_verified_at = NULL");
-  if (fields.mobile !== undefined) assignments.push("mobile_verified_at = NULL");
+  if (fields.mobile !== undefined)
+    assignments.push("mobile_verified_at = NULL");
   if (fields.email !== undefined || fields.mobile !== undefined) {
     assignments.push("token_version = token_version + 1");
   }
@@ -221,7 +222,6 @@ async function lockUserContacts(userId, connection) {
   );
   return user;
 }
-
 
 async function initKycCaseForUser({ userId, actorId }, connection) {
   const db = getDb(connection);

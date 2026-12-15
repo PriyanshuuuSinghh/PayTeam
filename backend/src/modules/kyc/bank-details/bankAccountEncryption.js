@@ -30,24 +30,65 @@ function assertBankAccountEncryptionConfiguration() {
 }
 
 function fingerprintPayoutRecipientNumber(userId, number) {
-  return fingerprintPayoutData(["payteam:payout-recipient-number:v1", userId, number]);
+  return fingerprintPayoutData([
+    "payteam:payout-recipient-number:v1",
+    userId,
+    number,
+  ]);
 }
 
-function fingerprintPayoutBankDestination(userId, recipientId, ifscCode, accountNumber, catalogue) {
-  if (catalogue) return fingerprintPayoutData(["payteam:payout-bank-destination:v3",
-    userId, recipientId, ifscCode, accountNumber, catalogue.id, catalogue.name, catalogue.holder]);
-  return fingerprintPayoutData(["payteam:payout-bank-destination:v2", userId, recipientId, ifscCode, accountNumber]);
+function fingerprintPayoutBankDestination(
+  userId,
+  recipientId,
+  ifscCode,
+  accountNumber,
+  catalogue,
+) {
+  if (catalogue)
+    return fingerprintPayoutData([
+      "payteam:payout-bank-destination:v3",
+      userId,
+      recipientId,
+      ifscCode,
+      accountNumber,
+      catalogue.id,
+      catalogue.name,
+      catalogue.holder,
+    ]);
+  return fingerprintPayoutData([
+    "payteam:payout-bank-destination:v2",
+    userId,
+    recipientId,
+    ifscCode,
+    accountNumber,
+  ]);
 }
 
-function fingerprintSavedBankIdentity(payerId, recipientId, ifscCode, accountNumber) {
-  return fingerprintPayoutData(["payteam:dmt-saved-bank-identity:v1", payerId, recipientId, ifscCode, accountNumber]);
+function fingerprintSavedBankIdentity(
+  payerId,
+  recipientId,
+  ifscCode,
+  accountNumber,
+) {
+  return fingerprintPayoutData([
+    "payteam:dmt-saved-bank-identity:v1",
+    payerId,
+    recipientId,
+    ifscCode,
+    accountNumber,
+  ]);
 }
 
 function fingerprintPayoutData(fields) {
   const key = getEncryptionKey();
   try {
-    return crypto.createHmac("sha256", key).update(JSON.stringify(fields)).digest("hex");
-  } finally { key.fill(0); }
+    return crypto
+      .createHmac("sha256", key)
+      .update(JSON.stringify(fields))
+      .digest("hex");
+  } finally {
+    key.fill(0);
+  }
 }
 
 function encryptAccountNumber(accountNumber) {
@@ -111,39 +152,82 @@ const PREVIEW_AAD = "payteam:bank-verification-preview:v1";
 // is opaque to the browser and authenticated to the current customer.
 function previewKey() {
   const key = getEncryptionKey();
-  try { return crypto.createHmac("sha256", key).update(PREVIEW_AAD).digest(); }
-  finally { key.fill(0); }
+  try {
+    return crypto.createHmac("sha256", key).update(PREVIEW_AAD).digest();
+  } finally {
+    key.fill(0);
+  }
 }
 
-function createBankPreviewToken(userId, caseId, bankDetails, verification, now = Date.now()) {
+function createBankPreviewToken(
+  userId,
+  caseId,
+  bankDetails,
+  verification,
+  now = Date.now(),
+) {
   const key = previewKey();
   try {
     const iv = crypto.randomBytes(IV_LENGTH);
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
     cipher.setAAD(Buffer.from(`${PREVIEW_AAD}:${String(userId)}`, "utf8"));
-    const payload = JSON.stringify({ caseId: String(caseId), expiresAt: now + PREVIEW_TTL_MS, bankDetails, verification });
-    const ciphertext = Buffer.concat([cipher.update(payload, "utf8"), cipher.final()]);
-    return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString("base64url");
-  } finally { key.fill(0); }
+    const payload = JSON.stringify({
+      caseId: String(caseId),
+      expiresAt: now + PREVIEW_TTL_MS,
+      bankDetails,
+      verification,
+    });
+    const ciphertext = Buffer.concat([
+      cipher.update(payload, "utf8"),
+      cipher.final(),
+    ]);
+    return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString(
+      "base64url",
+    );
+  } finally {
+    key.fill(0);
+  }
 }
 
 function readBankPreviewToken(userId, token, now = Date.now()) {
-  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{40,4096}$/.test(token)) throw new Error("Invalid bank verification preview");
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{40,4096}$/.test(token))
+    throw new Error("Invalid bank verification preview");
   const key = previewKey();
   try {
     const bytes = Buffer.from(token, "base64url");
-    if (bytes.toString("base64url") !== token) throw new Error("Invalid bank verification preview");
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, bytes.subarray(0, IV_LENGTH));
+    if (bytes.toString("base64url") !== token)
+      throw new Error("Invalid bank verification preview");
+    const decipher = crypto.createDecipheriv(
+      ALGORITHM,
+      key,
+      bytes.subarray(0, IV_LENGTH),
+    );
     decipher.setAAD(Buffer.from(`${PREVIEW_AAD}:${String(userId)}`, "utf8"));
     decipher.setAuthTag(bytes.subarray(IV_LENGTH, IV_LENGTH + AUTH_TAG_LENGTH));
-    const payload = JSON.parse(Buffer.concat([decipher.update(bytes.subarray(IV_LENGTH + AUTH_TAG_LENGTH)), decipher.final()]).toString("utf8"));
-    if (!Number.isSafeInteger(payload.expiresAt) || payload.expiresAt <= now || !/^[1-9]\d*$/.test(payload.caseId) ||
-        !/^\d{9,18}$/.test(payload.bankDetails?.accountNumber || "") || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(payload.bankDetails?.ifscCode || "") ||
-        typeof payload.verification?.accountHolderName !== "string" || !payload.verification.accountHolderName.trim() ||
-        typeof payload.verification?.bankName !== "string" || !payload.verification.bankName.trim()) throw new Error("Invalid bank verification preview");
+    const payload = JSON.parse(
+      Buffer.concat([
+        decipher.update(bytes.subarray(IV_LENGTH + AUTH_TAG_LENGTH)),
+        decipher.final(),
+      ]).toString("utf8"),
+    );
+    if (
+      !Number.isSafeInteger(payload.expiresAt) ||
+      payload.expiresAt <= now ||
+      !/^[1-9]\d*$/.test(payload.caseId) ||
+      !/^\d{9,18}$/.test(payload.bankDetails?.accountNumber || "") ||
+      !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(payload.bankDetails?.ifscCode || "") ||
+      typeof payload.verification?.accountHolderName !== "string" ||
+      !payload.verification.accountHolderName.trim() ||
+      typeof payload.verification?.bankName !== "string" ||
+      !payload.verification.bankName.trim()
+    )
+      throw new Error("Invalid bank verification preview");
     return payload;
-  } catch { throw new Error("Bank verification preview is invalid or expired"); }
-  finally { key.fill(0); }
+  } catch {
+    throw new Error("Bank verification preview is invalid or expired");
+  } finally {
+    key.fill(0);
+  }
 }
 
 export {

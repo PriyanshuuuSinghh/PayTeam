@@ -16,7 +16,8 @@ function History() {
   const [page, setPage] = useState(firstPage);
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState(null);
-  const current = result?.page === page && result.revision === revision ? result : null;
+  const current =
+    result?.page === page && result.revision === revision ? result : null;
   const offset = page.offset;
 
   useEffect(() => {
@@ -29,9 +30,11 @@ function History() {
         });
         const { items, nextOffset } = response.data.data;
         const rows = items.map(mapTransactionRow);
-        if (!controller.signal.aborted) setResult({ page, revision, rows, nextOffset });
+        if (!controller.signal.aborted)
+          setResult({ page, revision, rows, nextOffset });
       } catch {
-        if (!controller.signal.aborted) setResult({ page, revision, error: true });
+        if (!controller.signal.aborted)
+          setResult({ page, revision, error: true });
       }
     }
     void load();
@@ -75,7 +78,12 @@ function History() {
         </p>
       )}
       {current?.rows?.length > 0 && (
-        <div className="overflow-x-auto" role="region" aria-label="Transactions" tabIndex={0}>
+        <div
+          className="overflow-x-auto"
+          role="region"
+          aria-label="Transactions"
+          tabIndex={0}
+        >
           <table className="ptg-table w-full min-w-[560px] text-left text-sm">
             <thead>
               <tr>
@@ -111,9 +119,16 @@ function History() {
         </div>
       )}
       {(page.previous || current?.nextOffset != null) && (
-        <nav className="flex flex-wrap gap-2 p-4" aria-label="Transaction pages">
+        <nav
+          className="flex flex-wrap gap-2 p-4"
+          aria-label="Transaction pages"
+        >
           {page.previous && (
-            <button className="ptg-pill" type="button" onClick={() => setPage(page.previous)}>
+            <button
+              className="ptg-pill"
+              type="button"
+              onClick={() => setPage(page.previous)}
+            >
               Previous
             </button>
           )}
@@ -121,7 +136,9 @@ function History() {
             <button
               className="ptg-pill"
               type="button"
-              onClick={() => setPage({ offset: current.nextOffset, previous: page })}
+              onClick={() =>
+                setPage({ offset: current.nextOffset, previous: page })
+              }
             >
               Next
             </button>

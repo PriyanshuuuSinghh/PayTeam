@@ -302,7 +302,9 @@
     gap: 8px;
   }
 }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+@media (prefers-reduced-transparency: reduce),
+  (prefers-contrast: more),
+  (forced-colors: active) {
   .gw.gw-customer-floating .ptr-page .ptr-metric {
     background: var(--sheet);
     box-shadow: none;

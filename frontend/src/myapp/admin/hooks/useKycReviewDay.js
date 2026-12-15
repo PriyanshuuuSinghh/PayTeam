@@ -4,7 +4,8 @@ const dayMs = 24 * 60 * 60 * 1000;
 const kolkataOffsetMs = 5.5 * 60 * 60 * 1000; // Asia/Kolkata is UTC+05:30 year-round.
 
 export function getKycReviewDay(now = Date.now()) {
-  const start = Math.floor((now + kolkataOffsetMs) / dayMs) * dayMs - kolkataOffsetMs;
+  const start =
+    Math.floor((now + kolkataOffsetMs) / dayMs) * dayMs - kolkataOffsetMs;
   return { start, end: start + dayMs };
 }
 

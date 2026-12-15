@@ -7,7 +7,11 @@ import { Button } from "../../../components/ui/button";
 import { changePassword } from "../authApi.js";
 import { resetBackendUserPassword } from "../../admin/services/adminApi";
 
-export function PasswordUpdateForm({ targetUserId, onSuccess, compact = false }) {
+export function PasswordUpdateForm({
+  targetUserId,
+  onSuccess,
+  compact = false,
+}) {
   const isAdminReset = Boolean(targetUserId);
   const [values, setValues] = useState({
     currentPassword: "",
@@ -17,12 +21,18 @@ export function PasswordUpdateForm({ targetUserId, onSuccess, compact = false })
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState("");
 
-  const setField = (field, value) => setValues((previous) => ({ ...previous, [field]: value }));
+  const setField = (field, value) =>
+    setValues((previous) => ({ ...previous, [field]: value }));
   const submit = async (event) => {
     event.preventDefault();
     setMessage("");
-    if (values.newPassword.length < 8 || new TextEncoder().encode(values.newPassword).length > 72) {
-      setMessage("New password must be 8 or more characters and no more than 72 bytes.");
+    if (
+      values.newPassword.length < 8 ||
+      new TextEncoder().encode(values.newPassword).length > 72
+    ) {
+      setMessage(
+        "New password must be 8 or more characters and no more than 72 bytes.",
+      );
       return;
     }
     if (values.newPassword !== values.confirmPassword) {
@@ -39,13 +49,19 @@ export function PasswordUpdateForm({ targetUserId, onSuccess, compact = false })
         toast.success("Your password was changed successfully.");
       }
       setValues({ currentPassword: "", newPassword: "", confirmPassword: "" });
-      setMessage(isAdminReset ? "Password reset successfully." : "Password changed successfully.");
+      setMessage(
+        isAdminReset
+          ? "Password reset successfully."
+          : "Password changed successfully.",
+      );
       onSuccess?.();
     } catch (error) {
       const apiMessage = error?.response?.data?.message;
       setMessage(
         apiMessage ||
-          (isAdminReset ? "Could not reset this password." : "Could not change the password."),
+          (isAdminReset
+            ? "Could not reset this password."
+            : "Could not change the password."),
       );
       toast.error(apiMessage || "Password update failed.");
     } finally {
@@ -113,7 +129,11 @@ export function PasswordUpdateForm({ targetUserId, onSuccess, compact = false })
         disabled={isSaving}
         className="bg-blue-600 text-white hover:bg-blue-700"
       >
-        {isSaving ? "Saving…" : isAdminReset ? "Reset Password" : "Change Password"}
+        {isSaving
+          ? "Saving…"
+          : isAdminReset
+            ? "Reset Password"
+            : "Change Password"}
       </Button>
     </form>
   );

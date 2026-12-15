@@ -6,6 +6,9 @@ export async function getCustomerActivity(kind, before, signal) {
     params.before = before;
   }
 
-  const response = await api.get("/payments/customer/activity", { params, signal });
+  const response = await api.get("/payments/customer/activity", {
+    params,
+    signal,
+  });
   return response.data.data;
 }

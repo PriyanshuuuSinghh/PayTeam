@@ -34,21 +34,33 @@ export function useReadApi({ key, load, enabled = true, group }) {
           if (revision !== getSessionRevision()) return;
 
           setResult((previous) => {
-            const restricted = [401, 403].includes(next.error?.response?.status);
+            const restricted = [401, 403].includes(
+              next.error?.response?.status,
+            );
             const last = previous?.identity === identity ? previous : {};
-            const data = next.error ? (restricted ? undefined : last.data) : next.data;
+            const data = next.error
+              ? restricted
+                ? undefined
+                : last.data
+              : next.data;
 
             return {
               identity,
               data,
               error: next.error,
-              updatedAt: next.error ? (restricted ? 0 : last.updatedAt) : Date.now(),
+              updatedAt: next.error
+                ? restricted
+                  ? 0
+                  : last.updatedAt
+                : Date.now(),
               fetching: false,
             };
           });
         },
       )
-      .then((next) => (revision === getSessionRevision() ? next : { aborted: true }));
+      .then((next) =>
+        revision === getSessionRevision() ? next : { aborted: true },
+      );
   }, [enabled, identity, reader]);
 
   useEffect(() => {

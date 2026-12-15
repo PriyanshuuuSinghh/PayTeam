@@ -34,7 +34,9 @@ function getDatabaseConfig() {
 
   if (
     /replace|change.?me|placeholder|example/i.test(process.env.DB_USER) ||
-    /replace|change.?me|placeholder|example/i.test(process.env.DB_PASSWORD || "")
+    /replace|change.?me|placeholder|example/i.test(
+      process.env.DB_PASSWORD || "",
+    )
   ) {
     throw new Error(
       "DB_USER and DB_PASSWORD must not contain placeholder values",
@@ -57,7 +59,9 @@ function getDatabaseConfig() {
     const resolvedCaPath = path.resolve(backendRoot, sslCaPath);
 
     if (!fs.existsSync(resolvedCaPath)) {
-      throw new Error(`Database SSL CA certificate not found: ${resolvedCaPath}`);
+      throw new Error(
+        `Database SSL CA certificate not found: ${resolvedCaPath}`,
+      );
     }
 
     ssl = {
@@ -105,7 +109,9 @@ async function verifyOracleMySql() {
     /mariadb/i.test(version) ||
     !/^\d+\.\d+\.\d+/.test(version)
   ) {
-    throw new Error("Database server is not Oracle MySQL or a supported MySQL server");
+    throw new Error(
+      "Database server is not Oracle MySQL or a supported MySQL server",
+    );
   }
 
   return metadata;

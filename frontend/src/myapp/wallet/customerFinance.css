@@ -173,15 +173,27 @@
   font-size: 11px;
   text-transform: capitalize;
 }
-.pt-fin-status:is([data-status="SUCCESS"], [data-status="CREDIT"], [data-status="CASHBACK"]) {
+.pt-fin-status:is(
+  [data-status="SUCCESS"],
+  [data-status="CREDIT"],
+  [data-status="CASHBACK"]
+) {
   background: #d3f2e2;
   color: #135b3c;
 }
-.pt-fin-status:is([data-status="FAILED"], [data-status="REVERSED"], [data-status="CANCELLED"]) {
+.pt-fin-status:is(
+  [data-status="FAILED"],
+  [data-status="REVERSED"],
+  [data-status="CANCELLED"]
+) {
   background: #ffe3e5;
   color: #922639;
 }
-.pt-fin-status:is([data-status="DEBIT"], [data-status="REVERSAL"], [data-status="ADJUSTMENT"]) {
+.pt-fin-status:is(
+  [data-status="DEBIT"],
+  [data-status="REVERSAL"],
+  [data-status="ADJUSTMENT"]
+) {
   background: var(--ptg-inner, #eaf1fc);
   color: var(--ptg-ink, #142b50);
 }

@@ -37,7 +37,14 @@ app.use(
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-KYC-Consent-Version", "X-PayTeam-Browser", "X-PayTeam-Session"],
+    allowedHeaders: [
+      "Content-Type",
+      "Authorization",
+      "Idempotency-Key",
+      "X-KYC-Consent-Version",
+      "X-PayTeam-Browser",
+      "X-PayTeam-Session",
+    ],
   }),
 );
 

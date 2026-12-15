@@ -28,12 +28,20 @@ export function useAdminDashboard({
     enabled: showRoles || Boolean(requestedRoleId),
   });
   const permittedRoles = roles.data ?? noRows;
-  const selected = permittedRoles.find((role) => String(role.id) === requestedRoleId);
+  const selected = permittedRoles.find(
+    (role) => String(role.id) === requestedRoleId,
+  );
   const selectedRoleId = selected ? String(selected.id) : "";
-  const key = metricParams ? new URLSearchParams(metricParams).toString() : selectedRoleId;
+  const key = metricParams
+    ? new URLSearchParams(metricParams).toString()
+    : selectedRoleId;
   const isCustomerDirectory = !requestedRoleId && !metricParams;
   const normalizedStatus =
-    statusFilter === "Active" ? "active" : statusFilter === "Inactive" ? "inactive" : "";
+    statusFilter === "Active"
+      ? "active"
+      : statusFilter === "Inactive"
+        ? "inactive"
+        : "";
   const directoryParams =
     metricParams ??
     (selectedRoleId
@@ -59,7 +67,8 @@ export function useAdminDashboard({
     group: "customers",
     load: async ({ signal }) => {
       const response = await fetchBackendUsers(directoryParams, { signal });
-      if (Array.isArray(response?.data)) return { items: response.data, pagination: null };
+      if (Array.isArray(response?.data))
+        return { items: response.data, pagination: null };
       if (!Array.isArray(response?.data?.items) || !response.data.pagination) {
         throw new Error("Invalid directory response");
       }
@@ -127,7 +136,10 @@ export function useAdminDashboard({
         }
       } catch (err) {
         if (err.code === "ERR_CANCELED") return;
-        const errMsg = err.response?.data?.message || err.message || "Failed to onboard agent";
+        const errMsg =
+          err.response?.data?.message ||
+          err.message ||
+          "Failed to onboard agent";
         toast.error(errMsg);
       }
     },
@@ -147,7 +159,9 @@ export function useAdminDashboard({
       } catch (err) {
         if (err.code === "ERR_CANCELED") return;
         const errMsg =
-          err.response?.data?.message || err.message || "Failed to update agent details";
+          err.response?.data?.message ||
+          err.message ||
+          "Failed to update agent details";
         throw new Error(errMsg);
       }
     },
@@ -163,7 +177,9 @@ export function useAdminDashboard({
         toast.success(`${user.name || "Customer"} is now ${nextStatus}.`);
       } catch (error) {
         toast.error(
-          error.response?.data?.message || error.message || "Unable to update customer status.",
+          error.response?.data?.message ||
+            error.message ||
+            "Unable to update customer status.",
         );
       }
     },
@@ -218,17 +234,26 @@ export function useAdminDashboard({
           "Status",
         ];
         const rows = exportRows.map((u) =>
-          keys.map((k) => `"${String(u[k] || "").replace(/"/g, '""')}"`).join(","),
+          keys
+            .map((k) => `"${String(u[k] || "").replace(/"/g, '""')}"`)
+            .join(","),
         );
-        const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
+        const csvContent =
+          "data:text/csv;charset=utf-8," +
+          [headers.join(","), ...rows].join("\n");
         const encodedUri = encodeURI(csvContent);
         const link = document.createElement("a");
         link.setAttribute("href", encodedUri);
-        link.setAttribute("download", `${filename}_${new Date().toISOString().slice(0, 10)}.csv`);
+        link.setAttribute(
+          "download",
+          `${filename}_${new Date().toISOString().slice(0, 10)}.csv`,
+        );
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-        toast.success(`Exported ${filename}.csv with ${exportRows.length} real records`);
+        toast.success(
+          `Exported ${filename}.csv with ${exportRows.length} real records`,
+        );
       } catch (err) {
         toast.error(err.message || "Failed to export customer directory");
       }
@@ -255,7 +280,8 @@ export function useAdminDashboard({
       ? {
           roleId: key,
           message:
-            directory.error.response?.data?.message || "Unable to load users. Please try again.",
+            directory.error.response?.data?.message ||
+            "Unable to load users. Please try again.",
         }
       : null,
     loadUsers: directory.refresh,

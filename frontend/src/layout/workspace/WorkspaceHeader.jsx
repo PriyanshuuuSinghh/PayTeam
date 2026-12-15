@@ -10,7 +10,9 @@ export function WorkspaceBrand({ admin, verification = false }) {
       </span>
       <span>
         <strong>PayTeam</strong>
-        <small>{admin ? "Admin workspace" : "Payments for everyday life"}</small>
+        <small>
+          {admin ? "Admin workspace" : "Payments for everyday life"}
+        </small>
       </span>
     </>
   );
@@ -40,14 +42,21 @@ export default function WorkspaceHeader({
 }) {
   if (customerKycPage) {
     return (
-      <header className="gw-header gw-kyc-branding" aria-label="Verification workspace">
+      <header
+        className="gw-header gw-kyc-branding"
+        aria-label="Verification workspace"
+      >
         <WorkspaceBrand admin={admin} verification />
         <div className="gw-actions">
           <button
             type="button"
             className="gw-round"
             onClick={toggleTheme}
-            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            aria-label={
+              theme === "dark"
+                ? "Switch to light theme"
+                : "Switch to dark theme"
+            }
           >
             {theme === "dark" ? <Sun /> : <Moon />}
           </button>

@@ -4,13 +4,22 @@ import RouteSkeleton from "./RouteSkeleton";
 
 export function AdminProtectedRoute() {
   const location = useLocation();
-  const { status, isAdmin, isNormalUser, sessionTag, verifySession } = useAuth();
+  const { status, isAdmin, isNormalUser, sessionTag, verifySession } =
+    useAuth();
   if (status === "checking")
-    return <RouteSkeleton fullPage variant="admin" message="Verifying admin session..." />;
+    return (
+      <RouteSkeleton
+        fullPage
+        variant="admin"
+        message="Verifying admin session..."
+      />
+    );
   if (status === "unavailable")
     return (
       <section className="p-6" role="alert">
-        <p>Cannot verify the admin session. Check your connection and try again.</p>
+        <p>
+          Cannot verify the admin session. Check your connection and try again.
+        </p>
         <button className="underline" type="button" onClick={verifySession}>
           Retry
         </button>
@@ -18,7 +27,9 @@ export function AdminProtectedRoute() {
     );
   if (isAdmin) return <Outlet key={sessionTag} />;
   if (isNormalUser) return <Navigate to="/dashboard" replace />;
-  return <Navigate to="/login?session=expired" state={{ from: location }} replace />;
+  return (
+    <Navigate to="/login?session=expired" state={{ from: location }} replace />
+  );
 }
 
 export default AdminProtectedRoute;

@@ -1,5 +1,8 @@
 import pool from "../../../config/db.js";
-import { updatePasswordHash, recordAccountSecurityEvent } from "../../auth/auth.model.js";
+import {
+  updatePasswordHash,
+  recordAccountSecurityEvent,
+} from "../../auth/auth.model.js";
 
 async function getConnection() {
   return pool.getConnection();
@@ -36,4 +39,11 @@ async function isDescendant(connection, actorId, targetId) {
   return rows.length > 0;
 }
 
-export default { getConnection, findActiveUserForUpdate, findTargetForUpdate, isDescendant, updatePasswordHash, recordAccountSecurityEvent };
+export default {
+  getConnection,
+  findActiveUserForUpdate,
+  findTargetForUpdate,
+  isDescendant,
+  updatePasswordHash,
+  recordAccountSecurityEvent,
+};

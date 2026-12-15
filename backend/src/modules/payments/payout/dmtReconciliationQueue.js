@@ -36,21 +36,19 @@ export function createDmtReconciliationQueue({ db = pool } = {}) {
       [PAGE_SIZE + 1, offset],
     );
     return {
-      requests: rows
-        .slice(0, PAGE_SIZE)
-        .map((row) => ({
-          source: row.source,
-          payoutId: row.id,
-          userId: row.userId,
-          requestId: row.requestId,
-          status: row.status,
-          amount: rupees(row.amountPaise),
-          enteredAmount: rupees(row.enteredPaise),
-          providerReference: row.providerReference || null,
-          initiatedAt: row.createdAt,
-          reconciliationAvailable:
-            row.source === "WALLET" || developmentAvailable,
-        })),
+      requests: rows.slice(0, PAGE_SIZE).map((row) => ({
+        source: row.source,
+        payoutId: row.id,
+        userId: row.userId,
+        requestId: row.requestId,
+        status: row.status,
+        amount: rupees(row.amountPaise),
+        enteredAmount: rupees(row.enteredPaise),
+        providerReference: row.providerReference || null,
+        initiatedAt: row.createdAt,
+        reconciliationAvailable:
+          row.source === "WALLET" || developmentAvailable,
+      })),
       nextOffset: rows.length > PAGE_SIZE ? offset + PAGE_SIZE : null,
     };
   };
