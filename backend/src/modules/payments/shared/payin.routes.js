@@ -14,7 +14,7 @@ import { SETTLEMENT_TYPES } from "../shared/checkoutPolicy.js";
 
 // Shared Redis, not an in-memory limiter: multiple app instances must observe
 // the same per-customer cooldown. Limits are provisional development defaults.
-function createPg5Throttle({
+function createPayinThrottle({
   getClient = getRedisClient,
   getPrefix = () => getRedisConfig().keyPrefix,
 } = {}) {
@@ -61,9 +61,9 @@ function createPg5Throttle({
   };
 }
 
-function createSilverPg5Router({
+function createPayinRouter({
   service = createPayinService(pool),
-  throttle = createPg5Throttle(),
+  throttle = createPayinThrottle(),
   dashboardReader = createCustomerDashboardReader({
     db: pool,
     payinService: service,
@@ -275,4 +275,4 @@ function createSilverPg5Router({
   return router;
 }
 
-export { createSilverPg5Router, createPg5Throttle };
+export { createPayinRouter, createPayinThrottle };
