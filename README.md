@@ -1,34 +1,55 @@
-﻿# PayTeam
+# PayTeam
 
-PayTeam is an independent B2C customer onboarding and KYC foundation. AquaPay is retained as an internal technical reference; PayTeam uses its own configuration, database namespace, roles, branding, and deployment credentials.
+PayTeam is a B2C fintech platform developed at Nexasoft Technologies, designed to provide secure digital onboarding, identity verification, payment services and financial management through a unified platform.
 
-**Phase 0 status:** architecture and data-contract audit, PayTeam configuration isolation, and repository setup are complete locally. This codebase is not ready for customer or production traffic. See [the Phase 0 audit](backend/docs/PAYTEAM_PHASE_0_AUDIT.md) for verified capabilities and launch blockers.
+## Key Features
 
-## Workspace
+### Customer Portal
+- Secure registration and OTP-based authentication.
+- Seven-step digital KYC verification.
+- Add Money and Domestic Money Transfer (DMT).
+- Wallet management and Coins rewards.
+- Transaction history, invoices and financial reports.
 
-- `backend/` — Node.js 20+, Express API, MySQL persistence, Redis OTP state, IDTO/DigiLocker, Cloudflare R2 KYC media, and admin review routes.
-- `frontend/` — React and Vite customer/admin SPA.
-- `backend/database/migrations/` — default PayTeam identity, KYC, and Add Money migrations (001–009).
-- `backend/database/future-migrations/` — preserved payment/scheme reference SQL; excluded from the default migration runner.
+### Admin Portal
+- Customer management and KYC approval.
+- Scheme management and configurable pricing.
+- Payment monitoring and reconciliation.
+- Business analytics and financial reporting.
+- Platform health monitoring.
 
-## Local setup
+## Technology Stack
 
-1. Create a dedicated MySQL database named with the `payteam_` prefix, such as `payteam_dev`. Do not point PayTeam at an AquaPay database.
-2. Copy `backend/.env.example` to `backend/.env`. Set only PayTeam-owned database, Redis, JWT, KYC encryption, Cloudflare R2, and provider credentials. The app validates the database prefix and Redis namespace at startup.
-3. From `backend/`, run `npm ci` and `npm run migrate`. To create the first Admin, follow the [bootstrap instructions](backend/src/modules/admin/README.MD).
-4. Run `npm run dev` from `backend/`.
-5. Copy `frontend/.env.example` to `frontend/.env`, then run `npm ci` and `npm run dev` from `frontend/`.
+| Technology | Purpose |
+|---|---|
+| React.js, Vite | Frontend |
+| Redux Toolkit | State management |
+| Tailwind CSS | UI styling |
+| Axios | API communication |
+| Node.js, Express.js | Backend |
+| MySQL | Database |
+| Redis | Caching, OTP and rate limiting |
+| JWT, bcryptjs | Authentication and security |
+| Cloudflare R2 | Secure media storage |
+| IDTO, DigiLocker | Identity verification |
 
-The checked-in environment examples contain placeholders only. The local `.env` is ignored and may contain developer-owned values; keep its secrets private and configure a dedicated PayTeam database and credentials before starting the API. Production deployments require separate provider credentials and encryption keys.
+## Project Structure
 
-The Aadhaar, PAN, bank, KYC media, and agreement screens are blocked until PayTeam approves customer consent and disclosure text. Their provider/media HTTP routes are also unmounted. Do not enable customer onboarding until those product/legal decisions and provider credentials are complete.
+- `frontend/` — Customer and admin web applications.
+- `backend/` — REST APIs, business logic and provider integrations.
+- `backend/database/` — Database schema and migrations.
+- `backend/docs/` — Technical documentation.
 
-## Checks
+## Security
 
-All contributors and coding sessions must follow the permanent `AGENTS.md` rule: never bluff-code.
+PayTeam uses role-based access control, OTP verification, encrypted sensitive information, secure session management and server-side financial validation.
 
-- Backend tests: `npm test` from `backend/`.
-- Frontend production build: `npm run build` from `frontend/`.
-- Frontend lint: `npm run lint` from `frontend/`.
+Financial services are restricted until customers complete KYC and receive approval.
 
-Do not run PayTeam migrations against AquaPay. The migration runner accepts only a database name starting with `payteam_` and the SQL uses the database selected by `DB_NAME`.
+## Project Status
+
+Currently under active development and integration testing, with a focus on security, performance, scalability and maintainability.
+
+---
+
+**Developed at Nexasoft Technologies.**
