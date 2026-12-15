@@ -1,5 +1,8 @@
 import { isDevelopmentEnvironment } from "../../config/env.js";
-import { createMobirouteOtpSender, hasMobiroutePurposeConfig } from "./mobirouteLoginSms.js";
+import {
+  createMobirouteOtpSender,
+  hasMobiroutePurposeConfig,
+} from "./mobirouteLoginSms.js";
 
 function providerConfig(type) {
   if (type !== "email" && type !== "mobile") return null;
@@ -14,7 +17,10 @@ function providerConfig(type) {
   } catch {
     return null;
   }
-  if (url.protocol !== "https:" && !(url.hostname === "localhost" && url.protocol === "http:")) {
+  if (
+    url.protocol !== "https:" &&
+    !(url.hostname === "localhost" && url.protocol === "http:")
+  ) {
     return null;
   }
   return { endpoint: url.toString(), apiKey };
@@ -23,8 +29,14 @@ function providerConfig(type) {
 function validBaseUrl({ httpsOnly = false } = {}) {
   try {
     const url = new URL(process.env.AUTH_RECOVERY_BASE_URL);
-    return !url.username && !url.password && (url.protocol === "https:" ||
-      (!httpsOnly && url.protocol === "http:" && url.hostname === "localhost"));
+    return (
+      !url.username &&
+      !url.password &&
+      (url.protocol === "https:" ||
+        (!httpsOnly &&
+          url.protocol === "http:" &&
+          url.hostname === "localhost"))
+    );
   } catch {
     return false;
   }
@@ -47,13 +59,17 @@ function isConfigured(type) {
 function usesDevelopmentConsole(type) {
   if (!isDevelopmentEnvironment()) return false;
   if (type !== "mobile") return true;
-  return !hasMobiroutePurposeConfig("recovery") &&
-    !process.env.AUTH_RECOVERY_SMS_URL?.trim() && !process.env.AUTH_RECOVERY_SMS_API_KEY?.trim();
+  return (
+    !hasMobiroutePurposeConfig("recovery") &&
+    !process.env.AUTH_RECOVERY_SMS_URL?.trim() &&
+    !process.env.AUTH_RECOVERY_SMS_API_KEY?.trim()
+  );
 }
 
 async function send(type, payload) {
   const config = providerConfig(type);
-  if (!config) throw new Error(`Password recovery ${type} provider is not configured`);
+  if (!config)
+    throw new Error(`Password recovery ${type} provider is not configured`);
   const response = await fetch(config.endpoint, {
     method: "POST",
     headers: {
@@ -64,7 +80,9 @@ async function send(type, payload) {
     signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) {
-    throw new Error(`Password recovery ${type} provider returned HTTP ${response.status}`);
+    throw new Error(
+      `Password recovery ${type} provider returned HTTP ${response.status}`,
+    );
   }
 }
 
@@ -73,31 +91,48 @@ async function sendPasswordReset({ destination, type, token, otp }) {
     console.info(`[PayTeam DEVELOPMENT OTP] ${otp}`);
     return;
   }
-  if (!isConfigured(type)) throw new Error("Password recovery delivery is not configured");
+  if (!isConfigured(type))
+    throw new Error("Password recovery delivery is not configured");
 
-  const resetUrl = new URL("/reset-password", process.env.AUTH_RECOVERY_BASE_URL);
+  const resetUrl = new URL(
+    "/reset-password",
+    process.env.AUTH_RECOVERY_BASE_URL,
+  );
   resetUrl.searchParams.set("token", token);
   if (type === "mobile" && hasMobiroutePurposeConfig("recovery")) {
     await createMobirouteOtpSender({ purpose: "recovery" })({
-      mobile: destination, otp, resetUrl: resetUrl.toString(),
+      mobile: destination,
+      otp,
+      resetUrl: resetUrl.toString(),
     });
     return;
   }
-  const message = type === "email"
-    ? {
-        to: destination,
-        subject: "Reset your PayTeam password",
-        text: `Reset link: ${resetUrl}\nVerification code: ${otp}`,
-      }
-    : { to: destination, message: `Reset link: ${resetUrl}\nVerification code: ${otp}` };
+  const message =
+    type === "email"
+      ? {
+          to: destination,
+          subject: "Reset your PayTeam password",
+          text: `Reset link: ${resetUrl}\nVerification code: ${otp}`,
+        }
+      : {
+          to: destination,
+          message: `Reset link: ${resetUrl}\nVerification code: ${otp}`,
+        };
   await send(type, message);
 }
 
 async function sendSecurityNotice({ type, destination, subject, text }) {
-  if (!destination || isDevelopmentEnvironment() || !providerConfig(type) || !validBaseUrl()) return;
-  const message = type === "email"
-    ? { to: destination, subject, text }
-    : { to: destination, message: text };
+  if (
+    !destination ||
+    isDevelopmentEnvironment() ||
+    !providerConfig(type) ||
+    !validBaseUrl()
+  )
+    return;
+  const message =
+    type === "email"
+      ? { to: destination, subject, text }
+      : { to: destination, message: text };
   await send(type, message);
 }
 
@@ -117,6 +152,17 @@ function sendContactChanged(previous) {
   });
 }
 
-export { isConfigured, sendPasswordReset, sendPasswordChanged, sendContactChanged };
+export {
+  isConfigured,
+  sendPasswordReset,
+  sendPasswordChanged,
+  sendContactChanged,
+};
 
-export default { isConfigured, usesDevelopmentConsole, sendPasswordReset, sendPasswordChanged, sendContactChanged };
+export default {
+  isConfigured,
+  usesDevelopmentConsole,
+  sendPasswordReset,
+  sendPasswordChanged,
+  sendContactChanged,
+};

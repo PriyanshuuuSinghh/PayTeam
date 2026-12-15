@@ -38,7 +38,10 @@ export function AnalyticsUnresolved({ figures, sample }) {
   const result =
     sample && snapshot
       ? {
-          requests: snapshot.sampleRequests.slice((page - 1) * pageSize, page * pageSize),
+          requests: snapshot.sampleRequests.slice(
+            (page - 1) * pageSize,
+            page * pageSize,
+          ),
           hasMore: snapshot.sampleRequests.length > page * pageSize,
         }
       : query.data;
@@ -51,19 +54,27 @@ export function AnalyticsUnresolved({ figures, sample }) {
         setPage(1);
       }}
     >
-      <DialogTrigger className="analytics-review" disabled={!figures.totals.unresolvedRequests}>
+      <DialogTrigger
+        className="analytics-review"
+        disabled={!figures.totals.unresolvedRequests}
+      >
         Review unresolved →
       </DialogTrigger>
       {snapshot && (
         <DialogContent className="analytics-review-dialog sm:max-w-xl">
           <DialogTitle>Unresolved requests</DialogTitle>
           <DialogDescription>
-            Silver PG 5 · {formatAnalyticsPeriod(snapshot.window)} · IST{sample && " · Sample data"}
+            Silver PG 5 · {formatAnalyticsPeriod(snapshot.window)} · IST
+            {sample && " · Sample data"}
           </DialogDescription>
           {!sample && query.failed ? (
             <p role="alert">
               Unable to load unresolved requests.{" "}
-              <button type="button" className="analytics-review" onClick={() => query.refresh()}>
+              <button
+                type="button"
+                className="analytics-review"
+                onClick={() => query.refresh()}
+              >
                 Retry
               </button>
             </p>

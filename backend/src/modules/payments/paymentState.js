@@ -1,10 +1,21 @@
 import { invalid } from "./payment.errors.js";
 
-const PAYMENT_STATES = Object.freeze(["PENDING", "UNKNOWN", "SUCCESS", "FAILED"]);
-const SETTLEMENT_STATES = Object.freeze(["UNCONFIRMED", "SETTLEMENT_PENDING", "SETTLED", "SETTLEMENT_FAILED"]);
+const PAYMENT_STATES = Object.freeze([
+  "PENDING",
+  "UNKNOWN",
+  "SUCCESS",
+  "FAILED",
+]);
+const SETTLEMENT_STATES = Object.freeze([
+  "UNCONFIRMED",
+  "SETTLEMENT_PENDING",
+  "SETTLED",
+  "SETTLEMENT_FAILED",
+]);
 
 function transitionPaymentStatus(current, incoming) {
-  if (!PAYMENT_STATES.includes(current) || !PAYMENT_STATES.includes(incoming)) throw invalid("Invalid payment state", "PAYMENT_STATE_INVALID");
+  if (!PAYMENT_STATES.includes(current) || !PAYMENT_STATES.includes(incoming))
+    throw invalid("Invalid payment state", "PAYMENT_STATE_INVALID");
   if (current === incoming) return current;
   if (["SUCCESS", "FAILED"].includes(current)) return current;
   if (incoming === "UNKNOWN") return current;
@@ -19,4 +30,9 @@ function normalizeCallbackStatus(status) {
   throw invalid("Unsupported callback status", "PAYMENT_CALLBACK_INVALID");
 }
 
-export { PAYMENT_STATES, SETTLEMENT_STATES, transitionPaymentStatus, normalizeCallbackStatus };
+export {
+  PAYMENT_STATES,
+  SETTLEMENT_STATES,
+  transitionPaymentStatus,
+  normalizeCallbackStatus,
+};

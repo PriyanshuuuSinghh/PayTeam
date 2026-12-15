@@ -6,7 +6,13 @@ import LiveSelfieCapture from "../components/LiveSelfieCapture";
 import { createCameraLease } from "../utils/selfieDetection";
 
 const PHOTO_FIELDS = [
-  { key: "shop", type: "shop_image", field: "shopPhotoFile", title: "Shop photo", Icon: ImagePlus },
+  {
+    key: "shop",
+    type: "shop_image",
+    field: "shopPhotoFile",
+    title: "Shop photo",
+    Icon: ImagePlus,
+  },
 ];
 
 function PhotoUploadCard({ title, Icon, state, file, busy, onSelect }) {
@@ -30,10 +36,18 @@ function PhotoUploadCard({ title, Icon, state, file, busy, onSelect }) {
           role="status"
           className="flex min-h-11 items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm font-semibold text-[var(--pk-ink)]"
         >
-          <CheckCircle2 size={19} className="shrink-0 !text-emerald-600" aria-hidden="true" />
+          <CheckCircle2
+            size={19}
+            className="shrink-0 !text-emerald-600"
+            aria-hidden="true"
+          />
           <span className="min-w-0">
             Photo uploaded successfully
-            {file?.name && <span className="block break-all text-xs font-normal">{file.name}</span>}
+            {file?.name && (
+              <span className="block break-all text-xs font-normal">
+                {file.name}
+              </span>
+            )}
           </span>
         </div>
       ) : (
@@ -58,7 +72,9 @@ function PhotoUploadCard({ title, Icon, state, file, busy, onSelect }) {
             disabled={busy}
             onClick={() => inputRef.current?.click()}
             aria-label={
-              uploading ? `Uploading ${title.toLowerCase()}` : `Select ${title.toLowerCase()}`
+              uploading
+                ? `Uploading ${title.toLowerCase()}`
+                : `Select ${title.toLowerCase()}`
             }
           >
             {uploading ? (
@@ -102,19 +118,26 @@ export function Step5MediaUploads({
 }) {
   const [cameraOwner, setCameraOwner] = useState(null);
   const cameraLease = useRef(null);
-  if (!cameraLease.current) cameraLease.current = createCameraLease(setCameraOwner);
+  if (!cameraLease.current)
+    cameraLease.current = createCameraLease(setCameraOwner);
   const allUploaded = ["selfie", "video", "shop"].every(
     (key) => uploadStates[key]?.status === "uploaded",
   );
-  const busy = isSavingStep || Object.values(uploadStates).some((v) => v.status === "uploading");
+  const busy =
+    isSavingStep ||
+    Object.values(uploadStates).some((v) => v.status === "uploading");
   const mediaBusy = busy || cameraOwner !== null;
-  if (!enabled && !allUploaded) return <KycUnavailable title="Media collection" />;
+  if (!enabled && !allUploaded)
+    return <KycUnavailable title="Media collection" />;
 
   return (
     <section className="space-y-4">
       <header className="pk-section-head">
         <h3>Photos and live video</h3>
-        <p>Capture a clear live selfie, upload your shop photo, and record your consent video.</p>
+        <p>
+          Capture a clear live selfie, upload your shop photo, and record your
+          consent video.
+        </p>
       </header>
       {enabled && (
         <KycDisclosure
@@ -161,7 +184,8 @@ export function Step5MediaUploads({
       )}
       {!formData.mediaConsent && allUploaded && (
         <p>
-          <CheckCircle2 size={16} className="inline" /> All required media uploaded.
+          <CheckCircle2 size={16} className="inline" /> All required media
+          uploaded.
         </p>
       )}
       <div className="pk-step-actions !justify-end">

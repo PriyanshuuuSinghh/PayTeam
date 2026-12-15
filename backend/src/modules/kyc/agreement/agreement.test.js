@@ -58,20 +58,26 @@ test("agreement.validator: rejects unexpected fields", () => {
   const { req, res, next } = createMockReqRes({
     body: { accepted: true, unexpected: "bad" },
   });
-  assert.throws(() => validateAcceptAgreement(req, res, next), (err) => {
-    assert.match(err.message, /Unexpected request field: unexpected/);
-    return true;
-  });
+  assert.throws(
+    () => validateAcceptAgreement(req, res, next),
+    (err) => {
+      assert.match(err.message, /Unexpected request field: unexpected/);
+      return true;
+    },
+  );
 });
 
 test("agreement.validator: rejects when accepted is missing or false", () => {
   const { req, res, next } = createMockReqRes({
     body: { accepted: false },
   });
-  assert.throws(() => validateAcceptAgreement(req, res, next), (err) => {
-    assert.match(err.message, /must accept the agreement terms/);
-    return true;
-  });
+  assert.throws(
+    () => validateAcceptAgreement(req, res, next),
+    (err) => {
+      assert.match(err.message, /must accept the agreement terms/);
+      return true;
+    },
+  );
 });
 
 test("agreement.validator: accepts valid acceptance and sets defaults", () => {
@@ -105,10 +111,13 @@ test("agreement.validator: rejects oversized code or version", () => {
       agreementCode: "A".repeat(101),
     },
   });
-  assert.throws(() => validateAcceptAgreement(req, res, next), (err) => {
-    assert.match(err.message, /must not exceed 100 characters/);
-    return true;
-  });
+  assert.throws(
+    () => validateAcceptAgreement(req, res, next),
+    (err) => {
+      assert.match(err.message, /must not exceed 100 characters/);
+      return true;
+    },
+  );
 });
 
 // ----------------------------------------------------
@@ -142,7 +151,8 @@ test("agreement.controller: acceptAgreement rejects unauthenticated request", as
 test("agreement.service: does not serve AquaPay terms before PayTeam approval", async () => {
   const originalFindActiveUser = agreementModel.findActiveUser;
   const originalFindCasesByUserId = agreementModel.findCasesByUserId;
-  const originalFindAgreementAcceptance = agreementModel.findAgreementAcceptance;
+  const originalFindAgreementAcceptance =
+    agreementModel.findAgreementAcceptance;
 
   agreementModel.findActiveUser = async (userId) => ({
     id: userId,
@@ -185,12 +195,17 @@ test("agreement.service: does not serve AquaPay terms before PayTeam approval", 
 
 test("agreement.service: does not write agreement acceptance before PayTeam approval", async () => {
   const originalGetConnection = agreementModel.getConnection;
-  const originalFindActiveUserForUpdate = agreementModel.findActiveUserForUpdate;
-  const originalFindCasesByUserIdForUpdate = agreementModel.findCasesByUserIdForUpdate;
-  const originalFindStepByCaseIdAndNumber = agreementModel.findStepByCaseIdAndNumber;
-  const originalInsertAgreementAcceptance = agreementModel.insertAgreementAcceptance;
+  const originalFindActiveUserForUpdate =
+    agreementModel.findActiveUserForUpdate;
+  const originalFindCasesByUserIdForUpdate =
+    agreementModel.findCasesByUserIdForUpdate;
+  const originalFindStepByCaseIdAndNumber =
+    agreementModel.findStepByCaseIdAndNumber;
+  const originalInsertAgreementAcceptance =
+    agreementModel.insertAgreementAcceptance;
   const originalCompleteStep6 = agreementModel.completeStep6;
-  const originalUpdateCompletedStepsCount = agreementModel.updateCompletedStepsCount;
+  const originalUpdateCompletedStepsCount =
+    agreementModel.updateCompletedStepsCount;
 
   let committed = false;
   let rolledBack = false;
@@ -224,31 +239,31 @@ test("agreement.service: does not write agreement acceptance before PayTeam appr
     },
   ];
 
- agreementModel.findStepByCaseIdAndNumber = async (
-  connection,
-  caseId,
-  stepNumber,
-) => {
-  if (stepNumber === 5) {
-    return {
-      id: 105,
-      case_id: 42,
-      step_number: 5,
-      status: "completed",
-    };
-  }
+  agreementModel.findStepByCaseIdAndNumber = async (
+    connection,
+    caseId,
+    stepNumber,
+  ) => {
+    if (stepNumber === 5) {
+      return {
+        id: 105,
+        case_id: 42,
+        step_number: 5,
+        status: "completed",
+      };
+    }
 
-  if (stepNumber === 6) {
-    return {
-      id: 106,
-      case_id: 42,
-      step_number: 6,
-      status: "pending",
-    };
-  }
+    if (stepNumber === 6) {
+      return {
+        id: 106,
+        case_id: 42,
+        step_number: 6,
+        status: "pending",
+      };
+    }
 
-  return null;
-};
+    return null;
+  };
 
   agreementModel.insertAgreementAcceptance = async () => {
     acceptanceInserted = true;
@@ -264,11 +279,12 @@ test("agreement.service: does not write agreement acceptance before PayTeam appr
 
   try {
     await assert.rejects(
-      () => agreementService.acceptAgreement(1, {
-        accepted: true,
-        agreementCode: "AQUAPAY_AGENT_AGREEMENT",
-        agreementVersion: "v1.0",
-      }),
+      () =>
+        agreementService.acceptAgreement(1, {
+          accepted: true,
+          agreementCode: "AQUAPAY_AGENT_AGREEMENT",
+          agreementVersion: "v1.0",
+        }),
       (err) => err.code === "AGREEMENT_NOT_CONFIGURED",
     );
 
@@ -279,18 +295,24 @@ test("agreement.service: does not write agreement acceptance before PayTeam appr
   } finally {
     agreementModel.getConnection = originalGetConnection;
     agreementModel.findActiveUserForUpdate = originalFindActiveUserForUpdate;
-    agreementModel.findCasesByUserIdForUpdate = originalFindCasesByUserIdForUpdate;
-    agreementModel.findStepByCaseIdAndNumber = originalFindStepByCaseIdAndNumber;
-    agreementModel.insertAgreementAcceptance = originalInsertAgreementAcceptance;
+    agreementModel.findCasesByUserIdForUpdate =
+      originalFindCasesByUserIdForUpdate;
+    agreementModel.findStepByCaseIdAndNumber =
+      originalFindStepByCaseIdAndNumber;
+    agreementModel.insertAgreementAcceptance =
+      originalInsertAgreementAcceptance;
     agreementModel.completeStep6 = originalCompleteStep6;
-    agreementModel.updateCompletedStepsCount = originalUpdateCompletedStepsCount;
+    agreementModel.updateCompletedStepsCount =
+      originalUpdateCompletedStepsCount;
   }
 });
 
 test("agreement.service: rejects agreement acceptance before reading KYC state", async () => {
   const originalGetConnection = agreementModel.getConnection;
-  const originalFindActiveUserForUpdate = agreementModel.findActiveUserForUpdate;
-  const originalFindCasesByUserIdForUpdate = agreementModel.findCasesByUserIdForUpdate;
+  const originalFindActiveUserForUpdate =
+    agreementModel.findActiveUserForUpdate;
+  const originalFindCasesByUserIdForUpdate =
+    agreementModel.findCasesByUserIdForUpdate;
 
   let rolledBack = false;
 
@@ -331,6 +353,7 @@ test("agreement.service: rejects agreement acceptance before reading KYC state",
   } finally {
     agreementModel.getConnection = originalGetConnection;
     agreementModel.findActiveUserForUpdate = originalFindActiveUserForUpdate;
-    agreementModel.findCasesByUserIdForUpdate = originalFindCasesByUserIdForUpdate;
+    agreementModel.findCasesByUserIdForUpdate =
+      originalFindCasesByUserIdForUpdate;
   }
 });

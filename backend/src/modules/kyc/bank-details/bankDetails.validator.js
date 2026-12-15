@@ -1,10 +1,7 @@
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 
-const ALLOWED_FIELDS = new Set([
-  "ifscCode",
-  "accountNumber",
-]);
+const ALLOWED_FIELDS = new Set(["ifscCode", "accountNumber"]);
 
 function validateBankDetails(req, res, next) {
   const body = req.body;
@@ -28,14 +25,10 @@ function validateBankDetails(req, res, next) {
   }
 
   const ifscCode =
-    typeof body.ifscCode === "string"
-      ? body.ifscCode.trim().toUpperCase()
-      : "";
+    typeof body.ifscCode === "string" ? body.ifscCode.trim().toUpperCase() : "";
 
   const accountNumber =
-    typeof body.accountNumber === "string"
-      ? body.accountNumber.trim()
-      : "";
+    typeof body.accountNumber === "string" ? body.accountNumber.trim() : "";
 
   if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode)) {
     errors.push("A valid 11-character IFSC code is required");

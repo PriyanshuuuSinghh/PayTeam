@@ -27,27 +27,45 @@ const AdminKycReview = lazy(loadAdminKycReview);
 const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const Analytics = lazy(loadAdminAnalytics);
 const AdminWallet = lazy(loadAdminWallet);
-const AdminReportsPage = lazy(() => import("../myapp/admin/components/AdminReportsPage"));
+const AdminReportsPage = lazy(
+  () => import("../myapp/admin/components/AdminReportsPage"),
+);
 const DmtPayoutReconciliationPage = lazy(
   () => import("../myapp/admin/components/DmtPayoutReconciliationPage"),
 );
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
-const AdminCustomerProfile = lazy(() => import("../myapp/admin/components/AdminCustomerProfile"));
+const AdminCustomerProfile = lazy(
+  () => import("../myapp/admin/components/AdminCustomerProfile"),
+);
 const AdminProfile = lazy(() =>
-  import("../pages/user/UserProfile").then((module) => ({ default: module.AdminProfile })),
+  import("../pages/user/UserProfile").then((module) => ({
+    default: module.AdminProfile,
+  })),
 );
 const UserSettings = lazy(() => import("../pages/user/UserSettings"));
-const CustomerReportsPage = lazy(() => import("../myapp/reports/CustomerReportsPage"));
+const CustomerReportsPage = lazy(
+  () => import("../myapp/reports/CustomerReportsPage"),
+);
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
 const AddMoney = lazy(() => import("../myapp/services/add-money/AddMoney"));
-const CustomerFinancePage = lazy(() => import("../myapp/wallet/CustomerFinancePage"));
-const DmtPayoutPage = lazy(() => import("../myapp/services/payout/DmtPayoutPage"));
-const DmtPayoutInvoicePage = lazy(() => import("../myapp/services/payout/DmtPayoutInvoicePage"));
-const TransactionHistoryPage = lazy(() => import("../myapp/transactions/TransactionHistoryPage"));
+const CustomerFinancePage = lazy(
+  () => import("../myapp/wallet/CustomerFinancePage"),
+);
+const DmtPayoutPage = lazy(
+  () => import("../myapp/services/payout/DmtPayoutPage"),
+);
+const DmtPayoutInvoicePage = lazy(
+  () => import("../myapp/services/payout/DmtPayoutInvoicePage"),
+);
+const TransactionHistoryPage = lazy(
+  () => import("../myapp/transactions/TransactionHistoryPage"),
+);
 const UserKyc = lazy(() => import("../pages/user/UserKyc"));
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
-const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage"));
+const ForgotPasswordPage = lazy(
+  () => import("../pages/auth/ForgotPasswordPage"),
+);
 
 // Legacy history links and bare checkout returns resolve to one canonical history page.
 function PaymentRoute() {
@@ -248,9 +266,15 @@ export function AppRoutes() {
               </Suspense>
             }
           />
-          <Route path="/user/*" element={<Navigate to="/user/dashboard" replace />} />
+          <Route
+            path="/user/*"
+            element={<Navigate to="/user/dashboard" replace />}
+          />
         </Route>
-        <Route path="/dashboard" element={<Navigate to="/user/dashboard" replace />} />
+        <Route
+          path="/dashboard"
+          element={<Navigate to="/user/dashboard" replace />}
+        />
       </Route>
 
       {/* Admin routes */}
@@ -267,14 +291,23 @@ export function AppRoutes() {
           <Route path="dashboard" element={<AdminOverview />} />
           <Route path="reports" element={<AdminReportsPage report="all" />} />
           <Route path="reports/pg" element={<AdminReportsPage report="pg" />} />
-          <Route path="reports/payout" element={<AdminReportsPage report="payout" />} />
-          <Route path="reports/bbps" element={<AdminReportsPage report="bbps" />} />
+          <Route
+            path="reports/payout"
+            element={<AdminReportsPage report="payout" />}
+          />
+          <Route
+            path="reports/bbps"
+            element={<AdminReportsPage report="bbps" />}
+          />
           <Route
             path="reports/offline-credit-card"
             element={<AdminReportsPage report="offline" />}
           />
           <Route path="users" element={<AdminDirectory />} />
-          <Route path="users/create" element={<Navigate to="/admin/users" replace />} />
+          <Route
+            path="users/create"
+            element={<Navigate to="/admin/users" replace />}
+          />
           <Route path="users/:id" element={<AdminUserProfile />} />
           <Route path="profile" element={<AdminProfile />} />
           <Route path="settings" element={<UserSettings />} />
@@ -282,7 +315,10 @@ export function AppRoutes() {
           <Route path="schemes/*" element={<AdminSchemeManager />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="wallet" element={<AdminWallet />} />
-          <Route path="reconciliation" element={<DmtPayoutReconciliationPage />} />
+          <Route
+            path="reconciliation"
+            element={<DmtPayoutReconciliationPage />}
+          />
           {adminNavigationGroups.flatMap((group) =>
             group.items
               .filter((item) => item.unavailable)

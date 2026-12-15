@@ -1,7 +1,11 @@
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 
-const ALLOWED_FIELDS = new Set(["accepted", "agreementCode", "agreementVersion"]);
+const ALLOWED_FIELDS = new Set([
+  "accepted",
+  "agreementCode",
+  "agreementVersion",
+]);
 
 function validateAcceptAgreement(req, res, next) {
   const body = req.body;
@@ -25,7 +29,9 @@ function validateAcceptAgreement(req, res, next) {
   }
 
   if (body.accepted !== true) {
-    errors.push("You must accept the agreement terms and conditions (accepted must be true)");
+    errors.push(
+      "You must accept the agreement terms and conditions (accepted must be true)",
+    );
   }
 
   let agreementCode = "AQUAPAY_AGENT_AGREEMENT";
@@ -41,7 +47,10 @@ function validateAcceptAgreement(req, res, next) {
 
   let agreementVersion = "v1.0";
   if (body.agreementVersion !== undefined) {
-    if (typeof body.agreementVersion !== "string" || !body.agreementVersion.trim()) {
+    if (
+      typeof body.agreementVersion !== "string" ||
+      !body.agreementVersion.trim()
+    ) {
       errors.push("Agreement version must be a non-empty string");
     } else if (body.agreementVersion.trim().length > 50) {
       errors.push("Agreement version must not exceed 50 characters");
@@ -72,4 +81,3 @@ function validateAcceptAgreement(req, res, next) {
 
 export { validateAcceptAgreement };
 export default { validateAcceptAgreement };
-

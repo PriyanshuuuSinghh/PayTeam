@@ -17,11 +17,7 @@ export function createMediaRoutes(guard = requireAuth) {
     controller.uploadKycMedia,
   );
 
-  router.post(
-    "/media/restart",
-    guard,
-    controller.restartRejectedKycController,
-  );
+  router.post("/media/restart", guard, controller.restartRejectedKycController);
   return router;
 }
 

@@ -20,7 +20,8 @@ export default function KycSelfieAvatar({ caseId, assetId, name }) {
     const controller = new AbortController();
     void getAdminKycDocument(caseId, assetId, controller.signal).then(
       (document) => {
-        if (!controller.signal.aborted) setUrl(getKycSelfiePreviewUrl(document, caseId, assetId));
+        if (!controller.signal.aborted)
+          setUrl(getKycSelfiePreviewUrl(document, caseId, assetId));
       },
       () => {},
     );

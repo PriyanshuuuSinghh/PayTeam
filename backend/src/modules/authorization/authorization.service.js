@@ -9,20 +9,13 @@ async function canCreateRole(actorRoleId, targetRoleId, connection) {
     return false;
   }
 
-  return authorizationModel.isRoleBelow(
-    actorRoleId,
-    targetRoleId,
-    connection
-  );
+  return authorizationModel.isRoleBelow(actorRoleId, targetRoleId, connection);
 }
 
 const authorizationService = {
   canCreateRole,
 };
 
-export {
-  canCreateRole,
-};
+export { canCreateRole };
 
 export default authorizationService;
-

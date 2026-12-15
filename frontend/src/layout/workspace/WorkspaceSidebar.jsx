@@ -19,7 +19,13 @@ export function AdminSignOut({ logout }) {
   );
 }
 
-export default function WorkspaceSidebar({ admin, collapsed, setCollapsed, logout, children }) {
+export default function WorkspaceSidebar({
+  admin,
+  collapsed,
+  setCollapsed,
+  logout,
+  children,
+}) {
   const reduced = useReducedMotion();
   const collapseLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   const dockFrame = useRef(0);
@@ -142,11 +148,15 @@ export default function WorkspaceSidebar({ admin, collapsed, setCollapsed, logou
         <WorkspaceBrand admin={admin} />
         <button
           type="button"
-          className={admin ? "gw-chip gw-admin-collapse" : "gw-chip gw-customer-collapse"}
+          className={
+            admin ? "gw-chip gw-admin-collapse" : "gw-chip gw-customer-collapse"
+          }
           aria-label={collapseLabel}
           title={collapseLabel}
           aria-expanded={!collapsed}
-          aria-controls={admin ? "admin-sidebar-navigation" : "customer-sidebar-navigation"}
+          aria-controls={
+            admin ? "admin-sidebar-navigation" : "customer-sidebar-navigation"
+          }
           onClick={toggleSidebar}
         >
           {collapsed ? (

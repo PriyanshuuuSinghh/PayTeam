@@ -1,4 +1,12 @@
-import { User, Smartphone, CreditCard, Building2, Camera, FileSignature, Send } from "lucide-react";
+import {
+  User,
+  Smartphone,
+  CreditCard,
+  Building2,
+  Camera,
+  FileSignature,
+  Send,
+} from "lucide-react";
 
 export const kycSteps = [
   { id: 1, name: "Basic Details", icon: User, desc: "Personal & Business" },

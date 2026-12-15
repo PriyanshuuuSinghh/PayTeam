@@ -30,24 +30,24 @@ Unset the flag or set it to false to keep provider routes disabled. Restart the 
 
 Set `baseUrl` to the existing backend API base, `accessToken` to a newly verified customer JWT, and `consentVersion` to the `data.consent.consentVersion` value returned by `GET /kyc/status?includeSubmission=true`. Use bearer authentication for all calls except the DigiLocker authorization and callback. For provider write requests, add header `X-KYC-Consent-Version: {{consentVersion}}` only after the authorized test customer has reviewed the returned disclosure and consented. Do not share tokens or actual identity values.
 
-| Method | Path | Body / action |
-|---|---|---|
-| GET | `/kyc/status?includeSubmission=true` | Read current step, submission and versioned consent notices. |
-| PUT | `/kyc/basic-details` | `{"businessType":"Sole Proprietorship","shopAddress":"<authorized test address>"}` |
-| POST | `/kyc/basic-details/request-otp` | `{}` |
-| POST | `/kyc/basic-details/verify-otp` | `{"otp":"<terminal KYC OTP>"}` |
-| POST | `/kyc/digilocker/aadhaar/initiate` | `{"consent":true}`; add consent header. |
-| GET | returned `authorizationUrl` | Open in browser, complete DigiLocker; do not construct callback values manually. |
-| GET | `/kyc/digilocker/aadhaar/status?sessionId={{sessionId}}` | Use returned session ID; require backend VERIFIED. |
-| POST | `/kyc/pan/verify` | `{"panNumber":"<authorized PAN>","name":"<PAN name>","dob":"YYYY-MM-DD","consent":true}`; add consent header. |
-| POST | `/kyc/bank-details/verify` | `{"accountNumber":"<authorized account>","ifscCode":"<authorized IFSC>"}`; add consent header. Review returned account and bank name. |
-| POST | `/kyc/bank-details/confirm` | `{"previewToken":"<returned preview token>"}`; add consent header. |
-| GET | `/kyc/bank-details` | Masked saved bank details. |
-| POST | `/kyc/media/upload` | multipart fields `file` and `assetType`; allowed types `selfie`, `shop_image`, `consent_video`; add consent header. Use frontend recorder for live consent video. |
-| GET | `/kyc/media/status` | Confirm upload types; no storage URLs returned. |
-| GET | `/kyc/agreement` | Read the current development acknowledgement or configured agreement. |
-| POST | `/kyc/agreement/accept` | `{"accepted":true,"agreementCode":"<returned code>","agreementVersion":"<returned version>"}` |
-| POST | `/kyc/submit` | `{"confirm":true}`; sends application for review, does not approve it. |
+| Method | Path                                                     | Body / action                                                                                                                                                     |
+| ------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/kyc/status?includeSubmission=true`                     | Read current step, submission and versioned consent notices.                                                                                                      |
+| PUT    | `/kyc/basic-details`                                     | `{"businessType":"Sole Proprietorship","shopAddress":"<authorized test address>"}`                                                                                |
+| POST   | `/kyc/basic-details/request-otp`                         | `{}`                                                                                                                                                              |
+| POST   | `/kyc/basic-details/verify-otp`                          | `{"otp":"<terminal KYC OTP>"}`                                                                                                                                    |
+| POST   | `/kyc/digilocker/aadhaar/initiate`                       | `{"consent":true}`; add consent header.                                                                                                                           |
+| GET    | returned `authorizationUrl`                              | Open in browser, complete DigiLocker; do not construct callback values manually.                                                                                  |
+| GET    | `/kyc/digilocker/aadhaar/status?sessionId={{sessionId}}` | Use returned session ID; require backend VERIFIED.                                                                                                                |
+| POST   | `/kyc/pan/verify`                                        | `{"panNumber":"<authorized PAN>","name":"<PAN name>","dob":"YYYY-MM-DD","consent":true}`; add consent header.                                                     |
+| POST   | `/kyc/bank-details/verify`                               | `{"accountNumber":"<authorized account>","ifscCode":"<authorized IFSC>"}`; add consent header. Review returned account and bank name.                             |
+| POST   | `/kyc/bank-details/confirm`                              | `{"previewToken":"<returned preview token>"}`; add consent header.                                                                                                |
+| GET    | `/kyc/bank-details`                                      | Masked saved bank details.                                                                                                                                        |
+| POST   | `/kyc/media/upload`                                      | multipart fields `file` and `assetType`; allowed types `selfie`, `shop_image`, `consent_video`; add consent header. Use frontend recorder for live consent video. |
+| GET    | `/kyc/media/status`                                      | Confirm upload types; no storage URLs returned.                                                                                                                   |
+| GET    | `/kyc/agreement`                                         | Read the current development acknowledgement or configured agreement.                                                                                             |
+| POST   | `/kyc/agreement/accept`                                  | `{"accepted":true,"agreementCode":"<returned code>","agreementVersion":"<returned version>"}`                                                                     |
+| POST   | `/kyc/submit`                                            | `{"confirm":true}`; sends application for review, does not approve it.                                                                                            |
 
 For rejection/resubmission, existing `/kyc/media/restart` preserves steps 1–4 and requires all three fresh uploads; the agreement and submission steps must be completed again. Existing financial services remain unregistered.
 

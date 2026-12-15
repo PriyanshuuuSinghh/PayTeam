@@ -16,9 +16,7 @@ import {
 import { useAuth } from "../auth/useAuth.js";
 import { useReadApi } from "../../hooks/useReadApi.js";
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
-import { getDashboardOverview } from "../dashboard/dashboardApi.js";
 import { getCustomerActivity } from "./walletApi.js";
-import { mapDashboardOverview } from "../dashboard/dashboardOverview";
 import {
   gatewayName,
   invoiceStatus,
@@ -47,7 +45,6 @@ const numberFormat = new Intl.NumberFormat("en-IN");
 const money = (value) => (value == null ? "—" : invoiceMoney(value));
 const time = (value) =>
   value && Number.isFinite(new Date(value).getTime()) ? dateFormat.format(new Date(value)) : "—";
-const loadSummary = async (signal) => mapDashboardOverview(await getDashboardOverview(signal));
 const loadActivity = async (signal, { kind, before }) => {
   const page = await getCustomerActivity(kind, before, signal);
   if (
@@ -305,11 +302,7 @@ function HistoryPanel({ wallet, session }) {
     </section>
   );
 }
-function FinanceContent({ wallet, session }) {
-  const summary = useReadApi({
-    key: ["wallet-summary", session],
-    load: ({ signal }) => loadSummary(signal),
-  });
+function FinanceContent({ wallet, session, summary }) {
   const f = summary.data;
   return (
     <div className="pt-fin-page">
@@ -327,7 +320,7 @@ function FinanceContent({ wallet, session }) {
             type="button"
             className="ptg-pill"
             onClick={summary.refresh}
-            disabled={summary.loading}
+            disabled={summary.fetching}
           >
             <RefreshCw aria-hidden="true" /> Refresh summary
           </button>
@@ -454,5 +447,5 @@ export default function CustomerFinancePage({ wallet = false }) {
       </section>
     );
   const session = `${sessionTag}:${getSessionRevision()}`;
-  return <FinanceContent key={`${session}:${wallet}`} wallet={wallet} session={session} />;
+  return <FinanceContent key={`${session}:${wallet}`} wallet={wallet} session={session} summary={kyc.summary} />;
 }

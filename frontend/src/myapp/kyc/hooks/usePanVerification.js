@@ -4,7 +4,12 @@ import { parseApiError } from "../../../utils/errorHandler";
 import { verifyPanDetails } from "../kycApi.js";
 
 // Owns Step 3 verification and its loading/error state.
-export function usePanVerification({ consentVersion, formData, setFormData, setCompletedSteps }) {
+export function usePanVerification({
+  consentVersion,
+  formData,
+  setFormData,
+  setCompletedSteps,
+}) {
   const [panLoading, setPanLoading] = useState(false);
   const [panError, setPanError] = useState("");
 
@@ -22,7 +27,9 @@ export function usePanVerification({ consentVersion, formData, setFormData, setC
         .replace(/\s+/g, " ");
       const panDob = String(formData.panDob || "").trim();
       if (!panHolderName || !panDob) {
-        setPanError("Enter the name and date of birth exactly as registered on PAN.");
+        setPanError(
+          "Enter the name and date of birth exactly as registered on PAN.",
+        );
         return;
       }
       const { data } = await verifyPanDetails({
@@ -33,9 +40,13 @@ export function usePanVerification({ consentVersion, formData, setFormData, setC
         consentVersion,
       });
       // The backend returns this result only after committing Step 3.
-      if (data?.status !== "verified" || data.developmentOnly === true ||
-          data.stepNumber !== 3 || !Number.isInteger(data.steps_completed) ||
-          data.steps_completed < 3) {
+      if (
+        data?.status !== "verified" ||
+        data.developmentOnly === true ||
+        data.stepNumber !== 3 ||
+        !Number.isInteger(data.steps_completed) ||
+        data.steps_completed < 3
+      ) {
         throw new Error("PAN completion was not confirmed by the backend");
       }
       setCompletedSteps((prev) => Array.from(new Set([...prev, 3])));

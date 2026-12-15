@@ -1,4 +1,3 @@
-
 import { Router } from "express";
 import adminKycController from "./adminKyc.controller.js";
 

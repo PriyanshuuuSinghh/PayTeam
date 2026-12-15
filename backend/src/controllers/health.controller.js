@@ -10,4 +10,3 @@ function getHealth(req, res) {
 export { getHealth };
 
 export default { getHealth };
-

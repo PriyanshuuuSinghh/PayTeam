@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, CheckCircle2, Loader2, RefreshCw, ShieldCheck, Upload } from "lucide-react";
+import {
+  Camera,
+  CheckCircle2,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Upload,
+} from "lucide-react";
 import {
   createRecordingAttempt,
   disposeRecordingAttempt,
@@ -27,11 +34,13 @@ const MESSAGES = {
   blur: "Hold still and make sure your camera is focused.",
   quality_unavailable: "Unable to check image quality. Please retry.",
 };
-const feedback = (result) => MESSAGES[result.reason] || "Adjust your position and try again.";
+const feedback = (result) =>
+  MESSAGES[result.reason] || "Adjust your position and try again.";
 
 async function createDetector() {
   // Local, versioned WASM and model assets, prepared before development/build.
-  const { FilesetResolver, FaceDetector } = await import("@mediapipe/tasks-vision");
+  const { FilesetResolver, FaceDetector } =
+    await import("@mediapipe/tasks-vision");
   const base = new URL(import.meta.env.BASE_URL, window.location.origin);
   const vision = await FilesetResolver.forVisionTasks(
     new URL("models/selfie/wasm-0.10.32", base).href,
@@ -39,7 +48,10 @@ async function createDetector() {
   // Lower detection floor catches additional faces; primary acceptance uses 0.8.
   return FaceDetector.createFromOptions(vision, {
     baseOptions: {
-      modelAssetPath: new URL("models/selfie/blaze-face-short-range-v1.tflite", base).href,
+      modelAssetPath: new URL(
+        "models/selfie/blaze-face-short-range-v1.tflite",
+        base,
+      ).href,
       delegate: "CPU",
     },
     runningMode: "IMAGE",
@@ -84,7 +96,8 @@ function getFrame(attempt, video) {
   ctx.drawImage(video, 0, 0, width, height);
   return frame;
 }
-const encodeJpeg = (frame) => new Promise((resolve) => frame.toBlob(resolve, "image/jpeg", 0.9));
+const encodeJpeg = (frame) =>
+  new Promise((resolve) => frame.toBlob(resolve, "image/jpeg", 0.9));
 async function decodePhoto(url) {
   const image = new Image();
   image.src = url;
@@ -139,7 +152,9 @@ export default function LiveSelfieCapture({
         releaseSelfie(attempt);
         setReady(false);
         setPhase("idle");
-        setMessage("Camera stopped while the page was hidden. Open the camera again.");
+        setMessage(
+          "Camera stopped while the page was hidden. Open the camera again.",
+        );
       }
     };
     document.addEventListener("visibilitychange", onHidden);
@@ -168,10 +183,19 @@ export default function LiveSelfieCapture({
   }, [uploaded]);
 
   const start = async () => {
-    if (attemptRef.current || busy || uploading || uploaded || uploadRef.current) return;
+    if (
+      attemptRef.current ||
+      busy ||
+      uploading ||
+      uploaded ||
+      uploadRef.current
+    )
+      return;
     if (!navigator.mediaDevices?.getUserMedia) {
       setPhase("error");
-      setMessage("Camera access requires a supported browser on HTTPS or localhost.");
+      setMessage(
+        "Camera access requires a supported browser on HTTPS or localhost.",
+      );
       return;
     }
     const unlock = acquireCamera?.("selfie");
@@ -186,13 +210,18 @@ export default function LiveSelfieCapture({
     attemptRef.current = attempt;
     const current = () => mounted.current && attemptRef.current === attempt;
     attempt.stopTimer = setTimeout(
-      () => fail(attempt, "Camera permission timed out. Open the camera again."),
+      () =>
+        fail(attempt, "Camera permission timed out. Open the camera again."),
       45000,
     );
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: "user" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: {
+          facingMode: { ideal: "user" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
       });
       if (!current()) {
         stopStream(stream);
@@ -203,17 +232,26 @@ export default function LiveSelfieCapture({
       const tracks = stream.getVideoTracks();
       if (!tracks.some((t) => t.readyState === "live"))
         throw new Error("No working camera was found.");
-      const ended = () => fail(attempt, "Camera disconnected. Open the camera again.");
+      const ended = () =>
+        fail(attempt, "Camera disconnected. Open the camera again.");
       tracks.forEach((t) => t.addEventListener("ended", ended));
-      attempt.detachTracks = () => tracks.forEach((t) => t.removeEventListener("ended", ended));
+      attempt.detachTracks = () =>
+        tracks.forEach((t) => t.removeEventListener("ended", ended));
       setPhase("starting");
       setMessage("Starting camera…");
       await waitForCameraPreview(attempt, () => videoRef.current);
       if (!current()) return;
-      setAspect({ width: videoRef.current.videoWidth, height: videoRef.current.videoHeight });
+      setAspect({
+        width: videoRef.current.videoWidth,
+        height: videoRef.current.videoHeight,
+      });
       setMessage("Loading local face detection…");
       attempt.stopTimer = setTimeout(
-        () => fail(attempt, "Face detection could not start. Retry or use a supported browser."),
+        () =>
+          fail(
+            attempt,
+            "Face detection could not start. Retry or use a supported browser.",
+          ),
         30000,
       );
       const detector = await createDetector();
@@ -235,7 +273,11 @@ export default function LiveSelfieCapture({
         const video = videoRef.current,
           now = performance.now();
         try {
-          if (!video || video.readyState < 2 || video.currentTime === attempt.lastMediaTime) {
+          if (
+            !video ||
+            video.readyState < 2 ||
+            video.currentTime === attempt.lastMediaTime
+          ) {
             if (!attempt.gate.ready(now)) {
               setReady(false);
               setMessage("Waiting for a fresh camera frame…");
@@ -264,7 +306,10 @@ export default function LiveSelfieCapture({
                 : feedback(result),
           );
         } catch {
-          fail(attempt, "Face quality checks are unavailable. Open the camera again.");
+          fail(
+            attempt,
+            "Face quality checks are unavailable. Open the camera again.",
+          );
         }
       };
       attempt.timer = setInterval(check, DETECTION_INTERVAL_MS);
@@ -306,7 +351,8 @@ export default function LiveSelfieCapture({
     const current = () => mounted.current && attemptRef.current === attempt;
     let temporaryUrl = "";
     attempt.stopTimer = setTimeout(
-      () => fail(attempt, "Selfie could not be finalized. Open the camera again."),
+      () =>
+        fail(attempt, "Selfie could not be finalized. Open the camera again."),
       15000,
     );
     try {
@@ -325,7 +371,10 @@ export default function LiveSelfieCapture({
       const blob = await encodeJpeg(frame);
       if (!current()) return;
       if (!isValidSelfieBlob(blob)) {
-        fail(attempt, "Unable to capture a valid JPEG within 5 MB. Please try again.");
+        fail(
+          attempt,
+          "Unable to capture a valid JPEG within 5 MB. Please try again.",
+        );
         return;
       }
       temporaryUrl = URL.createObjectURL(blob);
@@ -344,7 +393,9 @@ export default function LiveSelfieCapture({
         fail(attempt, feedback(finalCheck));
         return;
       }
-      const file = new File([blob], `payteam-selfie-${Date.now()}.jpg`, { type: "image/jpeg" });
+      const file = new File([blob], `payteam-selfie-${Date.now()}.jpg`, {
+        type: "image/jpeg",
+      });
       attempt.pendingUrl = "";
       release(attempt);
       urlRef.current = temporaryUrl;
@@ -355,7 +406,10 @@ export default function LiveSelfieCapture({
       setMessage("Face quality checks passed. Review your selfie.");
     } catch {
       if (current())
-        fail(attempt, "Unable to capture or validate the selfie. Open the camera again.");
+        fail(
+          attempt,
+          "Unable to capture or validate the selfie. Open the camera again.",
+        );
     } finally {
       if (temporaryUrl) URL.revokeObjectURL(temporaryUrl);
     }
@@ -375,10 +429,12 @@ export default function LiveSelfieCapture({
     try {
       await onUpload(photo, "selfie", "selfieFile");
     } catch {
-      if (mounted.current) setMessage("Upload failed. Check its status and retry.");
+      if (mounted.current)
+        setMessage("Upload failed. Check its status and retry.");
     } finally {
       uploadRef.current = false;
-      if (mounted.current) setPhase((old) => (old === "uploading" ? "preview" : old));
+      if (mounted.current)
+        setPhase((old) => (old === "uploading" ? "preview" : old));
     }
   };
 
@@ -447,11 +503,18 @@ export default function LiveSelfieCapture({
             </p>
           )}
           {["idle", "error"].includes(phase) && (
-            <button type="button" className="pk-primary" disabled={busy} onClick={start}>
+            <button
+              type="button"
+              className="pk-primary"
+              disabled={busy}
+              onClick={start}
+            >
               <Camera size={17} /> Open selfie camera
             </button>
           )}
-          {["requesting", "starting", "scanning", "capturing"].includes(phase) && (
+          {["requesting", "starting", "scanning", "capturing"].includes(
+            phase,
+          ) && (
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
@@ -487,7 +550,11 @@ export default function LiveSelfieCapture({
                 disabled={busy || uploading || !photo}
                 onClick={upload}
               >
-                {uploading ? <Loader2 className="animate-spin" size={17} /> : <Upload size={17} />}{" "}
+                {uploading ? (
+                  <Loader2 className="animate-spin" size={17} />
+                ) : (
+                  <Upload size={17} />
+                )}{" "}
                 {uploading
                   ? "Uploading…"
                   : uploadState.status === "failed"
@@ -502,8 +569,8 @@ export default function LiveSelfieCapture({
             </p>
           )}
           <p className="flex items-start gap-1.5 text-xs">
-            <ShieldCheck size={16} className="shrink-0" /> Camera checks run on your device. Only
-            the confirmed photo is uploaded.
+            <ShieldCheck size={16} className="shrink-0" /> Camera checks run on
+            your device. Only the confirmed photo is uploaded.
           </p>
         </>
       )}

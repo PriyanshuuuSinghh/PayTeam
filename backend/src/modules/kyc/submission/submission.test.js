@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 
 import { validateSubmitKyc } from "./submission.validator.js";
 import submissionController from "./submission.controller.js";
-import submissionService, { buildSubmissionStatus } from "./submission.service.js";
+import submissionService, {
+  buildSubmissionStatus,
+} from "./submission.service.js";
 import statusController from "../status/status.controller.js";
 import submissionModel from "./submission.model.js";
 
@@ -52,30 +54,39 @@ test("submission.validator: rejects unexpected fields", () => {
   const { req, res, next } = createMockReqRes({
     body: { confirm: true, badField: 123 },
   });
-  assert.throws(() => validateSubmitKyc(req, res, next), (err) => {
-    assert.match(err.message, /Unexpected request field: badField/);
-    return true;
-  });
+  assert.throws(
+    () => validateSubmitKyc(req, res, next),
+    (err) => {
+      assert.match(err.message, /Unexpected request field: badField/);
+      return true;
+    },
+  );
 });
 
 test("submission.validator: rejects non-boolean or false confirm flag", () => {
   const { req, res, next } = createMockReqRes({
     body: { confirm: false },
   });
-  assert.throws(() => validateSubmitKyc(req, res, next), (err) => {
-    assert.match(err.message, /Confirm flag must be true if provided/);
-    return true;
-  });
+  assert.throws(
+    () => validateSubmitKyc(req, res, next),
+    (err) => {
+      assert.match(err.message, /Confirm flag must be true if provided/);
+      return true;
+    },
+  );
 });
 
 test("submission.validator: rejects oversized notes", () => {
   const { req, res, next } = createMockReqRes({
     body: { notes: "A".repeat(501) },
   });
-  assert.throws(() => validateSubmitKyc(req, res, next), (err) => {
-    assert.match(err.message, /Notes must not exceed 500 characters/);
-    return true;
-  });
+  assert.throws(
+    () => validateSubmitKyc(req, res, next),
+    (err) => {
+      assert.match(err.message, /Notes must not exceed 500 characters/);
+      return true;
+    },
+  );
 });
 
 test("submission.validator: accepts empty or valid body", () => {
@@ -97,7 +108,11 @@ test("status.controller: combined status rejects unauthenticated request", async
   const next = (err) => {
     capturedError = err;
   };
-  await statusController.getKycStatus({ ...req, query: { includeSubmission: "true" } }, res, next);
+  await statusController.getKycStatus(
+    { ...req, query: { includeSubmission: "true" } },
+    res,
+    next,
+  );
   assert.equal(capturedError?.code, "UNAUTHORIZED");
 });
 
@@ -118,18 +133,24 @@ test("submission.controller: submitKycApplication rejects unauthenticated reques
 test("submission projection detects incomplete steps", () => {
   const status = buildSubmissionStatus(
     { id: 25, user_id: 1, status: "pending", steps_completed: 4 },
-    [1, 2, 3, 4, 5, 6, 7].map(step_number => ({
-      step_number, status: step_number <= 4 ? "completed" : "pending",
+    [1, 2, 3, 4, 5, 6, 7].map((step_number) => ({
+      step_number,
+      status: step_number <= 4 ? "completed" : "pending",
     })),
   );
   assert.equal(status.isReadyForSubmission, false);
-  assert.deepEqual(status.incompleteSteps.map(step => step.stepNumber), [5, 6]);
+  assert.deepEqual(
+    status.incompleteSteps.map((step) => step.stepNumber),
+    [5, 6],
+  );
 });
 
 test("submission.service: submitKycApplication rejects when steps 1-6 are not completed", async () => {
   const originalGetConnection = submissionModel.getConnection;
-  const originalFindActiveUserForUpdate = submissionModel.findActiveUserForUpdate;
-  const originalFindCasesByUserIdForUpdate = submissionModel.findCasesByUserIdForUpdate;
+  const originalFindActiveUserForUpdate =
+    submissionModel.findActiveUserForUpdate;
+  const originalFindCasesByUserIdForUpdate =
+    submissionModel.findCasesByUserIdForUpdate;
   const originalFindStepsByCaseId = submissionModel.findStepsByCaseId;
 
   let rolledBack = false;
@@ -144,7 +165,10 @@ test("submission.service: submitKycApplication rejects when steps 1-6 are not co
   };
 
   submissionModel.getConnection = async () => mockConnection;
-  submissionModel.findActiveUserForUpdate = async () => ({ id: 1, status: "active" });
+  submissionModel.findActiveUserForUpdate = async () => ({
+    id: 1,
+    status: "active",
+  });
   submissionModel.findCasesByUserIdForUpdate = async () => [
     { id: 25, user_id: 1, status: "pending", steps_completed: 5 },
   ];
@@ -173,19 +197,23 @@ test("submission.service: submitKycApplication rejects when steps 1-6 are not co
   } finally {
     submissionModel.getConnection = originalGetConnection;
     submissionModel.findActiveUserForUpdate = originalFindActiveUserForUpdate;
-    submissionModel.findCasesByUserIdForUpdate = originalFindCasesByUserIdForUpdate;
+    submissionModel.findCasesByUserIdForUpdate =
+      originalFindCasesByUserIdForUpdate;
     submissionModel.findStepsByCaseId = originalFindStepsByCaseId;
   }
 });
 
 test("submission.service: submitKycApplication transactionally submits when all steps 1-6 are completed", async () => {
   const originalGetConnection = submissionModel.getConnection;
-  const originalFindActiveUserForUpdate = submissionModel.findActiveUserForUpdate;
-  const originalFindCasesByUserIdForUpdate = submissionModel.findCasesByUserIdForUpdate;
+  const originalFindActiveUserForUpdate =
+    submissionModel.findActiveUserForUpdate;
+  const originalFindCasesByUserIdForUpdate =
+    submissionModel.findCasesByUserIdForUpdate;
   const originalFindStepsByCaseId = submissionModel.findStepsByCaseId;
   const originalSubmitKycCase = submissionModel.submitKycCase;
   const originalCompleteStep7 = submissionModel.completeStep7;
-  const originalUpdateCompletedStepsCount = submissionModel.updateCompletedStepsCount;
+  const originalUpdateCompletedStepsCount =
+    submissionModel.updateCompletedStepsCount;
   const originalInsertStatusHistory = submissionModel.insertStatusHistory;
 
   let committed = false;
@@ -203,7 +231,10 @@ test("submission.service: submitKycApplication transactionally submits when all 
   };
 
   submissionModel.getConnection = async () => mockConnection;
-  submissionModel.findActiveUserForUpdate = async () => ({ id: 1, status: "active" });
+  submissionModel.findActiveUserForUpdate = async () => ({
+    id: 1,
+    status: "active",
+  });
   submissionModel.findCasesByUserIdForUpdate = async () => [
     { id: 25, user_id: 1, status: "pending", steps_completed: 6 },
   ];
@@ -245,19 +276,23 @@ test("submission.service: submitKycApplication transactionally submits when all 
   } finally {
     submissionModel.getConnection = originalGetConnection;
     submissionModel.findActiveUserForUpdate = originalFindActiveUserForUpdate;
-    submissionModel.findCasesByUserIdForUpdate = originalFindCasesByUserIdForUpdate;
+    submissionModel.findCasesByUserIdForUpdate =
+      originalFindCasesByUserIdForUpdate;
     submissionModel.findStepsByCaseId = originalFindStepsByCaseId;
     submissionModel.submitKycCase = originalSubmitKycCase;
     submissionModel.completeStep7 = originalCompleteStep7;
-    submissionModel.updateCompletedStepsCount = originalUpdateCompletedStepsCount;
+    submissionModel.updateCompletedStepsCount =
+      originalUpdateCompletedStepsCount;
     submissionModel.insertStatusHistory = originalInsertStatusHistory;
   }
 });
 
 test("submission.service: submitKycApplication is idempotent if already submitted", async () => {
   const originalGetConnection = submissionModel.getConnection;
-  const originalFindActiveUserForUpdate = submissionModel.findActiveUserForUpdate;
-  const originalFindCasesByUserIdForUpdate = submissionModel.findCasesByUserIdForUpdate;
+  const originalFindActiveUserForUpdate =
+    submissionModel.findActiveUserForUpdate;
+  const originalFindCasesByUserIdForUpdate =
+    submissionModel.findCasesByUserIdForUpdate;
 
   let committed = false;
 
@@ -271,7 +306,10 @@ test("submission.service: submitKycApplication is idempotent if already submitte
   };
 
   submissionModel.getConnection = async () => mockConnection;
-  submissionModel.findActiveUserForUpdate = async () => ({ id: 1, status: "active" });
+  submissionModel.findActiveUserForUpdate = async () => ({
+    id: 1,
+    status: "active",
+  });
   submissionModel.findCasesByUserIdForUpdate = async () => [
     {
       id: 25,
@@ -291,7 +329,7 @@ test("submission.service: submitKycApplication is idempotent if already submitte
   } finally {
     submissionModel.getConnection = originalGetConnection;
     submissionModel.findActiveUserForUpdate = originalFindActiveUserForUpdate;
-    submissionModel.findCasesByUserIdForUpdate = originalFindCasesByUserIdForUpdate;
+    submissionModel.findCasesByUserIdForUpdate =
+      originalFindCasesByUserIdForUpdate;
   }
 });
-

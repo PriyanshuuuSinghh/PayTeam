@@ -12,7 +12,11 @@ function normalizeFullName(value) {
 function compareFullNames(firstName, secondName) {
   const firstTokens = normalizeFullName(firstName);
   const secondTokens = normalizeFullName(secondName);
-  if (firstTokens.length === 0 || secondTokens.length === 0 || firstTokens.length !== secondTokens.length) {
+  if (
+    firstTokens.length === 0 ||
+    secondTokens.length === 0 ||
+    firstTokens.length !== secondTokens.length
+  ) {
     return false;
   }
   firstTokens.sort();

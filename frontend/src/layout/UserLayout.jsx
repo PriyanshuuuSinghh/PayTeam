@@ -1,10 +1,14 @@
-import { Outlet, useLocation } from "react-router-dom";
+import { useEffect, useRef } from "react";
+import { useOutlet, useLocation } from "react-router-dom";
 import GlassWorkspace from "./workspace/GlassWorkspace";
 import { useAuth } from "../myapp/auth/useAuth.js";
 import { getKycStatus } from "../myapp/kyc/kycApi.js";
-import { interpretKycStatus } from "../myapp/kyc/utils/kycFlow";
+import { approvedKycFromProfile, interpretKycStatus } from "../myapp/kyc/utils/kycFlow";
 import { isCustomerKycPath } from "../myapp/kyc/utils/kycAccess";
 import { useReadApi } from "../hooks/useReadApi.js";
+import { getSessionRevision, getSessionTag } from "../api/sessionState.js";
+import { getDashboardOverview } from "../myapp/dashboard/dashboardApi.js";
+import { isOverviewPage, mapDashboardOverview, shouldRefreshOverview } from "../myapp/dashboard/dashboardOverview.js";
 import "../components/workspace/customer-dashboard.css";
 
 async function loadKyc(signal, customerId) {
@@ -15,23 +19,79 @@ async function loadKyc(signal, customerId) {
 }
 
 export function UserLayout() {
-  const { user } = useAuth();
+  const { user, sessionTag, updateUser, verifySession } = useAuth();
   const { pathname } = useLocation();
-  // Read once on entry; recheck when navigating or explicitly refreshing.
-  const kycResult = useReadApi({
-    key: ["customer-kyc", user?.id, pathname],
-    enabled: Boolean(user?.id) && !isCustomerKycPath(pathname),
+  const approvedKyc = approvedKycFromProfile(user?.kyc);
+  const profileApproved = Boolean(approvedKyc);
+
+  // Only customers without confirmed approval need workspace status reads.
+  // The KYC wizard loads its own status; payment endpoints enforce eligibility.
+  const statusResult = useReadApi({
+    key: ["customer-kyc", sessionTag, user?.id, pathname],
+    enabled: Boolean(user?.id) && !profileApproved && !isCustomerKycPath(pathname),
     load: ({ signal }) => loadKyc(signal, user.id),
   });
-  // Preserve the last confirmed status during a refresh or transient error.
-  // This is navigation visibility only; payment and KYC guards are unchanged.
-  const customerKycApproved = kycResult.data
-    ? kycResult.data.view === "approved"
-    : ["approved", "completed", "verified"].includes(String(user?.kyc?.status || "").toLowerCase());
+
+  // If admin approval is discovered during review, reuse it on later pages.
+  useEffect(() => {
+    const state = statusResult.data;
+    if (profileApproved || statusResult.failed || state?.view !== "approved") return;
+    updateUser({
+      kyc: {
+        ...user?.kyc,
+        status: state.status,
+        completedSteps: state.completedSteps,
+        steps_completed: state.completedSteps.length,
+        currentStep: state.currentStep,
+      },
+    });
+  }, [profileApproved, statusResult.data, statusResult.failed, updateUser, user?.kyc]);
+
+  const kycResult = approvedKyc
+    ? { ...statusResult, data: approvedKyc, refresh: verifySession }
+    : statusResult;
+  const customerKycApproved = kycResult.data?.view === "approved";
+
+  // The workspace survives sidebar navigation. Leaving the three summary
+  // routes disables the reader and discards its data (including payment returns).
+  const overviewEnabled = Boolean(sessionTag) && sessionTag === getSessionTag() &&
+    customerKycApproved && !kycResult.failed && isOverviewPage(pathname);
+  const summary = useReadApi({
+    key: ["customer-overview", sessionTag, getSessionRevision()],
+    enabled: overviewEnabled,
+    load: async ({ signal }) => mapDashboardOverview(await getDashboardOverview(signal)),
+  });
+  const previousPath = useRef(pathname);
+  const { fetching, failed, updatedAt, refresh, replaceData } = summary;
+
+  useEffect(() => {
+    const from = previousPath.current;
+    previousPath.current = pathname;
+    if (overviewEnabled && shouldRefreshOverview(from, pathname, { fetching, failed, updatedAt })) {
+      // Do not display an old snapshot as fresh on entry to another page.
+      replaceData(undefined);
+      void refresh();
+    }
+  }, [pathname, overviewEnabled, fetching, failed, updatedAt, refresh, replaceData]);
+
+  useEffect(() => {
+    if (!overviewEnabled) return;
+    function revalidateSummary() {
+      // A transaction-history denial must not leave a cached balance visible.
+      replaceData(undefined);
+      void refresh();
+    }
+    window.addEventListener("payteam:customer-activity-denied", revalidateSummary);
+    return () => window.removeEventListener("payteam:customer-activity-denied", revalidateSummary);
+  }, [overviewEnabled, refresh, replaceData]);
+
+  // Resolve the matched route now. The exiting animation must retain its
+  // previous route element rather than render a live Outlet for the next URL.
+  const outlet = useOutlet({ ...kycResult, summary });
 
   return (
     <GlassWorkspace customerKycApproved={customerKycApproved}>
-      <Outlet context={kycResult} />
+      {outlet}
     </GlassWorkspace>
   );
 }

@@ -31,13 +31,24 @@ export async function getBusinessInsights(query) {
     ),
   ]);
 
-  const totalCases = cohort.reduce((total, row) => total + Number(row.case_count), 0);
-  const approvedCases = cohort.reduce((total, row) => total + Number(row.approved_count), 0);
+  const totalCases = cohort.reduce(
+    (total, row) => total + Number(row.case_count),
+    0,
+  );
+  const approvedCases = cohort.reduce(
+    (total, row) => total + Number(row.approved_count),
+    0,
+  );
   const steps = Object.entries(STEP_NAMES).map(([number, label]) => {
     const step = Number(number);
     const requiredMask = (1 << step) - 1;
-    const completed = cohort.reduce((count, row) =>
-      (Number(row.completed_mask) & requiredMask) === requiredMask ? count + Number(row.case_count) : count, 0);
+    const completed = cohort.reduce(
+      (count, row) =>
+        (Number(row.completed_mask) & requiredMask) === requiredMask
+          ? count + Number(row.case_count)
+          : count,
+      0,
+    );
     return { step, label, completed };
   });
 

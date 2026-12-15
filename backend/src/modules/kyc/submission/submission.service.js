@@ -50,12 +50,12 @@ export function buildSubmissionStatus(kycCase, steps) {
       .map((s) => Number(s.step_number)),
   );
 
-  const incompleteSteps = REQUIRED_STEPS
-    .filter((stepNum) => !completedStepNumbers.has(stepNum))
-    .map((stepNum) => ({
-      stepNumber: stepNum,
-      name: STEP_NAMES[stepNum] || `Step ${stepNum}`,
-    }));
+  const incompleteSteps = REQUIRED_STEPS.filter(
+    (stepNum) => !completedStepNumbers.has(stepNum),
+  ).map((stepNum) => ({
+    stepNumber: stepNum,
+    name: STEP_NAMES[stepNum] || `Step ${stepNum}`,
+  }));
 
   const isReadyForSubmission =
     incompleteSteps.length === 0 && kycCase.status === "pending";
@@ -98,7 +98,10 @@ async function submitKycApplication(userId, { notes } = {}) {
   try {
     await connection.beginTransaction();
 
-    const user = await submissionModel.findActiveUserForUpdate(connection, userId);
+    const user = await submissionModel.findActiveUserForUpdate(
+      connection,
+      userId,
+    );
     if (!user || user.status !== "active") {
       throw new ApiError(
         httpStatus.UNAUTHORIZED,
@@ -108,7 +111,10 @@ async function submitKycApplication(userId, { notes } = {}) {
       );
     }
 
-    const cases = await submissionModel.findCasesByUserIdForUpdate(connection, userId);
+    const cases = await submissionModel.findCasesByUserIdForUpdate(
+      connection,
+      userId,
+    );
     if (!cases || cases.length === 0) {
       throw new ApiError(
         httpStatus.NOT_FOUND,
@@ -140,7 +146,8 @@ async function submitKycApplication(userId, { notes } = {}) {
           ? new Date(kycCase.submitted_at).toISOString()
           : null,
         steps_completed: Number(kycCase.steps_completed || 7),
-        message: "KYC application has already been submitted and is under verification.",
+        message:
+          "KYC application has already been submitted and is under verification.",
       };
     }
 
@@ -163,7 +170,10 @@ async function submitKycApplication(userId, { notes } = {}) {
     }
 
     // Check all required steps 1 to 6
-    const steps = await submissionModel.findStepsByCaseId(connection, kycCase.id);
+    const steps = await submissionModel.findStepsByCaseId(
+      connection,
+      kycCase.id,
+    );
 
     const completedStepNumbers = new Set(
       steps
@@ -194,8 +204,21 @@ async function submitKycApplication(userId, { notes } = {}) {
     const liveConfig = getLiveKycConfig();
     if (liveConfig) {
       const approved = liveConfig.agreement;
-      if (!approved || !(await agreementModel.findAgreementAcceptance(connection, kycCase.id, approved.code, approved.version))) {
-        throw new ApiError(409, "Accept the current approved PayTeam agreement before submission", [], "AGREEMENT_VERSION_MISMATCH");
+      if (
+        !approved ||
+        !(await agreementModel.findAgreementAcceptance(
+          connection,
+          kycCase.id,
+          approved.code,
+          approved.version,
+        ))
+      ) {
+        throw new ApiError(
+          409,
+          "Accept the current approved PayTeam agreement before submission",
+          [],
+          "AGREEMENT_VERSION_MISMATCH",
+        );
       }
     }
 
@@ -230,7 +253,8 @@ async function submitKycApplication(userId, { notes } = {}) {
       status: "submitted",
       submittedAt: submittedAt.toISOString(),
       steps_completed: stepsCompleted,
-      message: "Your KYC application has been successfully submitted and is under verification.",
+      message:
+        "Your KYC application has been successfully submitted and is under verification.",
     };
   } catch (error) {
     rollback = true;
@@ -251,11 +275,6 @@ const submissionService = {
   submitKycApplication,
 };
 
-export {
-  REQUIRED_STEPS,
-  STEP_NAMES,
-  submitKycApplication,
-};
+export { REQUIRED_STEPS, STEP_NAMES, submitKycApplication };
 
 export default submissionService;
-

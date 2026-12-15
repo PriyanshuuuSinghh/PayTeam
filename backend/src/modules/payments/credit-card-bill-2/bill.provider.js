@@ -1,20 +1,31 @@
 import ApiError from "../../../utils/ApiError.js";
 import { notConfigured } from "../payment.errors.js";
 
-const BILL_PAYMENT_OUTCOMES = Object.freeze(["PENDING", "SUCCESS", "FAILED", "UNKNOWN"]);
+const BILL_PAYMENT_OUTCOMES = Object.freeze([
+  "PENDING",
+  "SUCCESS",
+  "FAILED",
+  "UNKNOWN",
+]);
 
 // No provider URL, HTTP method, credentials, or payload is selected here.
 // A future adapter supplies a client and explicit request/response mapper.
 function createCreditCardBillProvider({ client = null, mapper = null } = {}) {
   function assertConfigured(operation) {
-    const mappingNames = operation === "enquireBill"
-      ? ["enquiryRequest", "enquiryResponse"]
-      : operation === "initiateBillPayment"
-        ? ["paymentRequest", "paymentResponse"]
-        : operation === "getBillPaymentStatus"
-          ? ["paymentStatusRequest", "paymentStatusResponse"]
-          : ["callbackEvent"];
-    if (!client || typeof client[operation] !== "function" || !mapper || mappingNames.some((name) => typeof mapper[name] !== "function")) {
+    const mappingNames =
+      operation === "enquireBill"
+        ? ["enquiryRequest", "enquiryResponse"]
+        : operation === "initiateBillPayment"
+          ? ["paymentRequest", "paymentResponse"]
+          : operation === "getBillPaymentStatus"
+            ? ["paymentStatusRequest", "paymentStatusResponse"]
+            : ["callbackEvent"];
+    if (
+      !client ||
+      typeof client[operation] !== "function" ||
+      !mapper ||
+      mappingNames.some((name) => typeof mapper[name] !== "function")
+    ) {
       throw notConfigured("Credit card bill");
     }
   }
@@ -30,7 +41,8 @@ function createCreditCardBillProvider({ client = null, mapper = null } = {}) {
     const rawRequest = mapper[mappingNames[0]](command);
     const rawResponse = await client[operation](rawRequest);
     const normalized = mapper[mappingNames[1]](rawResponse);
-    return operation === "initiateBillPayment" || operation === "getBillPaymentStatus"
+    return operation === "initiateBillPayment" ||
+      operation === "getBillPaymentStatus"
       ? normalizeBillPaymentOutcome(normalized)
       : normalized;
   }
@@ -45,10 +57,30 @@ function createCreditCardBillProvider({ client = null, mapper = null } = {}) {
 }
 
 function normalizeBillPaymentOutcome(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value) || !BILL_PAYMENT_OUTCOMES.includes(value.status)) {
-    throw new ApiError(502, "Bill provider adapter returned an invalid normalized outcome", [], "PROVIDER_ADAPTER_INVALID");
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !BILL_PAYMENT_OUTCOMES.includes(value.status)
+  ) {
+    throw new ApiError(
+      502,
+      "Bill provider adapter returned an invalid normalized outcome",
+      [],
+      "PROVIDER_ADAPTER_INVALID",
+    );
   }
-  return { status: value.status, providerReference: typeof value.providerReference === "string" ? value.providerReference : null };
+  return {
+    status: value.status,
+    providerReference:
+      typeof value.providerReference === "string"
+        ? value.providerReference
+        : null,
+  };
 }
 
-export { BILL_PAYMENT_OUTCOMES, createCreditCardBillProvider, normalizeBillPaymentOutcome };
+export {
+  BILL_PAYMENT_OUTCOMES,
+  createCreditCardBillProvider,
+  normalizeBillPaymentOutcome,
+};

@@ -1,7 +1,13 @@
 import React, { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Link } from "react-router-dom";
-import { ArrowDownToLine, BarChart3, CalendarDays, RefreshCw, Users } from "lucide-react";
+import {
+  ArrowDownToLine,
+  BarChart3,
+  CalendarDays,
+  RefreshCw,
+  Users,
+} from "lucide-react";
 import { BusinessInsights } from "./BusinessInsights";
 import { MetricFreshness } from "./MetricFreshness";
 import { useAdminMetric } from "../hooks/useAdminMetric";
@@ -19,7 +25,9 @@ const percent = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 1,
   signDisplay: "exceptZero",
 });
-const todayInIndia = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" });
+const todayInIndia = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Kolkata",
+});
 const focus = "focus-visible:outline-2 focus-visible:outline-blue-600";
 
 function BusinessMetric({
@@ -35,7 +43,9 @@ function BusinessMetric({
   status = "Unavailable",
 }) {
   return (
-    <div className={`admin-glass-tile relative min-w-0 rounded-xl border p-2.5 ${appearance}`}>
+    <div
+      className={`admin-glass-tile relative min-w-0 rounded-xl border p-2.5 ${appearance}`}
+    >
       <span
         className={`admin-glass-icon mb-1.5 grid size-8 place-items-center rounded-[10px] ${accent}`}
       >
@@ -65,13 +75,16 @@ function BusinessMetric({
           {percent.format(change / 100)} vs. previous period
         </p>
       )}
-      {detail && <p className="mt-1 text-xs leading-5 text-slate-600">{detail}</p>}
+      {detail && (
+        <p className="mt-1 text-xs leading-5 text-slate-600">{detail}</p>
+      )}
       {freshness && <MetricFreshness {...freshness} />}
     </div>
   );
 }
 
-const loadPerformance = (signal, filter) => fetchBusinessPerformance(filter, signal);
+const loadPerformance = (signal, filter) =>
+  fetchBusinessPerformance(filter, signal);
 
 export function BusinessPerformance() {
   const [params, setParams] = useSearchParams();
@@ -86,7 +99,9 @@ export function BusinessPerformance() {
     ) {
       return { period, startDate: appliedStart, endDate: appliedEnd };
     }
-    return { period: periods.some((item) => item.value === period) ? period : "24h" };
+    return {
+      period: periods.some((item) => item.value === period) ? period : "24h",
+    };
   }, [period, appliedStart, appliedEnd]);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [customOpen, setCustomOpen] = useState(false);
@@ -133,7 +148,9 @@ export function BusinessPerformance() {
             >
               Business Performance
             </h2>
-            <p className="text-sm text-[#354875]">Customer growth and wallet activity</p>
+            <p className="text-sm text-[#354875]">
+              Customer growth and wallet activity
+            </p>
           </div>
         </div>
 
@@ -239,7 +256,9 @@ export function BusinessPerformance() {
       <div className="admin-glass-performance-content grid items-start gap-2.5">
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-base font-semibold text-slate-950">Key Business Metrics</h3>
+            <h3 className="text-base font-semibold text-slate-950">
+              Key Business Metrics
+            </h3>
             {filter.period === "custom" && (
               <p className="text-xs text-slate-600">
                 {filter.startDate} to {filter.endDate} · IST
@@ -247,9 +266,14 @@ export function BusinessPerformance() {
             )}
           </div>
           {currentResult?.failed && (
-            <p role="status" className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950">
+            <p
+              role="status"
+              className="mb-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-950"
+            >
               Could not refresh business metrics.
-              {currentResult.data ? " Showing the last successful values." : ""}{" "}
+              {currentResult.data
+                ? " Showing the last successful values."
+                : ""}{" "}
               <button
                 type="button"
                 className={`font-semibold underline ${focus}`}

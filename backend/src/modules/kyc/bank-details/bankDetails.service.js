@@ -1,8 +1,15 @@
 import bankDetailsModel from "./bankDetails.model.js";
-import { encryptAccountNumber, createBankPreviewToken, readBankPreviewToken } from "./bankAccountEncryption.js";
+import {
+  encryptAccountNumber,
+  createBankPreviewToken,
+  readBankPreviewToken,
+} from "./bankAccountEncryption.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
-import { hasIdtoBankSuccessEnvelope, requestIdtoBankVerification } from "./idtoBankClient.js";
+import {
+  hasIdtoBankSuccessEnvelope,
+  requestIdtoBankVerification,
+} from "./idtoBankClient.js";
 
 const BANK_DETAILS_STEP = 4;
 
@@ -10,8 +17,7 @@ async function getBankNameByIfsc(ifscCode) {
   let response;
 
   try {
-    const endpoint =
-      `https://codein.co.in/api/v1/ifsc/${encodeURIComponent(ifscCode)}`;
+    const endpoint = `https://codein.co.in/api/v1/ifsc/${encodeURIComponent(ifscCode)}`;
 
     response = await fetch(endpoint, {
       method: "GET",
@@ -43,11 +49,7 @@ async function getBankNameByIfsc(ifscCode) {
     );
   }
 
-  if (
-    !response.ok ||
-    typeof result?.bank !== "string" ||
-    !result.bank.trim()
-  ) {
+  if (!response.ok || typeof result?.bank !== "string" || !result.bank.trim()) {
     logKycFailure(
       "IFSC bank-name lookup response",
       new Error("Bank name missing or lookup unsuccessful"),
@@ -103,7 +105,11 @@ async function verifyBankAccountWithIdto(bankDetails) {
 
   console.info("[PayTeam KYC] Bank verification completed");
 
-  return { accountHolderName: result.data.account_holder_name, bankName, providerReference: result.tranx_id };
+  return {
+    accountHolderName: result.data.account_holder_name,
+    bankName,
+    providerReference: result.tranx_id,
+  };
 }
 
 function serviceUnavailable() {
@@ -215,17 +221,33 @@ async function findEligibleBankCase(userId) {
     await connection.commit();
     return kycCase.id;
   } catch (error) {
-    await releaseConnection(connection, true); connection = null;
+    await releaseConnection(connection, true);
+    connection = null;
     if (error instanceof ApiError) throw error;
     throw serviceUnavailable();
-  } finally { if (connection) await releaseConnection(connection); }
+  } finally {
+    if (connection) await releaseConnection(connection);
+  }
 }
 
 async function assertBankStepAvailable(connection, caseId) {
-  const pan = await bankDetailsModel.findKycStepForUpdate(connection, caseId, 3);
-  const bank = await bankDetailsModel.findKycStepForUpdate(connection, caseId, 4);
+  const pan = await bankDetailsModel.findKycStepForUpdate(
+    connection,
+    caseId,
+    3,
+  );
+  const bank = await bankDetailsModel.findKycStepForUpdate(
+    connection,
+    caseId,
+    4,
+  );
   if (pan?.status !== "completed" || !bank || bank.status === "completed") {
-    throw new ApiError(409, "Bank verification is not available for this step", [], "KYC_PREREQUISITE_NOT_COMPLETED");
+    throw new ApiError(
+      409,
+      "Bank verification is not available for this step",
+      [],
+      "KYC_PREREQUISITE_NOT_COMPLETED",
+    );
   }
 }
 
@@ -233,28 +255,59 @@ async function previewBankDetails(userId, bankDetails) {
   const caseId = await findEligibleBankCase(userId);
   const verification = await verifyBankAccountWithIdto(bankDetails);
   // Never show a successful preview if required provider display data is missing.
-  if (typeof verification.accountHolderName !== "string" || !verification.accountHolderName.trim() ||
-      verification.accountHolderName.trim().length > 150 || verification.bankName.length > 150) throw serviceUnavailable();
+  if (
+    typeof verification.accountHolderName !== "string" ||
+    !verification.accountHolderName.trim() ||
+    verification.accountHolderName.trim().length > 150 ||
+    verification.bankName.length > 150
+  )
+    throw serviceUnavailable();
   verification.accountHolderName = verification.accountHolderName.trim();
-  const previewToken = createBankPreviewToken(userId, caseId, bankDetails, verification);
+  const previewToken = createBankPreviewToken(
+    userId,
+    caseId,
+    bankDetails,
+    verification,
+  );
   return {
-    verificationStatus: "verified", previewToken, expiresIn: 300,
+    verificationStatus: "verified",
+    previewToken,
+    expiresIn: 300,
     accountHolderName: verification.accountHolderName,
-    bankName: verification.bankName, ifscCode: bankDetails.ifscCode,
+    bankName: verification.bankName,
+    ifscCode: bankDetails.ifscCode,
     accountNumberLast4: bankDetails.accountNumber.slice(-4),
   };
 }
 
 async function confirmBankDetails(userId, previewToken) {
   let preview;
-  try { preview = readBankPreviewToken(userId, previewToken); }
-  catch { throw new ApiError(400, "Verification expired or invalid. Verify your bank account again.", [], "BANK_PREVIEW_INVALID"); }
+  try {
+    preview = readBankPreviewToken(userId, previewToken);
+  } catch {
+    throw new ApiError(
+      400,
+      "Verification expired or invalid. Verify your bank account again.",
+      [],
+      "BANK_PREVIEW_INVALID",
+    );
+  }
   // No repeat provider charge. The authenticated receipt contains exactly the
   // bank details verified by the provider and the original KYC case ID.
-  return persistVerifiedBankDetails(userId, preview.bankDetails, preview.verification, preview.caseId);
+  return persistVerifiedBankDetails(
+    userId,
+    preview.bankDetails,
+    preview.verification,
+    preview.caseId,
+  );
 }
 
-async function persistVerifiedBankDetails(userId, bankDetails, verification, expectedCaseId) {
+async function persistVerifiedBankDetails(
+  userId,
+  bankDetails,
+  verification,
+  expectedCaseId,
+) {
   let connection;
 
   try {
@@ -271,7 +324,12 @@ async function persistVerifiedBankDetails(userId, bankDetails, verification, exp
     const { kycCase } = await findBankDetailsContext(connection, userId);
 
     if (String(kycCase.id) !== String(expectedCaseId)) {
-      throw new ApiError(409, "KYC case changed. Verify your bank account again.", [], "BANK_PREVIEW_INVALID");
+      throw new ApiError(
+        409,
+        "KYC case changed. Verify your bank account again.",
+        [],
+        "BANK_PREVIEW_INVALID",
+      );
     }
     // Recheck both steps under lock; a concurrent confirm or replay cannot
     // overwrite a previously completed Step 4.
@@ -327,11 +385,10 @@ async function persistVerifiedBankDetails(userId, bankDetails, verification, exp
       throw new Error("KYC Step 4 completion update failed");
     }
 
-    const stepsCompleted =
-      await bankDetailsModel.updateCompletedStepsCount(
-        connection,
-        kycCase.id,
-      );
+    const stepsCompleted = await bankDetailsModel.updateCompletedStepsCount(
+      connection,
+      kycCase.id,
+    );
 
     // Commit only after saving the account and completing Step 4.
     await connection.commit();

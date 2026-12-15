@@ -13,11 +13,26 @@ import { buildAnalyticsSample } from "./analyticsSample.js";
 test("the date control validates inclusive IST calendar dates", () => {
   const today = analyticsToday(new Date("2026-11-26T18:30:00Z"));
   assert.equal(today, "2026-11-27");
-  assert.equal(analyticsRangeError({ startDate: today, endDate: today }, today), "");
-  assert.equal(analyticsRangeError({ startDate: "2026-10-28", endDate: today }, today), "");
-  assert.match(analyticsRangeError({ startDate: "2026-10-27", endDate: today }, today), /31 days/);
-  assert.match(analyticsRangeError({ startDate: today, endDate: "" }, today), /both/);
-  assert.match(analyticsRangeError({ startDate: "2026-02-30", endDate: today }, today), /valid/);
+  assert.equal(
+    analyticsRangeError({ startDate: today, endDate: today }, today),
+    "",
+  );
+  assert.equal(
+    analyticsRangeError({ startDate: "2026-10-28", endDate: today }, today),
+    "",
+  );
+  assert.match(
+    analyticsRangeError({ startDate: "2026-10-27", endDate: today }, today),
+    /31 days/,
+  );
+  assert.match(
+    analyticsRangeError({ startDate: today, endDate: "" }, today),
+    /both/,
+  );
+  assert.match(
+    analyticsRangeError({ startDate: "2026-02-30", endDate: today }, today),
+    /valid/,
+  );
   assert.match(
     analyticsRangeError({ startDate: today, endDate: "2026-11-26" }, today),
     /on or before/,
@@ -75,7 +90,10 @@ test("Today sample reconciles its IST chart, outcome totals, unresolved list, an
     totals.topUpRequests,
   );
   assert.equal(
-    sample.hourly.reduce((sum, bucket) => sum + BigInt(bucket.successfulVolumePaise), 0n),
+    sample.hourly.reduce(
+      (sum, bucket) => sum + BigInt(bucket.successfulVolumePaise),
+      0n,
+    ),
     8425000n,
   );
   assert.equal(
@@ -83,8 +101,13 @@ test("Today sample reconciles its IST chart, outcome totals, unresolved list, an
     totals.reversedRequests,
   );
   assert.equal(sample.sampleRequests.length, totals.unresolvedRequests);
-  assert.ok(sample.sampleRequests.every((item) => item.initiatedAt < sample.asOf));
-  assert.equal(Date.parse(sample.asOf) - Date.parse(sample.oldestUnresolvedAt), 47 * 60_000);
+  assert.ok(
+    sample.sampleRequests.every((item) => item.initiatedAt < sample.asOf),
+  );
+  assert.equal(
+    Date.parse(sample.asOf) - Date.parse(sample.oldestUnresolvedAt),
+    47 * 60_000,
+  );
   assert.deepEqual(sample.gatewayPerformance[0].totals, totals);
 });
 
@@ -106,10 +129,16 @@ test("custom sample dates drive each section and carry through to unresolved pag
       totals.unresolvedRequests,
   );
   assert.equal(
-    sample.daily.reduce((sum, bucket) => sum + BigInt(bucket.successfulVolumePaise), 0n).toString(),
+    sample.daily
+      .reduce((sum, bucket) => sum + BigInt(bucket.successfulVolumePaise), 0n)
+      .toString(),
     totals.successfulVolumePaise,
   );
   assert.equal(sample.sampleRequests.length, totals.unresolvedRequests);
   assert.deepEqual(sample.gatewayPerformance[0].totals, totals);
-  assert.deepEqual(unresolvedFilters(sample, 2), { ...range, asOf: sample.asOf, page: 2 });
+  assert.deepEqual(unresolvedFilters(sample, 2), {
+    ...range,
+    asOf: sample.asOf,
+    page: 2,
+  });
 });

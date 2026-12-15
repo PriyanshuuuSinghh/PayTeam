@@ -2,7 +2,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { searchBanks } from "./dmtApi";
 import { dmtError } from "./dmtJourney";
 
-export default function DmtBankSelector({ selected, onSelect, field, disabled, inputRef }) {
+export default function DmtBankSelector({
+  selected,
+  onSelect,
+  field,
+  disabled,
+  inputRef,
+}) {
   const id = useId();
   const input = useRef(null);
   const [query, setQuery] = useState("");
@@ -34,7 +40,10 @@ export default function DmtBankSelector({ selected, onSelect, field, disabled, i
     };
   }, [search, term, revision]);
 
-  const current = search && result?.term === term && result?.revision === revision ? result : null;
+  const current =
+    search && result?.term === term && result?.revision === revision
+      ? result
+      : null;
   const options = current?.page?.items ?? [];
   const expanded = options.length > 0;
   const index = options.findIndex((bank) => bank.id === active);
@@ -104,7 +113,9 @@ export default function DmtBankSelector({ selected, onSelect, field, disabled, i
         aria-autocomplete="list"
         aria-expanded={expanded}
         aria-controls={expanded ? `${id}-options` : undefined}
-        aria-activedescendant={index >= 0 ? optionId(options[index]) : undefined}
+        aria-activedescendant={
+          index >= 0 ? optionId(options[index]) : undefined
+        }
         aria-describedby={`${id}-help`}
         type="search"
         autoComplete="off"
@@ -145,9 +156,14 @@ export default function DmtBankSelector({ selected, onSelect, field, disabled, i
                 ? event.key === "ArrowDown"
                   ? 0
                   : options.length - 1
-                : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+                : (index +
+                    (event.key === "ArrowDown" ? 1 : -1) +
+                    options.length) %
+                  options.length;
             setActive(options[next].id);
-            document.getElementById(optionId(options[next]))?.scrollIntoView({ block: "nearest" });
+            document
+              .getElementById(optionId(options[next]))
+              ?.scrollIntoView({ block: "nearest" });
           }
         }}
       />
@@ -207,7 +223,9 @@ export default function DmtBankSelector({ selected, onSelect, field, disabled, i
             ))}
           </ul>
           {current.page.total > options.length && (
-            <p className="text-sm">Type a more specific name or IFSC to narrow the matches.</p>
+            <p className="text-sm">
+              Type a more specific name or IFSC to narrow the matches.
+            </p>
           )}
           {current.page.total > options.length && (
             <div className="flex items-center gap-3 p-2">

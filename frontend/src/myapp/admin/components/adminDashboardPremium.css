@@ -14,7 +14,8 @@
     radial-gradient(ellipse at 0% -32%, #7beeff, transparent 54%),
     radial-gradient(ellipse at 97% 1%, #269aff80, transparent 42%),
     linear-gradient(119deg, #009efc, #0754e2 30%, #0038b4 62%, #05349f);
-  --ad-primary-depth: inset 0 1px 2px #f1fbfff2, inset 0 -2px 8px #72e9ff8c, 0 5px 13px #1649b155;
+  --ad-primary-depth:
+    inset 0 1px 2px #f1fbfff2, inset 0 -2px 8px #72e9ff8c, 0 5px 13px #1649b155;
   font-variant-numeric: tabular-nums;
   color: var(--ad-ink);
 }
@@ -100,7 +101,11 @@
 }
 .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)
   .payteam-admin-glass
-  :is(.admin-glass-card, .admin-glass-tile:not(.admin-glass-wallet), .admin-glass-inset) {
+  :is(
+    .admin-glass-card,
+    .admin-glass-tile:not(.admin-glass-wallet),
+    .admin-glass-inset
+  ) {
   min-width: 0;
   background: var(--ad-raised);
   border-color: var(--ad-rim);
@@ -301,7 +306,9 @@
   }
   .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)
     .payteam-admin-glass
-    :is(.gw-chip, .admin-glass-control, .admin-glass-selected):not(:disabled):hover {
+    :is(.gw-chip, .admin-glass-control, .admin-glass-selected):not(
+      :disabled
+    ):hover {
     transform: translateY(-1px);
   }
 }
@@ -318,7 +325,9 @@
     border-radius: 16px;
   }
 }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+@media (prefers-reduced-transparency: reduce),
+  (prefers-contrast: more),
+  (forced-colors: active) {
   .gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)
     .payteam-admin-glass
     :is(
@@ -415,16 +424,27 @@
 }
 
 /* Dashboard rail: use the same glass surface treatment as the Analytics workspace. */
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass) > .gw-sidebar {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(220, 233, 253, 0.68));
+.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)
+  > .gw-sidebar {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.82),
+    rgba(220, 233, 253, 0.68)
+  );
   border-inline-end: 1px solid rgba(255, 255, 255, 0.9);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.92),
     0 3px 12px rgba(41, 75, 127, 0.08);
 }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass)[data-theme="dark"]
+.gw.gw-admin-shell:has(
+    > .gw-main > .gw-overview > .payteam-admin-glass
+  )[data-theme="dark"]
   > .gw-sidebar {
-  background: linear-gradient(145deg, rgba(74, 80, 90, 0.79), rgba(49, 53, 62, 0.8));
+  background: linear-gradient(
+    145deg,
+    rgba(74, 80, 90, 0.79),
+    rgba(49, 53, 62, 0.8)
+  );
   border-inline-end-color: rgba(231, 237, 248, 0.23);
   box-shadow:
     inset 0 1px 0 rgba(231, 237, 248, 0.12),
@@ -432,13 +452,17 @@
 }
 
 /* Center the collapse/expand control on the true center of the compact rail. */
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass).gw-compact
+.gw.gw-admin-shell:has(
+    > .gw-main > .gw-overview > .payteam-admin-glass
+  ).gw-compact
   > .gw-sidebar
   > .gw-admin-sidebar-top {
   position: relative;
   justify-content: center;
 }
-.gw.gw-admin-shell:has(> .gw-main > .gw-overview > .payteam-admin-glass).gw-compact
+.gw.gw-admin-shell:has(
+    > .gw-main > .gw-overview > .payteam-admin-glass
+  ).gw-compact
   > .gw-sidebar
   > .gw-admin-sidebar-top
   > .gw-admin-collapse {

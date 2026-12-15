@@ -6,50 +6,50 @@ Successful responses use `{ "statusCode": number, "data": ..., "message": string
 
 ## Scheme Manager
 
-| Method and path | Access | Request | Availability |
-|---|---|---|---|
-| `GET /api/schemes` | Authenticated | None | Returns only the account's assigned scheme, or the default scheme when unassigned. |
-| `GET /api/schemes/services` | Authenticated | None | Returns the static catalogue below; provider mapping is null where unknown. |
-| `POST /api/schemes` | Admin | `{ "name": "...", "isDefault": false }` | Durable; default changes serialize through `scheme_control`. |
-| `PATCH /api/schemes/:schemeId` | Admin | `{ "name": "..." }` | Durable. |
-| `PUT /api/schemes/:schemeId/default` | Admin | None | Durable atomic single-default update. |
-| `PUT /api/schemes/:schemeId/users/:userId` | Admin | None | Durable; verifies active AD identity, target and scheme and records assignment history. |
-| `PUT /api/schemes/:schemeId/services/:serviceCode/operators/:operator/configuration` | Admin | `{ "serviceCharge": {"type":"percentage|flat","value":"..."}, "instantCharge": null, "commissions": [{"hierarchyLevel":1,"type":"percentage|flat","value":"..."}] }` | Durable versioned configuration; `createdBy` comes from JWT. |
-| `GET /api/schemes/me` | Authenticated | None | Returns the assigned scheme or the active default scheme when unassigned. |
-| `GET /api/schemes/me/services/:serviceCode/operators/:operator` | Authenticated | None | Scheme-scoped safe projection omits commission rates. Diamond 4 operator IDs are `MASTERCARD`, `RUPAY`, `VISA`, `UPI`. They are AquaPay identifiers; provider operator values are not supplied. |
+| Method and path                                                                      | Access        | Request                                 | Availability                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------ | ------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/schemes`                                                                   | Authenticated | None                                    | Returns only the account's assigned scheme, or the default scheme when unassigned.                                                                                                              |
+| `GET /api/schemes/services`                                                          | Authenticated | None                                    | Returns the static catalogue below; provider mapping is null where unknown.                                                                                                                     |
+| `POST /api/schemes`                                                                  | Admin         | `{ "name": "...", "isDefault": false }` | Durable; default changes serialize through `scheme_control`.                                                                                                                                    |
+| `PATCH /api/schemes/:schemeId`                                                       | Admin         | `{ "name": "..." }`                     | Durable.                                                                                                                                                                                        |
+| `PUT /api/schemes/:schemeId/default`                                                 | Admin         | None                                    | Durable atomic single-default update.                                                                                                                                                           |
+| `PUT /api/schemes/:schemeId/users/:userId`                                           | Admin         | None                                    | Durable; verifies active AD identity, target and scheme and records assignment history.                                                                                                         |
+| `PUT /api/schemes/:schemeId/services/:serviceCode/operators/:operator/configuration` | Admin         | `{ "serviceCharge": {"type":"percentage | flat","value":"..."}, "instantCharge": null, "commissions": [{"hierarchyLevel":1,"type":"percentage                                                                                             | flat","value":"..."}] }` | Durable versioned configuration; `createdBy` comes from JWT. |
+| `GET /api/schemes/me`                                                                | Authenticated | None                                    | Returns the assigned scheme or the active default scheme when unassigned.                                                                                                                       |
+| `GET /api/schemes/me/services/:serviceCode/operators/:operator`                      | Authenticated | None                                    | Scheme-scoped safe projection omits commission rates. Diamond 4 operator IDs are `MASTERCARD`, `RUPAY`, `VISA`, `UPI`. They are AquaPay identifiers; provider operator values are not supplied. |
 
 Catalogue names and supplied mappings:
 
-| AquaPay service | Supplied provider mapping |
-|---|---|
-| Silver 1 | Nixa Silver 1 |
-| DYNAMICQR | Unspecified |
-| QRMTB | Unspecified |
-| PREPAID | Unspecified |
-| POSFUNDREQUEST | Unspecified |
-| Premium 2 | Unspecified |
-| Premium 4 | Unspecified |
-| Diamond 3 | Nixa Silver 2 |
-| RUPAYUPI | Unspecified |
-| UPIPAYOUT | Unspecified |
-| POSTPAID | Unspecified |
-| NIXAPOS | Unspecified |
-| Diamond 4 | Nixa Premium 3 / NixaSoft Premium PG 3 (`PREMIUM_PG_3`) |
-| Silver 2 | Unspecified |
-| Silver 3 | Nixa Silver 3 |
-| Payout | Unspecified |
-| CREDITCARD | Unspecified |
-| DTH | Unspecified |
-| NIXACFPG5 | Unspecified |
-| Premium 5 | Nixa Premium 4 |
-| Diamond 2 | Unspecified |
-| Silver 4 | Nixa Silver 4 |
-| MTB | Unspecified |
-| BBPS | Unspecified |
-| BBPSI | Unspecified |
-| NIXAPREMlUM2 | Unspecified |
-| Silver 5 | Nixa Silver 5 |
-| Platinum 2 | Pinlab Yana Grocery |
+| AquaPay service | Supplied provider mapping                               |
+| --------------- | ------------------------------------------------------- |
+| Silver 1        | Nixa Silver 1                                           |
+| DYNAMICQR       | Unspecified                                             |
+| QRMTB           | Unspecified                                             |
+| PREPAID         | Unspecified                                             |
+| POSFUNDREQUEST  | Unspecified                                             |
+| Premium 2       | Unspecified                                             |
+| Premium 4       | Unspecified                                             |
+| Diamond 3       | Nixa Silver 2                                           |
+| RUPAYUPI        | Unspecified                                             |
+| UPIPAYOUT       | Unspecified                                             |
+| POSTPAID        | Unspecified                                             |
+| NIXAPOS         | Unspecified                                             |
+| Diamond 4       | Nixa Premium 3 / NixaSoft Premium PG 3 (`PREMIUM_PG_3`) |
+| Silver 2        | Unspecified                                             |
+| Silver 3        | Nixa Silver 3                                           |
+| Payout          | Unspecified                                             |
+| CREDITCARD      | Unspecified                                             |
+| DTH             | Unspecified                                             |
+| NIXACFPG5       | Unspecified                                             |
+| Premium 5       | Nixa Premium 4                                          |
+| Diamond 2       | Unspecified                                             |
+| Silver 4        | Nixa Silver 4                                           |
+| MTB             | Unspecified                                             |
+| BBPS            | Unspecified                                             |
+| BBPSI           | Unspecified                                             |
+| NIXAPREMlUM2    | Unspecified                                             |
+| Silver 5        | Nixa Silver 5                                           |
+| Platinum 2      | Pinlab Yana Grocery                                     |
 
 ## Persistence boundary contracts
 
@@ -71,10 +71,10 @@ Only Diamond 4 has an operator list. Other service/operator applicability must c
 
 ## Add Money / Diamond 4
 
-| Method and path | Access | Request | Success data | Availability |
-|---|---|---|---|---|
-| `POST /api/payments/add-money` | Authenticated | `{ "customer": { "name": "...", "phone": "...", "email": "..." }, "amount": "10.00", "operator": "UPI" }`; `Idempotency-Key` header (8-128 safe characters). Return URL comes from backend `NIXASOFT_PREMIUM_PG3_REDIRECT_URL`. Initiator/user ID is always from JWT. | `{ transactionId, request_id, gateway: "PREMIUM_PG_3", order_id, initiation_status_code: "TXN", payment_url, amount, charges, status: "PENDING", settlement_status: "UNCONFIRMED", intended_settlement_mode }` | Durable repository/provider adapter implemented; operational after SQL application, rates, configured token, and payer/charge policy confirmation. |
-| `GET /api/payments/:requestId` | Authenticated owner/initiator scope | Merchant request ID path parameter | AquaPay status projection only | Durable owner-scoped lookup. |
+| Method and path                | Access                              | Request                                                                                                                                                                                                                                                               | Success data                                                                                                                                                                                                   | Availability                                                                                                                                       |
+| ------------------------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/payments/add-money` | Authenticated                       | `{ "customer": { "name": "...", "phone": "...", "email": "..." }, "amount": "10.00", "operator": "UPI" }`; `Idempotency-Key` header (8-128 safe characters). Return URL comes from backend `NIXASOFT_PREMIUM_PG3_REDIRECT_URL`. Initiator/user ID is always from JWT. | `{ transactionId, request_id, gateway: "PREMIUM_PG_3", order_id, initiation_status_code: "TXN", payment_url, amount, charges, status: "PENDING", settlement_status: "UNCONFIRMED", intended_settlement_mode }` | Durable repository/provider adapter implemented; operational after SQL application, rates, configured token, and payer/charge policy confirmation. |
+| `GET /api/payments/:requestId` | Authenticated owner/initiator scope | Merchant request ID path parameter                                                                                                                                                                                                                                    | AquaPay status projection only                                                                                                                                                                                 | Durable owner-scoped lookup.                                                                                                                       |
 
 NixaSoft request: `POST https://api.nixasoft.in/api/service/payin/premium-pg-3`, `apiToken` and JSON headers; body fields `customer_name`, `customer_phone`, `customer_email`, `amount` string, `redirect_url`, `requestId`. `NIXASOFT_PREMIUM_PG3_API_TOKEN` stays backend-only. Timeout is configurable with `NIXASOFT_PREMIUM_PG3_TIMEOUT_MS` (1,000-60,000 ms).
 
@@ -86,21 +86,21 @@ The callback service is an internal processing boundary only. A webhook route is
 
 ## Payout
 
-| Method and path | Access | Request | Availability |
-|---|---|---|---|
-| `GET /api/payments/payouts/beneficiaries` | Authenticated owner scope | None | Repository/provider rules required. |
-| `POST /api/payments/payouts/beneficiaries` | Authenticated | Opaque provider-specific object | Unavailable until provider rules define fields. |
-| `POST /api/payments/payouts/beneficiaries/:beneficiaryId/verify` | Authenticated owner scope | None | Verification semantics/provider required. |
-| `POST /api/payments/payouts` | Authenticated | `{ "beneficiaryId": "...", "amount": "decimal string" }` and `Idempotency-Key` | Provider-independent contract only; first create is HTTP 201, replay HTTP 200. |
-| `GET /api/payments/payouts/:payoutId` | Authenticated owner scope | None | Requires repository/provider. |
+| Method and path                                                  | Access                    | Request                                                                        | Availability                                                                   |
+| ---------------------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `GET /api/payments/payouts/beneficiaries`                        | Authenticated owner scope | None                                                                           | Repository/provider rules required.                                            |
+| `POST /api/payments/payouts/beneficiaries`                       | Authenticated             | Opaque provider-specific object                                                | Unavailable until provider rules define fields.                                |
+| `POST /api/payments/payouts/beneficiaries/:beneficiaryId/verify` | Authenticated owner scope | None                                                                           | Verification semantics/provider required.                                      |
+| `POST /api/payments/payouts`                                     | Authenticated             | `{ "beneficiaryId": "...", "amount": "decimal string" }` and `Idempotency-Key` | Provider-independent contract only; first create is HTTP 201, replay HTTP 200. |
+| `GET /api/payments/payouts/:payoutId`                            | Authenticated owner scope | None                                                                           | Requires repository/provider.                                                  |
 
 ## Credit Card Bill 2
 
-| Method and path | Access | Request | Availability |
-|---|---|---|---|
-| `POST /api/payments/credit-card-bill-2/enquiries` | Authenticated | `{ "customerReference": "..." }` and `Idempotency-Key` | Provider-independent boundary only; first create is HTTP 201, replay HTTP 200. |
-| `GET /api/payments/credit-card-bill-2/enquiries/:enquiryId` | Authenticated owner scope | None | Requires enquiry snapshot repository/provider. |
-| `POST /api/payments/credit-card-bill-2/payments` | Authenticated | `{ "enquiryId": "..." }` and `Idempotency-Key` | Provider-independent boundary only; first create is HTTP 201, replay HTTP 200. |
+| Method and path                                             | Access                    | Request                                                | Availability                                                                   |
+| ----------------------------------------------------------- | ------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `POST /api/payments/credit-card-bill-2/enquiries`           | Authenticated             | `{ "customerReference": "..." }` and `Idempotency-Key` | Provider-independent boundary only; first create is HTTP 201, replay HTTP 200. |
+| `GET /api/payments/credit-card-bill-2/enquiries/:enquiryId` | Authenticated owner scope | None                                                   | Requires enquiry snapshot repository/provider.                                 |
+| `POST /api/payments/credit-card-bill-2/payments`            | Authenticated             | `{ "enquiryId": "..." }` and `Idempotency-Key`         | Provider-independent boundary only; first create is HTTP 201, replay HTTP 200. |
 
 No payout or bill provider details are assumed. Durable records and repository boundaries exist, but the default providers fail with HTTP 503 `NOT_CONFIGURED`; no provider operation returns mock success. Bill enquiry references are stored only as hashes. Payout beneficiary rows accept provider references and masked display values, not raw bank details.
 

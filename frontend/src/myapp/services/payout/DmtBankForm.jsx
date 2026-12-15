@@ -30,7 +30,8 @@ export default function DmtBankForm({
   const [blockedField, blocker] = Object.entries(errors)[0] ?? [];
   const showError = (name) =>
     Boolean(
-      errors[name] && (touched[name] || (name === "accountNumberConfirmation" && confirmation)),
+      errors[name] &&
+      (touched[name] || (name === "accountNumberConfirmation" && confirmation)),
     );
   const inlineBlocker = blockedField && showError(blockedField);
   const inputs = [
@@ -58,7 +59,10 @@ export default function DmtBankForm({
   ];
 
   return (
-    <section className="ptg-dialog-inner space-y-4" aria-labelledby={`${id}-title`}>
+    <section
+      className="ptg-dialog-inner space-y-4"
+      aria-labelledby={`${id}-title`}
+    >
       <h2 id={`${id}-title`} className="text-xl font-semibold">
         Add bank
       </h2>
@@ -68,9 +72,13 @@ export default function DmtBankForm({
             Adding a bank to
           </p>
           {recipientDetails && (
-            <p className="break-words font-semibold">{recipientDetails.fullName}</p>
+            <p className="break-words font-semibold">
+              {recipientDetails.fullName}
+            </p>
           )}
-          <p className="break-words text-sm">{recipientNumber || "Mobile unavailable"}</p>
+          <p className="break-words text-sm">
+            {recipientNumber || "Mobile unavailable"}
+          </p>
         </div>
         <button
           className="ptg-pill shrink-0"
@@ -102,7 +110,10 @@ export default function DmtBankForm({
             const help = index === 0 ? `${id}-holder-help` : undefined;
             return (
               <div key={name}>
-                <label className="block text-sm font-semibold" htmlFor={`${id}-${name}`}>
+                <label
+                  className="block text-sm font-semibold"
+                  htmlFor={`${id}-${name}`}
+                >
                   {label}
                 </label>
                 <input
@@ -118,16 +129,19 @@ export default function DmtBankForm({
                   required
                   aria-invalid={invalid || undefined}
                   aria-describedby={
-                    [help, invalid ? `${id}-${name}-error` : undefined].filter(Boolean).join(" ") ||
-                    undefined
+                    [help, invalid ? `${id}-${name}-error` : undefined]
+                      .filter(Boolean)
+                      .join(" ") || undefined
                   }
                   onChange={(event) => change(event.target.value)}
-                  onBlur={() => setTouched((previous) => ({ ...previous, [name]: true }))}
+                  onBlur={() =>
+                    setTouched((previous) => ({ ...previous, [name]: true }))
+                  }
                 />
                 {index === 0 && (
                   <p id={help} className="text-sm text-[var(--payteam-muted)]">
-                    The entered name is provisional. Accepting the provider’s verified name replaces
-                    it.
+                    The entered name is provisional. Accepting the provider’s
+                    verified name replaces it.
                   </p>
                 )}
                 {invalid && (
@@ -144,7 +158,10 @@ export default function DmtBankForm({
           })}
         </div>
         {error && (
-          <p role="alert" className="text-sm font-medium text-[var(--payteam-error)]">
+          <p
+            role="alert"
+            className="text-sm font-medium text-[var(--payteam-error)]"
+          >
             {error}
           </p>
         )}
@@ -163,11 +180,19 @@ export default function DmtBankForm({
           >
             {busy ? "Saving bank…" : "Save bank"}
           </button>
-          <button type="button" className="ptg-pill" disabled={busy} onClick={onBack}>
+          <button
+            type="button"
+            className="ptg-pill"
+            disabled={busy}
+            onClick={onBack}
+          >
             Cancel
           </button>
           {blocker && !inlineBlocker && (
-            <p id={`${id}-blocker`} className="text-sm text-[var(--payteam-muted)]">
+            <p
+              id={`${id}-blocker`}
+              className="text-sm text-[var(--payteam-muted)]"
+            >
               {blocker}
             </p>
           )}

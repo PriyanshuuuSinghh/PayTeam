@@ -132,7 +132,12 @@ async function getAgreementDetails(userId) {
 
   const kycCase = cases[0];
 
-  const existingAcceptance = await agreementModel.findAgreementAcceptance(null, kycCase.id, approved.code, approved.version);
+  const existingAcceptance = await agreementModel.findAgreementAcceptance(
+    null,
+    kycCase.id,
+    approved.code,
+    approved.version,
+  );
   return {
     agreementCode: approved.code,
     agreementVersion: approved.version,
@@ -142,7 +147,6 @@ async function getAgreementDetails(userId) {
     acceptedAt: existingAcceptance?.accepted_at || null,
   };
 }
-
 
 async function acceptAgreement(
   userId,
@@ -171,7 +175,12 @@ async function acceptAgreement(
   const code = approved.code;
   const version = approved.version;
   if (agreementCode !== code || agreementVersion !== version) {
-    throw new ApiError(409, "Review the current approved customer agreement", [], "AGREEMENT_VERSION_MISMATCH");
+    throw new ApiError(
+      409,
+      "Review the current approved customer agreement",
+      [],
+      "AGREEMENT_VERSION_MISMATCH",
+    );
   }
 
   const connection = await agreementModel.getConnection();
@@ -260,7 +269,12 @@ async function acceptAgreement(
       );
     }
 
-    const currentAcceptance = await agreementModel.findAgreementAcceptance(connection, kycCase.id, code, version);
+    const currentAcceptance = await agreementModel.findAgreementAcceptance(
+      connection,
+      kycCase.id,
+      code,
+      version,
+    );
     if (step6.status === "completed" && currentAcceptance) {
       throw new ApiError(
         httpStatus.CONFLICT,
@@ -279,7 +293,9 @@ async function acceptAgreement(
       acceptedAt,
     });
 
-    const step6Completed = step6.status === "completed" || await agreementModel.completeStep6(connection, kycCase.id);
+    const step6Completed =
+      step6.status === "completed" ||
+      (await agreementModel.completeStep6(connection, kycCase.id));
 
     if (!step6Completed) {
       throw new ApiError(

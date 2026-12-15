@@ -2,7 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createPanModel } from "../pan.model.js";
 
-function createHarness({ aadhaarStep = "completed", panStep = "pending", existingVerification = null, activeAttempt = 0, identityError = null } = {}) {
+function createHarness({
+  aadhaarStep = "completed",
+  panStep = "pending",
+  existingVerification = null,
+  activeAttempt = 0,
+  identityError = null,
+} = {}) {
   const state = {
     aadhaarStep,
     panStep,
@@ -12,46 +18,89 @@ function createHarness({ aadhaarStep = "completed", panStep = "pending", existin
   const tx = { begin: 0, commit: 0, rollback: 0, release: 0 };
   function connection() {
     return {
-      async beginTransaction() { tx.begin++; },
-      async commit() { tx.commit++; },
-      async rollback() { tx.rollback++; },
-      release() { tx.release++; },
+      async beginTransaction() {
+        tx.begin++;
+      },
+      async commit() {
+        tx.commit++;
+      },
+      async rollback() {
+        tx.rollback++;
+      },
+      release() {
+        tx.release++;
+      },
       async execute(sql, params = []) {
         state.calls.push({ sql, params });
-        if (/FROM users\s+WHERE id/i.test(sql)) return [[{ id: 42, status: "active" }]];
-        if (/FROM kyc_cases/i.test(sql)) return [[{ id: 9, status: "pending" }]];
+        if (/FROM users\s+WHERE id/i.test(sql))
+          return [[{ id: 42, status: "active" }]];
+        if (/FROM kyc_cases/i.test(sql))
+          return [[{ id: 9, status: "pending" }]];
         if (/SELECT COUNT\(\*\)/i.test(sql)) return [[{ steps_completed: 3 }]];
         if (/FROM kyc_steps/i.test(sql)) {
           if (/step_number IN \(2, 3\)/i.test(sql)) {
-            return [[{ step_number: 2, status: state.aadhaarStep }, { step_number: 3, status: state.panStep }]];
+            return [
+              [
+                { step_number: 2, status: state.aadhaarStep },
+                { step_number: 3, status: state.panStep },
+              ],
+            ];
           }
           return [[{ steps_completed: state.panStep === "completed" ? 3 : 2 }]];
         }
-        if (/FROM kyc_verifications/i.test(sql) && /verification_type = 'aadhaar'/i.test(sql)) {
+        if (
+          /FROM kyc_verifications/i.test(sql) &&
+          /verification_type = 'aadhaar'/i.test(sql)
+        ) {
           return [[{ id: 7, verified_name: "Rahul Kumar Sharma" }]];
         }
-        if (/FROM kyc_verifications/i.test(sql) && /verification_type = 'pan'/i.test(sql)) {
-          if (state.verification && /WHERE id = \?/i.test(sql)) return [[state.verification]];
-          return [state.verification ? [{ ...state.verification, active_attempt: activeAttempt }] : []];
+        if (
+          /FROM kyc_verifications/i.test(sql) &&
+          /verification_type = 'pan'/i.test(sql)
+        ) {
+          if (state.verification && /WHERE id = \?/i.test(sql))
+            return [[state.verification]];
+          return [
+            state.verification
+              ? [{ ...state.verification, active_attempt: activeAttempt }]
+              : [],
+          ];
         }
         if (/INSERT INTO kyc_verifications/i.test(sql)) {
-          state.verification = { id: 11, status: "pending", provider: params[1] };
+          state.verification = {
+            id: 11,
+            status: "pending",
+            provider: params[1],
+          };
           return [{ insertId: 11, affectedRows: 1 }];
         }
-        if (/UPDATE kyc_verifications/i.test(sql) && /status = 'verified'/i.test(sql)) {
+        if (
+          /UPDATE kyc_verifications/i.test(sql) &&
+          /status = 'verified'/i.test(sql)
+        ) {
           state.verification.status = "verified";
           state.verification.provider = params[0];
           return [{ affectedRows: 1 }];
         }
-        if (/UPDATE kyc_verifications/i.test(sql) && /status = 'failed'/i.test(sql)) {
+        if (
+          /UPDATE kyc_verifications/i.test(sql) &&
+          /status = 'failed'/i.test(sql)
+        ) {
           state.verification.status = "failed";
           return [{ affectedRows: 1 }];
         }
         if (/UPDATE kyc_verifications/i.test(sql)) {
-          state.verification = { id: params[1], status: "pending", provider: params[0] };
+          state.verification = {
+            id: params[1],
+            status: "pending",
+            provider: params[0],
+          };
           return [{ affectedRows: 1 }];
         }
-        if (/UPDATE kyc_steps/i.test(sql) && /status = 'completed'/i.test(sql)) {
+        if (
+          /UPDATE kyc_steps/i.test(sql) &&
+          /status = 'completed'/i.test(sql)
+        ) {
           state.panStep = "completed";
           return [{ affectedRows: 1 }];
         }
@@ -70,7 +119,11 @@ function createHarness({ aadhaarStep = "completed", panStep = "pending", existin
   }
   const identityCalls = [];
   const model = createPanModel({
-    dbPool: { async getConnection() { return connection(); } },
+    dbPool: {
+      async getConnection() {
+        return connection();
+      },
+    },
     identityModel: {
       async insertIdentityData(conn, input) {
         identityCalls.push(input);
@@ -101,15 +154,24 @@ test("PAN model creates a pending attempt only after locking and rechecking Aadh
   assert.equal(harness.state.panStep, "in_progress");
   assert.equal(harness.tx.commit, 1);
   assert.equal(harness.tx.rollback, 0);
-  assert.ok(harness.state.calls.filter((call) => /FOR UPDATE/i.test(call.sql)).length >= 4);
-  assert.equal(harness.state.calls.some((call) => call.params.includes("ABCDE1234F")), false);
+  assert.ok(
+    harness.state.calls.filter((call) => /FOR UPDATE/i.test(call.sql)).length >=
+      4,
+  );
+  assert.equal(
+    harness.state.calls.some((call) => call.params.includes("ABCDE1234F")),
+    false,
+  );
 });
 
 test("PAN model refuses initiation before completed Aadhaar Step 2", async () => {
   const harness = createHarness({ aadhaarStep: "in_progress" });
-  await assert.rejects(harness.model.createPendingVerification(42, {
-    aadhaarVerifiedName: "Rahul Kumar Sharma",
-  }), { message: "KYC_PREREQUISITE_NOT_COMPLETED" });
+  await assert.rejects(
+    harness.model.createPendingVerification(42, {
+      aadhaarVerifiedName: "Rahul Kumar Sharma",
+    }),
+    { message: "KYC_PREREQUISITE_NOT_COMPLETED" },
+  );
   assert.equal(harness.tx.commit, 0);
   assert.equal(harness.tx.rollback, 1);
 });
@@ -117,12 +179,19 @@ test("PAN model refuses initiation before completed Aadhaar Step 2", async () =>
 test("PAN model rejects a concurrent active verification attempt", async () => {
   const harness = createHarness({
     panStep: "in_progress",
-    existingVerification: { id: 11, status: "pending", provider: "idto_pan_lite" },
+    existingVerification: {
+      id: 11,
+      status: "pending",
+      provider: "idto_pan_lite",
+    },
     activeAttempt: 1,
   });
-  await assert.rejects(harness.model.createPendingVerification(42, {
-    aadhaarVerifiedName: "Rahul Kumar Sharma",
-  }), { message: "VERIFICATION_IN_PROGRESS" });
+  await assert.rejects(
+    harness.model.createPendingVerification(42, {
+      aadhaarVerifiedName: "Rahul Kumar Sharma",
+    }),
+    { message: "VERIFICATION_IN_PROGRESS" },
+  );
   assert.equal(harness.tx.commit, 0);
   assert.equal(harness.tx.rollback, 1);
 });
@@ -130,10 +199,17 @@ test("PAN model rejects a concurrent active verification attempt", async () => {
 test("PAN model marks failed attempts retryable without overwriting verified identity", async () => {
   const harness = createHarness({
     panStep: "in_progress",
-    existingVerification: { id: 11, status: "pending", provider: "idto_pan_lite" },
+    existingVerification: {
+      id: 11,
+      status: "pending",
+      provider: "idto_pan_lite",
+    },
   });
   await harness.model.failVerification({
-    userId: "42", caseId: "9", verificationId: "11", failureCode: "PAN_NAME_MISMATCH",
+    userId: "42",
+    caseId: "9",
+    verificationId: "11",
+    failureCode: "PAN_NAME_MISMATCH",
   });
   assert.equal(harness.state.verification.status, "failed");
   assert.equal(harness.state.panStep, "failed");
@@ -151,12 +227,18 @@ test("PAN model marks failed attempts retryable without overwriting verified ide
 test("PAN model completion encrypts identity and commits verification, Step 3 and progress together", async () => {
   const harness = createHarness({
     panStep: "in_progress",
-    existingVerification: { id: 11, status: "pending", provider: "idto_pan_lite" },
+    existingVerification: {
+      id: 11,
+      status: "pending",
+      provider: "idto_pan_lite",
+    },
   });
   const result = await harness.model.completeVerification(completionData);
   assert.deepEqual(result, { stepNumber: 3, steps_completed: 3 });
   assert.equal(harness.identityCalls.length, 1);
-  assert.deepEqual(harness.identityCalls[0].payload, { panNumber: "ABCDE1234F" });
+  assert.deepEqual(harness.identityCalls[0].payload, {
+    panNumber: "ABCDE1234F",
+  });
   assert.equal(harness.state.verification.status, "verified");
   assert.equal(harness.state.panStep, "completed");
   assert.equal(harness.tx.commit, 1);
@@ -166,7 +248,11 @@ test("PAN model completion encrypts identity and commits verification, Step 3 an
 test("PAN model rolls back identity and step changes when encrypted persistence fails", async () => {
   const harness = createHarness({
     panStep: "in_progress",
-    existingVerification: { id: 11, status: "pending", provider: "idto_pan_lite" },
+    existingVerification: {
+      id: 11,
+      status: "pending",
+      provider: "idto_pan_lite",
+    },
     identityError: new Error("encryption insert failed"),
   });
   await assert.rejects(harness.model.completeVerification(completionData));
@@ -178,7 +264,11 @@ test("PAN model rolls back identity and step changes when encrypted persistence 
 test("PAN model never overwrites an already verified record", async () => {
   const harness = createHarness({
     panStep: "completed",
-    existingVerification: { id: 11, status: "verified", provider: "idto_pan_lite" },
+    existingVerification: {
+      id: 11,
+      status: "verified",
+      provider: "idto_pan_lite",
+    },
   });
   await assert.rejects(harness.model.completeVerification(completionData), {
     message: "VERIFICATION_ALREADY_COMPLETED",
@@ -187,17 +277,22 @@ test("PAN model never overwrites an already verified record", async () => {
   assert.equal(harness.tx.rollback, 1);
 });
 
-
 test("PAN model refuses mock provider identities for persisted KYC attempts", async () => {
   const harness = createHarness();
-  await assert.rejects(harness.model.createPendingVerification(42, {
-    aadhaarVerifiedName: "Rahul Kumar Sharma",
-    providerName: "idto_pan_lite_mock",
-  }), { message: "PAN_PROVIDER_INVALID" });
-  await assert.rejects(harness.model.completeVerification({
-    ...completionData,
-    providerName: "idto_pan_lite_mock",
-  }), { message: "PAN_PROVIDER_INVALID" });
+  await assert.rejects(
+    harness.model.createPendingVerification(42, {
+      aadhaarVerifiedName: "Rahul Kumar Sharma",
+      providerName: "idto_pan_lite_mock",
+    }),
+    { message: "PAN_PROVIDER_INVALID" },
+  );
+  await assert.rejects(
+    harness.model.completeVerification({
+      ...completionData,
+      providerName: "idto_pan_lite_mock",
+    }),
+    { message: "PAN_PROVIDER_INVALID" },
+  );
   assert.equal(harness.tx.begin, 0);
   assert.equal(harness.identityCalls.length, 0);
 });

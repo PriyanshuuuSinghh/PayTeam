@@ -303,7 +303,13 @@ async function rejectClaim({ userId, caseId, stepNumber, claimId }) {
   const client = await redisConnection.getRedisClient();
   const result = await client.eval(REJECT_CLAIM_SCRIPT, {
     keys: [challengeKey(caseId, stepNumber)],
-    arguments: [String(userId), String(caseId), String(stepNumber), String(claimId), String(maxAttempts)],
+    arguments: [
+      String(userId),
+      String(caseId),
+      String(stepNumber),
+      String(claimId),
+      String(maxAttempts),
+    ],
   });
   return Number(result) === 1;
 }
@@ -312,7 +318,12 @@ async function releaseClaim({ userId, caseId, stepNumber, claimId }) {
   const client = await redisConnection.getRedisClient();
   const result = await client.eval(RELEASE_CLAIM_SCRIPT, {
     keys: [challengeKey(caseId, stepNumber)],
-    arguments: [String(userId), String(caseId), String(stepNumber), String(claimId)],
+    arguments: [
+      String(userId),
+      String(caseId),
+      String(stepNumber),
+      String(claimId),
+    ],
   });
   return Number(result) === 1;
 }
@@ -321,7 +332,12 @@ async function consumeClaim({ userId, caseId, stepNumber, claimId }) {
   const client = await redisConnection.getRedisClient();
   const result = await client.eval(CONSUME_CLAIM_SCRIPT, {
     keys: [challengeKey(caseId, stepNumber)],
-    arguments: [String(userId), String(caseId), String(stepNumber), String(claimId)],
+    arguments: [
+      String(userId),
+      String(caseId),
+      String(stepNumber),
+      String(claimId),
+    ],
   });
   return Number(result) === 1;
 }

@@ -9,13 +9,15 @@ function validateRuntimeAadhaar(xml, options) {
   const config = getLiveKycConfig();
   // Original AquaPay trust boundary: authorized IDTO response, strict XML parser,
   // no claim of independent XML signature verification. Explicit development opt-in only.
-  if (!config || config.aadhaarTrustMode === "idto_provider") return validateAadhaarXml(xml, options);
+  if (!config || config.aadhaarTrustMode === "idto_provider")
+    return validateAadhaarXml(xml, options);
   const signed = verifyDigiLockerXmlSignature(xml, {
     certificateEnvironmentKey: "IDTO_AADHAAR_XML_TRUSTED_CERT_PATH",
     invalidDocumentCode: "INVALID_AADHAAR_DOCUMENT",
     onValidationDiagnostic: options?.onValidationDiagnostic,
   });
-  if (signed.signatureVerified !== true || signed.developmentOnly) throw new Error("INVALID_DOCUMENT_SIGNATURE");
+  if (signed.signatureVerified !== true || signed.developmentOnly)
+    throw new Error("INVALID_DOCUMENT_SIGNATURE");
   return validateAadhaarXml(signed.xml, options);
 }
 
@@ -26,7 +28,12 @@ const AADHAAR_HANDLER = Object.freeze({
   stepNumber: 2,
 });
 
-async function retrieveAadhaarDocument({ provider, referenceKey, reportProviderStage, onResponseMeta }) {
+async function retrieveAadhaarDocument({
+  provider,
+  referenceKey,
+  reportProviderStage,
+  onResponseMeta,
+}) {
   const options = onResponseMeta ? { onResponseMeta } : undefined;
   await reportProviderStage("provider_fetch_aadhaar", "fetch_aadhaar");
   return provider.fetchAadhaar({ reference_key: referenceKey }, options);
@@ -62,13 +69,14 @@ function createAadhaarService({
       aadhaarTrustMode: getLiveKycConfig()?.aadhaarTrustMode,
       maskedIdentifier: extracted.maskedIdentifier,
       verifiedName: extracted.verifiedName,
-      persistIdentity: (connection, context) => identityModel.persistVerifiedIdentity(connection, {
-        ...context,
-        aadhaarNumber: extracted.aadhaarNumber,
-        aadhaarMaskedIdentifier: extracted.aadhaarMaskedIdentifier,
-        address: extracted.address,
-        dateOfBirth: extracted.dateOfBirth,
-      }),
+      persistIdentity: (connection, context) =>
+        identityModel.persistVerifiedIdentity(connection, {
+          ...context,
+          aadhaarNumber: extracted.aadhaarNumber,
+          aadhaarMaskedIdentifier: extracted.aadhaarMaskedIdentifier,
+          address: extracted.address,
+          dateOfBirth: extracted.dateOfBirth,
+        }),
     });
     return { extracted, completion };
   }
@@ -79,7 +87,12 @@ function createAadhaarService({
     verifyAndPersist,
   });
 
-  return { initiateVerification, getVerificationStatus, verifyAndPersist, unregister };
+  return {
+    initiateVerification,
+    getVerificationStatus,
+    verifyAndPersist,
+    unregister,
+  };
 }
 
 const defaultService = createAadhaarService();
@@ -88,4 +101,8 @@ export const initiateVerification = defaultService.initiateVerification;
 export const getVerificationStatus = defaultService.getVerificationStatus;
 export const verifyAndPersist = defaultService.verifyAndPersist;
 export { AADHAAR_HANDLER, createAadhaarService, retrieveAadhaarDocument };
-export default { initiateVerification, getVerificationStatus, verifyAndPersist };
+export default {
+  initiateVerification,
+  getVerificationStatus,
+  verifyAndPersist,
+};

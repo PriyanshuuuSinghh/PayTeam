@@ -37,15 +37,13 @@ test("Aadhaar fixture parsing does not claim signature verification", () => {
 test("validateAadhaarXml rejects tampered XML", () => {
   const xml = readFixture("aadhaar.xml").replace('ret="Y"', 'ret="N"');
 
-  assert.throws(
-    () => validateAadhaarXml(xml),
-    { code: "INVALID_AADHAAR_DOCUMENT" },
-  );
+  assert.throws(() => validateAadhaarXml(xml), {
+    code: "INVALID_AADHAAR_DOCUMENT",
+  });
 });
 
 test("validateAadhaarXml rejects empty input", () => {
-  assert.throws(
-    () => validateAadhaarXml(""),
-    { code: "INVALID_AADHAAR_DOCUMENT" },
-  );
+  assert.throws(() => validateAadhaarXml(""), {
+    code: "INVALID_AADHAAR_DOCUMENT",
+  });
 });

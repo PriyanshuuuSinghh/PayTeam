@@ -36,7 +36,12 @@ function DialogOverlay({ className, ...props }) {
   );
 }
 
-function DialogContent({ className, children, showCloseButton = true, ...props }) {
+function DialogContent({
+  className,
+  children,
+  showCloseButton = true,
+  ...props
+}) {
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -52,7 +57,13 @@ function DialogContent({ className, children, showCloseButton = true, ...props }
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}
+            render={
+              <Button
+                variant="ghost"
+                className="absolute top-2 right-2"
+                size="icon-sm"
+              />
+            }
           >
             <XIcon />
             <span className="sr-only">Close</span>
@@ -65,11 +76,20 @@ function DialogContent({ className, children, showCloseButton = true, ...props }
 
 function DialogHeader({ className, ...props }) {
   return (
-    <div data-slot="dialog-header" className={cn("flex flex-col gap-2", className)} {...props} />
+    <div
+      data-slot="dialog-header"
+      className={cn("flex flex-col gap-2", className)}
+      {...props}
+    />
   );
 }
 
-function DialogFooter({ className, showCloseButton = false, children, ...props }) {
+function DialogFooter({
+  className,
+  showCloseButton = false,
+  children,
+  ...props
+}) {
   return (
     <div
       data-slot="dialog-footer"
@@ -81,7 +101,9 @@ function DialogFooter({ className, showCloseButton = false, children, ...props }
     >
       {children}
       {showCloseButton && (
-        <DialogPrimitive.Close render={<Button variant="outline" />}>Close</DialogPrimitive.Close>
+        <DialogPrimitive.Close render={<Button variant="outline" />}>
+          Close
+        </DialogPrimitive.Close>
       )}
     </div>
   );
@@ -91,7 +113,10 @@ function DialogTitle({ className, ...props }) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("font-heading text-base leading-none font-medium", className)}
+      className={cn(
+        "font-heading text-base leading-none font-medium",
+        className,
+      )}
       {...props}
     />
   );

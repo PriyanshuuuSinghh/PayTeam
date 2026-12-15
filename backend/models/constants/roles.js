@@ -1,4 +1,3 @@
-
 const ROLES = [
   { slug: "AD", name: "Admin", level: 0 },
   { slug: "US", name: "User", level: 1 },
@@ -15,11 +14,7 @@ function getChildSlugs() {
   return [];
 }
 
-export {
-  ROLES,
-  getChildSlug,
-  getChildSlugs,
-};
+export { ROLES, getChildSlug, getChildSlugs };
 
 export default {
   ROLES,

@@ -11,14 +11,22 @@ import {
   invoiceDocument,
   invoiceMoney,
 } from "./payinInvoice.js";
-const base = { request_id: "PG5-invoice-123", amount: "12.00", settlementType: "T_PLUS_1" };
+const base = {
+  request_id: "PG5-invoice-123",
+  amount: "12.00",
+  settlementType: "T_PLUS_1",
+};
 
 test("TXN/unknown/cancelled checkout without verified terminal status stays pending", () => {
   for (const status of ["INITIATED", "PENDING", "TXN", "TXF", undefined]) {
     const row = { ...base, status };
     assert.equal(invoiceStatus(row), "PENDING");
     assert.equal(invoiceIsFinal(row), false);
-    assert.ok(invoiceLines(row).includes("This invoice is not proof of a completed payment."));
+    assert.ok(
+      invoiceLines(row).includes(
+        "This invoice is not proof of a completed payment.",
+      ),
+    );
   }
   assert.equal(invoiceCanVerify({ ...base, status: "PENDING" }), true);
   assert.equal(invoiceCanVerify({ ...base, status: "INITIATED" }), true);
@@ -42,8 +50,14 @@ test("existing held successful payment shows success without promising wallet cr
   assert.equal(invoiceStatus(row), "SUCCESS");
   assert.equal(invoiceSettlement(row), "Held for reconciliation");
   assert.equal(invoiceCanVerify(row), false);
-  assert.ok(invoiceLines(row).includes("Payment confirmed; wallet credit is not confirmed."));
-  assert.ok(!invoiceLines(row).some((line) => line.startsWith("Wallet credit: INR")));
+  assert.ok(
+    invoiceLines(row).includes(
+      "Payment confirmed; wallet credit is not confirmed.",
+    ),
+  );
+  assert.ok(
+    !invoiceLines(row).some((line) => line.startsWith("Wallet credit: INR")),
+  );
 });
 test("successful T+1 invoice distinguishes waiting for funds from credited wallet", () => {
   const row = {
@@ -56,8 +70,13 @@ test("successful T+1 invoice distinguishes waiting for funds from credited walle
   };
   assert.equal(invoiceSettlement(row), "Awaiting settlement funds");
   assert.ok(invoiceLines(row).includes("Expected wallet credit: INR 11.50"));
-  assert.ok(!invoiceLines(row).some((line) => line.startsWith("Instant charge:")));
-  assert.equal(invoiceSettlement({ ...row, settlementStatus: "SETTLED" }), "Wallet credited");
+  assert.ok(
+    !invoiceLines(row).some((line) => line.startsWith("Instant charge:")),
+  );
+  assert.equal(
+    invoiceSettlement({ ...row, settlementStatus: "SETTLED" }),
+    "Wallet credited",
+  );
 });
 test("instant invoice uses exact server charges and credit; references are encoded", () => {
   const row = {
@@ -87,11 +106,18 @@ test("provider-confirmed T+1 invoice displays automatic holding period rather th
     walletCredited: false,
   };
   assert.equal(invoiceStatus(row), "SUCCESS");
-  assert.equal(invoiceSettlement(row), "T+1 holding period — awaiting automatic release");
+  assert.equal(
+    invoiceSettlement(row),
+    "T+1 holding period — awaiting automatic release",
+  );
   assert.equal(invoiceIsFinal(row), true);
   assert.ok(invoiceLines(row).includes("Expected wallet credit: INR 11.50"));
   assert.equal(
-    invoiceSettlement({ ...row, settlementStatus: "SETTLED", walletCredited: true }),
+    invoiceSettlement({
+      ...row,
+      settlementStatus: "SETTLED",
+      walletCredited: true,
+    }),
     "Wallet credited",
   );
 });
@@ -111,7 +137,11 @@ test("unsettled instant payment is pending even after provider success", () => {
   assert.equal(invoiceSettlement(row), "Held for reconciliation");
   assert.equal(invoiceCanVerify(row), false);
   assert.ok(invoiceLines(row).includes("Gateway: Nixa Silver 3"));
-  assert.ok(invoiceLines({ ...row, gateway: "SILVER_PG_2" }).includes("Gateway: Nixa Silver 2"));
+  assert.ok(
+    invoiceLines({ ...row, gateway: "SILVER_PG_2" }).includes(
+      "Gateway: Nixa Silver 2",
+    ),
+  );
   assert.equal(
     invoiceStatus({
       ...row,
@@ -140,7 +170,11 @@ test("uncertain invoice has one truthful status notice without claiming failure 
     /Checkout creation could not be confirmed/,
   );
   assert.match(
-    invoiceNotice({ ...base, status: "INITIATED", providerLookup: "NOT_FOUND" }),
+    invoiceNotice({
+      ...base,
+      status: "INITIATED",
+      providerLookup: "NOT_FOUND",
+    }),
     /cannot locate/,
   );
   assert.match(
@@ -171,12 +205,18 @@ test("invoice uses provider order ID exactly once, separate from PayTeam referen
     walletCredit: "11.50",
     coinsEarned: "12.000000",
   };
-  const doc = invoiceDocument(payment, { name: "Test customer", mobile: "+919999999999" });
+  const doc = invoiceDocument(payment, {
+    name: "Test customer",
+    mobile: "+919999999999",
+  });
   assert.equal(doc.gatewayId, "PG-ORDER-123");
   assert.equal(doc.reference, base.request_id);
   assert.equal(doc.status, "SUCCESS");
   assert.equal(doc.totalLabel, "Total paid");
-  assert.equal(doc.details.find(([label]) => label === "Bank reference (UTR)")[1], "UTR-456");
+  assert.equal(
+    doc.details.find(([label]) => label === "Bank reference (UTR)")[1],
+    "UTR-456",
+  );
   assert.equal(JSON.stringify(doc).split("PG-ORDER-123").length, 2);
   assert.ok(!JSON.stringify(doc).includes('"999"'));
   assert.deepEqual(doc.account, [
@@ -204,7 +244,11 @@ test("pending and failed invoices never substitute local IDs or claim wallet cre
     assert.deepEqual(doc.charges, []);
     assert.ok(!JSON.stringify(doc).includes("987654321"));
   }
-  const failed = invoiceDocument({ ...base, status: "FAILED", providerOrderId: "PG-FAIL-1" });
+  const failed = invoiceDocument({
+    ...base,
+    status: "FAILED",
+    providerOrderId: "PG-FAIL-1",
+  });
   assert.equal(failed.gatewayId, "PG-FAIL-1");
   assert.equal(failed.status, "FAILED");
 });

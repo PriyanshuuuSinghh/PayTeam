@@ -5,26 +5,19 @@ function notFound(req, res, next) {
   });
 }
 
-
 function errorHandler(err, req, res, next) {
   if (res.headersSent) {
     return next(err);
   }
 
-  const status = Number.isInteger(err.statusCode)
-    ? err.statusCode
-    : err.status;
+  const status = Number.isInteger(err.statusCode) ? err.statusCode : err.status;
 
   const isClientError =
     Number.isInteger(status) && status >= 400 && status < 500;
 
   const isServiceUnavailable = status === 503;
 
-  const statusCode = isClientError
-    ? status
-    : isServiceUnavailable
-      ? 503
-      : 500;
+  const statusCode = isClientError ? status : isServiceUnavailable ? 503 : 500;
 
   const message =
     err.type === "entity.parse.failed"
@@ -43,10 +36,16 @@ function errorHandler(err, req, res, next) {
     };
 
     if (process.env.APP_ENV === "development") {
-      if (typeof err.name === "string" && /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(err.name)) {
+      if (
+        typeof err.name === "string" &&
+        /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(err.name)
+      ) {
         logEntry.errorName = err.name;
       }
-      if (typeof err.code === "string" && /^[A-Za-z0-9_]{1,48}$/.test(err.code)) {
+      if (
+        typeof err.code === "string" &&
+        /^[A-Za-z0-9_]{1,48}$/.test(err.code)
+      ) {
         logEntry.errorCode = err.code;
       }
     }
@@ -59,24 +58,16 @@ function errorHandler(err, req, res, next) {
     message,
   };
 
-  if (
-    (isClientError || isServiceUnavailable) &&
-    typeof err.code === "string"
-  ) {
+  if ((isClientError || isServiceUnavailable) && typeof err.code === "string") {
     response.code = err.code;
   }
 
-  if (
-    isClientError &&
-    Array.isArray(err.errors) &&
-    err.errors.length > 0
-  ) {
+  if (isClientError && Array.isArray(err.errors) && err.errors.length > 0) {
     response.errors = err.errors;
   }
 
   res.status(statusCode).json(response);
 }
-
 
 export { notFound, errorHandler };
 

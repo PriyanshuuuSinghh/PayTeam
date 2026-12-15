@@ -25,15 +25,21 @@ const MAX_XML_FIELD_LENGTH = 500;
 
 function report(onValidationDiagnostic, metadata) {
   if (typeof onValidationDiagnostic !== "function") return;
-  try { onValidationDiagnostic(metadata); } catch { /* Diagnostics never change validation. */ }
+  try {
+    onValidationDiagnostic(metadata);
+  } catch {
+    /* Diagnostics never change validation. */
+  }
 }
 
 function validCalendarDate(year, month, day) {
   if (![year, month, day].every(Number.isInteger)) return false;
   const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year &&
+  return (
+    date.getUTCFullYear() === year &&
     date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day;
+    date.getUTCDate() === day
+  );
 }
 
 function normalizeDateOfBirth(value) {
@@ -58,7 +64,10 @@ function normalizeDateOfBirth(value) {
 }
 
 function isValidTimestamp(value) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-](\d{2}):(\d{2}))$/.exec(value);
+  const match =
+    /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-](\d{2}):(\d{2}))$/.exec(
+      value,
+    );
   if (!match) return false;
   const [, y, mo, d, h, mi, s, , zone, offsetH, offsetM] = match;
   const year = Number(y);
@@ -69,12 +78,16 @@ function isValidTimestamp(value) {
   const second = Number(s);
   if (
     !validCalendarDate(year, month, day) ||
-    hour > 23 || minute > 59 || second > 59
-  ) return false;
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  )
+    return false;
   if (zone !== "Z") {
     const hours = Number(offsetH);
     const minutes = Number(offsetM);
-    if (minutes > 59 || hours > 14 || (hours === 14 && minutes !== 0)) return false;
+    if (minutes > 59 || hours > 14 || (hours === 14 && minutes !== 0))
+      return false;
   }
   // IDTO's supplied response format defines a timestamp but no expiry/freshness
   // window. Parse it strictly without inventing a maximum age.
@@ -83,28 +96,29 @@ function isValidTimestamp(value) {
 
 function childMap(root) {
   const certificateData = directChildrenByName(root, "CertificateData");
-  const kycRes = certificateData.length === 1
-    ? directChildrenByName(certificateData[0], "KycRes")
-    : [];
-  const uidData = kycRes.length === 1
-    ? directChildrenByName(kycRes[0], "UidData")
-    : [];
-  const poi = uidData.length === 1
-    ? directChildrenByName(uidData[0], "Poi")
-    : [];
-  const poa = uidData.length === 1
-    ? directChildrenByName(uidData[0], "Poa")
-    : [];
-  const pht = uidData.length === 1
-    ? directChildrenByName(uidData[0], "Pht")
-    : [];
+  const kycRes =
+    certificateData.length === 1
+      ? directChildrenByName(certificateData[0], "KycRes")
+      : [];
+  const uidData =
+    kycRes.length === 1 ? directChildrenByName(kycRes[0], "UidData") : [];
+  const poi =
+    uidData.length === 1 ? directChildrenByName(uidData[0], "Poi") : [];
+  const poa =
+    uidData.length === 1 ? directChildrenByName(uidData[0], "Poa") : [];
+  const pht =
+    uidData.length === 1 ? directChildrenByName(uidData[0], "Pht") : [];
   return { certificateData, kycRes, uidData, poi, poa, pht };
 }
 
 function attributeNames(element) {
   if (!element?.attributes) return [];
   const names = [];
-  for (let index = 0; index < Math.min(element.attributes.length, 24); index += 1) {
+  for (
+    let index = 0;
+    index < Math.min(element.attributes.length, 24);
+    index += 1
+  ) {
     const attribute = element.attributes.item(index);
     const name = attribute?.localName || attribute?.name;
     if (typeof name === "string") names.push(name.slice(0, 64));
@@ -122,7 +136,12 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
     report(onValidationDiagnostic, {
       validationStage: "aadhaar_xml_parse",
       documentFormat: "xml",
-      contentLengthBytes: typeof input === "string" ? Buffer.byteLength(input, "utf8") : Buffer.isBuffer(input) ? input.byteLength : null,
+      contentLengthBytes:
+        typeof input === "string"
+          ? Buffer.byteLength(input, "utf8")
+          : Buffer.isBuffer(input)
+            ? input.byteLength
+            : null,
       parserErrorCategory: error?.validationReason || "xml_parse_failed",
       validationFailureReason: error?.validationReason || "xml_parse_failed",
       requiredFieldPresence: { status: "not_evaluated" },
@@ -146,15 +165,15 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
   // through persistence; diagnostics report only the bounded format class.
   const uidIsMasked = /^(?:[x*]{4,8})\d{4}$/i.test(uid);
   const issuedBy = descendantsByName(root, "IssuedBy");
-  const organizations = issuedBy.length === 1
-    ? descendantsByName(issuedBy[0], "Organization")
-    : [];
+  const organizations =
+    issuedBy.length === 1 ? descendantsByName(issuedBy[0], "Organization") : [];
   const issuerPresent = issuedBy.length > 0;
-  const issuerValid = !issuerPresent || (
-    issuedBy.length === 1 &&
-    organizations.length === 1 &&
-    getAttribute(organizations[0], "name") === "Unique Identification Authority of India"
-  );
+  const issuerValid =
+    !issuerPresent ||
+    (issuedBy.length === 1 &&
+      organizations.length === 1 &&
+      getAttribute(organizations[0], "name") ===
+        "Unique Identification Authority of India");
   const fieldPresence = {
     certificateData: found.certificateData.length === 1,
     kycRes: found.kycRes.length === 1,
@@ -166,7 +185,9 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
     dateOfBirth: Boolean(poi?.hasAttribute("dob")),
     addressVtc: Boolean(getAttribute(poa, "vtc")),
     addressState: Boolean(getAttribute(poa, "state")),
-    kycTimestamp: Boolean(kycRes?.hasAttribute("ts") && isValidTimestamp(timestamp)),
+    kycTimestamp: Boolean(
+      kycRes?.hasAttribute("ts") && isValidTimestamp(timestamp),
+    ),
   };
   const diagnostic = {
     validationStage: "aadhaar_document_structure",
@@ -201,10 +222,18 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
     },
     kycResponseStatusClassification: !kycRes?.hasAttribute("ret")
       ? "missing"
-      : status === "Y" ? "success" : status === "N" ? "failure" : "unknown",
+      : status === "Y"
+        ? "success"
+        : status === "N"
+          ? "failure"
+          : "unknown",
     aadhaarIdentifierFormat: !rawUid
       ? "missing"
-      : uidIsFull ? "full_12_digits" : uidIsMasked ? "masked_last_four" : "invalid",
+      : uidIsFull
+        ? "full_12_digits"
+        : uidIsMasked
+          ? "masked_last_four"
+          : "invalid",
     kycTimestampPresent: Boolean(kycRes?.hasAttribute("ts")),
     kycTimestampValid: Boolean(kycRes && isValidTimestamp(timestamp)),
     documentTypeAttributePresent: root.hasAttribute("type"),
@@ -214,7 +243,9 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
     expectedIssuerPresent: issuerPresent ? issuerValid : "not_in_xml",
     requiredFieldPresence: fieldPresence,
     optionalFieldPresence: {
-      addressLine1: Boolean(getAttribute(poa, "street") || getAttribute(poa, "house")),
+      addressLine1: Boolean(
+        getAttribute(poa, "street") || getAttribute(poa, "house"),
+      ),
       addressLocality: Boolean(getAttribute(poa, "loc")),
       addressDistrict: Boolean(getAttribute(poa, "dist")),
       addressPin: Boolean(getAttribute(poa, "pc")),
@@ -227,39 +258,58 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
   report(onValidationDiagnostic, diagnostic);
 
   const fail = (reason) => {
-    report(onValidationDiagnostic, { ...diagnostic, validationFailureReason: reason });
+    report(onValidationDiagnostic, {
+      ...diagnostic,
+      validationFailureReason: reason,
+    });
     throw new DigiLockerDocumentError("INVALID_AADHAAR_DOCUMENT", reason);
   };
 
   if (root.localName !== "Certificate") fail("certificate_root_mismatch");
-  if (root.hasAttribute("type") && getAttribute(root, "type") !== "ADHAR") fail("document_type_mismatch");
-  if (found.certificateData.length !== 1) fail("certificate_data_element_count_invalid");
+  if (root.hasAttribute("type") && getAttribute(root, "type") !== "ADHAR")
+    fail("document_type_mismatch");
+  if (found.certificateData.length !== 1)
+    fail("certificate_data_element_count_invalid");
   if (found.kycRes.length !== 1) fail("kyc_response_element_count_invalid");
   if (found.uidData.length !== 1) fail("uid_data_element_count_invalid");
   if (found.poi.length !== 1) fail("poi_element_count_invalid");
   if (found.poa.length !== 1) fail("poa_element_count_invalid");
   if (found.pht.length > 1) fail("photo_element_count_invalid");
-  if (status !== "Y") fail(status === "N" ? "kyc_result_not_successful" : "kyc_result_status_unknown");
-  if (kycRes.hasAttribute("err") && getAttribute(kycRes, "err")) fail("kyc_response_error_present");
+  if (status !== "Y")
+    fail(
+      status === "N"
+        ? "kyc_result_not_successful"
+        : "kyc_result_status_unknown",
+    );
+  if (kycRes.hasAttribute("err") && getAttribute(kycRes, "err"))
+    fail("kyc_response_error_present");
   if (!isValidTimestamp(timestamp)) fail("kyc_timestamp_missing_or_invalid");
   if (!issuerValid) fail("issuer_name_mismatch");
 
   if (!uidIsFull && !uidIsMasked) fail("aadhaar_number_format_invalid");
 
   const verifiedName = getAttribute(poi, "name").replace(/\s+/g, " ").trim();
-  if (!verifiedName || verifiedName.length > 100 || /[\u0000-\u001f\u007f]/.test(verifiedName)) {
+  if (
+    !verifiedName ||
+    verifiedName.length > 100 ||
+    /[\u0000-\u001f\u007f]/.test(verifiedName)
+  ) {
     fail("name_invalid_or_missing");
   }
   const dateOfBirth = normalizeDateOfBirth(getAttribute(poi, "dob"));
   if (!dateOfBirth) fail("date_of_birth_invalid_or_missing");
   const gender = getAttribute(poi, "gender");
-  if (gender.length > 16 || /[\u0000-\u001f\u007f]/.test(gender)) fail("gender_invalid");
+  if (gender.length > 16 || /[\u0000-\u001f\u007f]/.test(gender))
+    fail("gender_invalid");
 
   const address = {};
   for (const [xmlName, dtoName] of Object.entries(ADDRESS_ATTRIBUTE_MAP)) {
     if (!poa.hasAttribute(xmlName)) continue;
     const value = getAttribute(poa, xmlName);
-    if (value.length > MAX_XML_FIELD_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) {
+    if (
+      value.length > MAX_XML_FIELD_LENGTH ||
+      /[\u0000-\u001f\u007f]/.test(value)
+    ) {
       fail("address_field_invalid");
     }
     if (value) address[dtoName] = value;
@@ -276,7 +326,9 @@ function parseAadhaarXml(input, { onValidationDiagnostic } = {}) {
   return {
     xml,
     data: {
-      ...(uidIsFull ? { aadhaarNumber: uid } : { aadhaarMaskedIdentifier: maskedIdentifier }),
+      ...(uidIsFull
+        ? { aadhaarNumber: uid }
+        : { aadhaarMaskedIdentifier: maskedIdentifier }),
       maskedIdentifier,
       verifiedName,
       gender: gender || null,
@@ -291,4 +343,9 @@ function validateAadhaarXml(input, { onValidationDiagnostic } = {}) {
   return parseAadhaarXml(input, { onValidationDiagnostic }).data;
 }
 
-export { isValidTimestamp, normalizeDateOfBirth, parseAadhaarXml, validateAadhaarXml };
+export {
+  isValidTimestamp,
+  normalizeDateOfBirth,
+  parseAadhaarXml,
+  validateAadhaarXml,
+};

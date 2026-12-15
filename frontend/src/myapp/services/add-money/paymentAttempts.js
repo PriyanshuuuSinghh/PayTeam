@@ -33,7 +33,9 @@ export function readAttempts(key, storage) {
     }
   }
 
-  return [...attempts.values()].sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+  return [...attempts.values()].sort(
+    (a, b) => (b.savedAt || 0) - (a.savedAt || 0),
+  );
 }
 
 export function readAttempt(key, reference = null, storage) {

@@ -47,3 +47,17 @@ export function mapDashboardOverview(data) {
     transactions,
   };
 }
+
+// Only the three summary pages share this short-lived, in-memory read.
+const overviewPaths = new Set(["/user/dashboard", "/user/transactions", "/user/wallet"]);
+const OVERVIEW_REUSE_MS = 30_000;
+
+export function isOverviewPage(pathname) {
+  return overviewPaths.has(pathname.toLowerCase().replace(/\/+$/, ""));
+}
+
+export function shouldRefreshOverview(previousPath, pathname, summary, now = Date.now()) {
+  return previousPath !== pathname && isOverviewPage(previousPath) &&
+    isOverviewPage(pathname) && !summary.fetching &&
+    (summary.failed || !summary.updatedAt || now - summary.updatedAt >= OVERVIEW_REUSE_MS);
+}

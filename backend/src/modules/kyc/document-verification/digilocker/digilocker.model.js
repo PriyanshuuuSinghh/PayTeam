@@ -4,7 +4,8 @@ import { DEVELOPMENT_AGREEMENT_CODE } from "../../liveKycConfig.js";
 import { getDigiLockerSignaturePolicy } from "./digilocker.signatureConfig.js";
 
 const PROVIDER_NAME = "idto_digilocker_v1";
-const DEVELOPMENT_UNVERIFIED_PROVIDER_NAME = "idto_digilocker_v1_dev_unverified";
+const DEVELOPMENT_UNVERIFIED_PROVIDER_NAME =
+  "idto_digilocker_v1_dev_unverified";
 const AADHAAR_PROVIDER_TRUST_NAME = "idto_digilocker_v1_provider_trust";
 const DEVELOPMENT_ONLY_PROVIDER_NAMES = Object.freeze([
   AADHAAR_PROVIDER_TRUST_NAME,
@@ -13,7 +14,8 @@ const DEVELOPMENT_ONLY_PROVIDER_NAMES = Object.freeze([
 ]);
 
 const ATTEMPT_TTL_MINUTES = 10;
-const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SESSION_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const VERIFICATION_STEPS = Object.freeze({
   aadhaar: { stepNumber: 2, prerequisiteStep: 1 },
@@ -28,35 +30,56 @@ function getAuthorizationSessionReference(authorizationSessionId) {
     return "";
   }
 
-  const fingerprint = crypto.createHash("sha256").update(authorizationSessionId).digest("hex");
+  const fingerprint = crypto
+    .createHash("sha256")
+    .update(authorizationSessionId)
+    .digest("hex");
   return `aquapay-digilocker:${fingerprint}`;
 }
 
 function getAuthorizationSessionReferenceFromHash(authorizationSessionHash) {
-  if (typeof authorizationSessionHash !== "string" || !/^[a-f0-9]{64}$/.test(authorizationSessionHash)) return "";
+  if (
+    typeof authorizationSessionHash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(authorizationSessionHash)
+  )
+    return "";
   return `aquapay-digilocker:${authorizationSessionHash}`;
 }
 
 function validatePreparedAuthorization(prepared) {
   if (
-    !prepared || typeof prepared !== "object" ||
-    typeof prepared.state !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(prepared.state) ||
-    typeof prepared.stateHash !== "string" || !/^[a-f0-9]{64}$/.test(prepared.stateHash) ||
-    crypto.createHash("sha256").update(prepared.state).digest("hex") !== prepared.stateHash ||
-    typeof prepared.sessionId !== "string" || !SESSION_ID_PATTERN.test(prepared.sessionId) ||
-    !Number.isInteger(prepared.expiresIn) || prepared.expiresIn < 1 || prepared.expiresIn > 3600 ||
+    !prepared ||
+    typeof prepared !== "object" ||
+    typeof prepared.state !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(prepared.state) ||
+    typeof prepared.stateHash !== "string" ||
+    !/^[a-f0-9]{64}$/.test(prepared.stateHash) ||
+    crypto.createHash("sha256").update(prepared.state).digest("hex") !==
+      prepared.stateHash ||
+    typeof prepared.sessionId !== "string" ||
+    !SESSION_ID_PATTERN.test(prepared.sessionId) ||
+    !Number.isInteger(prepared.expiresIn) ||
+    prepared.expiresIn < 1 ||
+    prepared.expiresIn > 3600 ||
     !Number.isFinite(new Date(prepared.expiresAt).getTime())
-  ) throw new Error("INVALID_AUTHORIZATION_STATE");
+  )
+    throw new Error("INVALID_AUTHORIZATION_STATE");
 }
 
 function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
-  async function createPendingVerification(userId, verificationType, preparedAuthorization) {
+  async function createPendingVerification(
+    userId,
+    verificationType,
+    preparedAuthorization,
+  ) {
     const config = VERIFICATION_STEPS[verificationType];
     if (!config) throw new Error("UNSUPPORTED_KYC_VERIFICATION_TYPE");
     validatePreparedAuthorization(preparedAuthorization);
 
     const authorizationSessionId = crypto.randomBytes(32).toString("base64url");
-    const sessionReference = getAuthorizationSessionReference(authorizationSessionId);
+    const sessionReference = getAuthorizationSessionReference(
+      authorizationSessionId,
+    );
 
     const connection = await dbPool.getConnection();
     try {
@@ -87,7 +110,8 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
       if (cases.length > 1) throw new Error("KYC_CASE_AMBIGUOUS");
 
       const kycCase = cases[0];
-      if (kycCase.status !== "pending") throw new Error("KYC_CASE_NOT_EDITABLE");
+      if (kycCase.status !== "pending")
+        throw new Error("KYC_CASE_NOT_EDITABLE");
 
       const [prerequisiteSteps] = await connection.execute(
         `SELECT status
@@ -125,7 +149,9 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
       );
 
       if (
-        verifications.some((verification) => verification.status === "verified") ||
+        verifications.some(
+          (verification) => verification.status === "verified",
+        ) ||
         steps[0].status === "completed"
       ) {
         throw new Error("VERIFICATION_ALREADY_COMPLETED");
@@ -218,7 +244,10 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
           kycCase.id,
           verificationId,
           verificationType,
-          crypto.createHash("sha256").update(authorizationSessionId).digest("hex"),
+          crypto
+            .createHash("sha256")
+            .update(authorizationSessionId)
+            .digest("hex"),
           preparedAuthorization.stateHash,
           preparedAuthorization.expiresAt,
         ],
@@ -257,18 +286,28 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
   }) {
     const config = VERIFICATION_STEPS[verificationType];
     if (!config) throw new Error("UNSUPPORTED_KYC_VERIFICATION_TYPE");
-    if (verificationType === "pan" && typeof signatureVerified !== "boolean") throw new Error("INVALID_SIGNATURE_VERIFICATION_RESULT");
-    if (typeof persistIdentity !== "function") throw new Error("INVALID_IDENTITY_DATA");
+    if (verificationType === "pan" && typeof signatureVerified !== "boolean")
+      throw new Error("INVALID_SIGNATURE_VERIFICATION_RESULT");
+    if (typeof persistIdentity !== "function")
+      throw new Error("INVALID_IDENTITY_DATA");
     let providerName = PROVIDER_NAME;
     if (aadhaarTrustMode === "idto_provider") {
-      if (verificationType !== "aadhaar" || env.APP_ENV !== "development" || env.NODE_ENV === "production" || env.IDTO_PROVIDER_MODE !== "idto" || env.PAYTEAM_LIVE_KYC_ENABLED !== "true" || env.PAYTEAM_AADHAAR_TRUST_MODE?.trim() !== "idto_provider") {
+      if (
+        verificationType !== "aadhaar" ||
+        env.APP_ENV !== "development" ||
+        env.NODE_ENV === "production" ||
+        env.IDTO_PROVIDER_MODE !== "idto" ||
+        env.PAYTEAM_LIVE_KYC_ENABLED !== "true" ||
+        env.PAYTEAM_AADHAAR_TRUST_MODE?.trim() !== "idto_provider"
+      ) {
         throw new Error("AADHAAR_PROVIDER_TRUST_NOT_ALLOWED");
       }
       providerName = AADHAAR_PROVIDER_TRUST_NAME;
     }
     if (verificationType === "pan" && !signatureVerified) {
       const signaturePolicy = getDigiLockerSignaturePolicy(env);
-      if (!signaturePolicy.developmentOnly) throw new Error("SIGNATURE_VERIFICATION_REQUIRED");
+      if (!signaturePolicy.developmentOnly)
+        throw new Error("SIGNATURE_VERIFICATION_REQUIRED");
       providerName = DEVELOPMENT_UNVERIFIED_PROVIDER_NAME;
     }
 
@@ -291,7 +330,8 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
         [caseId, userId],
       );
       if (!cases[0]) throw new Error("KYC_CASE_NOT_FOUND");
-      if (cases[0].status !== "pending") throw new Error("KYC_CASE_NOT_EDITABLE");
+      if (cases[0].status !== "pending")
+        throw new Error("KYC_CASE_NOT_EDITABLE");
 
       const [prerequisiteSteps] = await connection.execute(
         `SELECT status FROM kyc_steps
@@ -330,8 +370,11 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
       const expectedSessionReference = authorizationSessionHash
         ? getAuthorizationSessionReferenceFromHash(authorizationSessionHash)
         : getAuthorizationSessionReference(authorizationSessionId);
-      if (!expectedSessionReference || verifications[0].provider_reference !== expectedSessionReference ||
-          typeof digilockerSessionId !== "string") {
+      if (
+        !expectedSessionReference ||
+        verifications[0].provider_reference !== expectedSessionReference ||
+        typeof digilockerSessionId !== "string"
+      ) {
         throw new Error("VERIFICATION_SESSION_NOT_ACTIVE");
       }
 
@@ -342,14 +385,26 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
           LIMIT 1 FOR UPDATE`,
         [digilockerSessionId, userId, caseId, verificationId],
       );
-      if (!digilockerSessions[0] || digilockerSessions[0].status !== "processing" ||
-          digilockerSessions[0].authorization_session_hash !== expectedSessionReference.slice("aquapay-digilocker:".length) ||
-          !/^[a-f0-9]{64}$/.test(digilockerSessions[0].authorization_code_hash || "") ||
-          !/^[a-f0-9]{64}$/.test(digilockerSessions[0].code_verifier_hash || "")) {
+      if (
+        !digilockerSessions[0] ||
+        digilockerSessions[0].status !== "processing" ||
+        digilockerSessions[0].authorization_session_hash !==
+          expectedSessionReference.slice("aquapay-digilocker:".length) ||
+        !/^[a-f0-9]{64}$/.test(
+          digilockerSessions[0].authorization_code_hash || "",
+        ) ||
+        !/^[a-f0-9]{64}$/.test(digilockerSessions[0].code_verifier_hash || "")
+      ) {
         throw new Error("VERIFICATION_SESSION_NOT_ACTIVE");
       }
 
-      await persistIdentity(connection, { userId, caseId, verificationId, verificationType, verifiedName });
+      await persistIdentity(connection, {
+        userId,
+        caseId,
+        verificationId,
+        verificationType,
+        verifiedName,
+      });
 
       await connection.execute(
         `UPDATE kyc_verifications
@@ -400,7 +455,11 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
       );
 
       await connection.commit();
-      return { verificationType, stepNumber: config.stepNumber, steps_completed: stepsCompleted };
+      return {
+        verificationType,
+        stepNumber: config.stepNumber,
+        steps_completed: stepsCompleted,
+      };
     } catch (error) {
       await connection.rollback().catch(() => {});
       throw error;
@@ -586,7 +645,8 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
   }
 
   async function assertNoDevelopmentUnverifiedRecords() {
-    if ((env.APP_ENV?.trim() || env.NODE_ENV?.trim()) !== "production") return true;
+    if ((env.APP_ENV?.trim() || env.NODE_ENV?.trim()) !== "production")
+      return true;
     const [rows] = await dbPool.execute(
       `SELECT COUNT(*) AS development_unverified_count
          FROM kyc_verifications
@@ -594,7 +654,9 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
       DEVELOPMENT_ONLY_PROVIDER_NAMES,
     );
     if (Number(rows[0]?.development_unverified_count || 0) > 0) {
-      throw new Error("Production startup blocked because development-only unverified KYC records exist");
+      throw new Error(
+        "Production startup blocked because development-only unverified KYC records exist",
+      );
     }
     const [testAgreements] = await dbPool.execute(
       `SELECT COUNT(*) AS development_agreement_count
@@ -602,7 +664,9 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
       [DEVELOPMENT_AGREEMENT_CODE],
     );
     if (Number(testAgreements[0]?.development_agreement_count || 0) > 0) {
-      throw new Error("Production startup blocked because development KYC acknowledgements exist");
+      throw new Error(
+        "Production startup blocked because development KYC acknowledgements exist",
+      );
     }
     return true;
   }
@@ -629,7 +693,8 @@ export const completeVerification = defaultModel.completeVerification;
 export const failVerification = defaultModel.failVerification;
 export const assertSessionSchema = defaultModel.assertSessionSchema;
 export const getVerifiedAadhaarName = defaultModel.getVerifiedAadhaarName;
-export const assertNoDevelopmentUnverifiedRecords = defaultModel.assertNoDevelopmentUnverifiedRecords;
+export const assertNoDevelopmentUnverifiedRecords =
+  defaultModel.assertNoDevelopmentUnverifiedRecords;
 export {
   createDigilockerModel,
   DEVELOPMENT_UNVERIFIED_PROVIDER_NAME,

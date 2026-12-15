@@ -16,7 +16,11 @@ const statuses = [
 test("Add Money is unavailable for every KYC state", () => {
   for (const status of statuses) {
     const state = resolveAddMoneyAvailability(status);
-    assert.equal(state.available, false, `status ${status} must not enable Add Money`);
+    assert.equal(
+      state.available,
+      false,
+      `status ${status} must not enable Add Money`,
+    );
     assert.equal(typeof state.title, "string");
     assert.ok(state.title.length > 0);
     assert.equal(typeof state.message, "string");
@@ -43,7 +47,13 @@ test("approved KYC still reflects the unmounted customer payment capability", ()
 });
 
 test("incomplete verification directs customers to KYC without enabling payments", () => {
-  for (const status of ["submitted", "under_review", "rejected", "pending", undefined]) {
+  for (const status of [
+    "submitted",
+    "under_review",
+    "rejected",
+    "pending",
+    undefined,
+  ]) {
     const state = resolveAddMoneyAvailability(status);
     assert.equal(state.available, false);
     assert.equal(state.showKycLink, true);

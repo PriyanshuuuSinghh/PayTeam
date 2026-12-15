@@ -1,5 +1,12 @@
 import React from "react";
-import { WifiOff, ServerCrash, ShieldAlert, Clock, AlertCircle, X } from "lucide-react";
+import {
+  WifiOff,
+  ServerCrash,
+  ShieldAlert,
+  Clock,
+  AlertCircle,
+  X,
+} from "lucide-react";
 
 export const ErrorAlert = ({ error, onDismiss }) => {
   if (!error) return null;
@@ -24,7 +31,10 @@ export const ErrorAlert = ({ error, onDismiss }) => {
     }
   };
 
-  const isWarning = type === "NETWORK_ERROR" || type === "RATE_LIMIT" || type === "TIMEOUT_ERROR";
+  const isWarning =
+    type === "NETWORK_ERROR" ||
+    type === "RATE_LIMIT" ||
+    type === "TIMEOUT_ERROR";
 
   const colorStyles = isWarning
     ? "bg-[var(--payteam-pending-bg)] text-[var(--payteam-pending)]"

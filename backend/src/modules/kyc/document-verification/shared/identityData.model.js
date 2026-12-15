@@ -1,13 +1,10 @@
 import { encryptIdentityPayload } from "./identityData.crypto.js";
 
 function createIdentityDataModel({ encrypt = encryptIdentityPayload } = {}) {
-  async function insertIdentityData(connection, {
-    userId,
-    caseId,
-    verificationId,
-    identityType,
-    payload,
-  }) {
+  async function insertIdentityData(
+    connection,
+    { userId, caseId, verificationId, identityType, payload },
+  ) {
     if (!connection || !["aadhaar", "pan"].includes(identityType)) {
       const error = new Error("Identity data is invalid");
       error.code = "INVALID_IDENTITY_DATA";

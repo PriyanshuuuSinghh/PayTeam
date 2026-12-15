@@ -1,4 +1,6 @@
-const todayInIndia = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" });
+const todayInIndia = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Kolkata",
+});
 const dayMs = 86_400_000;
 const analyticsTime = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
@@ -29,7 +31,9 @@ export function formatAnalyticsPeriod(range) {
   const last = new Date(`${endDate}T00:00:00Z`);
   if (startDate === endDate) return dateWithYear.format(last);
   const startFormatter =
-    startDate.slice(0, 4) === endDate.slice(0, 4) ? dateWithoutYear : dateWithYear;
+    startDate.slice(0, 4) === endDate.slice(0, 4)
+      ? dateWithoutYear
+      : dateWithYear;
   return `${startFormatter.format(first)} – ${dateWithYear.format(last)}`;
 }
 
@@ -43,7 +47,10 @@ export function formatAnalyticsTime(iso) {
 
 export function readAnalyticsRange(params, today) {
   if (!params.has("startDate") && !params.has("endDate")) return undefined;
-  const range = { startDate: params.get("startDate"), endDate: params.get("endDate") };
+  const range = {
+    startDate: params.get("startDate"),
+    endDate: params.get("endDate"),
+  };
   return analyticsRangeError(range, today) ? undefined : range;
 }
 
@@ -51,7 +58,10 @@ export function unresolvedFilters({ window, asOf }, page = 1) {
   return { startDate: window.startDate, endDate: window.endDate, asOf, page };
 }
 
-export function analyticsRangeError({ startDate, endDate }, today = analyticsToday()) {
+export function analyticsRangeError(
+  { startDate, endDate },
+  today = analyticsToday(),
+) {
   const dates = [startDate, endDate];
   if (dates.some((date) => !date)) return "Enter both start and end dates.";
   const timestamps = dates.map((date) => Date.parse(`${date}T00:00:00Z`));
@@ -65,8 +75,10 @@ export function analyticsRangeError({ startDate, endDate }, today = analyticsTod
   ) {
     return "Enter valid calendar dates.";
   }
-  if (startDate > endDate) return "The start date must be on or before the end date.";
+  if (startDate > endDate)
+    return "The start date must be on or before the end date.";
   if (endDate > today) return "The end date cannot be after today in IST.";
-  if (timestamps[1] - timestamps[0] >= 31 * dayMs) return "Select a range of 31 days or fewer.";
+  if (timestamps[1] - timestamps[0] >= 31 * dayMs)
+    return "Select a range of 31 days or fewer.";
   return "";
 }

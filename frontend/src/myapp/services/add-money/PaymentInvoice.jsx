@@ -1,12 +1,16 @@
-import { invoiceStatus, invoiceSettlement, invoiceDocument } from "./payinInvoice";
+import {
+  invoiceStatus,
+  invoiceSettlement,
+  invoiceDocument,
+} from "./payinInvoice";
 
 export function Amounts({ data, quote = false }) {
   if (data.methods)
     return (
       <div className="space-y-3">
         <p className="font-medium">
-          {quote ? "Payable amount" : "Original quoted amount"}: ₹{data.amount} ·{" "}
-          {data.settlementType === "INSTANT" ? "Instant" : "T+1"}
+          {quote ? "Payable amount" : "Original quoted amount"}: ₹{data.amount}{" "}
+          · {data.settlementType === "INSTANT" ? "Instant" : "T+1"}
         </p>
         <p className="pt-pay-muted">
           {quote
@@ -15,41 +19,53 @@ export function Amounts({ data, quote = false }) {
               : "Choose your payment method on the secure checkout. Its listed charges apply."
             : "Original pricing estimates; not confirmation of payment or wallet credit."}
         </p>
-        {(data.uniformPricing ? data.methods.slice(0, 1) : data.methods).map((method) => (
-          <div key={method.operator.id} className="pt-pay-rate">
-            <strong>{data.uniformPricing ? "All checkout methods" : method.operator.name}</strong>
-            <div className="flex justify-between gap-3">
-              <span>Service charge</span>
-              <span>₹{method.serviceCharge}</span>
-            </div>
-            {data.settlementType === "INSTANT" && (
+        {(data.uniformPricing ? data.methods.slice(0, 1) : data.methods).map(
+          (method) => (
+            <div key={method.operator.id} className="pt-pay-rate">
+              <strong>
+                {data.uniformPricing
+                  ? "All checkout methods"
+                  : method.operator.name}
+              </strong>
               <div className="flex justify-between gap-3">
-                <span>Instant charge</span>
-                <span>₹{method.instantCharge}</span>
+                <span>Service charge</span>
+                <span>₹{method.serviceCharge}</span>
               </div>
-            )}
-            {method.totalCharges != null && (
+              {data.settlementType === "INSTANT" && (
+                <div className="flex justify-between gap-3">
+                  <span>Instant charge</span>
+                  <span>₹{method.instantCharge}</span>
+                </div>
+              )}
+              {method.totalCharges != null && (
+                <div className="flex justify-between gap-3">
+                  <span>Total deductions</span>
+                  <span>₹{method.totalCharges}</span>
+                </div>
+              )}
+              <div className="pt-pay-credit">
+                <span>
+                  {quote ? "Expected wallet credit" : "Quoted wallet credit"}
+                </span>
+                <strong>₹{method.walletCredit}</strong>
+              </div>
               <div className="flex justify-between gap-3">
-                <span>Total deductions</span>
-                <span>₹{method.totalCharges}</span>
+                <span>{quote ? "Expected Coins" : "Quoted Coins"}</span>
+                <span>{method.coinsEarned}</span>
               </div>
-            )}
-            <div className="pt-pay-credit">
-              <span>{quote ? "Expected wallet credit" : "Quoted wallet credit"}</span>
-              <strong>₹{method.walletCredit}</strong>
             </div>
-            <div className="flex justify-between gap-3">
-              <span>{quote ? "Expected Coins" : "Quoted Coins"}</span>
-              <span>{method.coinsEarned}</span>
-            </div>
-          </div>
-        ))}
+          ),
+        )}
       </div>
     );
   return (
     <dl className="space-y-2 text-sm">
       <div className="flex justify-between gap-4">
-        <dt>{!quote && invoiceStatus(data) === "SUCCESS" ? "Amount paid" : "Requested amount"}</dt>
+        <dt>
+          {!quote && invoiceStatus(data) === "SUCCESS"
+            ? "Amount paid"
+            : "Requested amount"}
+        </dt>
         <dd>₹{data.amount}</dd>
       </div>
       {data.paymentMethod && (
@@ -89,7 +105,9 @@ export function Amounts({ data, quote = false }) {
             : "Wallet credit"}
         </dt>
         <dd className="font-semibold">
-          {data.walletCredit == null ? "Not confirmed" : "₹" + data.walletCredit}
+          {data.walletCredit == null
+            ? "Not confirmed"
+            : "₹" + data.walletCredit}
         </dd>
       </div>
       <div className="flex justify-between gap-4">
@@ -119,7 +137,8 @@ export function ReviewAmounts({ data }) {
     return (
       <>
         <p className="pt-pay-muted">
-          These amounts apply regardless of the payment method selected at checkout.
+          These amounts apply regardless of the payment method selected at
+          checkout.
         </p>
         <dl className="pt-pay-card-summary">
           <div>
@@ -163,7 +182,9 @@ export function ReviewAmounts({ data }) {
             <tr>
               <th scope="col">Operator</th>
               <th scope="col">Service charge</th>
-              {data.settlementType === "INSTANT" && <th scope="col">Instant charge</th>}
+              {data.settlementType === "INSTANT" && (
+                <th scope="col">Instant charge</th>
+              )}
               <th scope="col">Wallet credit</th>
               <th scope="col">Coins</th>
             </tr>
@@ -173,7 +194,9 @@ export function ReviewAmounts({ data }) {
               <tr key={method.operator.code}>
                 <th scope="row">{method.operator.name}</th>
                 <td>₹{method.serviceCharge}</td>
-                {data.settlementType === "INSTANT" && <td>₹{method.instantCharge}</td>}
+                {data.settlementType === "INSTANT" && (
+                  <td>₹{method.instantCharge}</td>
+                )}
                 <td>₹{method.walletCredit}</td>
                 <td>{method.coinsEarned}</td>
               </tr>
@@ -274,7 +297,10 @@ export async function downloadReceipt(data, customer) {
   const doc = invoiceDocument(data, customer);
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const text = (value) =>
-    String(value).replaceAll("₹", "INR ").replaceAll("·", " / ").replace(/[–—]/g, "-");
+    String(value)
+      .replaceAll("₹", "INR ")
+      .replaceAll("·", " / ")
+      .replace(/[–—]/g, "-");
   const left = 17,
     width = 176;
   let y = 23;
@@ -332,7 +358,10 @@ export async function downloadReceipt(data, customer) {
   pdf.setFontSize(9);
   const height =
     Math.max(
-      ...values.map((value, index) => pdf.splitTextToSize(text(value), widths[index] - 6).length),
+      ...values.map(
+        (value, index) =>
+          pdf.splitTextToSize(text(value), widths[index] - 6).length,
+      ),
     ) *
       4 +
     9;
@@ -360,7 +389,9 @@ export async function downloadReceipt(data, customer) {
     y += 7;
   }
   ensure(22);
-  pdf.setFillColor(...(doc.status === "SUCCESS" ? [232, 247, 238] : [241, 245, 249]));
+  pdf.setFillColor(
+    ...(doc.status === "SUCCESS" ? [232, 247, 238] : [241, 245, 249]),
+  );
   pdf.roundedRect(left, y, width, 14, 2, 2, "F");
   write(doc.totalLabel, left + 4, y + 9, 110, "bold", 12);
   write(doc.amount, 135, y + 9, 54, "bold", 12);
@@ -375,5 +406,7 @@ export async function downloadReceipt(data, customer) {
   ensure(13);
   line();
   write(doc.footer, left, y, width, "normal", 10);
-  pdf.save("PayTeam-" + data.request_id.replace(/[^A-Za-z0-9_-]/g, "_") + ".pdf");
+  pdf.save(
+    "PayTeam-" + data.request_id.replace(/[^A-Za-z0-9_-]/g, "_") + ".pdf",
+  );
 }

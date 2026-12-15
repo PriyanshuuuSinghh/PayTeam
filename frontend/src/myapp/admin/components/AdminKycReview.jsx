@@ -67,7 +67,10 @@ const formatDate = (value) => {
   const result = new Date(value);
   return Number.isNaN(result.getTime())
     ? "—"
-    : result.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
+    : result.toLocaleString("en-IN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
 };
 const dialogDate = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
@@ -76,7 +79,9 @@ const dialogDate = new Intl.DateTimeFormat("en-IN", {
 });
 function formatReviewDate(value) {
   const date = value ? new Date(value) : null;
-  return date && Number.isFinite(date.getTime()) ? `${dialogDate.format(date)} IST` : "";
+  return date && Number.isFinite(date.getTime())
+    ? `${dialogDate.format(date)} IST`
+    : "";
 }
 
 const identityTypes = [
@@ -137,9 +142,12 @@ function ReviewEvidence({ details, onOpenDocument }) {
           return (
             <div className={evidenceRow} key={type}>
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span className="text-sm font-medium text-slate-800">{label}</span>
+                <span className="text-sm font-medium text-slate-800">
+                  {label}
+                </span>
                 <span className={evidenceNote}>
-                  {item?.masked_identifier || (item ? "—" : "No verification record")}
+                  {item?.masked_identifier ||
+                    (item ? "—" : "No verification record")}
                 </span>
               </div>
               {item?.status && <StatusBadge status={item.status} />}
@@ -163,12 +171,18 @@ function ReviewEvidence({ details, onOpenDocument }) {
                   </span>
                 )}
               </div>
-              {bank.verification_status && <StatusBadge status={bank.verification_status} />}
+              {bank.verification_status && (
+                <StatusBadge status={bank.verification_status} />
+              )}
             </div>
-            <p className={evidenceNote}>Account holder: {bank.account_holder_name || "—"}</p>
+            <p className={evidenceNote}>
+              Account holder: {bank.account_holder_name || "—"}
+            </p>
           </>
         ) : (
-          <p className={`${evidenceNote} mt-2`}>No bank account details available.</p>
+          <p className={`${evidenceNote} mt-2`}>
+            No bank account details available.
+          </p>
         )}
       </section>
 
@@ -182,11 +196,16 @@ function ReviewEvidence({ details, onOpenDocument }) {
               asset.asset_type === type &&
               (asset.status === "uploaded" || asset.status === "verified"),
           );
-          const unavailable = !item && media.some((asset) => asset.asset_type === type);
+          const unavailable =
+            !item && media.some((asset) => asset.asset_type === type);
           return (
             <div key={type} className={evidenceRow}>
               <span className="inline-flex min-w-0 items-center gap-2 text-sm font-medium text-slate-800">
-                <Icon aria-hidden="true" className="size-4 shrink-0 text-slate-500" /> {label}
+                <Icon
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-slate-500"
+                />{" "}
+                {label}
               </span>
               {item ? (
                 <button
@@ -195,10 +214,13 @@ function ReviewEvidence({ details, onOpenDocument }) {
                   onClick={() => onOpenDocument(item.id)}
                   aria-label={`Open securely: ${label} (opens in a new tab)`}
                 >
-                  Open securely <ExternalLink aria-hidden="true" className="size-3.5" />
+                  Open securely{" "}
+                  <ExternalLink aria-hidden="true" className="size-3.5" />
                 </button>
               ) : (
-                <span className={evidenceNote}>{unavailable ? "Unavailable" : "Not uploaded"}</span>
+                <span className={evidenceNote}>
+                  {unavailable ? "Unavailable" : "Not uploaded"}
+                </span>
               )}
             </div>
           );
@@ -210,9 +232,13 @@ function ReviewEvidence({ details, onOpenDocument }) {
 
 export default function AdminKycReview() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeCard = kycReviewCards.find(({ view }) => view === searchParams.get("view"));
+  const activeCard = kycReviewCards.find(
+    ({ view }) => view === searchParams.get("view"),
+  );
   const view = activeCard?.view;
-  const filter = FILTERS.find(({ value }) => value === searchParams.get("status")) ?? FILTERS[0];
+  const filter =
+    FILTERS.find(({ value }) => value === searchParams.get("status")) ??
+    FILTERS[0];
   const status = view ? undefined : filter.value;
   const activeLabel = activeCard?.title ?? filter.label;
   const from = view ? null : searchParams.get("from");
@@ -233,7 +259,9 @@ export default function AdminKycReview() {
   const statusControl = useRef(null);
   const reviewDay = useKycReviewDay();
   const isReviewedToday = view === "reviewed-today";
-  const summary = useAdminMetric("kyc-review-summary", getKycReviewSummary, { params: reviewDay });
+  const summary = useAdminMetric("kyc-review-summary", getKycReviewSummary, {
+    params: reviewDay,
+  });
 
   const list = useReadApi({
     key: [
@@ -252,7 +280,9 @@ export default function AdminKycReview() {
       listAdminKycApplications(
         {
           ...(userId ? { userId } : view ? { view } : { status }),
-          ...(!userId && isCohort ? { from, to, ...(step ? { step } : {}) } : {}),
+          ...(!userId && isCohort
+            ? { from, to, ...(step ? { step } : {}) }
+            : {}),
           page,
           limit: 10,
         },
@@ -264,28 +294,48 @@ export default function AdminKycReview() {
     enabled: selectedId != null,
     load: ({ signal }) => getAdminKycDetails(selectedId, signal),
   });
-  const applications = Array.isArray(list.data?.applications) ? list.data.applications : null;
+  const applications = Array.isArray(list.data?.applications)
+    ? list.data.applications
+    : null;
   const listReady = list.data !== undefined && !list.failed;
   useEffect(() => {
     if (!userId || !listReady || selectedId != null) return;
-    const matching = applications?.find((item) => String(item.user_id) === String(userId));
+    const matching = applications?.find(
+      (item) => String(item.user_id) === String(userId),
+    );
     if (matching) setSelectedId(matching.case_id);
   }, [userId, listReady, applications, selectedId]);
   const pagination = list.data?.pagination ?? {};
   const loading = list.loading;
   const listError = list.error ? errorText(list.error) : "";
-  const details = [401, 403].includes(detail.error?.response?.status) ? null : detail.data;
+  const details = [401, 403].includes(detail.error?.response?.status)
+    ? null
+    : detail.data;
   const detailLoading = detail.loading;
   const totalPages = pagination.totalPages;
   useEffect(() => {
-    if (!listReady || list.fetching || list.failed || !Number.isInteger(totalPages)) return;
+    if (
+      !listReady ||
+      list.fetching ||
+      list.failed ||
+      !Number.isInteger(totalPages)
+    )
+      return;
     const lastPage = Math.max(1, totalPages);
     if (page <= lastPage) return;
     const next = new URLSearchParams(searchParams);
     if (lastPage === 1) next.delete("page");
     else next.set("page", String(lastPage));
     setSearchParams(next, { replace: true });
-  }, [listReady, list.fetching, list.failed, page, totalPages, searchParams, setSearchParams]);
+  }, [
+    listReady,
+    list.fetching,
+    list.failed,
+    page,
+    totalPages,
+    searchParams,
+    setSearchParams,
+  ]);
   const refresh = () => {
     void list.refresh();
     void summary.retry();
@@ -293,7 +343,8 @@ export default function AdminKycReview() {
 
   const closeCase = () => {
     if (submitting.current) return;
-    if (!reviewTrigger.current?.isConnected) reviewTrigger.current = statusControl.current;
+    if (!reviewTrigger.current?.isConnected)
+      reviewTrigger.current = statusControl.current;
     closeCaseAfterDecision();
     // A profile-launched review is scoped by userId. Remove that scope when the
     // reviewer closes the application, otherwise the effect above reopens it.
@@ -321,7 +372,8 @@ export default function AdminKycReview() {
 
   function selectView(nextView) {
     const next = new URLSearchParams(searchParams);
-    for (const key of ["status", "page", "from", "to", "step", "q"]) next.delete(key);
+    for (const key of ["status", "page", "from", "to", "step", "q"])
+      next.delete(key);
     next.set("view", nextView);
     setSearchParams(next);
   }
@@ -345,11 +397,16 @@ export default function AdminKycReview() {
         throw new Error("Secure document link is unavailable.");
       }
       if (tab) tab.location.replace(result.documentUrl);
-      else toast.error("Your browser blocked the document tab. Allow popups and try again.");
+      else
+        toast.error(
+          "Your browser blocked the document tab. Allow popups and try again.",
+        );
     } catch (error) {
       tab?.close();
       toast.error(
-        error?.response ? errorText(error) : error?.message || "Unable to open document.",
+        error?.response
+          ? errorText(error)
+          : error?.message || "Unable to open document.",
       );
     }
   };
@@ -384,9 +441,13 @@ export default function AdminKycReview() {
     }
     setNeedsStatusCheck(false);
     if (REVIEWABLE_STATUSES.includes(currentStatus)) {
-      toast.info("The application is still awaiting review. You can try again.");
+      toast.info(
+        "The application is still awaiting review. You can try again.",
+      );
     } else {
-      toast.info(`The application is now ${pretty(currentStatus).toLowerCase()}.`);
+      toast.info(
+        `The application is now ${pretty(currentStatus).toLowerCase()}.`,
+      );
       void refreshDecisionData(caseId);
     }
   }
@@ -414,7 +475,10 @@ export default function AdminKycReview() {
     )
       return;
     const trimmedReason = reason.trim();
-    if (decision === "reject" && (trimmedReason.length < 1 || trimmedReason.length > 500)) {
+    if (
+      decision === "reject" &&
+      (trimmedReason.length < 1 || trimmedReason.length > 500)
+    ) {
       toast.error("Please enter a rejection reason of 1–500 characters.");
       return;
     }
@@ -427,7 +491,10 @@ export default function AdminKycReview() {
         decision === "approve"
           ? await approveAdminKyc(caseId)
           : await rejectAdminKyc(caseId, trimmedReason);
-      if (String(result?.caseId) !== String(caseId) || result?.status !== expectedStatus) {
+      if (
+        String(result?.caseId) !== String(caseId) ||
+        result?.status !== expectedStatus
+      ) {
         throw new Error("The server did not confirm the KYC decision");
       }
     } catch (error) {
@@ -468,7 +535,9 @@ export default function AdminKycReview() {
     setBusy(false);
     window.dispatchEvent(new Event("payteam:kyc-reviewed"));
     toast.success(
-      decision === "approve" ? "KYC application approved." : "KYC application rejected.",
+      decision === "approve"
+        ? "KYC application approved."
+        : "KYC application rejected.",
     );
     void refreshDecisionData(caseId, { confirmed: true });
     refreshAdminData("metric:accounts", "metric:kyc-queue", "metric:insights");
@@ -484,7 +553,8 @@ export default function AdminKycReview() {
   const application = details?.application;
   const selfiePreviewAsset = findKycSelfiePreviewAsset(details, selectedId);
   const actionable = REVIEWABLE_STATUSES.includes(application?.kyc_status);
-  const decisionDisabled = busy || needsStatusCheck || detail.fetching || detail.failed;
+  const decisionDisabled =
+    busy || needsStatusCheck || detail.fetching || detail.failed;
   const submissionDate = formatReviewDate(application?.submitted_at);
   const confirmationFocus = useRef(null);
   useEffect(() => {
@@ -508,9 +578,16 @@ export default function AdminKycReview() {
             Review merchant submissions and verify supporting information.
           </p>
         </div>
-        <button type="button" className={secondaryButton} onClick={refresh} disabled={loading}>
-          <RefreshCw className={`h-4 w-4 ${loading ? "motion-safe:animate-spin" : ""}`} /> Refresh
-          applications
+        <button
+          type="button"
+          className={secondaryButton}
+          onClick={refresh}
+          disabled={loading}
+        >
+          <RefreshCw
+            className={`h-4 w-4 ${loading ? "motion-safe:animate-spin" : ""}`}
+          />{" "}
+          Refresh applications
         </button>
       </div>
 
@@ -527,7 +604,9 @@ export default function AdminKycReview() {
           role="status"
           className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950"
         >
-          <span>The decision was saved. Some KYC data could not be refreshed.</span>
+          <span>
+            The decision was saved. Some KYC data could not be refreshed.
+          </span>
           <button
             type="button"
             className={secondaryButton}
@@ -545,12 +624,17 @@ export default function AdminKycReview() {
       <div className={panel}>
         <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:p-5">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Merchant KYC Records</h2>
+            <h2 className="text-base font-bold text-slate-900">
+              Merchant KYC Records
+            </h2>
             <p className="mt-1 text-xs text-slate-400">
-              Select an application to review its verification and document history.
+              Select an application to review its verification and document
+              history.
             </p>
             {isCohort && step && (
-              <p className="mt-1 text-xs text-slate-500">Completed through step {step}</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Completed through step {step}
+              </p>
             )}
           </div>
           <span className="self-start rounded-xl border border-blue-200/80 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 sm:self-auto">
@@ -558,7 +642,9 @@ export default function AdminKycReview() {
           </span>
         </div>
         <div className="admin-glass-workview-toolbar flex flex-wrap items-center justify-between gap-2 border-b p-3 sm:px-5">
-          <p className="text-xs font-semibold text-slate-700">Showing {activeLabel}</p>
+          <p className="text-xs font-semibold text-slate-700">
+            Showing {activeLabel}
+          </p>
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Filter className="h-4 w-4 text-slate-400" />
             <label htmlFor="admin-kyc-filter" className="font-medium">
@@ -616,7 +702,11 @@ export default function AdminKycReview() {
                     <p className="text-sm font-semibold text-slate-700">
                       KYC applications are unavailable
                     </p>
-                    <button type="button" className={`${secondaryButton} mt-3`} onClick={refresh}>
+                    <button
+                      type="button"
+                      className={`${secondaryButton} mt-3`}
+                      onClick={refresh}
+                    >
                       Retry loading applications
                     </button>
                   </td>
@@ -635,16 +725,25 @@ export default function AdminKycReview() {
                 </tr>
               ) : (
                 (applications ?? []).map((item) => (
-                  <tr key={item.case_id} className="transition-colors hover:bg-slate-50/80">
-                    <td className="px-5 py-4 font-bold text-slate-700">#{item.case_id}</td>
+                  <tr
+                    key={item.case_id}
+                    className="transition-colors hover:bg-slate-50/80"
+                  >
+                    <td className="px-5 py-4 font-bold text-slate-700">
+                      #{item.case_id}
+                    </td>
                     <td className="px-5 py-4">
-                      <div className="font-semibold text-slate-800">{item.name || "—"}</div>
+                      <div className="font-semibold text-slate-800">
+                        {item.name || "—"}
+                      </div>
                       <div className="mt-1 max-w-[250px] truncate text-[11px] text-slate-400">
                         {item.email || item.mobile || "—"}
                       </div>
                     </td>
                     <td className="px-5 py-4">
-                      <StatusBadge status={item.decision_status ?? item.kyc_status} />
+                      <StatusBadge
+                        status={item.decision_status ?? item.kyc_status}
+                      />
                     </td>
                     <td className="whitespace-nowrap px-5 py-4 text-slate-500">
                       {formatDate(item.submitted_at)}
@@ -652,7 +751,9 @@ export default function AdminKycReview() {
                     <td className="px-5 py-4 text-right">
                       <button
                         type="button"
-                        onClick={(event) => openCase(item.case_id, event.currentTarget)}
+                        onClick={(event) =>
+                          openCase(item.case_id, event.currentTarget)
+                        }
                         className={secondaryButton}
                       >
                         <FileText className="h-3.5 w-3.5" /> View details
@@ -666,8 +767,9 @@ export default function AdminKycReview() {
         </div>
         <div className="flex flex-col justify-between gap-3 border-t border-slate-100 px-5 py-4 text-xs text-slate-500 sm:flex-row sm:items-center">
           <p>
-            {loading || listError ? "—" : (pagination.total ?? "—")} total records · Page{" "}
-            {pagination.page ?? page} of {Math.max(1, pagination.totalPages || 1)}
+            {loading || listError ? "—" : (pagination.total ?? "—")} total
+            records · Page {pagination.page ?? page} of{" "}
+            {Math.max(1, pagination.totalPages || 1)}
           </p>
           <div className="flex gap-2">
             <button
@@ -691,7 +793,11 @@ export default function AdminKycReview() {
       </div>
 
       {selectedId != null && (
-        <FormDialog title="Review KYC application" close={closeCase} returnFocusRef={reviewTrigger}>
+        <FormDialog
+          title="Review KYC application"
+          close={closeCase}
+          returnFocusRef={reviewTrigger}
+        >
           <div className="kyc-review-layout">
             <header className="kyc-review-header flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
               <div className="min-w-0">
@@ -702,7 +808,9 @@ export default function AdminKycReview() {
                   >
                     Application #{selectedId}
                   </h2>
-                  {application && <StatusBadge status={application.kyc_status} />}
+                  {application && (
+                    <StatusBadge status={application.kyc_status} />
+                  )}
                 </div>
                 <div className="mt-2 flex items-center gap-2.5">
                   <KycSelfieAvatar
@@ -719,7 +827,9 @@ export default function AdminKycReview() {
                       {submissionDate && (
                         <p className="mt-0.5 text-xs text-slate-600">
                           Submitted{" "}
-                          <time dateTime={application.submitted_at}>{submissionDate}</time>
+                          <time dateTime={application.submitted_at}>
+                            {submissionDate}
+                          </time>
                         </p>
                       )}
                     </div>
@@ -773,10 +883,17 @@ export default function AdminKycReview() {
                   </button>
                 </div>
               )}
-              {application && <ReviewEvidence details={details} onOpenDocument={viewDocument} />}
+              {application && (
+                <ReviewEvidence
+                  details={details}
+                  onOpenDocument={viewDocument}
+                />
+              )}
               {application?.rejection_reason && (
                 <section className="space-y-1 border-t border-slate-200 py-3">
-                  <h3 className="text-sm font-bold text-rose-700">Rejection reason</h3>
+                  <h3 className="text-sm font-bold text-rose-700">
+                    Rejection reason
+                  </h3>
                   <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-700">
                     {application.rejection_reason}
                   </p>
@@ -789,8 +906,8 @@ export default function AdminKycReview() {
                     tabIndex={decision === "approve" ? -1 : undefined}
                     className="text-sm font-bold text-slate-900"
                   >
-                    Confirm {decision === "approve" ? "approval" : "rejection"} for application #
-                    {selectedId}?
+                    Confirm {decision === "approve" ? "approval" : "rejection"}{" "}
+                    for application #{selectedId}?
                   </h3>
                   {decision === "reject" && (
                     <div>
@@ -798,7 +915,8 @@ export default function AdminKycReview() {
                         htmlFor="admin-kyc-reason"
                         className="mb-1 block text-xs font-semibold text-slate-700"
                       >
-                        Rejection reason <span className="text-rose-600">*</span>
+                        Rejection reason{" "}
+                        <span className="text-rose-600">*</span>
                       </label>
                       <textarea
                         ref={confirmationFocus}
@@ -835,13 +953,17 @@ export default function AdminKycReview() {
                           setReason("");
                         }}
                       >
-                        <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" /> Cancel
+                        <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />{" "}
+                        Cancel
                       </button>
                       <button
                         type="button"
                         className={`${primaryButton} ${decision === "approve" ? "kyc-review-approve" : "kyc-review-reject"}`}
                         onClick={submitDecision}
-                        disabled={decisionDisabled || (decision === "reject" && !reason.trim())}
+                        disabled={
+                          decisionDisabled ||
+                          (decision === "reject" && !reason.trim())
+                        }
                         aria-busy={busy}
                       >
                         {busy ? (
@@ -852,7 +974,9 @@ export default function AdminKycReview() {
                         ) : (
                           <span aria-hidden="true" className="h-4 w-4" />
                         )}
-                        {decision === "approve" ? "Confirm approval" : "Confirm rejection"}
+                        {decision === "approve"
+                          ? "Confirm approval"
+                          : "Confirm rejection"}
                       </button>
                     </>
                   ) : (
@@ -863,7 +987,8 @@ export default function AdminKycReview() {
                         disabled={decisionDisabled}
                         onClick={() => setDecision("reject")}
                       >
-                        <ShieldX aria-hidden="true" className="h-4 w-4" /> Reject
+                        <ShieldX aria-hidden="true" className="h-4 w-4" />{" "}
+                        Reject
                       </button>
                       <button
                         type="button"
@@ -871,18 +996,24 @@ export default function AdminKycReview() {
                         disabled={decisionDisabled}
                         onClick={() => setDecision("approve")}
                       >
-                        <CheckCircle2 aria-hidden="true" className="h-4 w-4" /> Approve
+                        <CheckCircle2 aria-hidden="true" className="h-4 w-4" />{" "}
+                        Approve
                       </button>
                     </>
                   )
-                ) : ["approved", "rejected"].includes(application.kyc_status) ? (
+                ) : ["approved", "rejected"].includes(
+                    application.kyc_status,
+                  ) ? (
                   <>
-                    <span className="text-xs font-semibold text-slate-600">Decision saved</span>
+                    <span className="text-xs font-semibold text-slate-600">
+                      Decision saved
+                    </span>
                     <StatusBadge status={application.kyc_status} />
                   </>
                 ) : (
                   <p className="text-xs text-slate-600">
-                    This application is not currently eligible for an admin review decision.
+                    This application is not currently eligible for an admin
+                    review decision.
                   </p>
                 )}
               </footer>

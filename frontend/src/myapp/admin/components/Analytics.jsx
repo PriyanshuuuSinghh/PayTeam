@@ -28,7 +28,8 @@ import {
 import { buildAnalyticsSample } from "./analyticsSample";
 import "./analytics.css";
 
-const formatSuccessRate = (rate) => (rate == null ? "—" : `${rate.toFixed(1)}%`);
+const formatSuccessRate = (rate) =>
+  rate == null ? "—" : `${rate.toFixed(1)}%`;
 const metrics = [
   {
     title: "Successful volume",
@@ -43,7 +44,8 @@ const metrics = [
     Icon: ArrowUpRight,
     tone: "blue",
     value: (t) => count.format(t.topUpRequests),
-    detail: (_t, today) => (today ? "Created today" : "Created in the selected period"),
+    detail: (_t, today) =>
+      today ? "Created today" : "Created in the selected period",
   },
   {
     title: "Success rate",
@@ -93,9 +95,16 @@ function DateRange({ today, applied, onApply }) {
         <ChevronDown aria-hidden="true" size={14} />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner align="start" sideOffset={8} collisionPadding={12} className="z-50">
+        <Popover.Positioner
+          align="start"
+          sideOffset={8}
+          collisionPadding={12}
+          className="z-50"
+        >
           <Popover.Popup className="analytics-range-popup">
-            <Popover.Title className="text-sm font-semibold">Date range</Popover.Title>
+            <Popover.Title className="text-sm font-semibold">
+              Date range
+            </Popover.Title>
             <form
               noValidate
               onSubmit={applyRange}
@@ -107,7 +116,10 @@ function DateRange({ today, applied, onApply }) {
                   ["startDate", "Start date"],
                   ["endDate", "End date"],
                 ].map(([key, label]) => (
-                  <label key={key} className="grid min-w-0 gap-1 text-xs font-semibold">
+                  <label
+                    key={key}
+                    className="grid min-w-0 gap-1 text-xs font-semibold"
+                  >
                     {label}
                     <input
                       type="date"
@@ -117,7 +129,11 @@ function DateRange({ today, applied, onApply }) {
                       aria-describedby="analytics-range-hint"
                       onChange={(event) => {
                         const value = event.target.value;
-                        setDraft((current) => ({ ...dates, ...current, [key]: value }));
+                        setDraft((current) => ({
+                          ...dates,
+                          ...current,
+                          [key]: value,
+                        }));
                         setRangeError("");
                       }}
                       className="analytics-date-input"
@@ -144,7 +160,10 @@ function DateRange({ today, applied, onApply }) {
                 >
                   Reset range
                 </button>
-                <button type="submit" className="analytics-action analytics-action-primary">
+                <button
+                  type="submit"
+                  className="analytics-action analytics-action-primary"
+                >
                   Apply range
                 </button>
               </div>
@@ -171,9 +190,13 @@ function VolumeComparison({ figures }) {
       {delta.text}
       {delta.comparable &&
         ` vs requests created by ${formatAnalyticsTime(previous.yesterdayCutoff)} IST yesterday`}
-      <span id="analytics-delta-basis" role="tooltip" className="analytics-delta-tooltip">
-        Both groups use the latest request status. Yesterday’s group includes requests created
-        before the same IST cutoff as today.
+      <span
+        id="analytics-delta-basis"
+        role="tooltip"
+        className="analytics-delta-tooltip"
+      >
+        Both groups use the latest request status. Yesterday’s group includes
+        requests created before the same IST cutoff as today.
       </span>
     </p>
   );
@@ -181,49 +204,58 @@ function VolumeComparison({ figures }) {
 
 function oldestLabel(figures) {
   if (!figures.totals.unresolvedRequests) return "No unresolved requests";
-  const elapsed = Date.parse(figures.asOf) - Date.parse(figures.oldestUnresolvedAt);
+  const elapsed =
+    Date.parse(figures.asOf) - Date.parse(figures.oldestUnresolvedAt);
   if (!Number.isFinite(elapsed) || elapsed < 0) return "Oldest age unavailable";
   const minutes = Math.floor(elapsed / 60_000);
   if (minutes < 1) return "Oldest less than 1 min";
   const hours = Math.floor(minutes / 60);
   if (!hours) return `Oldest ${minutes} min`;
   const days = Math.floor(hours / 24);
-  return days ? `Oldest ${days}d ${hours % 24}h` : `Oldest ${hours}h ${minutes % 60}m`;
+  return days
+    ? `Oldest ${days}d ${hours % 24}h`
+    : `Oldest ${hours}h ${minutes % 60}m`;
 }
 
 function Metrics({ figures, today, sample }) {
   const totals = figures?.totals;
   return (
     <div className="analytics-kpis">
-      {metrics.map(({ title, Icon, tone, value, detail, volume, unresolved }) => (
-        <Card key={title} className="analytics-panel analytics-kpi">
-          <CardContent className="analytics-panel-body">
-            <div className="analytics-kpi-top">
-              <h2>{title}</h2>
-              <span className={`analytics-kpi-icon analytics-tone-${tone}`}>
-                <Icon aria-hidden="true" size={16} />
-              </span>
-            </div>
-            {totals ? (
-              <>
-                <p className={`analytics-kpi-value${volume ? " analytics-kpi-volume" : ""}`}>
-                  {value(totals)}
-                </p>
-                {volume && today && <VolumeComparison figures={figures} />}
-                <p className="analytics-kpi-detail">
-                  {unresolved ? oldestLabel(figures) : detail(totals, today)}
-                </p>
-                {unresolved && <AnalyticsUnresolved figures={figures} sample={sample} />}
-              </>
-            ) : (
-              <>
-                <div className="analytics-skeleton mt-2 h-7 w-24" />
-                <div className="analytics-skeleton mt-4 h-3 w-3/4" />
-              </>
-            )}
-          </CardContent>
-        </Card>
-      ))}
+      {metrics.map(
+        ({ title, Icon, tone, value, detail, volume, unresolved }) => (
+          <Card key={title} className="analytics-panel analytics-kpi">
+            <CardContent className="analytics-panel-body">
+              <div className="analytics-kpi-top">
+                <h2>{title}</h2>
+                <span className={`analytics-kpi-icon analytics-tone-${tone}`}>
+                  <Icon aria-hidden="true" size={16} />
+                </span>
+              </div>
+              {totals ? (
+                <>
+                  <p
+                    className={`analytics-kpi-value${volume ? " analytics-kpi-volume" : ""}`}
+                  >
+                    {value(totals)}
+                  </p>
+                  {volume && today && <VolumeComparison figures={figures} />}
+                  <p className="analytics-kpi-detail">
+                    {unresolved ? oldestLabel(figures) : detail(totals, today)}
+                  </p>
+                  {unresolved && (
+                    <AnalyticsUnresolved figures={figures} sample={sample} />
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="analytics-skeleton mt-2 h-7 w-24" />
+                  <div className="analytics-skeleton mt-4 h-3 w-3/4" />
+                </>
+              )}
+            </CardContent>
+          </Card>
+        ),
+      )}
     </div>
   );
 }
@@ -245,7 +277,9 @@ function GatewayPerformance({ gateways }) {
         <h2 id="analytics-gateway-heading" className="analytics-section-title">
           Payment gateway performance
         </h2>
-        <p className="analytics-chart-caption">Add Money requests for the selected period</p>
+        <p className="analytics-chart-caption">
+          Add Money requests for the selected period
+        </p>
         {gateways?.length ? (
           <div
             className="analytics-table-scroll"
@@ -253,7 +287,10 @@ function GatewayPerformance({ gateways }) {
             tabIndex={0}
             aria-labelledby="analytics-gateway-heading"
           >
-            <table className="analytics-gateway-table" aria-labelledby="analytics-gateway-heading">
+            <table
+              className="analytics-gateway-table"
+              aria-labelledby="analytics-gateway-heading"
+            >
               <thead>
                 <tr>
                   {gatewayColumns.map((label) => (
@@ -268,7 +305,10 @@ function GatewayPerformance({ gateways }) {
                   <tr key={code}>
                     <th scope="row">
                       <span className="analytics-gateway-name">
-                        <span className="analytics-gateway-mark" aria-hidden="true">
+                        <span
+                          className="analytics-gateway-mark"
+                          aria-hidden="true"
+                        >
                           {name.slice(0, 1)}
                         </span>
                         {name}
@@ -276,7 +316,11 @@ function GatewayPerformance({ gateways }) {
                     </th>
                     <td>{count.format(totals.topUpRequests)}</td>
                     <td>{count.format(totals.successfulRequests)}</td>
-                    <td>{count.format(totals.failedRequests + totals.reversedRequests)}</td>
+                    <td>
+                      {count.format(
+                        totals.failedRequests + totals.reversedRequests,
+                      )}
+                    </td>
                     <td>{count.format(totals.unresolvedRequests)}</td>
                     <td>
                       {totals.successRate == null ? (
@@ -293,7 +337,8 @@ function GatewayPerformance({ gateways }) {
               </tbody>
             </table>
             <p className="analytics-gateway-note">
-              Success rate = successful requests ÷ all requests, including unresolved requests.
+              Success rate = successful requests ÷ all requests, including
+              unresolved requests.
             </p>
           </div>
         ) : (
@@ -315,7 +360,9 @@ export default function Analytics() {
   const { data, loading, failed, stale, retry } = useAdminMetric(
     applied ? "analytics-summary" : `analytics-summary-today-${today}`,
     fetchAnalyticsSummary,
-    { params: applied ? { period: "custom", ...applied } : { period: "today" } },
+    {
+      params: applied ? { period: "custom", ...applied } : { period: "today" },
+    },
   );
   const figures = sample ? buildAnalyticsSample(applied, today) : data;
 
@@ -358,7 +405,10 @@ export default function Analytics() {
             {!sample && stale && "Stale · "}
             {figures?.asOf && (
               <>
-                As of <time dateTime={figures.asOf}>{formatAnalyticsTime(figures.asOf)} IST</time>
+                As of{" "}
+                <time dateTime={figures.asOf}>
+                  {formatAnalyticsTime(figures.asOf)} IST
+                </time>
               </>
             )}
           </p>
@@ -384,7 +434,11 @@ export default function Analytics() {
       )}
 
       {!sample && loading && !data && (
-        <div aria-busy="true" aria-label="Loading Analytics" className="analytics-content">
+        <div
+          aria-busy="true"
+          aria-label="Loading Analytics"
+          className="analytics-content"
+        >
           <Metrics />
           <AnalyticsChartsSkeleton />
         </div>
@@ -393,7 +447,11 @@ export default function Analytics() {
       {figures && (
         <div className="analytics-content" key={`${periodKey}:${sample}`}>
           <Metrics figures={figures} today={!applied} sample={sample} />
-          <AnalyticsCharts daily={figures.daily} hourly={figures.hourly} totals={figures.totals} />
+          <AnalyticsCharts
+            daily={figures.daily}
+            hourly={figures.hourly}
+            totals={figures.totals}
+          />
           <GatewayPerformance gateways={figures.gatewayPerformance} />
         </div>
       )}

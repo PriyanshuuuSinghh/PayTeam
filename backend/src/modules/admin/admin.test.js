@@ -7,9 +7,8 @@ import { getAuthConfig } from "../../config/auth.js";
 import { validateAdminInput } from "./admin.validator.js";
 import app from "../../app.js";
 import { createAdmin } from "./admin.service.js";
-import userService from "../users/user.service.js";
-import userModel from "../users/user.model.js";
-import authorizationService from "../authorization/authorization.service.js";
+import authService from "../auth/auth.service.js";
+import authModel from "../auth/auth.model.js";
 
 function runAdminValidator(body) {
   const req = { body };
@@ -366,78 +365,45 @@ test("admin.service: validates password and uses configured bcrypt salt rounds b
   }
 });
 
-test("bcrypt configuration is consistent across Admin and user creation", async () => {
+test("bcrypt configuration is consistent across Admin creation and public registration", async () => {
   const originalGetConnection = pool.getConnection;
-  const originalFindUserForAuth = userModel.findUserForAuth;
-  const originalFindRoleByIdOrName = userModel.findRoleByIdOrName;
-  const originalCanCreateRole = authorizationService.canCreateRole;
-  const originalCheckDuplicateUser = userModel.checkDuplicateUser;
-  const originalInsertUser = userModel.insertUser;
-  const originalInitKycCaseForUser = userModel.initKycCaseForUser;
-  const originalFindUserSafeById = userModel.findUserSafeById;
+  const originalRegister = authModel.registerCustomer;
   const originalHash = bcrypt.hash;
-
   try {
-    const mockConnection = {
+    pool.getConnection = async () => ({
       beginTransaction: async () => {},
       commit: async () => {},
       rollback: async () => {},
       release: () => {},
-      execute: async (sql) => {
+      execute: async sql => {
         if (sql.includes("FROM users WHERE role_id = 1")) return [[]];
         if (sql.includes("FROM companies WHERE name = ?")) return [[{ id: 1 }]];
         if (sql.includes("FROM users WHERE email = ? OR mobile = ?")) return [[]];
         if (sql.includes("INSERT INTO users")) return [{ insertId: 1 }];
         return [[]];
       },
+    });
+    authModel.registerCustomer = async ({ passwordHash }) => {
+      assert.equal(passwordHash, "mock-hash");
+      return { id: 10 };
     };
-
-    pool.getConnection = async () => mockConnection;
-    userModel.findUserForAuth = async () => ({ id: 1, role_id: 1, role_name: "Admin" });
-    userModel.findRoleByIdOrName = async () => ({ id: 7, name: "Distributor" });
-    authorizationService.canCreateRole = async () => true;
-    userModel.checkDuplicateUser = async () => null;
-    userModel.insertUser = async () => 10;
-    userModel.initKycCaseForUser = async () => ({});
-    userModel.findUserSafeById = async (id) => ({ id });
-
     const capturedRounds = [];
-    bcrypt.hash = async (password, rounds) => {
+    bcrypt.hash = async (_password, rounds) => {
       capturedRounds.push(rounds);
       return "mock-hash";
     };
-
     await createAdmin({
-      name: "Admin",
-      email: "admin@example.com",
-      mobile: "9876543210",
-      companyName: "AquaPay",
+      name: "Admin", email: "admin@example.test", mobile: "9876543210",
+      companyName: "PayTeam", password: "Password123",
+    });
+    await authService.register({
+      name: "Customer", email: "customer@example.test", mobile: "+919876543211",
       password: "Password123",
     });
-
-    await userService.createUser({
-      actorId: 1,
-      name: "User",
-      email: "user@example.com",
-      mobile: "9876543211",
-      password: "Password123",
-      roleId: 7,
-    });
-
-    assert.equal(capturedRounds.length, 2);
-    // Both must match each other and match getAuthConfig().bcryptSaltRounds
-    assert.equal(capturedRounds[0], getAuthConfig().bcryptSaltRounds);
-    assert.equal(capturedRounds[1], getAuthConfig().bcryptSaltRounds);
-    assert.equal(capturedRounds[0], capturedRounds[1]);
+    assert.deepEqual(capturedRounds, [getAuthConfig().bcryptSaltRounds, getAuthConfig().bcryptSaltRounds]);
   } finally {
     pool.getConnection = originalGetConnection;
-    userModel.findUserForAuth = originalFindUserForAuth;
-    userModel.findRoleByIdOrName = originalFindRoleByIdOrName;
-    authorizationService.canCreateRole = originalCanCreateRole;
-    userModel.checkDuplicateUser = originalCheckDuplicateUser;
-    userModel.insertUser = originalInsertUser;
-    userModel.initKycCaseForUser = originalInitKycCaseForUser;
-    userModel.findUserSafeById = originalFindUserSafeById;
+    authModel.registerCustomer = originalRegister;
     bcrypt.hash = originalHash;
   }
 });

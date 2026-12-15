@@ -1,5 +1,9 @@
 import { dmtInvoicePath } from "../services/payout/dmtInvoice.js";
-import { gatewayName, invoicePath, invoiceStatus } from "../services/add-money/payinInvoice.js";
+import {
+  gatewayName,
+  invoicePath,
+  invoiceStatus,
+} from "../services/add-money/payinInvoice.js";
 
 const dateFormat = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
@@ -20,7 +24,11 @@ const statusLabels = {
 export function mapTransactionRow(row) {
   const source =
     row.source ??
-    (row.kind === "payin" ? "ADD_MONEY" : row.kind === "payout" ? "DMT_WALLET" : null);
+    (row.kind === "payin"
+      ? "ADD_MONEY"
+      : row.kind === "payout"
+        ? "DMT_WALLET"
+        : null);
   const amount = row.transferAmount ?? row.amount;
   if (
     !["ADD_MONEY", "DMT_WALLET", "DMT_DEVELOPMENT"].includes(source) ||
@@ -39,12 +47,25 @@ export function mapTransactionRow(row) {
   const date = new Date(row.createdAt);
   return {
     id: `${source}:${row.id}`,
-    date: row.createdAt && Number.isFinite(date.getTime()) ? dateFormat.format(date) : "—",
-    service: payin ? "Add Money" : merchantFunded ? "DMT payout · Merchant funded" : "Payout",
+    date:
+      row.createdAt && Number.isFinite(date.getTime())
+        ? dateFormat.format(date)
+        : "—",
+    service: payin
+      ? "Add Money"
+      : merchantFunded
+        ? "DMT payout · Merchant funded"
+        : "Payout",
     description:
-      row.gateway && payin ? `${gatewayName(row.gateway)} · ${row.requestId}` : row.requestId,
-    invoiceUrl: payin ? invoicePath(row.requestId) : dmtInvoicePath(row.id, merchantFunded),
+      row.gateway && payin
+        ? `${gatewayName(row.gateway)} · ${row.requestId}`
+        : row.requestId,
+    invoiceUrl: payin
+      ? invoicePath(row.requestId)
+      : dmtInvoicePath(row.id, merchantFunded),
     amount,
-    status: Object.hasOwn(statusLabels, status) ? statusLabels[status] : "Outcome unknown",
+    status: Object.hasOwn(statusLabels, status)
+      ? statusLabels[status]
+      : "Outcome unknown",
   };
 }

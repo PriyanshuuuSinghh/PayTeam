@@ -7,7 +7,8 @@ class DigiLockerDocumentError extends Error {
     super("DigiLocker document could not be validated");
     this.name = "DigiLockerDocumentError";
     this.code = code;
-    if (typeof validationReason === "string") this.validationReason = validationReason;
+    if (typeof validationReason === "string")
+      this.validationReason = validationReason;
   }
 }
 
@@ -17,21 +18,36 @@ function normalizeXmlInput(input, invalidDocumentCode = "INVALID_DOCUMENT") {
     xml = input;
   } else if (Buffer.isBuffer(input)) {
     if (input.byteLength > MAX_DOCUMENT_XML_BYTES) {
-      throw new DigiLockerDocumentError(invalidDocumentCode, "document_size_limit_exceeded");
+      throw new DigiLockerDocumentError(
+        invalidDocumentCode,
+        "document_size_limit_exceeded",
+      );
     }
     try {
       xml = new TextDecoder("utf-8", { fatal: true }).decode(input);
     } catch {
-      throw new DigiLockerDocumentError(invalidDocumentCode, "xml_encoding_invalid");
+      throw new DigiLockerDocumentError(
+        invalidDocumentCode,
+        "xml_encoding_invalid",
+      );
     }
   } else {
-    throw new DigiLockerDocumentError(invalidDocumentCode, "input_type_invalid");
+    throw new DigiLockerDocumentError(
+      invalidDocumentCode,
+      "input_type_invalid",
+    );
   }
   if (Buffer.byteLength(xml, "utf8") > MAX_DOCUMENT_XML_BYTES) {
-    throw new DigiLockerDocumentError(invalidDocumentCode, "document_size_limit_exceeded");
+    throw new DigiLockerDocumentError(
+      invalidDocumentCode,
+      "document_size_limit_exceeded",
+    );
   }
   if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(xml)) {
-    throw new DigiLockerDocumentError(invalidDocumentCode, "doctype_or_entity_forbidden");
+    throw new DigiLockerDocumentError(
+      invalidDocumentCode,
+      "doctype_or_entity_forbidden",
+    );
   }
   return xml;
 }
@@ -49,9 +65,13 @@ function parseXml(input, invalidDocumentCode = "INVALID_DOCUMENT") {
   } catch {
     throw new DigiLockerDocumentError(invalidDocumentCode, "parser_exception");
   }
-  if (malformed) throw new DigiLockerDocumentError(invalidDocumentCode, "malformed_xml");
+  if (malformed)
+    throw new DigiLockerDocumentError(invalidDocumentCode, "malformed_xml");
   if (!document?.documentElement) {
-    throw new DigiLockerDocumentError(invalidDocumentCode, "root_element_missing");
+    throw new DigiLockerDocumentError(
+      invalidDocumentCode,
+      "root_element_missing",
+    );
   }
   return document;
 }
@@ -59,7 +79,11 @@ function parseXml(input, invalidDocumentCode = "INVALID_DOCUMENT") {
 function directChildrenByName(node, localName) {
   const matches = [];
   for (let child = node?.firstChild; child; child = child.nextSibling) {
-    if (child.nodeType === 1 && child.localName === localName && child.namespaceURI === node.namespaceURI) {
+    if (
+      child.nodeType === 1 &&
+      child.localName === localName &&
+      child.namespaceURI === node.namespaceURI
+    ) {
       matches.push(child);
     }
   }
@@ -74,7 +98,8 @@ function descendantsByName(node, localName, namespaceUri) {
       if (
         child.localName === localName &&
         (namespaceUri === undefined || child.namespaceURI === namespaceUri)
-      ) matches.push(child);
+      )
+        matches.push(child);
       visit(child);
     }
   };

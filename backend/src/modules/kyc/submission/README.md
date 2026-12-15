@@ -6,8 +6,8 @@ This module implements **Step 7** of the Phase 2 KYC onboarding pipeline: **Fina
 
 ## 1. Endpoints
 
-| Method | Endpoint | Authorization | Description |
-| :--- | :--- | :--- | :--- |
+| Method | Endpoint          | Authorization | Description                                                                                                        |
+| :----- | :---------------- | :------------ | :----------------------------------------------------------------------------------------------------------------- |
 | `POST` | `/api/kyc/submit` | `requireAuth` | Validates completion of Steps 1–6, completes Step 7, transitions case status to `submitted`, and logs audit trail. |
 
 ---
@@ -15,9 +15,11 @@ This module implements **Step 7** of the Phase 2 KYC onboarding pipeline: **Fina
 ## 2. API Specifications
 
 ### `GET /api/kyc/status?includeSubmission=true`
+
 The consolidated status response includes submission readiness in `data.submission`, alongside progress and consent information.
 
 #### Submission projection (`data.submission`)
+
 ```json
 {
   "caseId": 25,
@@ -36,9 +38,11 @@ The consolidated status response includes submission readiness in `data.submissi
 ---
 
 ### `POST /api/kyc/submit`
+
 Performs final submission of the application.
 
 #### Request Body (Optional)
+
 ```json
 {
   "confirm": true,
@@ -47,6 +51,7 @@ Performs final submission of the application.
 ```
 
 #### Success Response (`200 OK`)
+
 ```json
 {
   "statusCode": 200,
@@ -64,7 +69,9 @@ Performs final submission of the application.
 ```
 
 #### Incomplete Steps Error (`400 Bad Request`)
+
 If any of Steps 1 through 6 are not completed, submission fails closed:
+
 ```json
 {
   "statusCode": 400,
@@ -89,4 +96,3 @@ If any of Steps 1 through 6 are not completed, submission fails closed:
    - Updates Step 7 (`step_number = 7`) to `status = 'completed'` and `completed_at = CURRENT_TIMESTAMP`.
 3. **`kyc_status_history`**:
    - Inserts audit row `{ case_id, old_status: 'pending', new_status: 'submitted', actor_user_id, reason }`.
-

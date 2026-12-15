@@ -42,13 +42,24 @@ export function createRequestLatencyTracker() {
     if (!includeLatency) return { errorCount, sampleCount, windowMinutes };
 
     // Skip the oldest minute if the ring may have discarded some of its samples.
-    const oldest = samples.length === maxSamples ? samples[nextIndex].at : -Infinity;
+    const oldest =
+      samples.length === maxSamples ? samples[nextIndex].at : -Infinity;
     const history = [];
-    for (let at = minuteBoundary - (windowMinutes - 1) * minuteMs; at < minuteBoundary; at += minuteMs) {
+    for (
+      let at = minuteBoundary - (windowMinutes - 1) * minuteMs;
+      at < minuteBoundary;
+      at += minuteMs
+    ) {
       history.push(at > oldest ? p95(buckets.get(at) ?? []) : null);
     }
 
-    return { p95Ms: p95(durations), sampleCount, errorCount, windowMinutes, history };
+    return {
+      p95Ms: p95(durations),
+      sampleCount,
+      errorCount,
+      windowMinutes,
+      history,
+    };
   }
 
   return { record, snapshot };
@@ -68,10 +79,20 @@ export function getIdtoErrors() {
 export function measureApiLatency(req, res, next) {
   // Exclude probes and the telemetry endpoint from the measured request population.
   const path = req.path.toLowerCase().replace(/\/+$/, "");
-  if (req.method !== "OPTIONS" && path.startsWith("/api/") &&
-      path !== "/api/health" && path !== platformHealthPath) {
+  if (
+    req.method !== "OPTIONS" &&
+    path.startsWith("/api/") &&
+    path !== "/api/health" &&
+    path !== platformHealthPath
+  ) {
     const started = performance.now();
-    res.once("finish", () => requestLatency.record(performance.now() - started, Date.now(), res.statusCode >= 500));
+    res.once("finish", () =>
+      requestLatency.record(
+        performance.now() - started,
+        Date.now(),
+        res.statusCode >= 500,
+      ),
+    );
   }
   next();
 }

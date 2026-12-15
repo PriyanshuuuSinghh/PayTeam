@@ -13,13 +13,25 @@ const HTML_SUCCESS_PAGE = `<!doctype html><html lang="en"><meta charset="utf-8">
 function getKycReturnUrl(env = process.env, failed = false) {
   try {
     const development = getAppConfig(env).environment === "development";
-    const allowed = (env.CORS_ORIGINS || "").split(",").map(value => value.trim()).filter(Boolean);
-    const origin = env.DIGILOCKER_RETURN_ORIGIN?.trim() || (allowed.length === 1 ? allowed[0] : "");
+    const allowed = (env.CORS_ORIGINS || "")
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const origin =
+      env.DIGILOCKER_RETURN_ORIGIN?.trim() ||
+      (allowed.length === 1 ? allowed[0] : "");
     const url = new URL(origin);
-    const local = development && url.protocol === "http:" &&
+    const local =
+      development &&
+      url.protocol === "http:" &&
       ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    if (!allowed.includes(origin) || origin !== url.origin ||
-        url.username || url.password || (url.protocol !== "https:" && !local)) {
+    if (
+      !allowed.includes(origin) ||
+      origin !== url.origin ||
+      url.username ||
+      url.password ||
+      (url.protocol !== "https:" && !local)
+    ) {
       throw new Error("Invalid frontend origin");
     }
     const target = new URL("/kyc", url.origin);
@@ -27,7 +39,12 @@ function getKycReturnUrl(env = process.env, failed = false) {
     else target.searchParams.set("review", "aadhaar");
     return target.href;
   } catch {
-    throw new ApiError(503, "DigiLocker return URL is not configured", [], "SERVICE_UNAVAILABLE");
+    throw new ApiError(
+      503,
+      "DigiLocker return URL is not configured",
+      [],
+      "SERVICE_UNAVAILABLE",
+    );
   }
 }
 
@@ -43,17 +60,31 @@ const callback = asyncHandler(async (req, res) => {
   const isHtml = isBrowserCallback(req);
   // Validate the browser return destination before consuming one-time state.
   const returnUrl = isHtml ? getKycReturnUrl() : null;
-  const data = await digilockerService.completeCallback(req.validatedCallback, { correlationId });
+  const data = await digilockerService.completeCallback(req.validatedCallback, {
+    correlationId,
+  });
   if (isHtml) {
     if (data.verificationStatus !== "verified") {
       return res.redirect(303, getKycReturnUrl(process.env, true));
     }
-    if (data.verificationType === "aadhaar") return res.redirect(303, returnUrl);
+    if (data.verificationType === "aadhaar")
+      return res.redirect(303, returnUrl);
     return res.status(httpStatus.OK).send(HTML_SUCCESS_PAGE);
   }
-  return res.status(httpStatus.OK).json(
-    new ApiResponse(httpStatus.OK, { verificationType: data.verificationType, verificationStatus: data.verificationStatus, stepNumber: data.stepNumber, steps_completed: data.steps_completed }, "DigiLocker verification completed"),
-  );
+  return res
+    .status(httpStatus.OK)
+    .json(
+      new ApiResponse(
+        httpStatus.OK,
+        {
+          verificationType: data.verificationType,
+          verificationStatus: data.verificationStatus,
+          stepNumber: data.stepNumber,
+          steps_completed: data.steps_completed,
+        },
+        "DigiLocker verification completed",
+      ),
+    );
 });
 
 // Browser failures return to KYC without exposing provider errors or callback parameters.
@@ -77,14 +108,26 @@ const mockAuthorize = asyncHandler(async (req, res) => {
     !queryKeys.includes("state") ||
     !queryKeys.includes("document")
   ) {
-    throw new ApiError(httpStatus.BAD_REQUEST, "Invalid local mock authorization request", [], "INVALID_MOCK_AUTHORIZATION");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "Invalid local mock authorization request",
+      [],
+      "INVALID_MOCK_AUTHORIZATION",
+    );
   }
 
   let callbackParameters;
   try {
-    callbackParameters = digilockerProvider.getMockCallbackParameters(req.query);
+    callbackParameters = digilockerProvider.getMockCallbackParameters(
+      req.query,
+    );
   } catch {
-    throw new ApiError(httpStatus.BAD_REQUEST, "Invalid local mock authorization request", [], "INVALID_MOCK_AUTHORIZATION");
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "Invalid local mock authorization request",
+      [],
+      "INVALID_MOCK_AUTHORIZATION",
+    );
   }
 
   const target = new URL("/api/kyc/digilocker/callback", "http://localhost");

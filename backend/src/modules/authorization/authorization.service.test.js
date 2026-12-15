@@ -12,30 +12,18 @@ test("allows creating a descendant role", async () => {
   };
 
   try {
-    assert.equal(
-      await authorizationService.canCreateRole(3, 4),
-      true
-    );
+    assert.equal(await authorizationService.canCreateRole(3, 4), true);
 
-    assert.equal(
-      await authorizationService.canCreateRole(3, 8),
-      true
-    );
+    assert.equal(await authorizationService.canCreateRole(3, 8), true);
   } finally {
     authorizationModel.isRoleBelow = original;
   }
 });
 
 test("denies creating the same role", async () => {
-  assert.equal(
-    await authorizationService.canCreateRole(3, 3),
-    false
-  );
+  assert.equal(await authorizationService.canCreateRole(3, 3), false);
 });
 
 test("denies missing role IDs", async () => {
-  assert.equal(
-    await authorizationService.canCreateRole(null, 4),
-    false
-  );
+  assert.equal(await authorizationService.canCreateRole(null, 4), false);
 });

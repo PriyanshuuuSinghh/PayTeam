@@ -1,4 +1,3 @@
-
 import pool from "../../../config/db.js";
 
 function recordFilters(filters = {}) {
@@ -60,7 +59,9 @@ function applicationScope(statuses, filters) {
 
 async function findKycApplications({ statuses, limit, offset, filters }) {
   const scope = applicationScope(statuses, filters);
-  const decisionColumn = filters?.decisionWindow ? "d.new_status AS decision_status," : "";
+  const decisionColumn = filters?.decisionWindow
+    ? "d.new_status AS decision_status,"
+    : "";
 
   const [rows] = await pool.execute(
     `${scope.cte}
@@ -119,7 +120,10 @@ async function getKycQueueSummary(statuses) {
 
   return {
     total: Number(row.total),
-    averageWaitSeconds: row.average_wait_seconds == null ? null : Number(row.average_wait_seconds),
+    averageWaitSeconds:
+      row.average_wait_seconds == null
+        ? null
+        : Number(row.average_wait_seconds),
     distribution: {
       underOneHour: Number(row.under_one_hour),
       oneToSixHours: Number(row.one_to_six_hours),
@@ -399,7 +403,6 @@ async function approveKycCase(connection, caseId) {
 
   return Number(result.affectedRows || 0) === 1;
 }
-
 
 /**
  * Reject a KYC application.

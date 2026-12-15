@@ -51,18 +51,25 @@ function activeUser(overrides = {}) {
 }
 
 function resetDestinationHash(email) {
-  return crypto.createHmac("sha256", getAuthConfig().secret)
-    .update(JSON.stringify(["payteam:recovery-destination", "email", email])).digest("hex");
+  return crypto
+    .createHmac("sha256", getAuthConfig().secret)
+    .update(JSON.stringify(["payteam:recovery-destination", "email", email]))
+    .digest("hex");
 }
 
 // Exercise login and session issuance with an in-memory challenge store.
 function mockLoginOtp(t) {
   const env = {
-    APP_ENV: "development", NODE_ENV: "development", REDIS_HOST: "127.0.0.1",
-    REDIS_KEY_PREFIX: "payteam:unit-test", CORS_ORIGINS: "http://localhost:5173",
+    APP_ENV: "development",
+    NODE_ENV: "development",
+    REDIS_HOST: "127.0.0.1",
+    REDIS_KEY_PREFIX: "payteam:unit-test",
+    CORS_ORIGINS: "http://localhost:5173",
     BROWSER_SESSION_SECURE: "false",
   };
-  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  const previous = Object.fromEntries(
+    Object.keys(env).map((key) => [key, process.env[key]]),
+  );
   Object.assign(process.env, env);
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
@@ -81,8 +88,14 @@ function mockLoginOtp(t) {
   const challenges = {
     async issue(user) {
       const loginToken = `${user.id}.${crypto.randomBytes(32).toString("base64url")}`;
-      const record = { loginToken, otp: "123456", expiresIn: 300, userId: String(user.id),
-        version: user.token_version, mobile: user.mobile };
+      const record = {
+        loginToken,
+        otp: "123456",
+        expiresIn: 300,
+        userId: String(user.id),
+        version: user.token_version,
+        mobile: user.mobile,
+      };
       records.set(loginToken, record);
       return record;
     },
@@ -90,14 +103,22 @@ function mockLoginOtp(t) {
       records.get(loginToken).delivered = true;
       return true;
     },
-    parseToken(loginToken) { return records.get(loginToken) ?? null; },
+    parseToken(loginToken) {
+      return records.get(loginToken) ?? null;
+    },
     matchesAccount(user, record) {
-      return user.token_version === record.version && user.mobile === record.mobile;
+      return (
+        user.token_version === record.version && user.mobile === record.mobile
+      );
     },
     async resend(loginToken, user) {
       const record = records.get(loginToken);
       if (!record || !this.matchesAccount(user, record)) return null;
-      Object.assign(record, { otp: "234567", expiresIn: 240, delivered: false });
+      Object.assign(record, {
+        otp: "234567",
+        expiresIn: 240,
+        delivered: false,
+      });
       return record;
     },
     async verify(loginToken, code) {
@@ -109,13 +130,20 @@ function mockLoginOtp(t) {
   };
   t.mock.method(authModel, "getLoginOtpStore", () => challenges);
   t.mock.method(redisConnection, "getRedisClient", async () => ({
-    async get(key) { return sessions.get(key) ?? null; },
-    async mGet(keys) { return keys.map(key => sessions.get(key) ?? null); },
+    async get(key) {
+      return sessions.get(key) ?? null;
+    },
+    async mGet(keys) {
+      return keys.map((key) => sessions.get(key) ?? null);
+    },
     async del(key) {
       if (failLogout) throw new Error("local test Redis error");
       return Number(sessions.delete(key));
     },
-    async eval(_script, { keys: [sessionKey, activeKey, previousKey], arguments: args }) {
+    async eval(
+      _script,
+      { keys: [sessionKey, activeKey, previousKey], arguments: args },
+    ) {
       assert.match(sessionKey, /:browser-session:[a-f0-9]{64}$/);
       assert.match(activeKey, /:active-browser-session:[1-9]\d*$/);
       if (args.length === 2) {
@@ -124,14 +152,21 @@ function mockLoginOtp(t) {
         if (sessions.has(sessionKey)) return 0;
         sessions.set(sessionKey, value);
         sessions.set(activeKey, sessionKey);
-        if (previousKey && previousKey !== sessionKey) sessions.delete(previousKey);
+        if (previousKey && previousKey !== sessionKey)
+          sessions.delete(previousKey);
         return 1;
       }
       if (args.length === 3) {
         const [timestamp, tag, remaining] = args;
         const now = Number(timestamp);
         const session = JSON.parse(sessions.get(sessionKey) ?? "null");
-        if (!session || session.tag !== tag || session.idleExpiresAt <= now || session.expiresAt <= now) return 0;
+        if (
+          !session ||
+          session.tag !== tag ||
+          session.idleExpiresAt <= now ||
+          session.expiresAt <= now
+        )
+          return 0;
         const active = sessions.get(activeKey);
         if (!active) return 0;
         if (active !== sessionKey) return -1;
@@ -147,9 +182,14 @@ function mockLoginOtp(t) {
     },
   }));
   return {
-    get otp() { assert.match(otp, /^\d{6}$/); return otp; },
+    get otp() {
+      assert.match(otp, /^\d{6}$/);
+      return otp;
+    },
     sessions,
-    setLogoutFailure(value) { failLogout = value; },
+    setLogoutFailure(value) {
+      failLogout = value;
+    },
   };
 }
 
@@ -211,14 +251,20 @@ test("validators reject missing, oversized, and unexpected input", () => {
     validate(validateForgotPassword, { identifier: "12345" }).error.code,
     "VALIDATION_ERROR",
   );
-  for (const identifier of ["9876543210", "+919876543210", "09876543210", "+91 98765-43210"]) {
+  for (const identifier of [
+    "9876543210",
+    "+919876543210",
+    "09876543210",
+    "+91 98765-43210",
+  ]) {
     assert.deepEqual(
       validate(validateForgotPassword, { identifier }).req.validatedBody,
       { identifier: "+919876543210", type: "mobile" },
     );
   }
   assert.deepEqual(
-    validate(validateForgotPassword, { identifier: " User@Example.com " }).req.validatedBody,
+    validate(validateForgotPassword, { identifier: " User@Example.com " }).req
+      .validatedBody,
     { identifier: "user@example.com", type: "email" },
   );
   assert.equal(
@@ -257,8 +303,17 @@ test("login SQL selects only authentication fields and parameterizes identifiers
   try {
     await authModel.findUserByIdentifier("user@example.com", "email");
 
-    for (const field of ["id", "email", "mobile", "password_hash", "role_id",
-      "status", "token_version", "email_verified_at", "mobile_verified_at"]) {
+    for (const field of [
+      "id",
+      "email",
+      "mobile",
+      "password_hash",
+      "role_id",
+      "status",
+      "token_version",
+      "email_verified_at",
+      "mobile_verified_at",
+    ]) {
       assert.ok(sql.includes("u." + field), field);
     }
     assert.doesNotMatch(sql, /\bJOIN\b|kyc_cases|company_name|parent_id/i);
@@ -316,23 +371,34 @@ test("database config requires explicit connection values and rejects invalid po
 
 test("browser OTP uses a lightweight active-account read", async (t) => {
   const delivery = mockLoginOtp(t);
-  const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
+  const account = activeUser({
+    password_hash: await bcrypt.hash("correct-password", 4),
+  });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
   t.mock.method(authModel, "findLoginAccountById", async () => account);
-  const read = t.mock.method(authModel, "findActiveUserById", async (id, version, options) => {
-    assert.equal(id, account.id);
-    assert.equal(version, account.token_version);
-    assert.deepEqual(options, { includeProfile: false });
-    return { id, role_id: account.role_id, status: account.status };
-  });
+  const read = t.mock.method(
+    authModel,
+    "findActiveUserById",
+    async (id, version, options) => {
+      assert.equal(id, account.id);
+      assert.equal(version, account.token_version);
+      assert.deepEqual(options, { includeProfile: false });
+      return { id, role_id: account.role_id, status: account.status };
+    },
+  );
   const challenge = await authService.login({
-    identifier: account.email, type: "email", password: "correct-password",
+    identifier: account.email,
+    type: "email",
+    password: "correct-password",
   });
   const session = await authService.verifyLoginOtp(
     { loginToken: challenge.loginToken, otp: delivery.otp },
     { browser: true },
   );
-  assert.deepEqual(session, { subject: account.id, version: account.token_version });
+  assert.deepEqual(session, {
+    subject: account.id,
+    version: account.token_version,
+  });
   assert.equal(read.mock.callCount(), 1);
 });
 
@@ -354,11 +420,21 @@ test("lightweight account SQL keeps role, active status and credential-version c
 
 test("superseded login challenge returns invalid OTP rather than storage failure", async (t) => {
   mockLoginOtp(t);
-  const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
+  const account = activeUser({
+    password_hash: await bcrypt.hash("correct-password", 4),
+  });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
-  t.mock.method(authModel.getLoginOtpStore(), "confirmDelivery", async () => false);
+  t.mock.method(
+    authModel.getLoginOtpStore(),
+    "confirmDelivery",
+    async () => false,
+  );
   await assert.rejects(
-    authService.login({ identifier: account.email, type: "email", password: "correct-password" }),
+    authService.login({
+      identifier: account.email,
+      type: "email",
+      password: "correct-password",
+    }),
     { statusCode: 401, code: "INVALID_LOGIN_OTP" },
   );
 });
@@ -371,10 +447,19 @@ test("equivalent Indian mobile identifiers share one rate-limit bucket", async (
       return 1;
     },
   })("login");
-  for (const identifier of ["9876543210", "09876543210", "919876543210", "+919876543210"]) {
-    await limiter({ ip: "127.0.0.1", body: { identifier } }, { set() {} }, (error) => {
-      assert.equal(error, undefined);
-    });
+  for (const identifier of [
+    "9876543210",
+    "09876543210",
+    "919876543210",
+    "+919876543210",
+  ]) {
+    await limiter(
+      { ip: "127.0.0.1", body: { identifier } },
+      { set() {} },
+      (error) => {
+        assert.equal(error, undefined);
+      },
+    );
   }
   assert.equal(hashes.length, 8);
   assert.equal(new Set(hashes).size, 2);
@@ -397,28 +482,44 @@ test("both roles require OTP before a JWT is issued; admins retain mobile login"
     authModel.findLoginAccountById = async () => account;
     authModel.findActiveUserById = async () => account;
     try {
-      const challenge = await authService.login({ identifier, type, password: "correct-password" });
+      const challenge = await authService.login({
+        identifier,
+        type,
+        password: "correct-password",
+      });
       assert.equal(challenge.otpRequired, true);
       assert.equal(challenge.deliveryMode, "development_console");
       assert.equal(challenge.expiresIn, 300);
       assert.equal(Object.hasOwn(challenge, "accessToken"), false);
       assert.equal(Object.hasOwn(challenge, "otp"), false);
       const wrongOtp = delivery.otp === "000000" ? "000001" : "000000";
-      await assert.rejects(authService.verifyLoginOtp({ loginToken: challenge.loginToken, otp: wrongOtp }), { code: "INVALID_LOGIN_OTP" });
-      const resent = await authService.resendLoginOtp({ loginToken: challenge.loginToken });
+      await assert.rejects(
+        authService.verifyLoginOtp({
+          loginToken: challenge.loginToken,
+          otp: wrongOtp,
+        }),
+        { code: "INVALID_LOGIN_OTP" },
+      );
+      const resent = await authService.resendLoginOtp({
+        loginToken: challenge.loginToken,
+      });
       assert.equal(resent.otpRequired, true);
       assert.equal(resent.deliveryMode, "development_console");
       assert.equal(resent.expiresIn, 240);
       const credentials = { loginToken: resent.loginToken, otp: delivery.otp };
       const result = await authService.verifyLoginOtp(credentials);
       const payload = jwt.verify(result.accessToken, getAuthConfig().secret, {
-        algorithms: ["HS256"], issuer: JWT_ISSUER, audience: JWT_AUDIENCE,
+        algorithms: ["HS256"],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
       });
       assert.equal(payload.sub, "42");
       assert.equal(payload.ver, 0);
       assert.equal(result.user.role_id, roleId);
       assert.equal(JSON.stringify(result).includes(hash), false);
-      await assert.rejects(authService.verifyLoginOtp(credentials), { code: "INVALID_LOGIN_OTP" });
+      await assert.rejects(authService.verifyLoginOtp(credentials), {
+        code: "INVALID_LOGIN_OTP",
+      });
     } finally {
       authModel.findUserByIdentifier = originalFind;
       authModel.findLoginAccountById = originalAccount;
@@ -429,40 +530,61 @@ test("both roles require OTP before a JWT is issued; admins retain mobile login"
 
 test("admin OTP login fails closed without a delivery provider or challenge storage", async (t) => {
   mockLoginOtp(t);
-  const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
+  const account = activeUser({
+    password_hash: await bcrypt.hash("correct-password", 4),
+  });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
-  const credentials = { identifier: "user@example.com", type: "email", password: "correct-password" };
+  const credentials = {
+    identifier: "user@example.com",
+    type: "email",
+    password: "correct-password",
+  };
   process.env.APP_ENV = process.env.NODE_ENV = "production";
   await assert.rejects(authService.login(credentials), { statusCode: 503 });
   process.env.APP_ENV = process.env.NODE_ENV = "development";
-  t.mock.method(authModel.getLoginOtpStore(), "issue", async () => { throw new Error("MySQL unavailable"); });
+  t.mock.method(authModel.getLoginOtpStore(), "issue", async () => {
+    throw new Error("MySQL unavailable");
+  });
   await assert.rejects(authService.login(credentials), { statusCode: 503 });
 });
 
 test("configured login SMS uses the registered number and confirms the challenge only after acceptance", async (t) => {
   mockLoginOtp(t);
-  const account = activeUser({ mobile: "+919876543210", password_hash: await bcrypt.hash("correct-password", 4) });
+  const account = activeUser({
+    mobile: "+919876543210",
+    password_hash: await bcrypt.hash("correct-password", 4),
+  });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
   const smsEnv = {
     MOBIROUTE_API_URL: "https://sms.example.test/domestic/sendsms/bulksms.php",
-    MOBIROUTE_USERNAME: "unit-user", MOBIROUTE_PASSWORD: "unit-password", MOBIROUTE_TYPE: "TEXT",
-    MOBIROUTE_SENDER_ID: "SENDER", MOBIROUTE_ENTITY_ID: "entity", MOBIROUTE_TEMPLATE_ID: "template",
+    MOBIROUTE_USERNAME: "unit-user",
+    MOBIROUTE_PASSWORD: "unit-password",
+    MOBIROUTE_TYPE: "TEXT",
+    MOBIROUTE_SENDER_ID: "SENDER",
+    MOBIROUTE_ENTITY_ID: "entity",
+    MOBIROUTE_TEMPLATE_ID: "template",
     MOBIROUTE_OTP_TEMPLATE: "Your code is {{OTP}}.",
   };
   Object.assign(process.env, smsEnv);
-  t.after(() => { for (const key of Object.keys(smsEnv)) delete process.env[key]; });
+  t.after(() => {
+    for (const key of Object.keys(smsEnv)) delete process.env[key];
+  });
   const store = authModel.getLoginOtpStore();
   const confirm = t.mock.method(store, "confirmDelivery");
   let providerBody = "ERR_PARAMETER";
   let timeout = false;
   const requests = [];
-  t.mock.method(globalThis, "fetch", async url => {
+  t.mock.method(globalThis, "fetch", async (url) => {
     requests.push(Object.fromEntries(url.searchParams));
     if (timeout) throw new DOMException("synthetic failure", "TimeoutError");
     return new Response(providerBody);
   });
 
-  const input = { identifier: account.email, type: "email", password: "correct-password" };
+  const input = {
+    identifier: account.email,
+    type: "email",
+    password: "correct-password",
+  };
   await assert.rejects(authService.login(input), { statusCode: 503 });
   assert.equal(confirm.mock.callCount(), 0);
   timeout = true;
@@ -475,19 +597,38 @@ test("configured login SMS uses the registered number and confirms the challenge
   assert.equal(challenge.otpRequired, true);
   assert.equal(challenge.deliveryMode, "sms");
   assert.equal(Object.hasOwn(challenge, "otp"), false);
-  assert.deepEqual(requests.map(({ mobile, message }) => [mobile, message]), [
-    ["919876543210", "Your code is 123456."], ["919876543210", "Your code is 123456."],
-    ["919876543210", "Your code is 123456."],
-  ]);
+  assert.deepEqual(
+    requests.map(({ mobile, message }) => [mobile, message]),
+    [
+      ["919876543210", "Your code is 123456."],
+      ["919876543210", "Your code is 123456."],
+      ["919876543210", "Your code is 123456."],
+    ],
+  );
 });
 
 test("admin OTP cannot authenticate a blocked account", async (t) => {
   const delivery = mockLoginOtp(t);
-  const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
+  const account = activeUser({
+    password_hash: await bcrypt.hash("correct-password", 4),
+  });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
-  t.mock.method(authModel, "findLoginAccountById", async () => ({ ...account, status: "blocked" }));
-  const challenge = await authService.login({ identifier: "user@example.com", type: "email", password: "correct-password" });
-  await assert.rejects(authService.verifyLoginOtp({ loginToken: challenge.loginToken, otp: delivery.otp }), { code: "INVALID_LOGIN_OTP" });
+  t.mock.method(authModel, "findLoginAccountById", async () => ({
+    ...account,
+    status: "blocked",
+  }));
+  const challenge = await authService.login({
+    identifier: "user@example.com",
+    type: "email",
+    password: "correct-password",
+  });
+  await assert.rejects(
+    authService.verifyLoginOtp({
+      loginToken: challenge.loginToken,
+      otp: delivery.otp,
+    }),
+    { code: "INVALID_LOGIN_OTP" },
+  );
 });
 
 test("login normalizes Indian mobile numbers across formats to canonical +91XXXXXXXXXX before lookup", async (t) => {
@@ -718,7 +859,9 @@ test("health and auth endpoints respond with the documented authorization and sa
   const originalFindByIdentifier = authModel.findUserByIdentifier;
   const originalIsAdmin = authModel.isAdmin;
   const originalExecute = pool.execute;
-  const account = activeUser({ password_hash: await bcrypt.hash("correct-password", 4) });
+  const account = activeUser({
+    password_hash: await bcrypt.hash("correct-password", 4),
+  });
   t.mock.method(authModel, "findLoginAccountById", async () => account);
   authModel.isUserActive = async () => true;
   authModel.findActiveUserById = async () => activeUser();
@@ -731,8 +874,13 @@ test("health and auth endpoints respond with the documented authorization and sa
       assert.deepEqual(params, [String(account.id), account.token_version]);
       assert.match(sql, /r\.id = 1 AND r\.slug = 'AD'/);
       assert.match(sql, /u\.status = 'active'/);
-      if (dashboardAccess === "unavailable") throw new Error("Database unavailable");
-      return [dashboardAccess === "inactive" ? [] : [{ is_admin: dashboardAccess === "admin" ? 1 : 0 }]];
+      if (dashboardAccess === "unavailable")
+        throw new Error("Database unavailable");
+      return [
+        dashboardAccess === "inactive"
+          ? []
+          : [{ is_admin: dashboardAccess === "admin" ? 1 : 0 }],
+      ];
     }
     return sql.includes("SELECT request_count")
       ? [[{ request_count: 1 }]]
@@ -782,7 +930,10 @@ test("health and auth endpoints respond with the documented authorization and sa
     const verified = await fetch(`${base}/api/auth/login/verify-otp`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ loginToken: loginBody.data.loginToken, otp: delivery.otp }),
+      body: JSON.stringify({
+        loginToken: loginBody.data.loginToken,
+        otp: delivery.otp,
+      }),
     });
     assert.equal(verified.status, 200);
     const verifiedBody = await verified.json();
@@ -796,7 +947,9 @@ test("health and auth endpoints respond with the documented authorization and sa
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(JSON.stringify(body).includes("password_hash"), false);
     const healthPath = `${base}/api/admin/platform-health`;
-    const headers = { authorization: `Bearer ${verifiedBody.data.accessToken}` };
+    const headers = {
+      authorization: `Bearer ${verifiedBody.data.accessToken}`,
+    };
     assert.equal((await fetch(healthPath)).status, 401);
     assert.equal(dashboardAccessQueries, 0);
     dashboardAccess = "inactive";
@@ -812,8 +965,12 @@ test("health and auth endpoints respond with the documented authorization and sa
     const roleCheck = authModel.isAdmin;
     let platformHealth;
     try {
-      authModel.isUserActive = async () => { throw new Error("Unexpected active check"); };
-      authModel.isAdmin = async () => { throw new Error("Unexpected role check"); };
+      authModel.isUserActive = async () => {
+        throw new Error("Unexpected active check");
+      };
+      authModel.isAdmin = async () => {
+        throw new Error("Unexpected role check");
+      };
       platformHealth = await fetch(healthPath, { headers });
     } finally {
       authModel.isUserActive = activeCheck;
@@ -827,7 +984,10 @@ test("health and auth endpoints respond with the documented authorization and sa
     assert.ok(Number.isFinite(apiLatency.p95Ms));
     await fetch(`${base}/api/health`);
     const next = await fetch(healthPath, { headers });
-    assert.equal((await next.json()).data.apiLatency.sampleCount, apiLatency.sampleCount);
+    assert.equal(
+      (await next.json()).data.apiLatency.sampleCount,
+      apiLatency.sampleCount,
+    );
 
     const queuePath = `${base}/api/admin/kyc/queue-summary`;
     assert.equal((await fetch(queuePath)).status, 401);
@@ -836,15 +996,22 @@ test("health and auth endpoints respond with the documented authorization and sa
     dashboardAccess = "admin";
 
     let queueRow = {
-      total: 4, average_wait_seconds: "3600.5", under_one_hour: 1,
-      one_to_six_hours: 1, over_six_hours: 1, unknown_wait: 1,
+      total: 4,
+      average_wait_seconds: "3600.5",
+      under_one_hour: 1,
+      one_to_six_hours: 1,
+      over_six_hours: 1,
+      unknown_wait: 1,
     };
     const execute = pool.execute;
     pool.execute = async (sql, params) => {
       if (!sql.includes("AS average_wait_seconds")) return execute(sql, params);
       assert.deepEqual(params, ["submitted", "under_review"]);
       assert.match(sql, /submitted_at <= UTC_TIMESTAMP\(\)/);
-      assert.match(sql, /TIMESTAMPDIFF\(SECOND, submitted_at, UTC_TIMESTAMP\(\)\)/);
+      assert.match(
+        sql,
+        /TIMESTAMPDIFF\(SECOND, submitted_at, UTC_TIMESTAMP\(\)\)/,
+      );
       assert.match(sql, /wait_seconds < 3600/);
       assert.match(sql, /wait_seconds BETWEEN 3600 AND 21600/);
       assert.match(sql, /wait_seconds > 21600/);
@@ -856,15 +1023,32 @@ test("health and auth endpoints respond with the documented authorization and sa
     assert.deepEqual((await queueResponse.json()).data, {
       total: 4,
       averageWaitSeconds: 3600.5,
-      distribution: { underOneHour: 1, oneToSixHours: 1, overSixHours: 1, unknownWait: 1 },
+      distribution: {
+        underOneHour: 1,
+        oneToSixHours: 1,
+        overSixHours: 1,
+        unknownWait: 1,
+      },
     });
 
-    queueRow = { total: 0, average_wait_seconds: null, under_one_hour: 0, one_to_six_hours: 0, over_six_hours: 0, unknown_wait: 0 };
+    queueRow = {
+      total: 0,
+      average_wait_seconds: null,
+      under_one_hour: 0,
+      one_to_six_hours: 0,
+      over_six_hours: 0,
+      unknown_wait: 0,
+    };
     const emptyQueue = await fetch(queuePath, { headers });
     assert.deepEqual((await emptyQueue.json()).data, {
       total: 0,
       averageWaitSeconds: null,
-      distribution: { underOneHour: 0, oneToSixHours: 0, overSixHours: 0, unknownWait: 0 },
+      distribution: {
+        underOneHour: 0,
+        oneToSixHours: 0,
+        overSixHours: 0,
+        unknownWait: 0,
+      },
     });
 
     const businessPath = `${base}/api/admin/business-performance`;
@@ -872,14 +1056,20 @@ test("health and auth endpoints respond with the documented authorization and sa
     dashboardAccess = "forbidden";
     assert.equal((await fetch(businessPath, { headers })).status, 403);
     dashboardAccess = "admin";
-    assert.equal((await fetch(`${businessPath}?period=invalid`, { headers })).status, 400);
+    assert.equal(
+      (await fetch(`${businessPath}?period=invalid`, { headers })).status,
+      400,
+    );
 
     const insightsPath = `${base}/api/admin/business-insights`;
     assert.equal((await fetch(insightsPath)).status, 401);
     dashboardAccess = "forbidden";
     assert.equal((await fetch(insightsPath, { headers })).status, 403);
     dashboardAccess = "admin";
-    assert.equal((await fetch(`${insightsPath}?period=invalid`, { headers })).status, 400);
+    assert.equal(
+      (await fetch(`${insightsPath}?period=invalid`, { headers })).status,
+      400,
+    );
 
     const accountSummaryPath = `${base}/api/admin/account-summary`;
     assert.equal((await fetch(accountSummaryPath)).status, 401);
@@ -888,16 +1078,34 @@ test("health and auth endpoints respond with the documented authorization and sa
     dashboardAccess = "admin";
     const executeWithQueue = pool.execute;
     pool.execute = async (sql, params) => {
-      if (!sql.includes("AS has_retailer_role")) return executeWithQueue(sql, params);
+      if (!sql.includes("AS has_retailer_role"))
+        return executeWithQueue(sql, params);
       assert.match(sql, /k\.status = 'approved'/);
       assert.match(sql, /k\.status IN \('submitted', 'under_review'\)/);
-      return [[{ total: "3", active: "2", retailers: "0", has_retailer_role: "0", approved: "1", rejected: "0", awaiting_review: "1" }]];
+      return [
+        [
+          {
+            total: "3",
+            active: "2",
+            retailers: "0",
+            has_retailer_role: "0",
+            approved: "1",
+            rejected: "0",
+            awaiting_review: "1",
+          },
+        ],
+      ];
     };
     const accountSummary = await fetch(accountSummaryPath, { headers });
     assert.equal(accountSummary.status, 200);
     assert.equal(accountSummary.headers.get("cache-control"), "no-store");
     assert.deepEqual((await accountSummary.json()).data, {
-      total: 3, active: 2, retailers: null, approved: 1, rejected: 0, awaitingReview: 1,
+      total: 3,
+      active: 2,
+      retailers: null,
+      approved: 1,
+      rejected: 0,
+      awaitingReview: 1,
     });
   } finally {
     await new Promise((resolve) => server.close(resolve));
@@ -959,7 +1167,7 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
     return new Date();
   };
   try {
-        process.env.APP_ENV = process.env.NODE_ENV = "test";
+    process.env.APP_ENV = process.env.NODE_ENV = "test";
     const result = await authService.forgotPassword({
       identifier: "user@example.com",
       type: "email",
@@ -971,8 +1179,11 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
     );
     assert.equal(
       stored.otpHash,
-      crypto.createHmac("sha256", getAuthConfig().secret)
-        .update(`payteam:password-reset:otp:${delivered.token}:${delivered.otp}`)
+      crypto
+        .createHmac("sha256", getAuthConfig().secret)
+        .update(
+          `payteam:password-reset:otp:${delivered.token}:${delivered.otp}`,
+        )
         .digest("hex"),
     );
     assert.equal(stored.otpTtlMinutes, 5);
@@ -1022,16 +1233,25 @@ test("development recovery returns only the reset token and logs only the OTP", 
     const otp = terminal[0].slice(-6);
     assert.equal(
       stored.tokenHash,
-      crypto.createHash("sha256").update(result.developmentResetToken).digest("hex"),
+      crypto
+        .createHash("sha256")
+        .update(result.developmentResetToken)
+        .digest("hex"),
     );
     assert.equal(
       stored.otpHash,
-      crypto.createHmac("sha256", getAuthConfig().secret)
-        .update(`payteam:password-reset:otp:${result.developmentResetToken}:${otp}`)
+      crypto
+        .createHmac("sha256", getAuthConfig().secret)
+        .update(
+          `payteam:password-reset:otp:${result.developmentResetToken}:${otp}`,
+        )
         .digest("hex"),
     );
     assert.equal(JSON.stringify(result).includes(otp), false);
-    assert.equal(terminal.join(" ").includes(result.developmentResetToken), false);
+    assert.equal(
+      terminal.join(" ").includes(result.developmentResetToken),
+      false,
+    );
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     authModel.findUserByIdentifier = originalFind;
@@ -1042,15 +1262,29 @@ test("development recovery returns only the reset token and logs only the OTP", 
 
 test("either recovery lookup stays generic for accounts without an eligible verified mobile", async (t) => {
   const previousEnv = process.env.APP_ENV;
-  t.after(() => { process.env.APP_ENV = process.env.NODE_ENV = previousEnv; });
-  const configured = t.mock.method(recoveryDelivery, "isConfigured", (channel) => channel === "mobile");
-  const deliver = t.mock.method(recoveryDelivery, "sendPasswordReset", async () => {
-    assert.fail("ineligible accounts must not receive SMS");
+  t.after(() => {
+    process.env.APP_ENV = process.env.NODE_ENV = previousEnv;
   });
+  const configured = t.mock.method(
+    recoveryDelivery,
+    "isConfigured",
+    (channel) => channel === "mobile",
+  );
+  const deliver = t.mock.method(
+    recoveryDelivery,
+    "sendPasswordReset",
+    async () => {
+      assert.fail("ineligible accounts must not receive SMS");
+    },
+  );
   const create = t.mock.method(authModel, "createPasswordReset", async () => {
     assert.fail("ineligible accounts must not create credentials");
   });
-  const find = t.mock.method(authModel, "findUserByIdentifier", async () => null);
+  const find = t.mock.method(
+    authModel,
+    "findUserByIdentifier",
+    async () => null,
+  );
 
   for (const environment of ["development", "production"]) {
     process.env.APP_ENV = process.env.NODE_ENV = environment;
@@ -1062,14 +1296,20 @@ test("either recovery lookup stays generic for accounts without an eligible veri
       activeUser({ status: "blocked" }),
     ]) {
       find.mock.mockImplementation(async () => account);
-      for (const [identifier, type] of [["user@example.com", "email"], [activeUser().mobile, "mobile"]]) {
+      for (const [identifier, type] of [
+        ["user@example.com", "email"],
+        [activeUser().mobile, "mobile"],
+      ]) {
         const result = await authService.forgotPassword({ identifier, type });
         assert.deepEqual(find.mock.calls.at(-1).arguments, [identifier, type]);
         assert.match(result.message, /If the account exists/);
         message ??= result.message;
         assert.equal(result.message, message);
         if (environment === "development") {
-          assert.deepEqual(Object.keys(result), ["message", "developmentResetToken"]);
+          assert.deepEqual(Object.keys(result), [
+            "message",
+            "developmentResetToken",
+          ]);
           assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
         } else {
           assert.deepEqual(Object.keys(result), ["message"]);
@@ -1093,7 +1333,9 @@ test("production recovery delivers credentials without returning or logging eith
   let delivered;
   process.env.APP_ENV = process.env.NODE_ENV = "production";
   recoveryDelivery.isConfigured = () => true;
-  recoveryDelivery.sendPasswordReset = async (payload) => { delivered = payload; };
+  recoveryDelivery.sendPasswordReset = async (payload) => {
+    delivered = payload;
+  };
   authModel.findUserByIdentifier = async () => activeUser();
   authModel.createPasswordReset = async () => new Date();
   console.info = (message) => terminal.push(message);
@@ -1155,17 +1397,24 @@ test("production recovery delivery requires secure provider URLs and never logs 
     assert.equal(recoveryDelivery.isConfigured("email"), false);
     process.env.APP_ENV = "development";
     await assert.rejects(
-      recoveryDelivery.sendPasswordReset({ type: "email", token: "hidden", otp: "000001" }),
+      recoveryDelivery.sendPasswordReset({
+        type: "email",
+        token: "hidden",
+        otp: "000001",
+      }),
       /delivery is not configured/,
     );
     assert.deepEqual(terminal, []);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
-    if (previousEndpoint === undefined) delete process.env.AUTH_RECOVERY_EMAIL_URL;
+    if (previousEndpoint === undefined)
+      delete process.env.AUTH_RECOVERY_EMAIL_URL;
     else process.env.AUTH_RECOVERY_EMAIL_URL = previousEndpoint;
-    if (previousApiKey === undefined) delete process.env.AUTH_RECOVERY_EMAIL_API_KEY;
+    if (previousApiKey === undefined)
+      delete process.env.AUTH_RECOVERY_EMAIL_API_KEY;
     else process.env.AUTH_RECOVERY_EMAIL_API_KEY = previousApiKey;
-    if (previousBaseUrl === undefined) delete process.env.AUTH_RECOVERY_BASE_URL;
+    if (previousBaseUrl === undefined)
+      delete process.env.AUTH_RECOVERY_BASE_URL;
     else process.env.AUTH_RECOVERY_BASE_URL = previousBaseUrl;
     globalThis.fetch = originalFetch;
     console.info = originalInfo;
@@ -1174,10 +1423,15 @@ test("production recovery delivery requires secure provider URLs and never logs 
 
 test("mobile recovery submits through its own adapter and keeps acceptance, rejection and timeout responses generic", async (t) => {
   const env = {
-    APP_ENV: "test", NODE_ENV: "test", AUTH_RECOVERY_BASE_URL: "https://app.example.test",
-    AUTH_RECOVERY_SMS_URL: "https://recovery.example.test/send", AUTH_RECOVERY_SMS_API_KEY: "unit-provider-key",
+    APP_ENV: "test",
+    NODE_ENV: "test",
+    AUTH_RECOVERY_BASE_URL: "https://app.example.test",
+    AUTH_RECOVERY_SMS_URL: "https://recovery.example.test/send",
+    AUTH_RECOVERY_SMS_API_KEY: "unit-provider-key",
   };
-  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  const previous = Object.fromEntries(
+    Object.keys(env).map((key) => [key, process.env[key]]),
+  );
   Object.assign(process.env, env);
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
@@ -1187,8 +1441,16 @@ test("mobile recovery submits through its own adapter and keeps acceptance, reje
   });
   const account = activeUser({ mobile: "+919876543210" });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
-  const issue = t.mock.method(authModel, "createPasswordReset", async () => new Date());
-  const invalidate = t.mock.method(authModel, "invalidatePasswordReset", async () => {});
+  const issue = t.mock.method(
+    authModel,
+    "createPasswordReset",
+    async () => new Date(),
+  );
+  const invalidate = t.mock.method(
+    authModel,
+    "invalidatePasswordReset",
+    async () => {},
+  );
   let outcome = "accepted";
   t.mock.method(globalThis, "fetch", async (_url, options) => {
     assert.equal(options.method, "POST");
@@ -1196,15 +1458,28 @@ test("mobile recovery submits through its own adapter and keeps acceptance, reje
     assert.equal(body.to, account.mobile);
     assert.match(body.message, /\/reset-password\?token=/);
     assert.match(body.message, /Verification code: \d{6}$/);
-    if (outcome === "timeout") throw new DOMException("synthetic timeout", "TimeoutError");
+    if (outcome === "timeout")
+      throw new DOMException("synthetic timeout", "TimeoutError");
     return new Response(null, { status: outcome === "accepted" ? 204 : 502 });
   });
-  const accepted = await authService.forgotPassword({ identifier: account.mobile, type: "mobile" });
+  const accepted = await authService.forgotPassword({
+    identifier: account.mobile,
+    type: "mobile",
+  });
   assert.deepEqual(Object.keys(accepted), ["message"]);
   assert.equal(invalidate.mock.callCount(), 0);
   for (outcome of ["rejected", "timeout"]) {
-    assert.deepEqual(await authService.forgotPassword({ identifier: account.mobile, type: "mobile" }), accepted);
-    assert.equal(invalidate.mock.calls.at(-1).arguments[0], issue.mock.calls.at(-1).arguments[0].tokenHash);
+    assert.deepEqual(
+      await authService.forgotPassword({
+        identifier: account.mobile,
+        type: "mobile",
+      }),
+      accepted,
+    );
+    assert.equal(
+      invalidate.mock.calls.at(-1).arguments[0],
+      issue.mock.calls.at(-1).arguments[0].tokenHash,
+    );
   }
   assert.equal(invalidate.mock.callCount(), 2);
 });
@@ -1227,9 +1502,13 @@ test("forgot-password controller exposes the reset token only in development", a
         return this;
       },
     };
-    await authController.forgotPassword({ validatedBody: {} }, response, (error) => {
-      throw error;
-    });
+    await authController.forgotPassword(
+      { validatedBody: {} },
+      response,
+      (error) => {
+        throw error;
+      },
+    );
     return response;
   };
 
@@ -1241,7 +1520,10 @@ test("forgot-password controller exposes the reset token only in development", a
     process.env.APP_ENV = process.env.NODE_ENV = "production";
     const productionResponse = await invokeController();
     assert.equal(productionResponse.body.data, null);
-    assert.equal(JSON.stringify(productionResponse.body).includes("A".repeat(43)), false);
+    assert.equal(
+      JSON.stringify(productionResponse.body).includes("A".repeat(43)),
+      false,
+    );
     process.env.APP_ENV = "development";
     assert.equal((await invokeController()).body.data, null);
   } finally {
@@ -1265,7 +1547,8 @@ test("reset validates before hashing and only one concurrent request consumes a 
   let currentPasswordHash = await bcrypt.hash("old-password", 4);
   authModel.findUserByIdentifier = async () =>
     activeUser({ password_hash: currentPasswordHash });
-  authModel.checkPasswordResetCredentials = async ({ tokenHash: hash }) => hash === tokenHash;
+  authModel.checkPasswordResetCredentials = async ({ tokenHash: hash }) =>
+    hash === tokenHash;
   authModel.consumePasswordReset = async ({
     tokenHash: hash,
     otpHash,
@@ -1390,14 +1673,23 @@ test("password-reset OTP failures increment a token-scoped counter and stop at f
     async beginTransaction() {},
     async execute(sql, params) {
       if (sql.includes("SELECT user_id")) return [[{ user_id: 42 }], []];
-      if (sql.includes("FROM users WHERE id = ? FOR UPDATE")) return [[activeUser()], []];
+      if (sql.includes("FROM users WHERE id = ? FOR UPDATE"))
+        return [[activeUser()], []];
       if (sql.includes("SELECT id, user_id, expires_at")) {
         return active && params[0] === tokenHash
-          ? [[{
-              id: 10, user_id: 42, expires_at: new Date(Date.now() + 60000),
-              recovery_channel: "email", destination_hash: resetDestinationHash(activeUser().email),
-              token_version_snapshot: 0,
-            }], []]
+          ? [
+              [
+                {
+                  id: 10,
+                  user_id: 42,
+                  expires_at: new Date(Date.now() + 60000),
+                  recovery_channel: "email",
+                  destination_hash: resetDestinationHash(activeUser().email),
+                  token_version_snapshot: 0,
+                },
+              ],
+              [],
+            ]
           : [[], []];
       }
       if (sql.includes("SELECT request_count")) {
@@ -1417,9 +1709,15 @@ test("password-reset OTP failures increment a token-scoped counter and stop at f
       }
       throw new Error(`Unexpected SQL in OTP attempt test: ${sql}`);
     },
-    async commit() { commits += 1; },
-    async rollback() { throw new Error("Unexpected rollback"); },
-    release() { releases += 1; },
+    async commit() {
+      commits += 1;
+    },
+    async rollback() {
+      throw new Error("Unexpected rollback");
+    },
+    release() {
+      releases += 1;
+    },
   });
 
   try {
@@ -1469,7 +1767,8 @@ test("password-reset transaction failures roll back and release the connection",
     async execute(sql) {
       calls.push(sql.startsWith("INSERT") ? "insert" : "execute");
       if (sql.startsWith("INSERT")) throw new Error("simulated insert failure");
-      if (sql.includes("FROM users WHERE id = ? FOR UPDATE")) return [[activeUser()]];
+      if (sql.includes("FROM users WHERE id = ? FOR UPDATE"))
+        return [[activeUser()]];
       return [[], []];
     },
     async commit() {
@@ -1551,9 +1850,13 @@ test("rate limiting blocks excess identifiers and fails closed when storage is u
       },
     })("forgotPassword");
     for (const identifier of ["9876543210", "+91 98765-43210"]) {
-      await recoveryLimiter({ ip: "127.0.0.1", body: { identifier } }, {}, error => {
-        assert.equal(error, undefined);
-      });
+      await recoveryLimiter(
+        { ip: "127.0.0.1", body: { identifier } },
+        {},
+        (error) => {
+          assert.equal(error, undefined);
+        },
+      );
     }
     assert.equal(hashes.length, 4);
     assert.deepEqual(hashes.slice(0, 2), hashes.slice(2));
@@ -1610,16 +1913,40 @@ test("self-service password validation requires current, new, matching confirmat
   const run = (body) => {
     const req = { body };
     let error;
-    validateChangePassword(req, {}, (nextError) => { error = nextError; });
+    validateChangePassword(req, {}, (nextError) => {
+      error = nextError;
+    });
     return { req, error };
   };
   assert.equal(run({}).error.code, "VALIDATION_ERROR");
-  assert.equal(run({ currentPassword: "old-password", newPassword: "new-password", confirmPassword: "different-password" }).error.code, "VALIDATION_ERROR");
-  assert.equal(run({ currentPassword: "old-password", newPassword: "new-password", confirmPassword: "new-password", userId: 1 }).error.code, "VALIDATION_ERROR");
-  assert.deepEqual(run({ currentPassword: "old-password", newPassword: "new-password", confirmPassword: "new-password" }).req.validatedBody, {
-    currentPassword: "old-password",
-    newPassword: "new-password",
-  });
+  assert.equal(
+    run({
+      currentPassword: "old-password",
+      newPassword: "new-password",
+      confirmPassword: "different-password",
+    }).error.code,
+    "VALIDATION_ERROR",
+  );
+  assert.equal(
+    run({
+      currentPassword: "old-password",
+      newPassword: "new-password",
+      confirmPassword: "new-password",
+      userId: 1,
+    }).error.code,
+    "VALIDATION_ERROR",
+  );
+  assert.deepEqual(
+    run({
+      currentPassword: "old-password",
+      newPassword: "new-password",
+      confirmPassword: "new-password",
+    }).req.validatedBody,
+    {
+      currentPassword: "old-password",
+      newPassword: "new-password",
+    },
+  );
 });
 
 test("self-service password change verifies current password and updates only authenticated account transactionally", async () => {
@@ -1640,24 +1967,38 @@ test("self-service password change verifies current password and updates only au
       assert.equal(userId, "42");
       return { id: 42, password_hash: previousHash };
     };
-    authModel.updatePasswordHash = async (_connection, userId, passwordHash) => {
+    authModel.updatePasswordHash = async (
+      _connection,
+      userId,
+      passwordHash,
+    ) => {
       assert.equal(userId, "42");
       updatedHash = passwordHash;
       return true;
     };
 
     await assert.rejects(
-      authService.changePassword("42", { currentPassword: "wrong-current-password", newPassword: "new-password-123" }),
-      (error) => error.code === "CURRENT_PASSWORD_INVALID" && error.statusCode === 400,
+      authService.changePassword("42", {
+        currentPassword: "wrong-current-password",
+        newPassword: "new-password-123",
+      }),
+      (error) =>
+        error.code === "CURRENT_PASSWORD_INVALID" && error.statusCode === 400,
     );
     assert.equal(updatedHash, undefined);
     assert.equal(calls.includes("rollback"), true);
     calls.length = 0;
 
-    const result = await authService.changePassword("42", { currentPassword: "correct-current-password", newPassword: "new-password-123" });
+    const result = await authService.changePassword("42", {
+      currentPassword: "correct-current-password",
+      newPassword: "new-password-123",
+    });
     assert.deepEqual(result, { message: "Password changed successfully" });
     assert.equal(await bcrypt.compare("new-password-123", updatedHash), true);
-    assert.equal(await bcrypt.compare("correct-current-password", updatedHash), false);
+    assert.equal(
+      await bcrypt.compare("correct-current-password", updatedHash),
+      false,
+    );
     assert.equal(JSON.stringify(result).includes(updatedHash), false);
     assert.deepEqual(calls, ["begin", "commit", "release"]);
   } finally {
@@ -1675,27 +2016,45 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
     const passwordHash = await bcrypt.hash(oldPassword, 4);
     const admin = activeUser({ password_hash: passwordHash });
     const customer = activeUser({
-      id: "43", email: "customer@example.com", role_id: 2, parent_id: admin.id,
+      id: "43",
+      email: "customer@example.com",
+      role_id: 2,
+      parent_id: admin.id,
       password_hash: passwordHash,
     });
     const target = path === "reset-password" ? admin : customer;
-    const users = new Map([[admin.id, admin], [customer.id, customer]]);
+    const users = new Map([
+      [admin.id, admin],
+      [customer.id, customer],
+    ]);
     const resetToken = "A".repeat(43);
     const resetOtp = "123456";
-    const tokenHash = crypto.createHash("sha256").update(resetToken).digest("hex");
-    const otpHash = crypto.createHmac("sha256", getAuthConfig().secret)
-      .update(`payteam:password-reset:otp:${resetToken}:${resetOtp}`).digest("hex");
+    const tokenHash = crypto
+      .createHash("sha256")
+      .update(resetToken)
+      .digest("hex");
+    const otpHash = crypto
+      .createHmac("sha256", getAuthConfig().secret)
+      .update(`payteam:password-reset:otp:${resetToken}:${resetOtp}`)
+      .digest("hex");
 
     t.mock.method(pool, "execute", async (sql, params) => {
-      if (sql.includes("INSERT INTO auth_rate_limits")) return [{ affectedRows: 1 }];
+      if (sql.includes("INSERT INTO auth_rate_limits"))
+        return [{ affectedRows: 1 }];
       if (sql.includes("SELECT request_count")) return [[{ request_count: 1 }]];
       if (sql.includes("WHERE u.email = ?")) {
-        return [[...users.values()].filter(user => user.email === params[0])];
+        return [[...users.values()].filter((user) => user.email === params[0])];
       }
       const user = users.get(String(params[0]));
-      if (sql.includes("SELECT id, role_id, mobile, password_hash, token_version, status")) return [user ? [{ ...user }] : []];
+      if (
+        sql.includes(
+          "SELECT id, role_id, mobile, password_hash, token_version, status",
+        )
+      )
+        return [user ? [{ ...user }] : []];
       assert.match(sql, /token_version = \?/);
-      if (user?.status !== "active" || user.token_version !== params[1]) return [[]];
+      if (user?.status !== "active" || user.token_version !== params[1])
+        return [[]];
       return [[{ ...user, is_admin: Number(user.role_id === 1) }]];
     });
 
@@ -1715,20 +2074,41 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
           }
           if (sql.includes("SELECT user_id")) {
             assert.equal(params[0], tokenHash);
-            return [[{ user_id: target.id, email: target.email, mobile: target.mobile }]];
+            return [
+              [
+                {
+                  user_id: target.id,
+                  email: target.email,
+                  mobile: target.mobile,
+                },
+              ],
+            ];
           }
           if (sql.includes("SELECT id, user_id, expires_at")) {
             assert.deepEqual(params, [tokenHash, target.id]);
-            return [[{
-              id: 7, user_id: target.id, recovery_channel: "email",
-              destination_hash: resetDestinationHash(target.email), token_version_snapshot: 0,
-            }]];
+            return [
+              [
+                {
+                  id: 7,
+                  user_id: target.id,
+                  recovery_channel: "email",
+                  destination_hash: resetDestinationHash(target.email),
+                  token_version_snapshot: 0,
+                },
+              ],
+            ];
           }
-          if (sql.includes("SELECT id, token_hash")) return [[{ id: 8, token_hash: otpHash }]];
+          if (sql.includes("SELECT id, token_hash"))
+            return [[{ id: 8, token_hash: otpHash }]];
           if (sql.includes("SELECT request_count")) return [[]];
-          if (sql.includes("UPDATE auth_password_reset_tokens")) return [{ affectedRows: 2 }];
+          if (sql.includes("UPDATE auth_password_reset_tokens"))
+            return [{ affectedRows: 2 }];
           if (sql.includes("INSERT INTO account_security_events")) {
-            assert.deepEqual(params.map(String), [admin.id, customer.id, "admin_password_reset"]);
+            assert.deepEqual(params.map(String), [
+              admin.id,
+              customer.id,
+              "admin_password_reset",
+            ]);
             return [{ affectedRows: 1 }];
           }
           if (sql.includes("WITH RECURSIVE descendants")) {
@@ -1740,7 +2120,8 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
         },
         async commit() {
           if (!pendingWrite) return;
-          if (failCommit) throw new Error("simulated password transaction failure");
+          if (failCommit)
+            throw new Error("simulated password transaction failure");
           target.password_hash = pendingWrite;
           target.token_version++;
         },
@@ -1765,12 +2146,20 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
         if (bearer) headers.authorization = `Bearer ${bearer}`;
         if (body) headers["content-type"] = "application/json";
         const response = await fetch(base + route, {
-          headers, method: body ? "POST" : "GET", body: JSON.stringify(body),
+          headers,
+          method: body ? "POST" : "GET",
+          body: JSON.stringify(body),
         });
-        return { status: response.status, headers: response.headers, body: response.status === 204 ? null : await response.json() };
+        return {
+          status: response.status,
+          headers: response.headers,
+          body: response.status === 204 ? null : await response.json(),
+        };
       }
       async function challenge(user, password) {
-        const result = await request("/auth/login", { body: { email: user.email, password } });
+        const result = await request("/auth/login", {
+          body: { email: user.email, password },
+        });
         assert.equal(result.status, 200, JSON.stringify(result.body));
         return { loginToken: result.body.data.loginToken, otp: delivery.otp };
       }
@@ -1785,7 +2174,10 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
       async function browserLogin(user, password, previousCookie) {
         const result = await request("/auth/login/verify-otp", {
           body: await challenge(user, password),
-          headers: { ...browserHeaders, ...(previousCookie && { Cookie: previousCookie }) },
+          headers: {
+            ...browserHeaders,
+            ...(previousCookie && { Cookie: previousCookie }),
+          },
         });
         assert.equal(result.status, 200);
         assert.equal(result.body.data, null);
@@ -1803,39 +2195,69 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
         const secret = Cookie.split("=")[1];
         assert.notEqual(me.body.session.tag, secret);
         const hash = crypto.createHash("sha256").update(secret).digest("hex");
-        assert.ok([...delivery.sessions.keys()].some(key => key.endsWith(hash)));
-        assert.ok([...delivery.sessions.values()].every(value => !value.includes(secret)));
+        assert.ok(
+          [...delivery.sessions.keys()].some((key) => key.endsWith(hash)),
+        );
+        assert.ok(
+          [...delivery.sessions.values()].every(
+            (value) => !value.includes(secret),
+          ),
+        );
         return { Cookie, "X-PayTeam-Session": me.body.session.tag };
       }
       async function checkGuards(bearer, accepted) {
-        assert.equal((await request("/auth/me", { bearer })).status, accepted ? 200 : 401);
+        assert.equal(
+          (await request("/auth/me", { bearer })).status,
+          accepted ? 200 : 401,
+        );
         assert.equal((await request("/users/me", { bearer })).status, 404);
         assert.equal((await request("/users/me")).status, 404);
-        const normal = await request("/auth/change-password", { bearer, body: {} });
+        const normal = await request("/auth/change-password", {
+          bearer,
+          body: {},
+        });
         assert.equal(normal.status, accepted ? 400 : 401);
         const privileged = await request("/admin/platform-health", { bearer });
-        assert.equal(privileged.status, accepted ? (target === admin ? 200 : 403) : 401);
+        assert.equal(
+          privileged.status,
+          accepted ? (target === admin ? 200 : 403) : 401,
+        );
       }
 
       const oldToken = await login(target, oldPassword);
       await checkGuards(oldToken, true);
       let browser = await browserLogin(target, oldPassword);
-      assert.equal((await request("/admin/platform-health", { headers: browser })).status, target === admin ? 200 : 403);
+      assert.equal(
+        (await request("/admin/platform-health", { headers: browser })).status,
+        target === admin ? 200 : 403,
+      );
       if (path === "change-password") {
-        const preflight = (Origin) => fetch(base + "/auth/logout", {
-          method: "OPTIONS", headers: { Origin, "Access-Control-Request-Method": "POST" },
-        });
+        const preflight = (Origin) =>
+          fetch(base + "/auth/logout", {
+            method: "OPTIONS",
+            headers: { Origin, "Access-Control-Request-Method": "POST" },
+          });
         const allowed = await preflight(origin);
-        assert.equal(allowed.headers.get("access-control-allow-origin"), origin);
-        assert.equal(allowed.headers.get("access-control-allow-credentials"), "true");
+        assert.equal(
+          allowed.headers.get("access-control-allow-origin"),
+          origin,
+        );
+        assert.equal(
+          allowed.headers.get("access-control-allow-credentials"),
+          "true",
+        );
         const denied = await preflight("http://unapproved.invalid");
         assert.equal(denied.headers.get("access-control-allow-origin"), null);
-        assert.equal(denied.headers.get("access-control-allow-credentials"), null);
+        assert.equal(
+          denied.headers.get("access-control-allow-credentials"),
+          null,
+        );
 
         process.env.BROWSER_SESSION_SECURE = "true";
         try {
           const secure = await request("/auth/login/verify-otp", {
-            body: await challenge(admin, oldPassword), headers: browserHeaders,
+            body: await challenge(admin, oldPassword),
+            headers: browserHeaders,
           });
           assert.equal(secure.status, 200);
           const header = secure.headers.get("set-cookie");
@@ -1849,22 +2271,32 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
         }
 
         const legacy = jwt.sign({}, getAuthConfig().secret, {
-          subject: target.id, issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h",
+          subject: target.id,
+          issuer: JWT_ISSUER,
+          audience: JWT_AUDIENCE,
+          expiresIn: "1h",
         });
         await checkGuards(legacy, false);
-        const activity = headers => request("/auth/activity", {
-          body: { ageMs: 0 }, headers: { ...headers, ...browserHeaders },
-        });
+        const activity = (headers) =>
+          request("/auth/activity", {
+            body: { ageMs: 0 },
+            headers: { ...headers, ...browserHeaders },
+          });
         assert.equal((await activity(browser)).status, 200);
         const pending = await challenge(target, oldPassword);
         const wrongOtp = await request("/auth/login/verify-otp", {
-          body: { ...pending, otp: "000000" }, headers: browserHeaders,
+          body: { ...pending, otp: "000000" },
+          headers: browserHeaders,
         });
         assert.equal(wrongOtp.status, 401);
-        assert.equal((await request("/auth/me", { headers: browser })).status, 200);
+        assert.equal(
+          (await request("/auth/me", { headers: browser })).status,
+          200,
+        );
 
         const second = await browserLogin(target, oldPassword);
-        const post = (headers) => request("/auth/logout", { body: {}, headers });
+        const post = (headers) =>
+          request("/auth/logout", { body: {}, headers });
         const replaced = await request("/auth/me", { headers: browser });
         assert.equal(replaced.status, 401);
         assert.equal(replaced.body.code, "SESSION_REPLACED");
@@ -1872,96 +2304,194 @@ for (const path of ["change-password", "reset-password", "admin-reset"]) {
         assert.equal(oldActivity.status, 401);
         assert.equal(oldActivity.body.code, "SESSION_REPLACED");
         // Simulate a request that passed authentication just before the new login.
-        await assert.rejects(refreshBrowserActivity({
-          get: () => browser.Cookie,
-          user: { id: target.id },
-          browserSession: { tag: browser["X-PayTeam-Session"] },
-          body: { ageMs: 0 },
-        }), { statusCode: 401, code: "SESSION_REPLACED" });
-        assert.equal((await post({ ...browser, ...browserHeaders })).status, 204);
+        await assert.rejects(
+          refreshBrowserActivity({
+            get: () => browser.Cookie,
+            user: { id: target.id },
+            browserSession: { tag: browser["X-PayTeam-Session"] },
+            body: { ageMs: 0 },
+          }),
+          { statusCode: 401, code: "SESSION_REPLACED" },
+        );
+        assert.equal(
+          (await post({ ...browser, ...browserHeaders })).status,
+          204,
+        );
         assert.equal((await activity(second)).status, 200);
 
         for (const headers of [
           second,
           { ...second, ...browserHeaders, Origin: "http://unapproved.invalid" },
           { ...second, ...browserHeaders, "Sec-Fetch-Site": "cross-site" },
-        ]) assert.equal((await post(headers)).status, 403);
-        const missingTag = await post({ ...browserHeaders, Cookie: second.Cookie });
+        ])
+          assert.equal((await post(headers)).status, 403);
+        const missingTag = await post({
+          ...browserHeaders,
+          Cookie: second.Cookie,
+        });
         assert.equal(missingTag.status, 409);
         assert.equal(missingTag.body.code, "SESSION_CHANGED");
         assert.equal(missingTag.headers.get("set-cookie"), null);
-        const wrongTag = await post({ ...second, ...browserHeaders, "X-PayTeam-Session": "invalid" });
+        const wrongTag = await post({
+          ...second,
+          ...browserHeaders,
+          "X-PayTeam-Session": "invalid",
+        });
         assert.equal(wrongTag.status, 409);
         assert.equal(wrongTag.body.code, "SESSION_CHANGED");
         assert.equal(wrongTag.headers.get("set-cookie"), null);
-        assert.equal((await request("/auth/me", { headers: second })).status, 200);
-        assert.equal((await request("/auth/change-password", { body: {}, headers: second })).status, 403);
+        assert.equal(
+          (await request("/auth/me", { headers: second })).status,
+          200,
+        );
+        assert.equal(
+          (
+            await request("/auth/change-password", {
+              body: {},
+              headers: second,
+            })
+          ).status,
+          403,
+        );
         delivery.setLogoutFailure(true);
         const failed = await post({ ...second, ...browserHeaders });
         assert.equal(failed.status, 503);
         assert.equal(failed.body.code, "SERVICE_UNAVAILABLE");
         assert.equal(failed.headers.get("set-cookie"), null);
-        assert.equal((await request("/auth/me", { headers: second })).status, 200);
+        assert.equal(
+          (await request("/auth/me", { headers: second })).status,
+          200,
+        );
         delivery.setLogoutFailure(false);
         const loggedOut = await post({ ...second, ...browserHeaders });
         assert.equal(loggedOut.status, 204);
         assert.match(loggedOut.headers.get("set-cookie"), /^payteam_session=;/);
-        assert.equal((await request("/auth/me", { headers: second })).status, 401);
-        assert.equal((await request("/auth/me", { headers: browser })).status, 401);
+        assert.equal(
+          (await request("/auth/me", { headers: second })).status,
+          401,
+        );
+        assert.equal(
+          (await request("/auth/me", { headers: browser })).status,
+          401,
+        );
 
         const beforeSwitch = await browserLogin(admin, oldPassword);
-        const switched = await browserLogin(customer, oldPassword, beforeSwitch.Cookie);
-        assert.equal((await request("/auth/me", { headers: beforeSwitch })).status, 401);
-        assert.equal((await request("/admin/platform-health", { headers: switched })).status, 403);
-        assert.equal((await request("/auth/me", {
-          headers: { ...beforeSwitch, Cookie: switched.Cookie },
-        })).status, 409);
-        const switchedHash = crypto.createHash("sha256").update(switched.Cookie.split("=")[1]).digest("hex");
-        const switchedKey = [...delivery.sessions.keys()].find(key => key.endsWith(switchedHash));
-        const expired = { ...JSON.parse(delivery.sessions.get(switchedKey)), expiresAt: Date.now() - 1 };
+        const switched = await browserLogin(
+          customer,
+          oldPassword,
+          beforeSwitch.Cookie,
+        );
+        assert.equal(
+          (await request("/auth/me", { headers: beforeSwitch })).status,
+          401,
+        );
+        assert.equal(
+          (await request("/admin/platform-health", { headers: switched }))
+            .status,
+          403,
+        );
+        assert.equal(
+          (
+            await request("/auth/me", {
+              headers: { ...beforeSwitch, Cookie: switched.Cookie },
+            })
+          ).status,
+          409,
+        );
+        const switchedHash = crypto
+          .createHash("sha256")
+          .update(switched.Cookie.split("=")[1])
+          .digest("hex");
+        const switchedKey = [...delivery.sessions.keys()].find((key) =>
+          key.endsWith(switchedHash),
+        );
+        const expired = {
+          ...JSON.parse(delivery.sessions.get(switchedKey)),
+          expiresAt: Date.now() - 1,
+        };
         delivery.sessions.set(switchedKey, JSON.stringify(expired));
-        assert.equal((await request("/auth/me", { headers: switched })).status, 401);
+        assert.equal(
+          (await request("/auth/me", { headers: switched })).status,
+          401,
+        );
 
         const unsupported = await request("/auth/login/verify-otp", {
-          body: await challenge(admin, oldPassword), headers: { Origin: "http://unapproved.invalid" },
+          body: await challenge(admin, oldPassword),
+          headers: { Origin: "http://unapproved.invalid" },
         });
         assert.equal(unsupported.status, 403);
         assert.equal(unsupported.headers.get("set-cookie"), null);
         browser = await browserLogin(target, oldPassword);
       }
       const outstanding = await challenge(target, oldPassword);
-      const actorToken = path === "admin-reset" ? await login(admin, oldPassword) : oldToken;
+      const actorToken =
+        path === "admin-reset" ? await login(admin, oldPassword) : oldToken;
       const replacement = { newPassword, confirmPassword: newPassword };
-      const write = path === "change-password"
-        ? () => request("/auth/change-password", { bearer: oldToken, body: { ...replacement, currentPassword: oldPassword } })
-        : path === "reset-password"
-          ? () => request("/auth/reset-password", { body: { token: resetToken, otp: resetOtp, password: newPassword } })
-          : () => request(`/users/${target.id}/reset-password`, { bearer: actorToken, body: replacement });
+      const write =
+        path === "change-password"
+          ? () =>
+              request("/auth/change-password", {
+                bearer: oldToken,
+                body: { ...replacement, currentPassword: oldPassword },
+              })
+          : path === "reset-password"
+            ? () =>
+                request("/auth/reset-password", {
+                  body: {
+                    token: resetToken,
+                    otp: resetOtp,
+                    password: newPassword,
+                  },
+                })
+            : () =>
+                request(`/users/${target.id}/reset-password`, {
+                  bearer: actorToken,
+                  body: replacement,
+                });
 
       assert.equal((await write()).status, path === "admin-reset" ? 500 : 503);
       assert.equal(rollbacks, 1);
       assert.equal(target.token_version, 0);
       assert.equal(target.password_hash, passwordHash);
       await checkGuards(oldToken, true);
-      assert.equal((await request("/auth/me", { headers: browser })).status, 200);
+      assert.equal(
+        (await request("/auth/me", { headers: browser })).status,
+        200,
+      );
 
       failCommit = false;
       assert.equal((await write()).status, 200);
       assert.equal(target.token_version, 1);
       await checkGuards(oldToken, false);
-      assert.equal((await request("/auth/me", { headers: browser })).status, 401);
-      assert.equal((await request("/admin/platform-health", { headers: browser })).status, 401);
-      assert.equal((await request("/auth/change-password", {
-        body: {}, headers: { ...browser, ...browserHeaders },
-      })).status, 401);
+      assert.equal(
+        (await request("/auth/me", { headers: browser })).status,
+        401,
+      );
+      assert.equal(
+        (await request("/admin/platform-health", { headers: browser })).status,
+        401,
+      );
+      assert.equal(
+        (
+          await request("/auth/change-password", {
+            body: {},
+            headers: { ...browser, ...browserHeaders },
+          })
+        ).status,
+        401,
+      );
       const staleChallenge = await verify(outstanding);
       assert.equal(staleChallenge.status, 401);
       assert.equal(staleChallenge.body.code, "INVALID_LOGIN_OTP");
       await checkGuards(await login(target, newPassword), true);
       await browserLogin(target, newPassword);
-      if (path === "admin-reset") assert.equal((await request("/auth/me", { bearer: actorToken })).status, 200);
+      if (path === "admin-reset")
+        assert.equal(
+          (await request("/auth/me", { bearer: actorToken })).status,
+          200,
+        );
     } finally {
-      await new Promise(resolve => server.close(resolve));
+      await new Promise((resolve) => server.close(resolve));
     }
   });
 }
@@ -1973,11 +2503,18 @@ test("mounted self-service password endpoint rejects unauthenticated requests", 
       server.once("listening", resolve);
       server.once("error", reject);
     });
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/auth/change-password`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ currentPassword: "old-password", newPassword: "new-password", confirmPassword: "new-password" }),
-    });
+    const response = await fetch(
+      `http://127.0.0.1:${server.address().port}/api/auth/change-password`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          currentPassword: "old-password",
+          newPassword: "new-password",
+          confirmPassword: "new-password",
+        }),
+      },
+    );
     const body = await response.json();
     assert.equal(response.status, 401);
     assert.equal(body.code, "UNAUTHORIZED");
@@ -1986,35 +2523,97 @@ test("mounted self-service password endpoint rejects unauthenticated requests", 
   }
 });
 
-const registration = { name: "Test Customer", email: " Customer@Example.com ", mobile: "9876543210", password: "TestPassword@123" };
+const registration = {
+  name: "Test Customer",
+  email: " Customer@Example.com ",
+  mobile: "9876543210",
+  password: "TestPassword@123",
+};
 
 test("registration normalizes email and mobile and accepts only the four public fields", () => {
   const result = validate(validateRegister, registration);
   assert.equal(result.error, undefined);
-  assert.deepEqual(result.req.validatedBody, { ...registration, email: "customer@example.com", mobile: "+919876543210" });
-  for (const extra of [{ role_id: 1 }, { schemeId: 2 }, { parentId: 1 }, { confirmPassword: registration.password }, { email_verified_at: "2026-01-01" }]) {
-    assert.equal(validate(validateRegister, { ...registration, ...extra }).error.code, "VALIDATION_ERROR");
+  assert.deepEqual(result.req.validatedBody, {
+    ...registration,
+    email: "customer@example.com",
+    mobile: "+919876543210",
+  });
+  for (const extra of [
+    { role_id: 1 },
+    { schemeId: 2 },
+    { parentId: 1 },
+    { confirmPassword: registration.password },
+    { email_verified_at: "2026-01-01" },
+  ]) {
+    assert.equal(
+      validate(validateRegister, { ...registration, ...extra }).error.code,
+      "VALIDATION_ERROR",
+    );
   }
 });
 
 test("registration rejects malformed contact data and invalid passwords", () => {
-  for (const fields of [{ name: " " }, { email: "9876543210" }, { mobile: "12345" }, { mobile: 9876543210 }, { password: "short" }, { password: "₹".repeat(25) }]) {
-    assert.equal(validate(validateRegister, { ...registration, ...fields }).error.code, "VALIDATION_ERROR");
+  for (const fields of [
+    { name: " " },
+    { email: "9876543210" },
+    { mobile: "12345" },
+    { mobile: 9876543210 },
+    { password: "short" },
+    { password: "₹".repeat(25) },
+  ]) {
+    assert.equal(
+      validate(validateRegister, { ...registration, ...fields }).error.code,
+      "VALIDATION_ERROR",
+    );
   }
 });
 
 test("login preserves legacy identifier and accepts an email alias without ambiguous inputs", () => {
-  assert.equal(validate(validateLogin, { identifier: "9876543210", password: "test" }).req.validatedBody.type, "mobile");
-  assert.deepEqual(validate(validateLogin, { email: " Customer@Example.com ", password: "test" }).req.validatedBody, { identifier: "customer@example.com", type: "email", password: "test" });
-  assert.equal(validate(validateLogin, { identifier: "admin@example.com", email: "other@example.com", password: "test" }).error.code, "VALIDATION_ERROR");
-  assert.equal(validate(validateLogin, { email: "9876543210", password: "test" }).error.code, "VALIDATION_ERROR");
+  assert.equal(
+    validate(validateLogin, { identifier: "9876543210", password: "test" }).req
+      .validatedBody.type,
+    "mobile",
+  );
+  assert.deepEqual(
+    validate(validateLogin, {
+      email: " Customer@Example.com ",
+      password: "test",
+    }).req.validatedBody,
+    { identifier: "customer@example.com", type: "email", password: "test" },
+  );
+  assert.equal(
+    validate(validateLogin, {
+      identifier: "admin@example.com",
+      email: "other@example.com",
+      password: "test",
+    }).error.code,
+    "VALIDATION_ERROR",
+  );
+  assert.equal(
+    validate(validateLogin, { email: "9876543210", password: "test" }).error
+      .code,
+    "VALIDATION_ERROR",
+  );
 });
 
 test("OTP validators enforce opaque token format and six digit strings", () => {
   const token = `42.${"a".repeat(43)}`;
-  assert.deepEqual(validate(validateLoginOtp, { loginToken: token, otp: "000001" }).req.validatedBody, { loginToken: token, otp: "000001" });
-  assert.ok(validate(validateLoginOtp, { loginToken: token, otp: 123456 }).error);
-  assert.ok(validate(validateLoginOtp, { loginToken: "bad", otp: "123456" }).error);
-  assert.ok(validate(validateResendLoginOtp, { loginToken: token, userId: 1 }).error);
-  assert.equal(validate(validateResendLoginOtp, { loginToken: token }).error, undefined);
+  assert.deepEqual(
+    validate(validateLoginOtp, { loginToken: token, otp: "000001" }).req
+      .validatedBody,
+    { loginToken: token, otp: "000001" },
+  );
+  assert.ok(
+    validate(validateLoginOtp, { loginToken: token, otp: 123456 }).error,
+  );
+  assert.ok(
+    validate(validateLoginOtp, { loginToken: "bad", otp: "123456" }).error,
+  );
+  assert.ok(
+    validate(validateResendLoginOtp, { loginToken: token, userId: 1 }).error,
+  );
+  assert.equal(
+    validate(validateResendLoginOtp, { loginToken: token }).error,
+    undefined,
+  );
 });

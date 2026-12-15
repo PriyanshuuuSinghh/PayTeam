@@ -23,7 +23,10 @@ export default function DmtPayoutInvoicePage() {
         setPayout(await readDmtPayout(payoutId, signal, developmentUnfunded));
       } catch (failure) {
         if (!signal?.aborted)
-          setError(failure?.response?.data?.message || "The payout record could not be loaded.");
+          setError(
+            failure?.response?.data?.message ||
+              "The payout record could not be loaded.",
+          );
       } finally {
         if (!signal?.aborted) setBusy(false);
       }
@@ -60,7 +63,9 @@ export default function DmtPayoutInvoicePage() {
             {payout.totalDebit != null && (
               <>
                 <dt>
-                  {payout.developmentUnfunded ? "Entered amount (unfunded test)" : "Wallet debit"}
+                  {payout.developmentUnfunded
+                    ? "Entered amount (unfunded test)"
+                    : "Wallet debit"}
                 </dt>
                 <dd>₹{payout.totalDebit}</dd>
               </>
@@ -80,17 +85,28 @@ export default function DmtPayoutInvoicePage() {
           </dl>
           {payout.developmentUnfunded && (
             <p className="text-sm">
-              Development provider test. No PayTeam wallet amount was held or debited.
+              Development provider test. No PayTeam wallet amount was held or
+              debited.
             </p>
           )}
           {payout.reconciliation_required && (
-            <p>PayTeam is reconciling this transfer. Please do not submit it again.</p>
+            <p>
+              PayTeam is reconciling this transfer. Please do not submit it
+              again.
+            </p>
           )}
-          <button className="ptg-pill" type="button" disabled={busy} onClick={() => void load()}>
+          <button
+            className="ptg-pill"
+            type="button"
+            disabled={busy}
+            onClick={() => void load()}
+          >
             Refresh status
           </button>
           {dmtInvoiceStatus(payout) !== "SUCCESS" && (
-            <p className="text-sm">This invoice is not proof of a completed transfer.</p>
+            <p className="text-sm">
+              This invoice is not proof of a completed transfer.
+            </p>
           )}
         </section>
       )}

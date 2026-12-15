@@ -2,7 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FIXTURE_DIRECTORY = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
+const FIXTURE_DIRECTORY = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "fixtures",
+);
 const MOCK_CODE_VERIFIER = "m".repeat(43);
 const MOCK_CALLBACK_CLIENT_ID = "aquapay-local-mock-client";
 const MOCK_DOCUMENTS = Object.freeze({
@@ -15,7 +18,10 @@ const MOCK_DOCUMENTS = Object.freeze({
 });
 
 const MOCK_REFERENCES = new Map(
-  Object.values(MOCK_DOCUMENTS).map((document) => [document.referenceKey, document]),
+  Object.values(MOCK_DOCUMENTS).map((document) => [
+    document.referenceKey,
+    document,
+  ]),
 );
 
 function getMockCallbackParameters({ state, document }) {
@@ -34,7 +40,8 @@ function getMockCallbackParameters({ state, document }) {
 
 function getMockBaseUrl(env) {
   const fallbackPort = Number(env.APP_PORT || 3000);
-  const configuredBase = env.IDTO_MOCK_BASE_URL?.trim() || `http://127.0.0.1:${fallbackPort}`;
+  const configuredBase =
+    env.IDTO_MOCK_BASE_URL?.trim() || `http://127.0.0.1:${fallbackPort}`;
   let baseUrl;
   try {
     baseUrl = new URL(configuredBase);
@@ -57,7 +64,9 @@ function getMockBaseUrl(env) {
 
 function createDigilockerMockProvider({ env = process.env } = {}) {
   function getDocumentForCode(code) {
-    const document = Object.values(MOCK_DOCUMENTS).find((item) => item.code === code);
+    const document = Object.values(MOCK_DOCUMENTS).find(
+      (item) => item.code === code,
+    );
     if (!document) throw new Error("Invalid mock authorization code");
     return document;
   }
@@ -78,7 +87,10 @@ function createDigilockerMockProvider({ env = process.env } = {}) {
         throw new Error("Invalid mock DigiLocker initiation request");
       }
 
-      const url = new URL("/api/kyc/digilocker/mock-authorize", getMockBaseUrl(env));
+      const url = new URL(
+        "/api/kyc/digilocker/mock-authorize",
+        getMockBaseUrl(env),
+      );
       url.searchParams.set("state", body.state);
       url.searchParams.set("document", documentCode);
       return { status: "success", code: 1000, url: url.toString() };
@@ -96,10 +108,14 @@ function createDigilockerMockProvider({ env = process.env } = {}) {
     },
     fetchAadhaar: async ({ reference_key: referenceKey } = {}) => {
       const document = MOCK_REFERENCES.get(referenceKey);
-      if (document?.verificationType !== "aadhaar") throw new Error("Aadhaar document is unavailable");
+      if (document?.verificationType !== "aadhaar")
+        throw new Error("Aadhaar document is unavailable");
       const fixturePath = path.join(FIXTURE_DIRECTORY, document.fixture);
-      try { return fs.readFileSync(fixturePath, "utf8"); }
-      catch { throw new Error("Mock DigiLocker Aadhaar XML fixture is not available"); }
+      try {
+        return fs.readFileSync(fixturePath, "utf8");
+      } catch {
+        throw new Error("Mock DigiLocker Aadhaar XML fixture is not available");
+      }
     },
     getMockCallbackParameters,
   };

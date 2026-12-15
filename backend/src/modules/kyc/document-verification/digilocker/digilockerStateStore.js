@@ -1,9 +1,13 @@
 import crypto from "node:crypto";
 import pool from "../../../../config/db.js";
-import { encryptReferenceKey, decryptReferenceKey } from "../shared/providerSession.crypto.js";
+import {
+  encryptReferenceKey,
+  decryptReferenceKey,
+} from "../shared/providerSession.crypto.js";
 
 const STATE_TTL_SECONDS = 600;
-const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SESSION_ID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ALLOWED_STAGES = new Set([
   "authorization_pending",
   "get_reference",
@@ -27,9 +31,16 @@ function safeProviderSummary(response) {
   const summary = {};
   for (const key of ["status", "code", "chargeble", "user_consent"]) {
     const value = response?.[key];
-    if (typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) {
+    if (
+      typeof value === "boolean" ||
+      (typeof value === "number" && Number.isFinite(value))
+    ) {
       summary[key] = value;
-    } else if (typeof value === "string" && value.length <= 64 && !/[\u0000-\u001f\u007f]/.test(value)) {
+    } else if (
+      typeof value === "string" &&
+      value.length <= 64 &&
+      !/[\u0000-\u001f\u007f]/.test(value)
+    ) {
       summary[key] = value;
     }
   }
@@ -47,20 +58,22 @@ function dateValue(value) {
 
 function mapPublicStatus(row) {
   if (!row) return null;
-  const status = row.status === "verified"
-    ? "VERIFIED"
-    : ["failed", "expired"].includes(row.status)
-      ? "FAILED"
-      : "PENDING";
+  const status =
+    row.status === "verified"
+      ? "VERIFIED"
+      : ["failed", "expired"].includes(row.status)
+        ? "FAILED"
+        : "PENDING";
   return {
     sessionId: row.session_uuid,
     status,
     stage: row.current_stage,
-    message: status === "VERIFIED"
-      ? "Aadhaar verification completed"
-      : status === "FAILED"
-        ? "Aadhaar verification failed"
-        : "Aadhaar verification is in progress",
+    message:
+      status === "VERIFIED"
+        ? "Aadhaar verification completed"
+        : status === "FAILED"
+          ? "Aadhaar verification failed"
+          : "Aadhaar verification is in progress",
     failureCode: status === "FAILED" ? row.failure_code : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -85,7 +98,13 @@ function createDigilockerStateStore({
               verified_at = NULL, updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND case_id = ? AND verification_type = ?
           AND status = 'pending' AND provider_reference = ?`,
-      [failureCode, row.verification_id, row.case_id, row.verification_type, providerReference],
+      [
+        failureCode,
+        row.verification_id,
+        row.case_id,
+        row.verification_type,
+        providerReference,
+      ],
     );
     await connection.execute(
       `UPDATE kyc_steps
@@ -98,17 +117,30 @@ function createDigilockerStateStore({
   function prepareAuthorizationState() {
     const state = randomBytes(32).toString("base64url");
     const sessionId = randomUUID();
-    if (!SESSION_ID_PATTERN.test(sessionId)) throw new Error("Unable to create DigiLocker session");
+    if (!SESSION_ID_PATTERN.test(sessionId))
+      throw new Error("Unable to create DigiLocker session");
     const expiresAt = new Date(now() + ttlSeconds * 1000);
-    return { state, stateHash: hash(state), sessionId, expiresIn: ttlSeconds, expiresAt };
+    return {
+      state,
+      stateHash: hash(state),
+      sessionId,
+      expiresIn: ttlSeconds,
+      expiresAt,
+    };
   }
 
   async function consumeAuthorizationState(state, { code, codeVerifier } = {}) {
     if (
-      typeof state !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(state) ||
-      typeof code !== "string" || code.length < 1 || code.length > 512 || /[\u0000-\u001f\u007f]/.test(code) ||
-      typeof codeVerifier !== "string" || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier)
-    ) return null;
+      typeof state !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(state) ||
+      typeof code !== "string" ||
+      code.length < 1 ||
+      code.length > 512 ||
+      /[\u0000-\u001f\u007f]/.test(code) ||
+      typeof codeVerifier !== "string" ||
+      !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier)
+    )
+      return null;
     const authorizationCodeHash = hash(code);
     const codeVerifierHash = hash(codeVerifier);
     const connection = await dbPool.getConnection();
@@ -128,7 +160,11 @@ function createDigilockerStateStore({
         return null;
       }
       if (new Date(row.state_expires_at).getTime() <= now()) {
-        await failExpiredKycStep(connection, row, "AUTHORIZATION_SESSION_EXPIRED");
+        await failExpiredKycStep(
+          connection,
+          row,
+          "AUTHORIZATION_SESSION_EXPIRED",
+        );
         await connection.execute(
           `UPDATE kyc_digilocker_sessions
               SET status = 'expired', current_stage = 'expired', failure_code = 'AUTHORIZATION_SESSION_EXPIRED',
@@ -168,8 +204,12 @@ function createDigilockerStateStore({
     }
   }
 
-  async function discardAuthorizationState(state, failureCode = "IDTO_INITIATION_FAILED") {
-    if (typeof state !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(state)) return false;
+  async function discardAuthorizationState(
+    state,
+    failureCode = "IDTO_INITIATION_FAILED",
+  ) {
+    if (typeof state !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(state))
+      return false;
     const [result] = await dbPool.execute(
       `UPDATE kyc_digilocker_sessions
           SET status = 'failed', current_stage = 'failed', failure_code = ?
@@ -180,24 +220,33 @@ function createDigilockerStateStore({
   }
 
   async function saveInitiationResponse(sessionId, response) {
-    if (!SESSION_ID_PATTERN.test(String(sessionId))) throw new Error("Invalid DigiLocker session ID");
+    if (!SESSION_ID_PATTERN.test(String(sessionId)))
+      throw new Error("Invalid DigiLocker session ID");
     const [result] = await dbPool.execute(
       `UPDATE kyc_digilocker_sessions
           SET provider_init_status = ?, provider_init_code = ?, provider_init_metadata = ?,
               current_stage = 'authorization_pending'
         WHERE session_uuid = ? AND status = 'pending'`,
       [
-        typeof response?.status === "string" ? response.status.slice(0, 40) : null,
-        response?.code === undefined || response?.code === null ? null : String(response.code).slice(0, 32),
+        typeof response?.status === "string"
+          ? response.status.slice(0, 40)
+          : null,
+        response?.code === undefined || response?.code === null
+          ? null
+          : String(response.code).slice(0, 32),
         safeProviderSummary(response),
         sessionId,
       ],
     );
-    if (result.affectedRows !== 1) throw new Error("DIGILOCKER_SESSION_NOT_ACTIVE");
+    if (result.affectedRows !== 1)
+      throw new Error("DIGILOCKER_SESSION_NOT_ACTIVE");
   }
 
   async function setStage(sessionId, stage) {
-    if (!SESSION_ID_PATTERN.test(String(sessionId)) || !ALLOWED_STAGES.has(stage)) {
+    if (
+      !SESSION_ID_PATTERN.test(String(sessionId)) ||
+      !ALLOWED_STAGES.has(stage)
+    ) {
       throw new Error("Invalid DigiLocker workflow stage");
     }
     const [result] = await dbPool.execute(
@@ -205,7 +254,8 @@ function createDigilockerStateStore({
         WHERE session_uuid = ? AND status = 'processing'`,
       [stage, sessionId],
     );
-    if (result.affectedRows !== 1) throw new Error("DIGILOCKER_SESSION_NOT_ACTIVE");
+    if (result.affectedRows !== 1)
+      throw new Error("DIGILOCKER_SESSION_NOT_ACTIVE");
   }
 
   async function saveReferenceKey(session, referenceKey, expiresAt) {
@@ -234,7 +284,8 @@ function createDigilockerStateStore({
         session.verificationId,
       ],
     );
-    if (result.affectedRows !== 1) throw new Error("DIGILOCKER_SESSION_NOT_ACTIVE");
+    if (result.affectedRows !== 1)
+      throw new Error("DIGILOCKER_SESSION_NOT_ACTIVE");
   }
 
   async function loadReferenceKey(session) {
@@ -245,29 +296,42 @@ function createDigilockerStateStore({
         WHERE session_uuid = ? AND user_id = ? AND case_id = ? AND verification_id = ?
           AND status = 'processing'
         LIMIT 1`,
-      [session.digilockerSessionId, session.userId, session.caseId, session.verificationId],
+      [
+        session.digilockerSessionId,
+        session.userId,
+        session.caseId,
+        session.verificationId,
+      ],
     );
     const row = rows[0];
-    if (!row?.reference_key_ciphertext) throw new Error("DIGILOCKER_REFERENCE_NOT_FOUND");
-    if (row.reference_expires_at && new Date(row.reference_expires_at).getTime() <= now()) {
+    if (!row?.reference_key_ciphertext)
+      throw new Error("DIGILOCKER_REFERENCE_NOT_FOUND");
+    if (
+      row.reference_expires_at &&
+      new Date(row.reference_expires_at).getTime() <= now()
+    ) {
       throw new Error("REFERENCE_KEY_EXPIRED");
     }
-    return decrypt({
-      ciphertext: row.reference_key_ciphertext,
-      iv: row.reference_key_iv,
-      authenticationTag: row.reference_key_authentication_tag,
-      keyVersion: row.reference_key_version,
-    }, {
-      sessionId: session.digilockerSessionId,
-      userId: session.userId,
-      caseId: session.caseId,
-      verificationId: session.verificationId,
-    });
+    return decrypt(
+      {
+        ciphertext: row.reference_key_ciphertext,
+        iv: row.reference_key_iv,
+        authenticationTag: row.reference_key_authentication_tag,
+        keyVersion: row.reference_key_version,
+      },
+      {
+        sessionId: session.digilockerSessionId,
+        userId: session.userId,
+        caseId: session.caseId,
+        verificationId: session.verificationId,
+      },
+    );
   }
 
   async function getSessionStatus(userId, sessionId) {
     if (!/^[1-9]\d*$/.test(String(userId))) throw new Error("Invalid user ID");
-    if (sessionId !== undefined && !SESSION_ID_PATTERN.test(String(sessionId))) return null;
+    if (sessionId !== undefined && !SESSION_ID_PATTERN.test(String(sessionId)))
+      return null;
     const connection = await dbPool.getConnection();
     try {
       await connection.beginTransaction();
@@ -283,8 +347,15 @@ function createDigilockerStateStore({
         [userId, sessionId ?? null, sessionId ?? null],
       );
       let row = rows[0];
-      if (row?.status === "pending" && new Date(row.state_expires_at).getTime() <= now()) {
-        await failExpiredKycStep(connection, row, "AUTHORIZATION_SESSION_EXPIRED");
+      if (
+        row?.status === "pending" &&
+        new Date(row.state_expires_at).getTime() <= now()
+      ) {
+        await failExpiredKycStep(
+          connection,
+          row,
+          "AUTHORIZATION_SESSION_EXPIRED",
+        );
         await connection.execute(
           `UPDATE kyc_digilocker_sessions
               SET status = 'expired', current_stage = 'expired', failure_code = 'AUTHORIZATION_SESSION_EXPIRED',
@@ -293,14 +364,24 @@ function createDigilockerStateStore({
             WHERE session_uuid = ? AND status = 'pending'`,
           [row.session_uuid],
         );
-        row = { ...row, status: "expired", current_stage: "expired", failure_code: "AUTHORIZATION_SESSION_EXPIRED" };
-      } else if (row?.status === "processing" && (
-        (row.consumed_at && new Date(row.consumed_at).getTime() <= now() - ttlSeconds * 1000) ||
-        (row.reference_expires_at && new Date(row.reference_expires_at).getTime() <= now())
-      )) {
-        const failureCode = row.reference_expires_at && new Date(row.reference_expires_at).getTime() <= now()
-          ? "REFERENCE_KEY_EXPIRED"
-          : "CALLBACK_PROCESSING_EXPIRED";
+        row = {
+          ...row,
+          status: "expired",
+          current_stage: "expired",
+          failure_code: "AUTHORIZATION_SESSION_EXPIRED",
+        };
+      } else if (
+        row?.status === "processing" &&
+        ((row.consumed_at &&
+          new Date(row.consumed_at).getTime() <= now() - ttlSeconds * 1000) ||
+          (row.reference_expires_at &&
+            new Date(row.reference_expires_at).getTime() <= now()))
+      ) {
+        const failureCode =
+          row.reference_expires_at &&
+          new Date(row.reference_expires_at).getTime() <= now()
+            ? "REFERENCE_KEY_EXPIRED"
+            : "CALLBACK_PROCESSING_EXPIRED";
         await failExpiredKycStep(connection, row, failureCode);
         await connection.execute(
           `UPDATE kyc_digilocker_sessions
@@ -310,7 +391,12 @@ function createDigilockerStateStore({
             WHERE session_uuid = ? AND status = 'processing'`,
           [failureCode, row.session_uuid],
         );
-        row = { ...row, status: "expired", current_stage: "expired", failure_code: failureCode };
+        row = {
+          ...row,
+          status: "expired",
+          current_stage: "expired",
+          failure_code: failureCode,
+        };
       }
       await connection.commit();
       return mapPublicStatus(row);

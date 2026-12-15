@@ -73,7 +73,12 @@ async function findStepByCaseIdAndNumber(db, caseId, stepNumber) {
   return rows[0] || null;
 }
 
-async function findAgreementAcceptance(db, caseId, agreementCode, agreementVersion) {
+async function findAgreementAcceptance(
+  db,
+  caseId,
+  agreementCode,
+  agreementVersion,
+) {
   const [rows] = await getDb(db).execute(
     `SELECT id, case_id, agreement_code, agreement_version, accepted_at
        FROM agreement_acceptances

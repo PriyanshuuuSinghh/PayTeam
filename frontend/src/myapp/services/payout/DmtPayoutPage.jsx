@@ -48,7 +48,9 @@ function normalizeRecipientNumber(value) {
 
 function rememberedRecipientNumber(id) {
   try {
-    return id ? sessionStorage.getItem(`payteam.dmt.recipient.${id}`) || undefined : undefined;
+    return id
+      ? sessionStorage.getItem(`payteam.dmt.recipient.${id}`) || undefined
+      : undefined;
   } catch {
     return undefined;
   }
@@ -66,7 +68,9 @@ function rememberRecipientNumber(id, number) {
 const attemptStorageKey = (userId) => `payteam.dmt.payout-attempt.${userId}`;
 function storedPayoutAttempt(userId) {
   try {
-    return userId ? JSON.parse(sessionStorage.getItem(attemptStorageKey(userId))) : null;
+    return userId
+      ? JSON.parse(sessionStorage.getItem(attemptStorageKey(userId)))
+      : null;
   } catch {
     return null;
   }
@@ -97,7 +101,10 @@ export default function DmtPayoutPage() {
   const [loaded, setLoaded] = useState(null);
   const [revision, setRevision] = useState(0);
   const responseSnapshot = useRef(null);
-  const context = useMemo(() => ({ recipientId, sessionTag }), [recipientId, sessionTag]);
+  const context = useMemo(
+    () => ({ recipientId, sessionTag }),
+    [recipientId, sessionTag],
+  );
   const bankContext = useRef(null);
   useLayoutEffect(() => {
     bankContext.current = context;
@@ -126,7 +133,8 @@ export default function DmtPayoutPage() {
             revision,
             data,
             recipientNumber:
-              previous?.recipientId === recipientId && previous?.sessionTag === sessionTag
+              previous?.recipientId === recipientId &&
+              previous?.sessionTag === sessionTag
                 ? previous.recipientNumber
                 : rememberedRecipientNumber(recipientId),
           }));
@@ -139,7 +147,8 @@ export default function DmtPayoutPage() {
             revision,
             error,
             recipientNumber:
-              previous?.recipientId === recipientId && previous?.sessionTag === sessionTag
+              previous?.recipientId === recipientId &&
+              previous?.sessionTag === sessionTag
                 ? previous.recipientNumber
                 : undefined,
           }));
@@ -173,7 +182,9 @@ export default function DmtPayoutPage() {
   const [locating, setLocating] = useState(false);
   const payoutAttempt = useRef(null);
   const [activeAttemptKey, setActiveAttemptKey] = useState(null);
-  const [priorAttempt, setPriorAttempt] = useState(() => storedPayoutAttempt(user?.id));
+  const [priorAttempt, setPriorAttempt] = useState(() =>
+    storedPayoutAttempt(user?.id),
+  );
   useEffect(() => {
     setPriorAttempt(storedPayoutAttempt(user?.id));
   }, [user?.id]);
@@ -195,16 +206,21 @@ export default function DmtPayoutPage() {
   const savedAction = useRef(null);
   const focused = useRef(null);
   const snapshot =
-    loaded?.recipientId === recipientId && loaded?.sessionTag === sessionTag ? loaded : null;
+    loaded?.recipientId === recipientId && loaded?.sessionTag === sessionTag
+      ? loaded
+      : null;
   const loading = Boolean(recipientId && snapshot?.revision !== revision);
   const data = snapshot?.data;
   const searched = snapshot?.recipientNumber;
   const rows = dmtBankRows(data);
   const previewModes = data?.capabilities?.previewModes ?? [];
   const payoutModes = data?.capabilities?.payoutModes ?? [];
-  const submissionEnabled = data?.capabilities?.verificationRequests === "SUBMISSION";
-  const verificationAvailable = data?.capabilities?.verificationAvailable === true;
-  const selected = !loading && data?.verifiedBanks.find((bank) => bank.id === bankId);
+  const submissionEnabled =
+    data?.capabilities?.verificationRequests === "SUBMISSION";
+  const verificationAvailable =
+    data?.capabilities?.verificationAvailable === true;
+  const selected =
+    !loading && data?.verifiedBanks.find((bank) => bank.id === bankId);
   const relevantAttempt =
     priorAttempt?.recipientId === recipientId &&
     String(priorAttempt?.bankId) === String(selected?.id)
@@ -219,16 +235,20 @@ export default function DmtPayoutPage() {
           modeAvailable: payoutModes.includes(payout.terms.mode),
           previousAttempt: previousAttemptBlocksPay,
           fundingMode,
-          developmentAvailable: Boolean(data?.capabilities?.developmentUnfunded),
+          developmentAvailable: Boolean(
+            data?.capabilities?.developmentUnfunded,
+          ),
           email: payoutEmail,
           location: payoutLocation,
           recipientNumber: searched,
-          verifiedDestination: destination?.bankId === selected.id && Boolean(destination.details),
+          verifiedDestination:
+            destination?.bankId === selected.id && Boolean(destination.details),
         })
       : "";
   const panel = bankPanel?.context === context ? bankPanel : null;
   const addingBank = panel?.step === "add";
-  const offer = panel?.step === "acceptance" && panel.revision === revision ? panel : null;
+  const offer =
+    panel?.step === "acceptance" && panel.revision === revision ? panel : null;
   const verifying =
     panel?.step === "verification" &&
     !loading &&
@@ -236,13 +256,16 @@ export default function DmtPayoutPage() {
   const removingBank =
     !loading &&
     data?.otherBanks.find(
-      (bank) => bank.id === removingBankId && bank.attempt?.status === "UNKNOWN",
+      (bank) =>
+        bank.id === removingBankId && bank.attempt?.status === "UNKNOWN",
     );
   const verifiedDetails =
     offer &&
     !loading &&
     data?.otherBanks.find(
-      (bank) => bank.id === offer.bankId && verificationOffer(bank)?.id === offer.attemptId,
+      (bank) =>
+        bank.id === offer.bankId &&
+        verificationOffer(bank)?.id === offer.attemptId,
     );
   const verificationError =
     verificationFeedback?.context === context ? verificationFeedback.error : "";
@@ -254,7 +277,8 @@ export default function DmtPayoutPage() {
     const controller = new AbortController();
     quoteVerificationFee(verifyingId, controller.signal).then(
       (fee) => {
-        if (!controller.signal.aborted) setVerificationFee({ bankId: verifyingId, fee });
+        if (!controller.signal.aborted)
+          setVerificationFee({ bankId: verifyingId, fee });
       },
       (failure) => {
         if (!controller.signal.aborted)
@@ -262,7 +286,13 @@ export default function DmtPayoutPage() {
       },
     );
     return () => controller.abort();
-  }, [verifyingId, submissionEnabled, verificationAvailable, context, feeRevision]);
+  }, [
+    verifyingId,
+    submissionEnabled,
+    verificationAvailable,
+    context,
+    feeRevision,
+  ]);
   const recipientStep = editingRecipient || !data?.recipientId;
   useEffect(() => {
     if (!recipientId || !selected) {
@@ -271,9 +301,14 @@ export default function DmtPayoutPage() {
     }
     const controller = new AbortController();
     setDestination(null);
-    readVerifiedBankDestination(recipientId, selected.id, controller.signal).then(
+    readVerifiedBankDestination(
+      recipientId,
+      selected.id,
+      controller.signal,
+    ).then(
       (details) => {
-        if (!controller.signal.aborted) setDestination({ bankId: selected.id, details });
+        if (!controller.signal.aborted)
+          setDestination({ bankId: selected.id, details });
       },
       (failure) => {
         if (!controller.signal.aborted)
@@ -315,7 +350,9 @@ export default function DmtPayoutPage() {
         setLocating(false);
       },
       () => {
-        setLocationError("Location permission is required to initiate this payout.");
+        setLocationError(
+          "Location permission is required to initiate this payout.",
+        );
         setLocating(false);
       },
       { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 },
@@ -335,7 +372,11 @@ export default function DmtPayoutPage() {
         if (!attempt || attempt.previewId !== payout.review.id) {
           const reviewed = await reviewDmtPayout(payout.terms, payout.review);
           setPayoutProgress("Preparing the payout request…");
-          const quote = await quoteDmtPayout(payout.terms, reviewed, fundingMode);
+          const quote = await quoteDmtPayout(
+            payout.terms,
+            reviewed,
+            fundingMode,
+          );
           if (quote.fundingMode !== fundingMode)
             throw new Error("Payout funding choice changed. Review again.");
           attempt = {
@@ -346,7 +387,11 @@ export default function DmtPayoutPage() {
           try {
             sessionStorage.setItem(
               attemptStorageKey(user.id),
-              JSON.stringify({ key: attempt.key, recipientId, bankId: selected.id }),
+              JSON.stringify({
+                key: attempt.key,
+                recipientId,
+                bankId: selected.id,
+              }),
             );
           } catch {
             throw new Error(
@@ -355,7 +400,11 @@ export default function DmtPayoutPage() {
           }
           payoutAttempt.current = attempt;
           setActiveAttemptKey(attempt.key);
-          const remembered = { key: attempt.key, recipientId, bankId: selected.id };
+          const remembered = {
+            key: attempt.key,
+            recipientId,
+            bankId: selected.id,
+          };
           setPriorAttempt(remembered);
         }
         setPayoutProgress(
@@ -430,12 +479,15 @@ export default function DmtPayoutPage() {
     void run(
       async () => {
         const previous = await readDmtPayoutAttempt(priorAttempt.key);
-        if (!previous?.payoutId) throw new Error("Payout reference unavailable");
+        if (!previous?.payoutId)
+          throw new Error("Payout reference unavailable");
         if (["SUCCESS", "FAILED", "CANCELLED"].includes(previous.status)) {
           sessionStorage.removeItem(attemptStorageKey(user.id));
           setPriorAttempt(null);
         }
-        navigate(dmtInvoicePath(previous.payoutId, previous.developmentUnfunded));
+        navigate(
+          dmtInvoicePath(previous.payoutId, previous.developmentUnfunded),
+        );
       },
       (failure) => {
         if (
@@ -458,7 +510,13 @@ export default function DmtPayoutPage() {
   }
 
   useEffect(() => {
-    if (!focusRequest || focused.current === focusRequest || busy || loading || verifiedDetails)
+    if (
+      !focusRequest ||
+      focused.current === focusRequest ||
+      busy ||
+      loading ||
+      verifiedDetails
+    )
       return;
     const frame = requestAnimationFrame(() => {
       const { target } = focusRequest;
@@ -470,12 +528,16 @@ export default function DmtPayoutPage() {
             : (savedAction.current ?? banksHeading.current);
       destination?.focus({ preventScroll: true });
       destination?.scrollIntoView({ block: "nearest" });
-      if (document.activeElement === destination) focused.current = focusRequest;
+      if (document.activeElement === destination)
+        focused.current = focusRequest;
     });
     return () => cancelAnimationFrame(frame);
   }, [focusRequest, busy, loading, recipientId, verifiedDetails]);
 
-  async function run(work, onFailure = (failure) => setError(dmtError(failure))) {
+  async function run(
+    work,
+    onFailure = (failure) => setError(dmtError(failure)),
+  ) {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -504,7 +566,10 @@ export default function DmtPayoutPage() {
     rememberRecipientNumber(value.recipientId, recipientNumber);
     responseSnapshot.current = response;
     setLoaded(response);
-    if (value.recipientId !== recipientId || (!value.recipientId && recipientId))
+    if (
+      value.recipientId !== recipientId ||
+      (!value.recipientId && recipientId)
+    )
       setParams(value.recipientId ? { recipient: value.recipientId } : {});
   }
 
@@ -553,7 +618,10 @@ export default function DmtPayoutPage() {
         try {
           recipient = await registerRecipient(details);
         } catch (failure) {
-          if (failure?.response?.data?.code !== "DMT_RECIPIENT_ALREADY_REGISTERED") throw failure;
+          if (
+            failure?.response?.data?.code !== "DMT_RECIPIENT_ALREADY_REGISTERED"
+          )
+            throw failure;
           recipient = await lookupRecipient(details.recipientNumber);
           if (!recipient?.recipientId) throw failure;
         }
@@ -572,7 +640,8 @@ export default function DmtPayoutPage() {
               : code === "DMT_RECIPIENT_DOB_INVALID"
                 ? "dateOfBirth"
                 : "";
-        if (fieldName) setRegistrationFieldErrors({ [fieldName]: dmtError(failure) });
+        if (fieldName)
+          setRegistrationFieldErrors({ [fieldName]: dmtError(failure) });
         else setRegistrationError(dmtError(failure));
       },
     );
@@ -593,14 +662,20 @@ export default function DmtPayoutPage() {
         setNotice("Bank saved. Check its verification status below.");
       },
       (failure) => {
-        if (bankContext.current === context) setBankError(dmtBankSaveError(failure));
+        if (bankContext.current === context)
+          setBankError(dmtBankSaveError(failure));
       },
     );
   }
 
   function refreshVerification(bankId, nextOffer = null) {
     setBankPanel(
-      nextOffer && { ...nextOffer, step: "acceptance", context, revision: revision + 1 },
+      nextOffer && {
+        ...nextOffer,
+        step: "acceptance",
+        context,
+        revision: revision + 1,
+      },
     );
     setVerificationError("");
     requestFocus(bankId);
@@ -623,7 +698,8 @@ export default function DmtPayoutPage() {
           verificationFee.fee,
           verifying.attempt?.status === "UNKNOWN",
         );
-        if (bankContext.current === context) refreshVerification(id, { bankId: id, attemptId });
+        if (bankContext.current === context)
+          refreshVerification(id, { bankId: id, attemptId });
       },
       (failure) => {
         if (bankContext.current !== context) return;
@@ -702,7 +778,9 @@ export default function DmtPayoutPage() {
             <li
               key={label}
               aria-current={
-                (step === "Bank" ? "Bank account" : step) === label ? "step" : undefined
+                (step === "Bank" ? "Bank account" : step) === label
+                  ? "step"
+                  : undefined
               }
               className={
                 (step === "Bank" ? "Bank account" : step) === label
@@ -720,7 +798,10 @@ export default function DmtPayoutPage() {
           <p className="text-sm text-[var(--payteam-muted)]">
             This number finds banks saved by your PayTeam account.
           </p>
-          <form className="flex flex-col gap-3 sm:flex-row sm:items-end" onSubmit={lookup}>
+          <form
+            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            onSubmit={lookup}
+          >
             <label className="block w-full max-w-sm font-semibold">
               Recipient mobile number
               <input
@@ -740,7 +821,11 @@ export default function DmtPayoutPage() {
                   setError("");
                   setNotice("");
                   setLoaded(null);
-                  setRegistrationValues({ fullName: "", city: "", dateOfBirth: "" });
+                  setRegistrationValues({
+                    fullName: "",
+                    city: "",
+                    dateOfBirth: "",
+                  });
                   setRegistering(false);
                   setRegistrationError("");
                   setRegistrationFieldErrors({});
@@ -764,7 +849,12 @@ export default function DmtPayoutPage() {
                 aria-describedby={mobileError ? "dmt-mobile-error" : undefined}
               />
             </label>
-            <button ref={recipientTrigger} className={primary} type="submit" disabled={busy}>
+            <button
+              ref={recipientTrigger}
+              className={primary}
+              type="submit"
+              disabled={busy}
+            >
               {busy ? "Finding banks…" : "Continue"}
             </button>
           </form>
@@ -839,11 +929,15 @@ export default function DmtPayoutPage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-[var(--payteam-muted)]">
                 Recipient
               </p>
-              <p className="break-words font-semibold">{searched || "Mobile unavailable"}</p>
+              <p className="break-words font-semibold">
+                {searched || "Mobile unavailable"}
+              </p>
               {data.recipientDetails && (
                 <p className="text-sm text-[var(--payteam-muted)]">
                   {data.recipientDetails.fullName}
-                  {data.recipientDetails.city ? ` · ${data.recipientDetails.city}` : ""}
+                  {data.recipientDetails.city
+                    ? ` · ${data.recipientDetails.city}`
+                    : ""}
                 </p>
               )}
             </div>
@@ -863,7 +957,11 @@ export default function DmtPayoutPage() {
             </button>
           </div>
           <header className="flex flex-wrap items-center justify-between gap-3">
-            <h2 ref={banksHeading} tabIndex={-1} className="text-xl font-semibold">
+            <h2
+              ref={banksHeading}
+              tabIndex={-1}
+              className="text-xl font-semibold"
+            >
               Saved bank accounts
             </h2>
             <button
@@ -902,9 +1000,12 @@ export default function DmtPayoutPage() {
                 <tbody>
                   {rows.map((bank) => {
                     const proposedAction = bankRowAction(bank);
-                    const canVerify = verificationAvailable && submissionEnabled;
+                    const canVerify =
+                      verificationAvailable && submissionEnabled;
                     const action =
-                      ["Verify bank", "Verify again"].includes(proposedAction) && !canVerify
+                      ["Verify bank", "Verify again"].includes(
+                        proposedAction,
+                      ) && !canVerify
                         ? null
                         : proposedAction;
                     const { label, tone } = dmtStatusBadge(bank);
@@ -924,8 +1025,12 @@ export default function DmtPayoutPage() {
                     return (
                       <tr key={bank.id} data-bank-id={bank.id}>
                         <td data-label="Bank & account">
-                          <span className="dmt-bank-primary">{bank.bankName || "Saved bank"}</span>
-                          <span className="dmt-bank-secondary">{bank.maskedAccount}</span>
+                          <span className="dmt-bank-primary">
+                            {bank.bankName || "Saved bank"}
+                          </span>
+                          <span className="dmt-bank-secondary">
+                            {bank.maskedAccount}
+                          </span>
                         </td>
                         <td data-label="Account holder">{holder}</td>
                         <td data-label="IFSC">{bank.ifsc || "Unavailable"}</td>
@@ -933,17 +1038,27 @@ export default function DmtPayoutPage() {
                           <span className="ptg-status" data-status={tone}>
                             {label}
                           </span>
-                          {explanation && <span className="dmt-bank-secondary">{explanation}</span>}
+                          {explanation && (
+                            <span className="dmt-bank-secondary">
+                              {explanation}
+                            </span>
+                          )}
                         </td>
                         <td data-label="Action">
                           <div className="flex flex-wrap gap-2">
                             {action ? (
                               <button
-                                ref={bank.id === focusRequest?.target ? savedAction : undefined}
+                                ref={
+                                  bank.id === focusRequest?.target
+                                    ? savedAction
+                                    : undefined
+                                }
                                 className={
                                   action === "Pay now"
                                     ? "rounded-xl bg-[var(--payteam-success-action)] px-3 py-2 font-semibold text-white disabled:opacity-60"
-                                    : ["Verify bank", "Verify again"].includes(action)
+                                    : ["Verify bank", "Verify again"].includes(
+                                          action,
+                                        )
                                       ? primary
                                       : "ptg-pill"
                                 }
@@ -957,7 +1072,9 @@ export default function DmtPayoutPage() {
                                   if (action === "Pay now") {
                                     selectBankForReview(bank.id);
                                     setPayout(null);
-                                  } else if (action === "Review verified details")
+                                  } else if (
+                                    action === "Review verified details"
+                                  )
                                     setBankPanel({
                                       context,
                                       step: "acceptance",
@@ -965,7 +1082,8 @@ export default function DmtPayoutPage() {
                                       bankId: bank.id,
                                       attemptId: bank.attempt.id,
                                     });
-                                  else if (action === "Check status") refreshVerification(bank.id);
+                                  else if (action === "Check status")
+                                    refreshVerification(bank.id);
                                   else {
                                     setVerificationFee(null);
                                     setBankPanel({
@@ -1058,7 +1176,8 @@ export default function DmtPayoutPage() {
             ) : (
               !payout && (
                 <p className="text-sm">
-                  Verified holder and full account details will appear in the payout review.
+                  Verified holder and full account details will appear in the
+                  payout review.
                 </p>
               )
             )}
@@ -1075,7 +1194,9 @@ export default function DmtPayoutPage() {
                   mode: String(values.get("mode")),
                 };
                 setPayout(null);
-                void run(async () => setPayout({ terms, review: await previewDmtPayout(terms) }));
+                void run(async () =>
+                  setPayout({ terms, review: await previewDmtPayout(terms) }),
+                );
               }}
             >
               <label className="block">
@@ -1141,54 +1262,63 @@ export default function DmtPayoutPage() {
                     className="rounded-2xl border border-current/15 bg-white/30 p-4"
                     aria-label="Transfer amounts"
                   >
-                    <p className="!mb-2 text-sm font-semibold">Transfer summary</p>
+                    <p className="!mb-2 text-sm font-semibold">
+                      Transfer summary
+                    </p>
                     <dl className="divide-y divide-current/15">
-                      {dmtReviewCharges(payout.review, fundingMode === "DEVELOPMENT_TEST").map(
-                        ({ label, amount }, index) => (
-                          <div
-                            key={label}
-                            className={`flex justify-between gap-4 py-2 ${index === 0 || label === "Bank receives" ? "font-semibold" : "text-sm"}`}
-                          >
-                            <dt>
-                              {index === 0
-                                ? "Total amount"
-                                : label === "DMT slab charge"
-                                  ? "Service charge"
-                                  : label}
-                            </dt>
-                            <dd className="whitespace-nowrap">{amount}</dd>
-                          </div>
-                        ),
-                      )}
+                      {dmtReviewCharges(
+                        payout.review,
+                        fundingMode === "DEVELOPMENT_TEST",
+                      ).map(({ label, amount }, index) => (
+                        <div
+                          key={label}
+                          className={`flex justify-between gap-4 py-2 ${index === 0 || label === "Bank receives" ? "font-semibold" : "text-sm"}`}
+                        >
+                          <dt>
+                            {index === 0
+                              ? "Total amount"
+                              : label === "DMT slab charge"
+                                ? "Service charge"
+                                : label}
+                          </dt>
+                          <dd className="whitespace-nowrap">{amount}</dd>
+                        </div>
+                      ))}
                     </dl>
                   </section>
-                  {destination?.bankId === selected.id && destination.details && (
-                    <section
-                      className="rounded-2xl border border-current/15 p-4"
-                      aria-label="Verified bank details"
-                    >
-                      <p className="!mb-2 text-sm font-semibold">Receiving account</p>
-                      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
-                        <dt>Account holder</dt>
-                        <dd className="font-semibold">{destination.details.accountHolderName}</dd>
-                        <dt>Account number</dt>
-                        <dd className="break-all font-semibold">
-                          {destination.details.accountNumber}
-                        </dd>
-                        <dt>IFSC</dt>
-                        <dd>{destination.details.ifsc}</dd>
-                      </dl>
-                    </section>
-                  )}
+                  {destination?.bankId === selected.id &&
+                    destination.details && (
+                      <section
+                        className="rounded-2xl border border-current/15 p-4"
+                        aria-label="Verified bank details"
+                      >
+                        <p className="!mb-2 text-sm font-semibold">
+                          Receiving account
+                        </p>
+                        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
+                          <dt>Account holder</dt>
+                          <dd className="font-semibold">
+                            {destination.details.accountHolderName}
+                          </dd>
+                          <dt>Account number</dt>
+                          <dd className="break-all font-semibold">
+                            {destination.details.accountNumber}
+                          </dd>
+                          <dt>IFSC</dt>
+                          <dd>{destination.details.ifsc}</dd>
+                        </dl>
+                      </section>
+                    )}
                   <p className="!mb-0 text-xs">
-                    Review the receiving account before paying. A submitted transfer cannot be
-                    edited.
+                    Review the receiving account before paying. A submitted
+                    transfer cannot be edited.
                   </p>
                 </div>
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span>
-                      Quote expires at {new Date(payout.review.expiresAt).toLocaleTimeString()}
+                      Quote expires at{" "}
+                      {new Date(payout.review.expiresAt).toLocaleTimeString()}
                     </span>
                     <button
                       className="ptg-pill"
@@ -1197,7 +1327,10 @@ export default function DmtPayoutPage() {
                       onClick={() =>
                         void run(async () => {
                           try {
-                            const review = await reviewDmtPayout(payout.terms, payout.review);
+                            const review = await reviewDmtPayout(
+                              payout.terms,
+                              payout.review,
+                            );
                             setPayout({ terms: payout.terms, review });
                             setNotice("Preview is current.");
                           } catch (failure) {
@@ -1226,7 +1359,11 @@ export default function DmtPayoutPage() {
                             checked={fundingMode === "DEVELOPMENT_TEST"}
                             disabled={busy}
                             onChange={(event) => {
-                              setFundingMode(event.target.checked ? "DEVELOPMENT_TEST" : "WALLET");
+                              setFundingMode(
+                                event.target.checked
+                                  ? "DEVELOPMENT_TEST"
+                                  : "WALLET",
+                              );
                               payoutAttempt.current = null;
                               setActiveAttemptKey(null);
                               setError("");
@@ -1235,9 +1372,10 @@ export default function DmtPayoutPage() {
                           <span>
                             Use development payout{" "}
                             <small className="block">
-                              No PayTeam wallet debit. This calls the configured NixaSoft payout
-                              endpoint and may send real merchant funds; it does not select a
-                              provider sandbox.
+                              No PayTeam wallet debit. This calls the configured
+                              NixaSoft payout endpoint and may send real
+                              merchant funds; it does not select a provider
+                              sandbox.
                             </small>
                           </span>
                         </label>
@@ -1246,7 +1384,8 @@ export default function DmtPayoutPage() {
                     {fundingMode === "DEVELOPMENT_TEST" &&
                       !data?.capabilities?.developmentUnfunded && (
                         <p role="alert">
-                          Provider test is unavailable. Select wallet payout to continue.
+                          Provider test is unavailable. Select wallet payout to
+                          continue.
                         </p>
                       )}
                     {payoutModes.includes(payout.terms.mode) ? (
@@ -1303,8 +1442,8 @@ export default function DmtPayoutPage() {
                       </>
                     ) : (
                       <p role="status">
-                        Payout initiation is unavailable for this mode. The preview does not send
-                        money.
+                        Payout initiation is unavailable for this mode. The
+                        preview does not send money.
                       </p>
                     )}
                   </div>
@@ -1332,7 +1471,11 @@ export default function DmtPayoutPage() {
                     </button>
                   )}
                   {payoutProgress && (
-                    <p className="basis-full text-sm font-medium" role="status" aria-live="polite">
+                    <p
+                      className="basis-full text-sm font-medium"
+                      role="status"
+                      aria-live="polite"
+                    >
                       {payoutProgress}
                     </p>
                   )}
@@ -1367,12 +1510,17 @@ export default function DmtPayoutPage() {
             <h2>Remove saved bank?</h2>
             <BankDetails bank={removingBank} />
             <p>
-              This hides the bank from your saved list and keeps the earlier verification record.
-              Choose Verify again instead if you want to use this same account; removing it does not
-              reset verification.
+              This hides the bank from your saved list and keeps the earlier
+              verification record. Choose Verify again instead if you want to
+              use this same account; removing it does not reset verification.
             </p>
             <div className="flex flex-wrap gap-2">
-              <button className={primary} type="button" disabled={busy} onClick={removeUnknownBank}>
+              <button
+                className={primary}
+                type="button"
+                disabled={busy}
+                onClick={removeUnknownBank}
+              >
                 {busy ? "Removing…" : "Remove bank"}
               </button>
               <button
@@ -1389,7 +1537,12 @@ export default function DmtPayoutPage() {
         </FormDialog>
       )}
       {verifying && (
-        <FormDialog title="Verify bank" drawer returnFocusRef={rowTrigger} close={closeBankPanel}>
+        <FormDialog
+          title="Verify bank"
+          drawer
+          returnFocusRef={rowTrigger}
+          close={closeBankPanel}
+        >
           <div className="ptg-dialog-inner space-y-3">
             <h2 className="text-lg font-semibold">Verify bank</h2>
             <BankDetails bank={verifying} />
@@ -1405,16 +1558,22 @@ export default function DmtPayoutPage() {
                     ? `Development fee waiver: the published Account Verify price is ${formatDmtPaise(verificationFee.fee.chargePaise)}, but no wallet amount will be deducted for this bank.`
                     : `Account Verify charge: ${formatDmtPaise(verificationFee.fee.chargePaise)}. This is the complete wallet debit if you accept.`
                   : verificationFee?.error ||
-                    (verificationError ? "" : "Checking the current verification charge…")}
+                    (verificationError
+                      ? ""
+                      : "Checking the current verification charge…")}
               </p>
             )}
             {verificationFee?.fee && !verificationFee.fee.sufficientFunds && (
               <p role="alert">
-                Insufficient MAIN wallet balance for bank verification. Add funds before submitting.
+                Insufficient MAIN wallet balance for bank verification. Add
+                funds before submitting.
               </p>
             )}
             {!submissionEnabled && (
-              <p>Live verification is unavailable. No verification request will be sent.</p>
+              <p>
+                Live verification is unavailable. No verification request will
+                be sent.
+              </p>
             )}
             {verificationError && <p role="alert">{verificationError}</p>}
             <div className="flex flex-wrap gap-2">
@@ -1452,7 +1611,12 @@ export default function DmtPayoutPage() {
                   Recheck verification charge
                 </button>
               )}
-              <button type="button" className="ptg-pill" disabled={busy} onClick={closeBankPanel}>
+              <button
+                type="button"
+                className="ptg-pill"
+                disabled={busy}
+                onClick={closeBankPanel}
+              >
                 Cancel
               </button>
             </div>

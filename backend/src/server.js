@@ -1,4 +1,9 @@
-import { getAppConfig, getOtpConfig, getRedisConfig, validateProductionIntegrations } from "./config/env.js";
+import {
+  getAppConfig,
+  getOtpConfig,
+  getRedisConfig,
+  validateProductionIntegrations,
+} from "./config/env.js";
 import { fileURLToPath } from "url";
 
 import { getAuthConfig } from "./config/auth.js";
@@ -21,7 +26,8 @@ async function start() {
     getRedisConfig();
     getOtpConfig();
     validateProductionIntegrations();
-    const { developmentPayoutSettings } = await import("./modules/payments/payout/dmtDevelopmentPayout.js");
+    const { developmentPayoutSettings } =
+      await import("./modules/payments/payout/dmtDevelopmentPayout.js");
     developmentPayoutSettings(process.env);
 
     // Import connection modules only after env.js has loaded backend/.env and
@@ -47,45 +53,92 @@ async function start() {
 
     // Verify DB connection before starting server
     await database.verifyDatabaseConnection();
-    const { default: digilockerModel } = await import("./modules/kyc/document-verification/digilocker/digilocker.model.js");
+    const { default: digilockerModel } =
+      await import("./modules/kyc/document-verification/digilocker/digilocker.model.js");
     await digilockerModel.assertSessionSchema();
     await digilockerModel.assertNoDevelopmentUnverifiedRecords();
     const port = appConfig.port;
 
-    const { default: digilockerProvider } = await import("./modules/kyc/document-verification/digilocker/digilocker.provider.js");
+    const { default: digilockerProvider } =
+      await import("./modules/kyc/document-verification/digilocker/digilocker.provider.js");
     const { getLiveKycConfig } = await import("./modules/kyc/liveKycConfig.js");
     const aadhaarMode = getLiveKycConfig()?.aadhaarTrustMode || "disabled";
-    console.info(`${appConfig.name} DigiLocker provider: ${digilockerProvider.mode}; Aadhaar trust mode: ${aadhaarMode}; PAN XML signature policy: ${signaturePolicy.mode}`);
-    if (aadhaarMode === "idto_provider") console.warn("Aadhaar relies on the authorized IDTO response; independent XML signature verification is not performed. Results are tagged for development review.");
+    console.info(
+      `${appConfig.name} DigiLocker provider: ${digilockerProvider.mode}; Aadhaar trust mode: ${aadhaarMode}; PAN XML signature policy: ${signaturePolicy.mode}`,
+    );
+    if (aadhaarMode === "idto_provider")
+      console.warn(
+        "Aadhaar relies on the authorized IDTO response; independent XML signature verification is not performed. Results are tagged for development review.",
+      );
     if (signaturePolicy.developmentOnly) {
-      console.warn("PAN XML verification results will be marked development-only and cryptographically unverified");
+      console.warn(
+        "PAN XML verification results will be marked development-only and cryptographically unverified",
+      );
     }
 
-    const { payinRoutesEnabled } = await import("./modules/payments/payinGateways.js");
+    const { payinRoutesEnabled } =
+      await import("./modules/payments/payinGateways.js");
     if (payinRoutesEnabled()) {
-      const { createPayinWorker } = await import("./modules/payments/payin.service.js");
+      const { createPayinWorker } =
+        await import("./modules/payments/payin.service.js");
       settlementWorker = createPayinWorker(pool);
     }
     if (process.env.NIXASOFT_DMT_PAYOUT_ENABLED === "true") {
-      const { configuredDmtPayoutPolicy } = await import("./modules/payments/payout/dmtPayoutPolicy.js");
-      const allowedModes = process.env.DMT_PAYOUT_ALLOWED_MODES?.split(",").map(value => value.trim()).filter(Boolean) || [];
-      if (!allowedModes.length || allowedModes.some(mode => !configuredDmtPayoutPolicy(process.env, mode))) {
-        throw new Error("DMT payout policy and allowed modes must be configured before enabling payout");
+      const { configuredDmtPayoutPolicy } =
+        await import("./modules/payments/payout/dmtPayoutPolicy.js");
+      const allowedModes =
+        process.env.DMT_PAYOUT_ALLOWED_MODES?.split(",")
+          .map((value) => value.trim())
+          .filter(Boolean) || [];
+      if (
+        !allowedModes.length ||
+        allowedModes.some(
+          (mode) => !configuredDmtPayoutPolicy(process.env, mode),
+        )
+      ) {
+        throw new Error(
+          "DMT payout policy and allowed modes must be configured before enabling payout",
+        );
       }
-      const { createDmtPayoutWorker } = await import("./modules/payments/payout/dmtPayoutWorker.js");
+      const { createDmtPayoutWorker } =
+        await import("./modules/payments/payout/dmtPayoutWorker.js");
       dmtPayoutWorker = createDmtPayoutWorker({ db: pool });
       if (developmentPayoutSettings(process.env)) {
-        const { createDevelopmentPayoutService } = await import("./modules/payments/payout/dmtDevelopmentPayout.js");
-        const { configuredDmtPayoutProvider } = await import("./modules/payments/payout/dmtPayoutExecution.js");
-        const devPayout = createDevelopmentPayoutService({ db: pool, provider: configuredDmtPayoutProvider(),
-          policyForMode: mode => configuredDmtPayoutPolicy(process.env, mode) });
+        const { createDevelopmentPayoutService } =
+          await import("./modules/payments/payout/dmtDevelopmentPayout.js");
+        const { configuredDmtPayoutProvider } =
+          await import("./modules/payments/payout/dmtPayoutExecution.js");
+        const devPayout = createDevelopmentPayoutService({
+          db: pool,
+          provider: configuredDmtPayoutProvider(),
+          policyForMode: (mode) => configuredDmtPayoutPolicy(process.env, mode),
+        });
         const sweep = () => {
-          if (!developmentPayoutWork) developmentPayoutWork = devPayout.sweep()
-            .catch(error => console.error("DMT development payout recovery failed", error?.code || "RECOVERY_ERROR"))
-            .finally(() => { developmentPayoutWork = null; });
+          if (!developmentPayoutWork)
+            developmentPayoutWork = devPayout
+              .sweep()
+              .catch((error) =>
+                console.error(
+                  "DMT development payout recovery failed",
+                  error?.code || "RECOVERY_ERROR",
+                ),
+              )
+              .finally(() => {
+                developmentPayoutWork = null;
+              });
         };
-        developmentPayoutTimer = { start() { sweep(); const timer = setInterval(sweep, 30000); timer.unref?.(); this.timer = timer; },
-          async stop() { clearInterval(this.timer); await developmentPayoutWork; } };
+        developmentPayoutTimer = {
+          start() {
+            sweep();
+            const timer = setInterval(sweep, 30000);
+            timer.unref?.();
+            this.timer = timer;
+          },
+          async stop() {
+            clearInterval(this.timer);
+            await developmentPayoutWork;
+          },
+        };
       }
     }
     const server = app.listen(port, () => {
@@ -97,10 +150,17 @@ async function start() {
       );
     });
 
-    server.once("close", () => { void settlementWorker?.stop(); void dmtPayoutWorker?.stop(); void developmentPayoutTimer?.stop(); });
+    server.once("close", () => {
+      void settlementWorker?.stop();
+      void dmtPayoutWorker?.stop();
+      void developmentPayoutTimer?.stop();
+    });
     return server;
   } catch (error) {
-    console.error(`${process.env.APP_NAME || "PayTeam"} startup failed:`, error.message);
+    console.error(
+      `${process.env.APP_NAME || "PayTeam"} startup failed:`,
+      error.message,
+    );
     // Ensure pool is closed if it was created
     await pool?.end().catch(() => {});
     process.exitCode = 1;
@@ -113,17 +173,26 @@ function installGracefulShutdown(server) {
   const shutdown = (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.info(`${process.env.APP_NAME || "PayTeam"} received ${signal}; shutting down`);
+    console.info(
+      `${process.env.APP_NAME || "PayTeam"} received ${signal}; shutting down`,
+    );
     const stoppedWorker = settlementWorker?.stop();
     const stoppedDmtWorker = dmtPayoutWorker?.stop();
     const stoppedDevPayoutWorker = developmentPayoutTimer?.stop();
     server.close(async (serverError) => {
-      await Promise.allSettled([stoppedWorker, stoppedDmtWorker, stoppedDevPayoutWorker]);
+      await Promise.allSettled([
+        stoppedWorker,
+        stoppedDmtWorker,
+        stoppedDevPayoutWorker,
+      ]);
       const results = await Promise.allSettled([
         pool?.end(),
         redisConnection?.closeRedisConnection(),
       ]);
-      if (serverError || results.some((result) => result.status === "rejected")) {
+      if (
+        serverError ||
+        results.some((result) => result.status === "rejected")
+      ) {
         process.exitCode = 1;
       }
     });

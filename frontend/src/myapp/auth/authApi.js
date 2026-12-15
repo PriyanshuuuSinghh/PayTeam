@@ -14,8 +14,8 @@ export const registerCustomer = async (details) => {
   return response.data;
 };
 
-export const getCurrentUser = async ({ restoreSession = false } = {}) =>
-  (await api.get("/auth/me", { payteamRestoreSession: restoreSession })).data;
+export const getCurrentUser = async ({ restoreSession = false, signal } = {}) =>
+  (await api.get("/auth/me", { payteamRestoreSession: restoreSession, signal })).data;
 
 export const requestLoginOtp = async ({ identifier, password }) => {
   const { data: response } = await api.post("/auth/login", { identifier, password });
@@ -99,3 +99,20 @@ export default {
   resetPassword,
   changePassword,
 };
+
+
+// Admin self-service changes require a separate OTP challenge.
+export async function requestAdminAccountOtp(purpose, payload) {
+  const { data } = await api.post(`/auth/admin-account/${purpose}/request`, payload);
+  return data.data;
+}
+
+export async function resendAdminAccountOtp(purpose, payload) {
+  const { data } = await api.post(`/auth/admin-account/${purpose}/resend`, payload);
+  return data.data;
+}
+
+export async function verifyAdminAccountOtp(purpose, payload) {
+  const { data } = await api.post(`/auth/admin-account/${purpose}/verify`, payload);
+  return data.data;
+}

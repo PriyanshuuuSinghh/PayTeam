@@ -6,8 +6,15 @@ import {
 import { canSubmitDmtReconciliation } from "./dmtReconciliationForm";
 import { useAuth } from "../../../myapp/auth/useAuth.js";
 
-const emptyFields = { status: "", evidenceReference: "", utr: "", requestId: "", checked: false };
-const input = "w-full rounded-xl border border-current/20 bg-[var(--payteam-field)] px-3 py-2.5";
+const emptyFields = {
+  status: "",
+  evidenceReference: "",
+  utr: "",
+  requestId: "",
+  checked: false,
+};
+const input =
+  "w-full rounded-xl border border-current/20 bg-[var(--payteam-field)] px-3 py-2.5";
 
 export default function DmtPayoutReconciliationPage() {
   const { sessionTag } = useAuth();
@@ -28,12 +35,15 @@ export default function DmtPayoutReconciliationPage() {
     try {
       const page = await fetchDmtReconciliationQueue(offset, signal);
       if (signal?.aborted || current !== sequence.current) return;
-      setRows((previous) => (offset === 0 ? page.requests : [...previous, ...page.requests]));
+      setRows((previous) =>
+        offset === 0 ? page.requests : [...previous, ...page.requests],
+      );
       setNextOffset(page.nextOffset);
     } catch (failure) {
       if (!signal?.aborted && current === sequence.current) {
         setError(
-          failure?.response?.data?.message || "Payout queue could not be loaded. Try again.",
+          failure?.response?.data?.message ||
+            "Payout queue could not be loaded. Try again.",
         );
       }
     } finally {
@@ -87,7 +97,8 @@ export default function DmtPayoutReconciliationPage() {
         <div>
           <h1 className="text-xl font-semibold">DMT payout reconciliation</h1>
           <p className="text-sm">
-            Check each request in the NixaSoft dashboard before recording its final outcome.
+            Check each request in the NixaSoft dashboard before recording its
+            final outcome.
           </p>
         </div>
         <button
@@ -139,11 +150,18 @@ export default function DmtPayoutReconciliationPage() {
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={`${row.source}:${row.payoutId}`} className="border-t border-current/15">
+                <tr
+                  key={`${row.source}:${row.payoutId}`}
+                  className="border-t border-current/15"
+                >
                   <td>
-                    {row.initiatedAt ? new Date(row.initiatedAt).toLocaleString("en-IN") : "—"}
+                    {row.initiatedAt
+                      ? new Date(row.initiatedAt).toLocaleString("en-IN")
+                      : "—"}
                   </td>
-                  <td>{row.source === "WALLET" ? "Wallet" : "Provider test"}</td>
+                  <td>
+                    {row.source === "WALLET" ? "Wallet" : "Provider test"}
+                  </td>
                   <td className="break-all">{row.requestId}</td>
                   <td>{row.userId}</td>
                   <td>₹{row.amount}</td>
@@ -193,8 +211,8 @@ export default function DmtPayoutReconciliationPage() {
               : "development provider test"}
           </p>
           <p className="mt-2 text-sm">
-            A matching request ID identifies the transfer. Verify its final status and amount on the
-            provider dashboard before saving.
+            A matching request ID identifies the transfer. Verify its final
+            status and amount on the provider dashboard before saving.
           </p>
           <form className="mt-4 grid gap-3 sm:max-w-lg" onSubmit={resolve}>
             <label>
@@ -204,7 +222,10 @@ export default function DmtPayoutReconciliationPage() {
                 value={fields.status}
                 disabled={busy}
                 onChange={(event) =>
-                  setFields((previous) => ({ ...previous, status: event.target.value }))
+                  setFields((previous) => ({
+                    ...previous,
+                    status: event.target.value,
+                  }))
                 }
                 required
               >
@@ -221,7 +242,10 @@ export default function DmtPayoutReconciliationPage() {
                 maxLength={128}
                 disabled={busy}
                 onChange={(event) =>
-                  setFields((previous) => ({ ...previous, evidenceReference: event.target.value }))
+                  setFields((previous) => ({
+                    ...previous,
+                    evidenceReference: event.target.value,
+                  }))
                 }
                 required
               />
@@ -235,7 +259,10 @@ export default function DmtPayoutReconciliationPage() {
                   maxLength={64}
                   disabled={busy}
                   onChange={(event) =>
-                    setFields((previous) => ({ ...previous, utr: event.target.value }))
+                    setFields((previous) => ({
+                      ...previous,
+                      utr: event.target.value,
+                    }))
                   }
                   required
                 />
@@ -249,7 +276,10 @@ export default function DmtPayoutReconciliationPage() {
                 disabled={busy}
                 autoComplete="off"
                 onChange={(event) =>
-                  setFields((previous) => ({ ...previous, requestId: event.target.value }))
+                  setFields((previous) => ({
+                    ...previous,
+                    requestId: event.target.value,
+                  }))
                 }
                 required
               />
@@ -260,12 +290,15 @@ export default function DmtPayoutReconciliationPage() {
                 checked={fields.checked}
                 disabled={busy}
                 onChange={(event) =>
-                  setFields((previous) => ({ ...previous, checked: event.target.checked }))
+                  setFields((previous) => ({
+                    ...previous,
+                    checked: event.target.checked,
+                  }))
                 }
               />
               <span>
-                I checked this request ID, transfer amount and final status in the provider
-                dashboard.
+                I checked this request ID, transfer amount and final status in
+                the provider dashboard.
               </span>
             </label>
             <div className="flex flex-wrap gap-2">

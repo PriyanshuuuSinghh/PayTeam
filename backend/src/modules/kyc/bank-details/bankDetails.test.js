@@ -52,10 +52,13 @@ test("Bank encryption configuration requires a valid 32-byte key", () => {
       () => assertBankAccountEncryptionConfiguration(),
       /valid 32-byte base64 key/,
     );
-    process.env.BANK_ACCOUNT_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString("base64");
+    process.env.BANK_ACCOUNT_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString(
+      "base64",
+    );
     assert.equal(assertBankAccountEncryptionConfiguration(), true);
   } finally {
-    if (originalKey === undefined) delete process.env.BANK_ACCOUNT_ENCRYPTION_KEY;
+    if (originalKey === undefined)
+      delete process.env.BANK_ACCOUNT_ENCRYPTION_KEY;
     else process.env.BANK_ACCOUNT_ENCRYPTION_KEY = originalKey;
   }
 });
@@ -389,7 +392,10 @@ test("Bank service: saves newly verified bank details", async () => {
   });
 
   try {
-    const result = await bankDetailsService.confirmBankDetails(52, testPreviewToken());
+    const result = await bankDetailsService.confirmBankDetails(
+      52,
+      testPreviewToken(),
+    );
 
     assert.equal(result.id, 101);
     assert.equal(result.accountHolderName, "Test User");
@@ -448,7 +454,10 @@ test("Bank service: updates existing bank account", async () => {
   });
 
   try {
-    const result = await bankDetailsService.confirmBankDetails(52, testPreviewToken());
+    const result = await bankDetailsService.confirmBankDetails(
+      52,
+      testPreviewToken(),
+    );
 
     assert.equal(result.id, 77);
     assert.equal(updatedAccountId, 77);
@@ -521,14 +530,11 @@ test("Bank service: rejects inactive users and rolls back", async () => {
   });
 
   try {
-    await assert.rejects(
-      bankDetailsService.getBankDetails(52),
-      (error) => {
-        assert.ok(error instanceof ApiError);
-        assert.equal(error.code, "UNAUTHORIZED");
-        return true;
-      },
-    );
+    await assert.rejects(bankDetailsService.getBankDetails(52), (error) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.code, "UNAUTHORIZED");
+      return true;
+    });
 
     assert.equal(connection.calls.commit, 0);
     assert.equal(connection.calls.rollback, 1);
@@ -608,10 +614,14 @@ test("Bank model: retrieves bank account without encrypted number", async () => 
     async execute(sql) {
       capturedSql = sql;
 
-      return [[{
-        account_holder_name: "Test User",
-        account_number_last4: "9012",
-      }]];
+      return [
+        [
+          {
+            account_holder_name: "Test User",
+            account_number_last4: "9012",
+          },
+        ],
+      ];
     },
   };
 
@@ -720,19 +730,14 @@ test("Bank model: rejects update when no row is affected", async () => {
   };
 
   await assert.rejects(
-    bankDetailsModelFunctions.updateBankAccount(
-      connection,
-      77,
-      13,
-      {
-        accountHolderName: "Updated User",
-        bankName: "Updated Bank",
-        ifscCode: "HDFC0001234",
-        encryptedAccountNumber: Buffer.from("encrypted-data"),
-        accountNumberLast4: "9012",
-        providerReference: "IDTO-TXN-456",
-      },
-    ),
+    bankDetailsModelFunctions.updateBankAccount(connection, 77, 13, {
+      accountHolderName: "Updated User",
+      bankName: "Updated Bank",
+      ifscCode: "HDFC0001234",
+      encryptedAccountNumber: Buffer.from("encrypted-data"),
+      accountNumberLast4: "9012",
+      providerReference: "IDTO-TXN-456",
+    }),
     /did not affect exactly one row/,
   );
 });
@@ -787,15 +792,27 @@ test("Bank model: retrieves KYC cases with row locking", async () => {
 // A preview is authenticated, short-lived and bound to the current customer.
 test("Bank preview: rejects tampering, another customer and expiration", () => {
   const now = 1700000000000;
-  const token = createBankPreviewToken(52, 13, sampleBankDetails, {
-    accountHolderName: "Test User", bankName: "Test Bank",
-  }, now);
-  assert.deepEqual(readBankPreviewToken(52, token, now).bankDetails, sampleBankDetails);
+  const token = createBankPreviewToken(
+    52,
+    13,
+    sampleBankDetails,
+    {
+      accountHolderName: "Test User",
+      bankName: "Test Bank",
+    },
+    now,
+  );
+  assert.deepEqual(
+    readBankPreviewToken(52, token, now).bankDetails,
+    sampleBankDetails,
+  );
   assert.throws(() => readBankPreviewToken(53, token, now));
   assert.throws(() => readBankPreviewToken(52, token, now + 300000));
   const bytes = Buffer.from(token, "base64url");
   bytes[bytes.length - 1] ^= 1;
-  assert.throws(() => readBankPreviewToken(52, bytes.toString("base64url"), now));
+  assert.throws(() =>
+    readBankPreviewToken(52, bytes.toString("base64url"), now),
+  );
 });
 
 test("Bank preview: verifies without saving, confirms once without another provider call", async () => {
@@ -805,36 +822,66 @@ test("Bank preview: verifies without saving, confirms once without another provi
   let completed = false;
   mockBankDetailsModel({
     ...mockValidContext(),
-    async getConnection() { return connection; },
+    async getConnection() {
+      return connection;
+    },
     async findKycStepForUpdate(conn, caseId, step) {
       assert.equal(caseId, 13);
-      return { id: step, status: step === 3 || completed ? "completed" : "pending" };
+      return {
+        id: step,
+        status: step === 3 || completed ? "completed" : "pending",
+      };
     },
-    async findBankAccountByCaseIdForUpdate() { return null; },
+    async findBankAccountByCaseIdForUpdate() {
+      return null;
+    },
     async insertBankAccount(conn, caseId, details) {
       inserted++;
       assert.equal(details.accountHolderName, "Test User");
-      assert.equal(decryptAccountNumber(details.encryptedAccountNumber), sampleBankDetails.accountNumber);
+      assert.equal(
+        decryptAccountNumber(details.encryptedAccountNumber),
+        sampleBankDetails.accountNumber,
+      );
       return 99;
     },
-    async completeStep4() { completed = true; return true; },
-    async updateCompletedStepsCount() { return 4; },
+    async completeStep4() {
+      completed = true;
+      return true;
+    },
+    async updateCompletedStepsCount() {
+      return 4;
+    },
   });
   try {
-    const result = await bankDetailsService.previewBankDetails(52, sampleBankDetails);
+    const result = await bankDetailsService.previewBankDetails(
+      52,
+      sampleBankDetails,
+    );
     assert.equal(result.accountHolderName, "Test User");
     assert.equal(result.accountNumberLast4, "9012");
     assert.equal(result.accountNumber, undefined);
     assert.equal(inserted, 0);
     assert.equal(completed, false);
-    globalThis.fetch = async () => { throw new Error("Confirmation must not contact the provider"); };
-    await assert.rejects(() => bankDetailsService.confirmBankDetails(53, result.previewToken));
-    const saved = await bankDetailsService.confirmBankDetails(52, result.previewToken);
+    globalThis.fetch = async () => {
+      throw new Error("Confirmation must not contact the provider");
+    };
+    await assert.rejects(() =>
+      bankDetailsService.confirmBankDetails(53, result.previewToken),
+    );
+    const saved = await bankDetailsService.confirmBankDetails(
+      52,
+      result.previewToken,
+    );
     assert.equal(saved.stepNumber, 4);
     assert.equal(saved.accountHolderName, "Test User");
     assert.equal(inserted, 1);
     assert.equal(completed, true);
-    await assert.rejects(() => bankDetailsService.confirmBankDetails(52, result.previewToken));
+    await assert.rejects(() =>
+      bankDetailsService.confirmBankDetails(52, result.previewToken),
+    );
     assert.equal(inserted, 1);
-  } finally { restoreIdto(); restoreBankDetailsModel(); }
+  } finally {
+    restoreIdto();
+    restoreBankDetailsModel();
+  }
 });

@@ -22,7 +22,6 @@ import "../../components/workspace/workspace-pages.css";
 
 export default function GlassWorkspace({
   admin = false,
-  permittedRoles = [],
   customerKycApproved = false,
   children,
 }) {
@@ -167,7 +166,6 @@ export default function GlassWorkspace({
         drawer={drawer}
         collapsed={collapsed}
         customerKycApproved={customerKycApproved}
-        permittedRoles={permittedRoles}
         close={closeDialog}
       />
     );

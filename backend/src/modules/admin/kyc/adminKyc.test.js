@@ -197,18 +197,51 @@ test("adminKyc.service: filters by a valid individual status", async () => {
 });
 
 test("adminKyc.service: uses the same status filter for rows and totals on every page", async (t) => {
-  const cases = ["draft", "submitted", "approved", "rejected", "pending", "under_review",
-    "approved", "rejected", "submitted", "approved", "rejected"]
-    .map((kyc_status, index) => ({ case_id: index + 1, kyc_status })).reverse();
-  t.mock.method(adminKycModel, "findKycApplications", async ({ statuses, limit, offset }) =>
-    cases.filter((row) => statuses.includes(row.kyc_status)).slice(offset, offset + limit));
-  t.mock.method(adminKycModel, "countKycApplications", async (statuses) =>
-    cases.filter((row) => statuses.includes(row.kyc_status)).length);
+  const cases = [
+    "draft",
+    "submitted",
+    "approved",
+    "rejected",
+    "pending",
+    "under_review",
+    "approved",
+    "rejected",
+    "submitted",
+    "approved",
+    "rejected",
+  ]
+    .map((kyc_status, index) => ({ case_id: index + 1, kyc_status }))
+    .reverse();
+  t.mock.method(
+    adminKycModel,
+    "findKycApplications",
+    async ({ statuses, limit, offset }) =>
+      cases
+        .filter((row) => statuses.includes(row.kyc_status))
+        .slice(offset, offset + limit),
+  );
+  t.mock.method(
+    adminKycModel,
+    "countKycApplications",
+    async (statuses) =>
+      cases.filter((row) => statuses.includes(row.kyc_status)).length,
+  );
 
-  for (const [status, ids] of Object.entries({ pending: [9, 6, 2], approved: [10, 7, 3], rejected: [11, 8, 4] })) {
+  for (const [status, ids] of Object.entries({
+    pending: [9, 6, 2],
+    approved: [10, 7, 3],
+    rejected: [11, 8, 4],
+  })) {
     for (const page of [1, 2]) {
-      const { applications, pagination } = await getKycApplications({ status, page, limit: 2 });
-      assert.deepEqual(applications.map((row) => row.case_id), ids.slice((page - 1) * 2, page * 2));
+      const { applications, pagination } = await getKycApplications({
+        status,
+        page,
+        limit: 2,
+      });
+      assert.deepEqual(
+        applications.map((row) => row.case_id),
+        ids.slice((page - 1) * 2, page * 2),
+      );
       assert.equal(pagination.total, ids.length);
       assert.equal(pagination.totalPages, 2);
       assert.equal(pagination.hasNextPage, page === 1);
@@ -217,22 +250,32 @@ test("adminKyc.service: uses the same status filter for rows and totals on every
 });
 
 test("adminKyc.service: rejects invalid status filters", async () => {
-  await assert.rejects(
-    getKycApplications({ status: "draft" }),
-    (error) => {
-      assert.equal(error.statusCode, 400);
-      assert.equal(error.code, "VALIDATION_ERROR");
-      assert.equal(error.message, "Invalid KYC status filter");
-      return true;
-    },
-  );
+  await assert.rejects(getKycApplications({ status: "draft" }), (error) => {
+    assert.equal(error.statusCode, 400);
+    assert.equal(error.code, "VALIDATION_ERROR");
+    assert.equal(error.message, "Invalid KYC status filter");
+    return true;
+  });
 });
 
 test("adminKyc.service: validates card views and applies one predicate to rows and count", async (t) => {
-  const find = t.mock.method(adminKycModel, "findKycApplications", async () => []);
-  const count = t.mock.method(adminKycModel, "countKycApplications", async () => 0);
-  for (const options of [{ view: "unknown" }, { view: ["in-review"] }, { view: "" },
-    { view: "in-review", status: "pending" }, { view: "new-submissions", from: "1" }]) {
+  const find = t.mock.method(
+    adminKycModel,
+    "findKycApplications",
+    async () => [],
+  );
+  const count = t.mock.method(
+    adminKycModel,
+    "countKycApplications",
+    async () => 0,
+  );
+  for (const options of [
+    { view: "unknown" },
+    { view: ["in-review"] },
+    { view: "" },
+    { view: "in-review", status: "pending" },
+    { view: "new-submissions", from: "1" },
+  ]) {
     await assert.rejects(getKycApplications(options), { statusCode: 400 });
   }
   assert.equal(find.mock.callCount(), 0);
@@ -253,7 +296,10 @@ test("adminKyc.service: validates card views and applies one predicate to rows a
     assert.equal(rows.offset, 10);
     assert.equal(result.filters.view, view);
     if (view === "reviewed-today") {
-      assert.equal(rows.filters.decisionWindow.end - rows.filters.decisionWindow.start, 86400);
+      assert.equal(
+        rows.filters.decisionWindow.end - rows.filters.decisionWindow.start,
+        86400,
+      );
     } else {
       assert.equal(rows.filters, undefined);
     }
@@ -264,14 +310,11 @@ test("adminKyc.service: rejects invalid page numbers", async () => {
   const invalidPages = [0, -1, 1.5, "abc"];
 
   for (const page of invalidPages) {
-    await assert.rejects(
-      getKycApplications({ page }),
-      (error) => {
-        assert.equal(error.statusCode, 400);
-        assert.equal(error.message, "Page must be a positive integer");
-        return true;
-      },
-    );
+    await assert.rejects(getKycApplications({ page }), (error) => {
+      assert.equal(error.statusCode, 400);
+      assert.equal(error.message, "Page must be a positive integer");
+      return true;
+    });
   }
 });
 
@@ -279,14 +322,11 @@ test("adminKyc.service: rejects invalid page limits", async () => {
   const invalidLimits = [0, -1, 1.5, 101, "abc"];
 
   for (const limit of invalidLimits) {
-    await assert.rejects(
-      getKycApplications({ limit }),
-      (error) => {
-        assert.equal(error.statusCode, 400);
-        assert.match(error.message, /Limit must be between 1 and 100/);
-        return true;
-      },
-    );
+    await assert.rejects(getKycApplications({ limit }), (error) => {
+      assert.equal(error.statusCode, 400);
+      assert.match(error.message, /Limit must be between 1 and 100/);
+      return true;
+    });
   }
 });
 
@@ -423,10 +463,7 @@ test("adminKyc.service: generates secure document access successfully", async (t
   assert.equal(result.assetType, "shop_image");
   assert.equal(result.mimeType, "image/jpeg");
 
-  assert.equal(
-    result.documentUrl,
-    "https://example.test/temporary-document",
-  );
+  assert.equal(result.documentUrl, "https://example.test/temporary-document");
 
   assert.ok(result.expiresAt);
 
@@ -486,9 +523,8 @@ test("adminKyc.service: rejects invalid case and asset IDs", async (t) => {
   ];
 
   for (const [caseId, assetId] of invalidInputs) {
-    await assert.rejects(
-      getKycDocumentAccess(caseId, assetId),
-      (error) => assertApiError(error, 400, "VALIDATION_ERROR"),
+    await assert.rejects(getKycDocumentAccess(caseId, assetId), (error) =>
+      assertApiError(error, 400, "VALIDATION_ERROR"),
     );
   }
 
@@ -530,15 +566,12 @@ test("adminKyc.service: selfie access uses one scoped lookup and refuses ambiguo
 test("adminKyc.service: returns 404 when document does not belong to the case", async (t) => {
   const getCapturedArguments = mockMediaAsset(t, null);
 
-  await assert.rejects(
-    getKycDocumentAccess(14, 999),
-    (error) => {
-      assert.equal(error.statusCode, 404);
-      assert.equal(error.code, "NOT_FOUND");
-      assert.equal(error.message, "KYC document not found");
-      return true;
-    },
-  );
+  await assert.rejects(getKycDocumentAccess(14, 999), (error) => {
+    assert.equal(error.statusCode, 404);
+    assert.equal(error.code, "NOT_FOUND");
+    assert.equal(error.message, "KYC document not found");
+    return true;
+  });
 
   assert.deepEqual(getCapturedArguments(), [14, 999]);
 });
@@ -552,9 +585,8 @@ test("adminKyc.service: rejects unsupported storage providers", async (t) => {
     mime_type: "image/jpeg",
   });
 
-  await assert.rejects(
-    getKycDocumentAccess(14, 16),
-    (error) => assertApiError(error, 400, "UNSUPPORTED_STORAGE_PROVIDER"),
+  await assert.rejects(getKycDocumentAccess(14, 16), (error) =>
+    assertApiError(error, 400, "UNSUPPORTED_STORAGE_PROVIDER"),
   );
 });
 
@@ -567,9 +599,8 @@ test("adminKyc.service: rejects unsupported MIME types", async (t) => {
     mime_type: "application/pdf",
   });
 
-  await assert.rejects(
-    getKycDocumentAccess(14, 16),
-    (error) => assertApiError(error, 400, "INVALID_DOCUMENT_FORMAT"),
+  await assert.rejects(getKycDocumentAccess(14, 16), (error) =>
+    assertApiError(error, 400, "INVALID_DOCUMENT_FORMAT"),
   );
 });
 
@@ -582,9 +613,8 @@ test("adminKyc.service: rejects missing storage keys", async (t) => {
     mime_type: "image/jpeg",
   });
 
-  await assert.rejects(
-    getKycDocumentAccess(14, 16),
-    (error) => assertApiError(error, 400, "INVALID_DOCUMENT_FORMAT"),
+  await assert.rejects(getKycDocumentAccess(14, 16), (error) =>
+    assertApiError(error, 400, "INVALID_DOCUMENT_FORMAT"),
   );
 });
 
@@ -601,24 +631,15 @@ test("adminKyc.service: converts Cloudinary errors into a safe 503 response", as
     throw new Error("Internal Cloudinary error with sensitive details");
   });
 
-  await assert.rejects(
-    getKycDocumentAccess(14, 16),
-    (error) => {
-      assert.equal(error.statusCode, 503);
-      assert.equal(error.code, "DOCUMENT_ACCESS_UNAVAILABLE");
-      assert.equal(
-        error.message,
-        "Document access is temporarily unavailable",
-      );
+  await assert.rejects(getKycDocumentAccess(14, 16), (error) => {
+    assert.equal(error.statusCode, 503);
+    assert.equal(error.code, "DOCUMENT_ACCESS_UNAVAILABLE");
+    assert.equal(error.message, "Document access is temporarily unavailable");
 
-      assert.equal(
-        error.message.includes("Internal Cloudinary error"),
-        false,
-      );
+    assert.equal(error.message.includes("Internal Cloudinary error"), false);
 
-      return true;
-    },
-  );
+    return true;
+  });
 });
 
 // ---------------------------------------------------------
@@ -673,9 +694,8 @@ test("adminKyc.service: returns 404 when approval case does not exist", async (t
     application: null,
   });
 
-  await assert.rejects(
-    approveKycApplication(999, 5),
-    (error) => assertApiError(error, 404, "NOT_FOUND"),
+  await assert.rejects(approveKycApplication(999, 5), (error) =>
+    assertApiError(error, 404, "NOT_FOUND"),
   );
 
   assert.deepEqual(events, [
@@ -692,14 +712,11 @@ test("adminKyc.service: prevents approval of an already approved application", a
     application: { id: 14, status: "approved" },
   });
 
-  await assert.rejects(
-    approveKycApplication(14, 5),
-    (error) => {
-      assert.equal(error.statusCode, 409);
-      assert.equal(error.code, "INVALID_KYC_STATE");
-      return true;
-    },
-  );
+  await assert.rejects(approveKycApplication(14, 5), (error) => {
+    assert.equal(error.statusCode, 409);
+    assert.equal(error.code, "INVALID_KYC_STATE");
+    return true;
+  });
 
   assert.deepEqual(events, [
     "getConnection",
@@ -715,14 +732,11 @@ test("adminKyc.service: prevents approval of a rejected application", async (t) 
     application: { id: 14, status: "rejected" },
   });
 
-  await assert.rejects(
-    approveKycApplication(14, 5),
-    (error) => {
-      assert.equal(error.statusCode, 409);
-      assert.equal(error.code, "INVALID_KYC_STATE");
-      return true;
-    },
-  );
+  await assert.rejects(approveKycApplication(14, 5), (error) => {
+    assert.equal(error.statusCode, 409);
+    assert.equal(error.code, "INVALID_KYC_STATE");
+    return true;
+  });
 
   assert.deepEqual(events, [
     "getConnection",
@@ -806,18 +820,10 @@ function mockRejectionDependencies(
     return application;
   };
 
-  adminKycModel.rejectKycCase = async (
-    conn,
-    caseId,
-    rejectionReason,
-  ) => {
+  adminKycModel.rejectKycCase = async (conn, caseId, rejectionReason) => {
     assert.equal(conn, connection);
 
-    events.push([
-      "rejectKycCase",
-      caseId,
-      rejectionReason,
-    ]);
+    events.push(["rejectKycCase", caseId, rejectionReason]);
 
     return updateResult;
   };
@@ -841,193 +847,136 @@ function mockRejectionDependencies(
   return { events, connection };
 }
 
-test(
-  "adminKyc.service: rejects a submitted application transactionally",
-  async (t) => {
-    const { events } = mockRejectionDependencies(t);
+test("adminKyc.service: rejects a submitted application transactionally", async (t) => {
+  const { events } = mockRejectionDependencies(t);
 
-    const result = await rejectKycApplication(
-      14,
-      5,
-      "  Video KYC recording is unclear  ",
+  const result = await rejectKycApplication(
+    14,
+    5,
+    "  Video KYC recording is unclear  ",
+  );
+
+  assert.deepEqual(result, {
+    caseId: 14,
+    previousStatus: "submitted",
+    status: "rejected",
+    message: "KYC application rejected successfully",
+  });
+
+  assert.deepEqual(events, [
+    "getConnection",
+    "begin",
+    ["findKycCaseForUpdate", 14],
+    ["rejectKycCase", 14, "Video KYC recording is unclear"],
+    [
+      "insertStatusHistory",
+      {
+        caseId: 14,
+        oldStatus: "submitted",
+        newStatus: "rejected",
+        actorUserId: 5,
+        reason: "Video KYC recording is unclear",
+      },
+    ],
+    "commit",
+    "release",
+  ]);
+});
+
+test("adminKyc.service: rejects an under_review application", async (t) => {
+  mockRejectionDependencies(t, {
+    application: { id: 14, status: "under_review" },
+  });
+
+  const result = await rejectKycApplication(
+    14,
+    5,
+    "New media verification required",
+  );
+
+  assert.equal(result.previousStatus, "under_review");
+  assert.equal(result.status, "rejected");
+});
+
+test("adminKyc.service: requires a valid rejection reason", async () => {
+  const invalidReasons = [undefined, null, "", "   ", 123, {}, "A".repeat(501)];
+
+  for (const reason of invalidReasons) {
+    await assert.rejects(rejectKycApplication(14, 5, reason), (error) =>
+      assertApiError(error, 400, "VALIDATION_ERROR"),
     );
+  }
+});
 
-    assert.deepEqual(result, {
-      caseId: 14,
-      previousStatus: "submitted",
-      status: "rejected",
-      message: "KYC application rejected successfully",
-    });
+test("adminKyc.service: returns 404 when rejection case does not exist", async (t) => {
+  const { events } = mockRejectionDependencies(t, {
+    application: null,
+  });
 
-    assert.deepEqual(events, [
-      "getConnection",
-      "begin",
-      ["findKycCaseForUpdate", 14],
-      ["rejectKycCase", 14, "Video KYC recording is unclear"],
-      [
-        "insertStatusHistory",
-        {
-          caseId: 14,
-          oldStatus: "submitted",
-          newStatus: "rejected",
-          actorUserId: 5,
-          reason: "Video KYC recording is unclear",
-        },
-      ],
-      "commit",
-      "release",
-    ]);
-  },
-);
+  await assert.rejects(rejectKycApplication(999, 5, "Invalid video"), (error) =>
+    assertApiError(error, 404, "NOT_FOUND"),
+  );
 
-test(
-  "adminKyc.service: rejects an under_review application",
-  async (t) => {
-    mockRejectionDependencies(t, {
-      application: { id: 14, status: "under_review" },
-    });
+  assert.ok(events.includes("rollback"));
+  assert.ok(!events.includes("commit"));
+});
 
-    const result = await rejectKycApplication(
-      14,
-      5,
-      "New media verification required",
-    );
+test("adminKyc.service: prevents duplicate rejection", async (t) => {
+  const { events } = mockRejectionDependencies(t, {
+    application: { id: 14, status: "rejected" },
+  });
 
-    assert.equal(result.previousStatus, "under_review");
-    assert.equal(result.status, "rejected");
-  },
-);
+  await assert.rejects(rejectKycApplication(14, 5, "Invalid video"), (error) =>
+    assertApiError(error, 409, "INVALID_KYC_STATE"),
+  );
 
-test(
-  "adminKyc.service: requires a valid rejection reason",
-  async () => {
-    const invalidReasons = [
-      undefined,
-      null,
-      "",
-      "   ",
-      123,
-      {},
-      "A".repeat(501),
-    ];
+  assert.ok(events.includes("rollback"));
+  assert.ok(!events.includes("commit"));
+});
 
-    for (const reason of invalidReasons) {
-      await assert.rejects(
-        rejectKycApplication(14, 5, reason),
-        (error) => assertApiError(
-          error,
-          400,
-          "VALIDATION_ERROR",
-        ),
-      );
-    }
-  },
-);
+test("adminKyc.service: prevents rejection of approved KYC", async (t) => {
+  const { events } = mockRejectionDependencies(t, {
+    application: { id: 14, status: "approved" },
+  });
 
-test(
-  "adminKyc.service: returns 404 when rejection case does not exist",
-  async (t) => {
-    const { events } = mockRejectionDependencies(t, {
-      application: null,
-    });
+  await assert.rejects(rejectKycApplication(14, 5, "Invalid video"), (error) =>
+    assertApiError(error, 409, "INVALID_KYC_STATE"),
+  );
 
-    await assert.rejects(
-      rejectKycApplication(999, 5, "Invalid video"),
-      (error) => assertApiError(error, 404, "NOT_FOUND"),
-    );
+  assert.ok(events.includes("rollback"));
+  assert.ok(!events.includes("commit"));
+});
 
-    assert.ok(events.includes("rollback"));
-    assert.ok(!events.includes("commit"));
-  },
-);
+test("adminKyc.service: rejects a failed status update", async (t) => {
+  const { events } = mockRejectionDependencies(t, {
+    updateResult: false,
+  });
 
-test(
-  "adminKyc.service: prevents duplicate rejection",
-  async (t) => {
-    const { events } = mockRejectionDependencies(t, {
-      application: { id: 14, status: "rejected" },
-    });
+  await assert.rejects(rejectKycApplication(14, 5, "Invalid video"), (error) =>
+    assertApiError(error, 409, "INVALID_KYC_STATE"),
+  );
 
-    await assert.rejects(
-      rejectKycApplication(14, 5, "Invalid video"),
-      (error) => assertApiError(
-        error,
-        409,
-        "INVALID_KYC_STATE",
-      ),
-    );
+  assert.ok(events.includes("rollback"));
+  assert.ok(!events.includes("commit"));
+  assert.equal(
+    events.some(
+      (event) => Array.isArray(event) && event[0] === "insertStatusHistory",
+    ),
+    false,
+  );
+});
 
-    assert.ok(events.includes("rollback"));
-    assert.ok(!events.includes("commit"));
-  },
-);
+test("adminKyc.service: rolls back rejection when history insertion fails", async (t) => {
+  const { events } = mockRejectionDependencies(t, {
+    historyError: new Error("Simulated rejection history failure"),
+  });
 
-test(
-  "adminKyc.service: prevents rejection of approved KYC",
-  async (t) => {
-    const { events } = mockRejectionDependencies(t, {
-      application: { id: 14, status: "approved" },
-    });
+  await assert.rejects(
+    rejectKycApplication(14, 5, "Invalid video"),
+    /Simulated rejection history failure/,
+  );
 
-    await assert.rejects(
-      rejectKycApplication(14, 5, "Invalid video"),
-      (error) => assertApiError(
-        error,
-        409,
-        "INVALID_KYC_STATE",
-      ),
-    );
-
-    assert.ok(events.includes("rollback"));
-    assert.ok(!events.includes("commit"));
-  },
-);
-
-test(
-  "adminKyc.service: rejects a failed status update",
-  async (t) => {
-    const { events } = mockRejectionDependencies(t, {
-      updateResult: false,
-    });
-
-    await assert.rejects(
-      rejectKycApplication(14, 5, "Invalid video"),
-      (error) => assertApiError(
-        error,
-        409,
-        "INVALID_KYC_STATE",
-      ),
-    );
-
-    assert.ok(events.includes("rollback"));
-    assert.ok(!events.includes("commit"));
-    assert.equal(
-      events.some(
-        (event) =>
-          Array.isArray(event) &&
-          event[0] === "insertStatusHistory",
-      ),
-      false,
-    );
-  },
-);
-
-test(
-  "adminKyc.service: rolls back rejection when history insertion fails",
-  async (t) => {
-    const { events } = mockRejectionDependencies(t, {
-      historyError: new Error(
-        "Simulated rejection history failure",
-      ),
-    });
-
-    await assert.rejects(
-      rejectKycApplication(14, 5, "Invalid video"),
-      /Simulated rejection history failure/,
-    );
-
-    assert.ok(events.includes("rollback"));
-    assert.ok(events.includes("release"));
-    assert.ok(!events.includes("commit"));
-  },
-);
+  assert.ok(events.includes("rollback"));
+  assert.ok(events.includes("release"));
+  assert.ok(!events.includes("commit"));
+});
