@@ -108,7 +108,7 @@
 .ptg-account-menu .ptg-account-signout svg {
   color: inherit;
 }
-.gw:not(.gw-admin-shell) .ptg-account-trigger[data-popup-open] {
+.gw .ptg-account-trigger[data-popup-open] {
   outline: 2px solid var(--payteam-focus);
   outline-offset: 2px;
 }
