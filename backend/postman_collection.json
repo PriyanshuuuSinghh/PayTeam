@@ -197,10 +197,10 @@
       ]
     },
     {
-      "name": "03. User Management (Admin creates Agent)",
+      "name": "03. Customer Management",
       "item": [
         {
-          "name": "POST 1. Create Retailer Agent (Captures agentUserId)",
+          "name": "POST 1. Register customer (Captures agentUserId)",
           "event": [
             {
               "listen": "test",
@@ -218,19 +218,14 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              },
-              {
+            "header": [{
                 "key": "Content-Type",
                 "value": "application/json"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"{{agentName}}\",\n  \"email\": \"{{agentEmail}}\",\n  \"mobile\": \"{{agentMobile}}\",\n  \"password\": \"{{agentPassword}}\",\n  \"role_id\": 8,\n  \"shopname\": \"Rohan Digital Kendra\",\n  \"address\": \"Shop 12, Main Bazar\",\n  \"state\": \"Delhi\",\n  \"city\": \"New Delhi\",\n  \"pincode\": \"110001\"\n}",
+              "raw": "{\n  \"name\": \"{{agentName}}\",\n  \"email\": \"{{agentEmail}}\",\n  \"mobile\": \"{{agentMobile}}\",\n  \"password\": \"{{agentPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -238,14 +233,11 @@
               }
             },
             "url": {
-              "raw": "{{baseUrl}}/api/users",
+              "raw": "{{baseUrl}}/api/auth/register",
               "host": [
                 "{{baseUrl}}"
               ],
-              "path": [
-                "api",
-                "users"
-              ]
+              "path": ["api", "auth", "register"]
             }
           }
         },
