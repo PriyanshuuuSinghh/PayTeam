@@ -19,6 +19,7 @@
     "test:pg5-mysql": "node --test src/modules/payments/pg5/pg5.mysql.integration.test.js"
   },
   "dependencies": {
+    "@inquirer/prompts": "^7.10.1",
     "@xmldom/xmldom": "^0.9.12",
     "bcryptjs": "^3.0.3",
     "cloudinary": "^2.11.0",
