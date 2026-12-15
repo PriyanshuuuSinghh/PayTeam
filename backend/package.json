@@ -15,13 +15,14 @@
     "digilocker:mock-cert": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/generate-digilocker-mock-certificate.ps1",
     "test": "node --import ./src/modules/auth/setupEnv.js --test --test-timeout=30000",
     "check:db": "node src/config/check-db-connection.js",
-    "check:cloudinary": "node scripts/check-cloudinary-connection.js",
-    "test:pg5-mysql": "node --test src/modules/payments/pg5/pg5.mysql.integration.test.js"
+    "test:pg5-mysql": "node --test src/modules/payments/pg5/pg5.mysql.integration.test.js",
+    "check:r2": "node scripts/check-r2-connection.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@xmldom/xmldom": "^0.9.12",
     "bcryptjs": "^3.0.3",
-    "cloudinary": "^2.11.0",
     "cors": "^2.8.6",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",

@@ -30,7 +30,10 @@ import {
   recordT1Funding,
   validateFundingReference,
 } from "./funding.js";
-import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
+import {
+  findPublishedPricing,
+  findPublishedPricingBatch,
+} from "../../scheme-management/pricingQuote.model.js";
 import {
   getPayinGateway,
   gatewayCodes,
@@ -192,7 +195,7 @@ function buildPg5Calculation(
   };
 }
 
-function createSilverPg5Repository(
+function createPayinRepository(
   db,
   {
     env = process.env,
@@ -343,16 +346,20 @@ function createSilverPg5Repository(
       ],
     );
     if (!rows.length || rows.length > 100) throw pricingChanged();
+    const serviceId = rows[0].serviceId;
+    if (rows.some((row) => row.serviceId !== serviceId)) throw pricingChanged();
+    const prices = await findPublishedPricingBatch(
+      connection,
+      schemeId,
+      serviceId,
+      rows.map((row) => row.operatorId),
+      { lock: true },
+    );
+    if (!prices) throw pricingChanged();
     let version = null;
     const methods = [];
     for (const entry of rows) {
-      const row = await findPublishedPricing(
-        connection,
-        schemeId,
-        entry.serviceId,
-        entry.operatorId,
-        { lock: true },
-      );
+      const row = prices.get(entry.operatorId);
       if (
         !row ||
         (!includeStaged && Number(row.approved) !== 1) ||
@@ -1431,7 +1438,7 @@ function createSilverPg5Repository(
   });
 }
 export {
-  createSilverPg5Repository,
+  createPayinRepository,
   formatPaise,
   buildPg5Calculation,
   fields as paymentProjectionFields,

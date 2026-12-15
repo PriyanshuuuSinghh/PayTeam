@@ -19,8 +19,7 @@ export function invoiceStatus(payment) {
   if (payment.status === "REVERSED") return "REVERSED";
   if (payment.status === "FAILED") return "FAILED";
   if (providerPaid(payment)) {
-    if (payment.settlementType === "INSTANT" && !walletSettled(payment))
-      return "PENDING";
+    if (payment.settlementType === "INSTANT" && !walletSettled(payment)) return "PENDING";
     return "SUCCESS";
   }
   return "PENDING";
@@ -37,8 +36,7 @@ export function invoiceSettlement(payment) {
     return "Held for reconciliation";
   if (payment.walletCredited === true || payment.settlementStatus === "SETTLED")
     return "Wallet credited";
-  if (payment.settlementStatus === "AWAITING_FUNDS")
-    return "Awaiting settlement funds";
+  if (payment.settlementStatus === "AWAITING_FUNDS") return "Awaiting settlement funds";
   if (payment.settlementStatus === "AWAITING_RELEASE")
     return "T+1 holding period — awaiting automatic release";
   // Legacy records do not always expose a separate settlement state.
@@ -56,7 +54,31 @@ export const invoicePath = (reference) =>
   "/user/payments/invoice?requestId=" + encodeURIComponent(reference);
 export const invoiceIsFinal = (payment) => invoiceStatus(payment) !== "PENDING";
 export const invoiceCanVerify = (payment) =>
-  !invoiceIsFinal(payment) && ["INITIATED", "PENDING"].includes(payment.status);
+  Boolean(payment) && !invoiceIsFinal(payment) && ["INITIATED", "PENDING"].includes(payment.status);
+
+// Validate the identity of both ordinary reads and verification responses.
+export function assertInvoiceResponse(payment, reference, message = "Invalid payment status response") {
+  if (!payment || payment.request_id !== reference || typeof payment.status !== "string") {
+    throw new Error(message);
+  }
+  return payment;
+}
+
+// Only honor the bounded recovery hint from a verified API response.
+export function invoiceVerificationRetryAt(payment, now = Date.now()) {
+  const seconds = payment?.verificationRetryAfterSeconds;
+  return invoiceCanVerify(payment) && Number.isInteger(seconds) && seconds > 0 && seconds <= 120
+    ? now + seconds * 1000
+    : 0;
+}
+
+// Match the worker's nominal 30-second sweep rather than reading twice as often.
+export function invoiceReadDelay(deadline, verifyAfter = 0, now = Date.now()) {
+  const remaining = deadline - now;
+  if (remaining <= 0) return null;
+  const delay = verifyAfter > now ? Math.min(30000, verifyAfter - now) : 30000;
+  return delay <= remaining ? delay : null;
+}
 
 export function invoiceLines(payment) {
   const status = invoiceStatus(payment);
@@ -69,9 +91,7 @@ export function invoiceLines(payment) {
       : "Requested amount: INR ") + payment.amount,
     "Wallet settlement: " + settlement,
   ];
-  rows.push(
-    "Gateway transaction ID: " + (payment.providerOrderId ?? "Not issued"),
-  );
+  rows.push("Gateway transaction ID: " + (payment.providerOrderId ?? "Not issued"));
   if (
     payment.bankReference &&
     payment.bankReference !== payment.providerOrderId &&
@@ -79,35 +99,27 @@ export function invoiceLines(payment) {
   )
     rows.push("Bank reference (UTR): " + payment.bankReference);
   if (payment.settlementType)
-    rows.push(
-      "Wallet loading: " +
-        (payment.settlementType === "INSTANT" ? "Instant" : "T+1"),
-    );
-  if (payment.paymentMethod)
-    rows.push("Payment method: " + payment.paymentMethod);
-  if (payment.serviceCharge != null)
-    rows.push("Service charge: INR " + payment.serviceCharge);
+    rows.push("Wallet loading: " + (payment.settlementType === "INSTANT" ? "Instant" : "T+1"));
+  if (payment.paymentMethod) rows.push("Payment method: " + payment.paymentMethod);
+  if (payment.serviceCharge != null) rows.push("Service charge: INR " + payment.serviceCharge);
   if (payment.settlementType === "INSTANT" && payment.instantCharge != null)
     rows.push("Instant charge: INR " + payment.instantCharge);
   if (payment.totalDeductions != null)
     rows.push("Total deductions: INR " + payment.totalDeductions);
   if (payment.walletCredit != null && status === "SUCCESS")
     rows.push(
-      (settlement === "Wallet credited"
-        ? "Wallet credit: INR "
-        : "Expected wallet credit: INR ") + payment.walletCredit,
+      (settlement === "Wallet credited" ? "Wallet credit: INR " : "Expected wallet credit: INR ") +
+        payment.walletCredit,
     );
   if (payment.coinsEarned != null && status === "SUCCESS")
     rows.push(
-      (settlement === "Wallet credited"
-        ? "Coins earned: "
-        : "Expected coins: ") + payment.coinsEarned,
+      (settlement === "Wallet credited" ? "Coins earned: " : "Expected coins: ") +
+        payment.coinsEarned,
     );
   rows.push("Gateway: " + gatewayName(payment.gateway));
   if (providerPaid(payment) && status === "PENDING")
     rows.push("Provider payment confirmed; wallet settlement pending.");
-  if (status !== "SUCCESS")
-    rows.push("This invoice is not proof of a completed payment.");
+  if (status !== "SUCCESS") rows.push("This invoice is not proof of a completed payment.");
   if (status === "SUCCESS" && settlement !== "Wallet credited")
     rows.push("Payment confirmed; wallet credit is not confirmed.");
   return rows;
@@ -138,11 +150,9 @@ export function invoiceNotice(payment) {
 export function invoiceDocument(payment, customer = {}) {
   const status = invoiceStatus(payment);
   const settlement = invoiceSettlement(payment);
-  const paid =
-    providerPaid(payment) && status !== "REVERSED" && status !== "FAILED";
+  const paid = providerPaid(payment) && status !== "REVERSED" && status !== "FAILED";
   const credited = settlement === "Wallet credited";
-  const usable = (value) =>
-    typeof value === "string" && value.trim() ? value.trim() : null;
+  const usable = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
   const gatewayId = usable(payment.providerOrderId);
   const reference = usable(payment.request_id) ?? "Unavailable";
   const bankReference = usable(payment.bankReference);
@@ -152,17 +162,9 @@ export function invoiceDocument(payment, customer = {}) {
   if (mobile) account.push(["Mobile", mobile]);
   const details = [["Service", "Add Money · " + gatewayName(payment.gateway)]];
   if (payment.settlementType)
-    details.push([
-      "Loading type",
-      payment.settlementType === "INSTANT" ? "Instant" : "T+1",
-    ]);
-  if (payment.paymentMethod)
-    details.push(["Payment method", payment.paymentMethod]);
-  if (
-    bankReference &&
-    bankReference !== gatewayId &&
-    bankReference !== reference
-  )
+    details.push(["Loading type", payment.settlementType === "INSTANT" ? "Instant" : "T+1"]);
+  if (payment.paymentMethod) details.push(["Payment method", payment.paymentMethod]);
+  if (bankReference && bankReference !== gatewayId && bankReference !== reference)
     details.push(["Bank reference (UTR)", bankReference]);
   const charges = [];
   if (paid) {
@@ -213,9 +215,7 @@ export function invoiceDocument(payment, customer = {}) {
           ? "Payment reversed."
           : null),
     footer:
-      status === "SUCCESS"
-        ? "Thank you for using PayTeam."
-        : "Keep this invoice for your records.",
+      status === "SUCCESS" ? "Thank you for using PayTeam." : "Keep this invoice for your records.",
   };
 }
 export function invoiceMoney(value) {
@@ -224,8 +224,6 @@ export function invoiceMoney(value) {
   const whole = match[1];
   const tail = whole.slice(-3),
     prefix = whole.slice(0, -3);
-  const grouped = prefix
-    ? prefix.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + tail
-    : tail;
+  const grouped = prefix ? prefix.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + tail : tail;
   return "₹" + grouped + "." + (match[2] ?? "").padEnd(2, "0");
 }

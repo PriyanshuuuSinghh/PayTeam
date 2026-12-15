@@ -3,7 +3,7 @@ import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 
 // Runs only in the PayTeam API process. No customer session or browser is needed.
 // Each refresh and release reuses the repository's transactional/owner-scoped lifecycle.
-export function createPg5SettlementWorker({
+export function createPayinSettlementWorker({
   repository,
   service,
   intervalMs = 30000,
@@ -44,6 +44,11 @@ export function createPg5SettlementWorker({
       /* reporting must not stop processing */
     }
   }
+  function deferVerification(id, delay) {
+    retries.delete(id);
+    if (retries.size >= maxTracked) retries.delete(retries.keys().next().value);
+    retries.set(id, { delay, nextAt: now() + delay });
+  }
   async function batch(kind) {
     let rows;
     try {
@@ -66,11 +71,29 @@ export function createPg5SettlementWorker({
         if (kind === "release")
           await repository.releaseProviderT1({ requestId: row.requestId });
         else {
-          await service.refresh({
+          const result = await service.refresh({
             userId: row.userId,
             requestId: row.requestId,
           });
-          retries.delete(row.id);
+          // An absent provider order is unresolved, not failed. Avoid repeatedly
+          // querying it every sweep while allowing manual owner verification.
+          if (result?.providerLookup === "NOT_FOUND") {
+            deferVerification(
+              row.id,
+              Math.min(maxDelay, previous ? previous.delay * 2 : retryDelayMs),
+            );
+          } else if (
+            Number.isInteger(result?.verificationRetryAfterSeconds) &&
+            result.verificationRetryAfterSeconds > 0 &&
+            result.verificationRetryAfterSeconds <= 120
+          ) {
+            deferVerification(
+              row.id,
+              result.verificationRetryAfterSeconds * 1000,
+            );
+          } else {
+            retries.delete(row.id);
+          }
         }
       } catch (error) {
         if (kind !== "verify") {
@@ -82,10 +105,7 @@ export function createPg5SettlementWorker({
           maxDelay,
           previous ? previous.delay * 2 : retryDelayMs,
         );
-        retries.delete(row.id);
-        if (retries.size >= maxTracked)
-          retries.delete(retries.keys().next().value);
-        retries.set(row.id, { delay, nextAt: now() + delay });
+        deferVerification(row.id, delay);
         const code = errorCode(error);
         const cause =
           typeof error?.verificationCause === "string" &&

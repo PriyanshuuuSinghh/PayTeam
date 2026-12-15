@@ -38,26 +38,36 @@ const uncertain = () =>
 const noPayment = () =>
   new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
 
-function createSilverPg5Service({
+function createPayinLifecycle({
   repository,
   calculator = repository,
   provider,
   requestId = randomUUID,
   env = process.env,
   gatewayCode = "SILVER_PG_5",
+  inFlightVerification = new Map(),
 }) {
   const gateway = getPayinGateway(gatewayCode);
   if (!gateway) throw unavailable();
   const GATEWAY = gateway.code;
   const policyEnv = payinPolicyEnv(GATEWAY, env);
-  async function get(userId, reference) {
+  async function get(userId, reference, ownedRow) {
     validateOwner(userId);
     if (
       typeof reference !== "string" ||
       !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)
     )
       throw new ApiError(400, "Invalid payment reference");
-    const row = await repository.findOwned(userId, reference);
+    // Only the server-side dispatcher can supply a previously selected row.
+    // Verify its identity before using it; money writes still reread under lock.
+    if (
+      ownedRow !== undefined &&
+      (ownedRow?.user_id !== userId ||
+        ownedRow.request_id !== reference ||
+        ownedRow.gateway_code !== GATEWAY)
+    )
+      throw noPayment();
+    const row = ownedRow ?? (await repository.findOwned(userId, reference));
     if (!row) throw noPayment();
     return row;
   }
@@ -70,7 +80,9 @@ function createSilverPg5Service({
   }
   async function eligibleCalculation(userId, requestedAmount, settlementType) {
     if (gateway.checkoutPaused) throw unavailable();
-    await repository.customerFor(userId);
+    // The default repository calculator validates eligibility under a shared lock.
+    // Injected calculators still require the explicit eligibility guard.
+    if (calculator !== repository) await repository.customerFor(userId);
     const calculation = await calculator.calculate({
       customerId: userId,
       serviceCode: "ADD_MONEY",
@@ -202,7 +214,12 @@ function createSilverPg5Service({
       : { ...result, payment_url: null, canResumeCheckout: false };
   }
   async function replayCheckout(row, includeCheckout) {
-    if (row.status === "PENDING" && row.payment_link && checkoutAllowed(row)) {
+    if (
+      row.status === "PENDING" &&
+      row.payment_link &&
+      !Number(row.reconciliation_required) &&
+      checkoutAllowed(row)
+    ) {
       await repository.customerFor(row.user_id);
       try {
         await provider.assertReady();
@@ -345,14 +362,7 @@ function createSilverPg5Service({
         requestId: creation.payment.request_id,
         stage,
         code,
-        ...([
-          "SilverPg5Error",
-          "NixaPayinError",
-          "SilverPg2Error",
-          "SilverPg1Error",
-        ].includes(error?.name)
-          ? error.details
-          : {}),
+        ...safeProviderDiagnostic(error?.details),
       });
       // Order was committed before the network call. Never automatically re-send
       // an ambiguous initiation; an order may already exist at NixaSoft.
@@ -370,11 +380,27 @@ function createSilverPg5Service({
       throw failure;
     }
   }
-  async function getStatus({ userId, requestId }) {
-    return view(await get(userId, requestId));
+  async function getStatus({ userId, requestId }, ownedRow) {
+    return view(await get(userId, requestId, ownedRow));
   }
-  async function refresh({ userId, requestId }) {
-    const row = await get(userId, requestId);
+  async function refresh({ userId, requestId }, ownedRow) {
+    const row = await get(userId, requestId, ownedRow);
+    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status))
+      return view(row);
+    const key = JSON.stringify([GATEWAY, userId, requestId]);
+    const existing = inFlightVerification.get(key);
+    if (existing) return existing;
+    const pending = verifyPayment(userId, row);
+    inFlightVerification.set(key, pending);
+    try {
+      return await pending;
+    } finally {
+      if (inFlightVerification.get(key) === pending)
+        inFlightVerification.delete(key);
+    }
+  }
+  async function verifyPayment(userId, row) {
+    const requestId = row.request_id;
     if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status))
       return view(row);
     if (provider.canVerify?.() === false) return view(row);
@@ -555,7 +581,11 @@ function project(row, replayed = false, includeCheckout = false) {
     gateway: row.gateway_code,
     status: row.status,
     payment_url:
-      includeCheckout && row.status === "PENDING" ? row.payment_link : null,
+      includeCheckout &&
+      row.status === "PENDING" &&
+      !Number(row.reconciliation_required)
+        ? row.payment_link
+        : null,
     amount: formatPaise(row.payable_amount_paise),
     requestedAmount: formatPaise(row.requested_amount_paise),
     walletCredit: formatPaise(row.wallet_credit_paise),
@@ -579,4 +609,4 @@ function project(row, replayed = false, includeCheckout = false) {
     replayed,
   };
 }
-export { createSilverPg5Service, project as projectPayment };
+export { createPayinLifecycle, project as projectPayment };

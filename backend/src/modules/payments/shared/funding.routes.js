@@ -4,9 +4,9 @@ import { requireActiveAdmin } from "../../../middlewares/auth.middleware.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import ApiError from "../../../utils/ApiError.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
-import { createSilverPg5Repository } from "./payin.repository.js";
+import { createPayinRepository } from "./payin.repository.js";
 const router = Router();
-const repository = createSilverPg5Repository(pool);
+const repository = createPayinRepository(pool);
 router.use(requireActiveAdmin);
 router.use((_req, res, next) => {
   res.set("Cache-Control", "no-store");
