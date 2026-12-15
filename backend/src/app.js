@@ -20,7 +20,11 @@ import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
 
+import { stagingEnabled, stagingAccess } from "./staging.js";
+
 getAppConfig();
+// The server must use the same decision as the mounted access policy.
+export const staging = stagingEnabled(process.env);
 const app = express();
 
 app.use(measureApiLatency);
@@ -42,6 +46,7 @@ app.use(
   }),
 );
 
+if (staging) app.use("/api", stagingAccess);
 app.use(express.json({ limit: "16kb" }));
 
 app.use("/api/health", healthRoutes);
