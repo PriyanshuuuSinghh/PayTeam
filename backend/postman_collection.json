@@ -934,7 +934,7 @@
       ]
     },
     {
-      "name": "10. KYC Step 5 — Media Uploads (Cloudinary)",
+      "name": "10. KYC Step 5 — Media Uploads (Cloudflare R2)",
       "item": [
         {
           "name": "POST 1. Upload Shop Image",

@@ -9,7 +9,7 @@ import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
-import { createSilverPg5Router } from "./modules/payments/shared/payin.routes.js";
+import { createPayinRouter } from "./modules/payments/shared/payin.routes.js";
 import { createPg1CallbackRouter } from "./modules/payments/pg1/pg1.callback.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
@@ -37,14 +37,7 @@ app.use(
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: [
-      "Content-Type",
-      "Authorization",
-      "Idempotency-Key",
-      "X-KYC-Consent-Version",
-      "X-PayTeam-Browser",
-      "X-PayTeam-Session",
-    ],
+    allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-KYC-Consent-Version", "X-PayTeam-Browser", "X-PayTeam-Session"],
   }),
 );
 
@@ -67,7 +60,7 @@ if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
 app.use("/api/payments/callbacks", createPg1CallbackRouter());
 // Explicit opt-in. Provider initiation has its own separate readiness checks.
 if (payinRoutesEnabled()) {
-  app.use("/api/payments", createSilverPg5Router());
+  app.use("/api/payments", createPayinRouter());
 }
 
 app.use(notFound);

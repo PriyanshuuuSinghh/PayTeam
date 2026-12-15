@@ -1,22 +1,17 @@
 // Shared unit-test bootstrap. Preloaded by npm test, and imported by individual
 // suites that need application modules. Never load or reuse development secrets.
 // Real integration tests must be run separately with their disposable fixtures.
-const integrationRequested =
-  process.env.CATALOGUE_TEST_DATADIR ||
+const integrationRequested = process.env.CATALOGUE_TEST_DATADIR ||
   process.env.SCHEME_MANAGEMENT_MYSQL_TEST === "1";
 if (integrationRequested) {
-  throw new Error(
-    "Run opt-in MySQL integration test files directly with their isolated fixture configuration, not the unit-test bootstrap.",
-  );
+  throw new Error("Run opt-in MySQL integration test files directly with their isolated fixture configuration, not the unit-test bootstrap.");
 }
 
 // Remove inherited service credentials, URLs, and configuration. Tests that
 // exercise a provider explicitly configure synthetic values and mock its I/O.
-const isolatedPrefixes =
-  /^(?:DB_|REDIS_|IDTO_|CLOUDINARY_|AUTH_RECOVERY_|MOBIROUTE_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_|NIXASOFT_|PAYTEAM_SILVER_PG5_)/i;
+const isolatedPrefixes = /^(?:DB_|REDIS_|IDTO_|CLOUDFLARE_R2_|AUTH_RECOVERY_|MOBIROUTE_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_|NIXASOFT_|PAYTEAM_SILVER_PG5_)/i;
 for (const key of Object.keys(process.env)) {
-  if (isolatedPrefixes.test(key) || key === "PUBLIC_BACKEND_URL")
-    delete process.env[key];
+  if (isolatedPrefixes.test(key) || key === "PUBLIC_BACKEND_URL") delete process.env[key];
 }
 
 Object.assign(process.env, {

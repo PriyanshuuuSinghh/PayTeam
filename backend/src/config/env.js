@@ -1,6 +1,7 @@
 import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
+import { getR2Config } from "./r2.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -24,12 +25,8 @@ function requiredString(env, name) {
 }
 
 function positiveInteger(env, name, fallback, min, max = 10000) {
-  const raw =
-    env[name] === undefined || env[name] === ""
-      ? String(fallback)
-      : String(env[name]);
-  if (!/^[1-9]\d*$/.test(raw))
-    throw new Error(`${name} must be a positive integer`);
+  const raw = env[name] === undefined || env[name] === "" ? String(fallback) : String(env[name]);
+  if (!/^[1-9]\d*$/.test(raw)) throw new Error(`${name} must be a positive integer`);
   const value = Number(raw);
   if (!Number.isSafeInteger(value) || value < min || value > max) {
     throw new Error(`${name} must be between ${min} and ${max}`);
@@ -41,9 +38,7 @@ function getRuntimeEnvironment(env = process.env) {
   const app = env.APP_ENV?.trim();
   const node = env.NODE_ENV?.trim();
   if ([app, node].some((value) => value && !VALID_APP_ENVS.has(value))) {
-    throw new Error(
-      "APP_ENV and NODE_ENV must be development, test, or production when set",
-    );
+    throw new Error("APP_ENV and NODE_ENV must be development, test, or production when set");
   }
   if (app && node && app !== node) {
     throw new Error("APP_ENV and NODE_ENV must match when both are set");
@@ -77,17 +72,13 @@ function assertPayTeamDatabaseName(databaseName) {
 
 function getRedisConfig(env = process.env) {
   const { environment } = getAppConfig(env);
-  const host =
-    env.REDIS_HOST?.trim() ||
-    (environment === "development"
-      ? "127.0.0.1"
-      : requiredString(env, "REDIS_HOST"));
+  const host = env.REDIS_HOST?.trim() || (
+    environment === "development" ? "127.0.0.1" : requiredString(env, "REDIS_HOST")
+  );
   const port = positiveInteger(env, "REDIS_PORT", 6379, 1, 65535);
-  const keyPrefix =
-    env.REDIS_KEY_PREFIX?.trim() ||
-    (environment === "development"
-      ? "payteam:development"
-      : requiredString(env, "REDIS_KEY_PREFIX"));
+  const keyPrefix = env.REDIS_KEY_PREFIX?.trim() || (
+    environment === "development" ? "payteam:development" : requiredString(env, "REDIS_KEY_PREFIX")
+  );
   if (!/^payteam:[A-Za-z0-9:_-]+$/.test(keyPrefix)) {
     throw new Error("REDIS_KEY_PREFIX must start with payteam:");
   }
@@ -95,37 +86,24 @@ function getRedisConfig(env = process.env) {
   if (environment === "production" && !password) {
     throw new Error("REDIS_PASSWORD is required in production");
   }
-  const respVersion =
-    env.REDIS_RESP_VERSION === undefined || env.REDIS_RESP_VERSION === ""
-      ? 2
-      : Number(env.REDIS_RESP_VERSION);
-  if (![2, 3].includes(respVersion))
-    throw new Error("REDIS_RESP_VERSION must be 2 or 3");
+  const respVersion = env.REDIS_RESP_VERSION === undefined || env.REDIS_RESP_VERSION === ""
+    ? 2
+    : Number(env.REDIS_RESP_VERSION);
+  if (![2, 3].includes(respVersion)) throw new Error("REDIS_RESP_VERSION must be 2 or 3");
   return Object.freeze({ host, port, password, keyPrefix, respVersion });
 }
 
 function getPublicBackendUrl(env = process.env) {
   const value = env.PUBLIC_BACKEND_URL?.trim();
-  if (!value)
-    throw new Error("PUBLIC_BACKEND_URL is required for the IDTO callback");
+  if (!value) throw new Error("PUBLIC_BACKEND_URL is required for the IDTO callback");
 
   let url;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error("PUBLIC_BACKEND_URL must be a valid HTTPS origin");
-  }
+  try { url = new URL(value); } catch { throw new Error("PUBLIC_BACKEND_URL must be a valid HTTPS origin"); }
   if (
-    url.protocol !== "https:" ||
-    url.username ||
-    url.password ||
-    url.pathname !== "/" ||
-    url.search ||
-    url.hash
+    url.protocol !== "https:" || url.username || url.password ||
+    url.pathname !== "/" || url.search || url.hash
   ) {
-    throw new Error(
-      "PUBLIC_BACKEND_URL must be an HTTPS origin without a path, credentials, query, or fragment",
-    );
+    throw new Error("PUBLIC_BACKEND_URL must be an HTTPS origin without a path, credentials, query, or fragment");
   }
   return url.origin;
 }
@@ -137,9 +115,7 @@ function getDigilockerCallbackUrl(env = process.env) {
 function getOtpConfig(env = process.env) {
   const secret = requiredString(env, "KYC_OTP_SECRET");
   if (secret.length < 32 || /replace|example|placeholder/i.test(secret)) {
-    throw new Error(
-      "KYC_OTP_SECRET must be a unique value of at least 32 characters",
-    );
+    throw new Error("KYC_OTP_SECRET must be a unique value of at least 32 characters");
   }
   return Object.freeze({
     secret,
@@ -151,25 +127,14 @@ function getOtpConfig(env = process.env) {
 function validateProductionIntegrations(env = process.env) {
   if (getAppConfig(env).environment !== "production") return true;
 
-  const allowedOrigins = (env.CORS_ORIGINS || "")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-  if (
-    allowedOrigins.length === 0 ||
-    allowedOrigins.some((origin) => !origin.startsWith("https://"))
-  ) {
-    throw new Error(
-      "CORS_ORIGINS must contain the HTTPS PayTeam frontend origins in production",
-    );
+  const allowedOrigins = (env.CORS_ORIGINS || "").split(",").map((origin) => origin.trim()).filter(Boolean);
+  if (allowedOrigins.length === 0 || allowedOrigins.some((origin) => !origin.startsWith("https://"))) {
+    throw new Error("CORS_ORIGINS must contain the HTTPS PayTeam frontend origins in production");
   }
 
-  for (const name of [
-    "CLOUDINARY_CLOUD_NAME",
-    "CLOUDINARY_API_KEY",
-    "CLOUDINARY_API_SECRET",
-  ]) {
-    requiredString(env, name);
+  getR2Config(env);
+  if (env.CLOUDFLARE_R2_PUBLIC_URL?.trim()) {
+    throw new Error("Production KYC storage must not use a configured public R2 URL");
   }
 
   if ((env.IDTO_PROVIDER_MODE?.trim() || "idto") === "idto") {
@@ -179,9 +144,7 @@ function validateProductionIntegrations(env = process.env) {
     const baseUrl = new URL(env.IDTO_BASE_URL);
     getDigilockerCallbackUrl(env);
     if (baseUrl.protocol !== "https:" || baseUrl.hostname !== "prod.idto.ai") {
-      throw new Error(
-        "Production IDTO and callback URLs must use the approved HTTPS endpoints",
-      );
+      throw new Error("Production IDTO and callback URLs must use the approved HTTPS endpoints");
     }
   }
 
