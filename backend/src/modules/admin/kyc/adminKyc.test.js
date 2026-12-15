@@ -479,7 +479,7 @@ test("adminKyc.service: rejects invalid case and asset IDs", async (t) => {
 test("adminKyc.service: selfie access uses one scoped lookup and refuses ambiguous uploads", async (t) => {
   const asset = {
     id: 16, case_id: 14, asset_type: "selfie", status: "uploaded",
-    mime_type: "image/jpeg", storage_provider: "cloudinary", storage_key: "test/selfie",
+    mime_type: "image/jpeg", storage_provider: "r2", storage_key: "test/selfie",
   };
   let rows = [];
   const lookup = t.mock.method(adminKycModel, "findActiveSelfiesByUserId", async (userId) => {
@@ -490,7 +490,12 @@ test("adminKyc.service: selfie access uses one scoped lookup and refuses ambiguo
     assert.fail("Selfie access must not query the same asset again");
   });
   let signed = 0;
-  mockCloudinary(t, () => { signed += 1; return "https://example.test/private-selfie"; });
+  mockR2(t, async (key, expiresIn) => {
+    assert.equal(key, "test/selfie");
+    assert.equal(expiresIn, 300);
+    signed += 1;
+    return "https://example.test/private-selfie";
+  });
 
   assert.equal(await getUserSelfieDocumentAccess("52"), null);
   rows = [asset, { ...asset, id: 17 }];

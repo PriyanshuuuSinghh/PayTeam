@@ -1,6 +1,10 @@
+
 import adminKycModel, { findDirectorySelfies } from "./adminKyc.model.js";
 import ApiError from "../../../utils/ApiError.js";
-import { getKolkataDayWindow, parseMetricRecordWindow } from "../../../utils/metricRecordWindow.js";
+import {
+  getKolkataDayWindow,
+  parseMetricRecordWindow,
+} from "../../../utils/metricRecordWindow.js";
 import { r2Storage } from "../../../config/r2.js";
 
 const DEFAULT_STATUSES = ["submitted", "under_review"];
@@ -19,7 +23,10 @@ function getKycQueueSummary() {
 }
 
 function getKycReviewSummary() {
-  return adminKycModel.getKycReviewSummary(DEFAULT_STATUSES, getKolkataDayWindow());
+  return adminKycModel.getKycReviewSummary(
+    DEFAULT_STATUSES,
+    getKolkataDayWindow(),
+  );
 }
 
 const DEFAULT_PAGE = 1;
@@ -45,12 +52,7 @@ function parsePositiveId(value, fieldName) {
     !Number.isSafeInteger(parsed) ||
     parsed < 1
   ) {
-    throw new ApiError(
-      400,
-      `Invalid ${fieldName}`,
-      [],
-      "VALIDATION_ERROR",
-    );
+    throw new ApiError(400, `Invalid ${fieldName}`, [], "VALIDATION_ERROR");
   }
 
   return parsed;
@@ -76,13 +78,24 @@ async function getKycApplications({ status, view, page, limit, from, to, step, u
 
   if (view !== undefined) {
     if (!CARD_VIEWS.has(view)) {
-      throw new ApiError(400, "Invalid KYC view filter", [], "VALIDATION_ERROR");
+      throw new ApiError(
+        400,
+        "Invalid KYC view filter",
+        [],
+        "VALIDATION_ERROR",
+      );
     }
     if ([status, from, to, step, userId].some((value) => value !== undefined)) {
-      throw new ApiError(400, "KYC view cannot be combined with status or cohort filters", [], "VALIDATION_ERROR");
+      throw new ApiError(
+        400,
+        "KYC view cannot be combined with status or cohort filters",
+        [],
+        "VALIDATION_ERROR",
+      );
     }
     statuses = CARD_VIEWS.get(view);
-    if (view === REVIEWED_TODAY) filters = { decisionWindow: getKolkataDayWindow() };
+    if (view === REVIEWED_TODAY)
+      filters = { decisionWindow: getKolkataDayWindow() };
   }
 
   // The review queue's Pending filter represents cases already submitted for review.
@@ -134,8 +147,16 @@ async function getKycApplications({ status, view, page, limit, from, to, step, u
   }
   if (from !== undefined || to !== undefined || step !== undefined) {
     const window = parseMetricRecordWindow(from, to);
-    if (step !== undefined && (typeof step !== "string" || !/^[1-7]$/.test(step))) {
-      throw new ApiError(400, "Invalid KYC step filter", [], "VALIDATION_ERROR");
+    if (
+      step !== undefined &&
+      (typeof step !== "string" || !/^[1-7]$/.test(step))
+    ) {
+      throw new ApiError(
+        400,
+        "Invalid KYC step filter",
+        [],
+        "VALIDATION_ERROR",
+      );
     }
     filters = { ...(filters || {}), window, step: Number(step) || undefined };
     if (!status) statuses = ["draft", "pending", ...ALLOWED_STATUSES];
@@ -165,7 +186,9 @@ async function getKycApplications({ status, view, page, limit, from, to, step, u
     },
     filters: {
       ...(view !== undefined ? { view } : {}),
-      ...(view === REVIEWED_TODAY ? { decisionWindow: filters.decisionWindow } : { statuses }),
+      ...(view === REVIEWED_TODAY
+        ? { decisionWindow: filters.decisionWindow }
+        : { statuses }),
     },
   };
 }
@@ -179,27 +202,17 @@ async function getKycApplicationDetails(caseId) {
   const application = await adminKycModel.findKycCaseById(parsedCaseId);
 
   if (!application) {
-    throw new ApiError(
-      404,
-      "KYC application not found",
-      [],
-      "NOT_FOUND",
-    );
+    throw new ApiError(404, "KYC application not found", [], "NOT_FOUND");
   }
 
-  const [
-    steps,
-    verifications,
-    bankAccount,
-    media,
-    agreements,
-  ] = await Promise.all([
-    adminKycModel.findKycStepsByCaseId(parsedCaseId),
-    adminKycModel.findVerificationsByCaseId(parsedCaseId),
-    adminKycModel.findBankDetailsByCaseId(parsedCaseId),
-    adminKycModel.findMediaDetailsByCaseId(parsedCaseId),
-    adminKycModel.findAgreementsByCaseId(parsedCaseId),
-  ]);
+  const [steps, verifications, bankAccount, media, agreements] =
+    await Promise.all([
+      adminKycModel.findKycStepsByCaseId(parsedCaseId),
+      adminKycModel.findVerificationsByCaseId(parsedCaseId),
+      adminKycModel.findBankDetailsByCaseId(parsedCaseId),
+      adminKycModel.findMediaDetailsByCaseId(parsedCaseId),
+      adminKycModel.findAgreementsByCaseId(parsedCaseId),
+    ]);
 
   return {
     application,
@@ -236,14 +249,49 @@ async function getKycDocumentAccess(caseId, assetId) {
   );
 
   if (!asset) {
-    throw new ApiError(
-      404,
-      "KYC document not found",
-      [],
-      "NOT_FOUND",
-    );
+    throw new ApiError(404, "KYC document not found", [], "NOT_FOUND");
   }
 
+  return createDocumentAccess(asset);
+}
+
+// Only call this from an already-authorized admin directory request.
+// IDs come from the returned page, never directly from request parameters.
+export async function attachDirectorySelfies(result, lookup = findDirectorySelfies) {
+  const items = result.items;
+  if (!items.length) return result;
+  const ids = [...new Set(items.map(user => String(user.id)))];
+  let assets = [];
+  try {
+    assets = await lookup(ids);
+  } catch {
+    // A photo lookup failure must not hide the customer directory.
+  }
+  const byUser = new Map();
+  for (const asset of assets) {
+    const id = String(asset.user_id);
+    if (!byUser.has(id)) byUser.set(id, []);
+    byUser.get(id).push(asset);
+  }
+  return {
+    ...result,
+    items: await Promise.all(items.map(async user => {
+      const matches = byUser.get(String(user.id)) || [];
+      let selfieUrl = null;
+      if (matches.length === 1) {
+        try {
+          selfieUrl = (await createDocumentAccess(matches[0])).documentUrl;
+        } catch {
+          // Fall back to initials when a private URL cannot be generated.
+        }
+      }
+      return { ...user, selfieUrl };
+    })),
+  };
+}
+
+// Both document endpoints use the same private, short-lived URL generator.
+async function createDocumentAccess(asset) {
   if (asset.storage_provider !== "r2") {
     throw new ApiError(
       400,
@@ -262,8 +310,7 @@ async function getKycDocumentAccess(caseId, assetId) {
     );
   }
 
-  const expiresAt =
-    Math.floor(Date.now() / 1000) + DOCUMENT_URL_TTL_SECONDS;
+  const expiresAt = Math.floor(Date.now() / 1000) + DOCUMENT_URL_TTL_SECONDS;
 
   let documentUrl;
 
@@ -304,12 +351,7 @@ async function reviewKycApplication(caseId, actorUserId, status, reason) {
 
     const application = await adminKycModel.findKycCaseForUpdate(connection, caseId);
     if (!application) {
-      throw new ApiError(
-        404,
-        "KYC application not found",
-        [],
-        "NOT_FOUND",
-      );
+      throw new ApiError(404, "KYC application not found", [], "NOT_FOUND");
     }
 
     const oldStatus = application.status;
@@ -374,10 +416,7 @@ async function approveKycApplication(caseId, actorUserId) {
 
 async function rejectKycApplication(caseId, actorUserId, rejectionReason) {
   const parsedCaseId = parsePositiveId(caseId, "KYC case ID");
-  const parsedActorUserId = parsePositiveId(
-    actorUserId,
-    "admin user ID",
-  );
+  const parsedActorUserId = parsePositiveId(actorUserId, "admin user ID");
 
   // Reject invalid reasons before acquiring a database connection.
   if (typeof rejectionReason !== "string") {
@@ -408,7 +447,7 @@ const adminKycService = {
   getKycDocumentAccess,
   getUserSelfieDocumentAccess,
   approveKycApplication,
-  rejectKycApplication
+  rejectKycApplication,
 };
 
 export {
@@ -417,7 +456,7 @@ export {
   getKycDocumentAccess,
   getUserSelfieDocumentAccess,
   approveKycApplication,
-  rejectKycApplication
+  rejectKycApplication,
 };
 
 export default adminKycService;

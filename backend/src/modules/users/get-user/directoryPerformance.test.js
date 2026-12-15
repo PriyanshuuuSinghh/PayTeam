@@ -2,24 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../../auth/setupEnv.js";
 import pool from "../../../config/db.js";
-import getCloudinary from "../../../config/cloudinary.js";
+import { r2Storage } from "../../../config/r2.js";
 import { findAllUsersPaginated } from "./get-user.model.js";
 import { findDirectorySelfies } from "../../admin/kyc/adminKyc.model.js";
 import { attachDirectorySelfies } from "../../admin/kyc/adminKyc.service.js";
 
 const asset = (userId, id) => ({
   user_id: userId, id, case_id: 7, asset_type: "selfie",
-  storage_provider: "cloudinary", storage_key: "private/test", mime_type: "image/jpeg", status: "uploaded",
+  storage_provider: "r2", storage_key: "private/test", mime_type: "image/jpeg", status: "uploaded",
 });
 
 test("directory batches selfies, rejects ambiguity and never mutates cached rows", async (t) => {
-  process.env.CLOUDINARY_CLOUD_NAME = "test-cloud";
-  process.env.CLOUDINARY_API_KEY = "123456789";
-  process.env.CLOUDINARY_API_SECRET = "test-secret";
-  const sign = t.mock.method(getCloudinary().utils, "private_download_url", (_key, _format, options) => {
-    assert.equal(options.type, "authenticated");
-    assert.equal(options.resource_type, "image");
-    assert.ok(options.expires_at > Date.now() / 1000);
+  const sign = t.mock.method(r2Storage, "sign", async (key, expiresIn) => {
+    assert.equal(key, "private/test");
+    assert.equal(expiresIn, 300);
     return "https://example.test/private-photo";
   });
   const input = { items: [{ id: 1 }, { id: 2 }, { id: 3 }], pagination: { total: 3 } };
