@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { LockKeyhole, Mail, ShieldCheck, X, RotateCw } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import SeamlessBack from "../../layout/workspace/SeamlessBack";
 import { toast } from "sonner";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
@@ -148,9 +149,7 @@ function OtpDialog({
               {busy ? "Verifying…" : "Verify and sign in"}
             </AuthButton>
             <div className="pt-otp-actions">
-              <button type="button" disabled={busy || closing} onClick={requestClose}>
-                ← Back to login
-              </button>
+              <SeamlessBack label="Back to login" disabled={busy || closing} onClick={requestClose} />
               <button
                 type="button"
                 disabled={busy || closing || resendWait > 0 || remaining === 0}

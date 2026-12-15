@@ -1,5 +1,6 @@
 import React, { lazy, Suspense } from "react";
-import { Routes, Route, Navigate, Link, useParams, useSearchParams } from "react-router-dom";
+import { Routes, Route, Navigate, useParams, useSearchParams } from "react-router-dom";
+import SeamlessBack from "../layout/workspace/SeamlessBack";
 import {
   loadAdminAnalytics,
   loadAdminDirectory,
@@ -82,9 +83,7 @@ function AdminUnavailable({ label }) {
       {label ? (
         <p>This module is not yet available in PayTeam.</p>
       ) : (
-        <Link className="gw-chip" to="/admin/dashboard">
-          Back to dashboard
-        </Link>
+        <SeamlessBack to="/admin/dashboard" label="Back to dashboard" />
       )}
     </section>
   );

@@ -790,18 +790,15 @@ export default function DmtPayoutPage() {
             </div>
           )}
           {editingRecipient && data && (
-            <button
-              className="ptg-pill"
-              type="button"
+            <SeamlessBack
+              label="Back to saved banks"
               disabled={busy}
               onClick={() => {
                 setEditingRecipient(false);
                 setError("");
                 requestFocus("banks");
               }}
-            >
-              Back to saved banks
-            </button>
+            />
           )}
         </section>
       )}
@@ -1313,18 +1310,15 @@ export default function DmtPayoutPage() {
                   </div>
                 </div>
                 <footer className="sticky bottom-[-20px] z-10 -mx-5 flex flex-wrap items-center justify-between gap-3 border-t border-current/15 bg-[var(--payteam-field)] px-5 py-3 shadow-[0_-8px_22px_#17294514] lg:col-span-2">
-                  <button
-                    className="ptg-pill"
-                    type="button"
+                  <SeamlessBack
+                    label="Back to banks"
                     disabled={busy}
                     onClick={() => {
                       selectBankForReview("");
                       setPayout(null);
                       setError("");
                     }}
-                  >
-                    Back to banks
-                  </button>
+                  />
                   {payoutModes.includes(payout.terms.mode) && (
                     <button
                       className={primary}
@@ -1348,18 +1342,15 @@ export default function DmtPayoutPage() {
             {error && <p role="alert">{error}</p>}
             {notice && <p role="status">{notice}</p>}
             {!payout && (
-              <button
-                className="ptg-pill"
-                type="button"
+              <SeamlessBack
+                label="Back to saved banks"
                 disabled={busy}
                 onClick={() => {
                   selectBankForReview("");
                   setPayout(null);
                   setError("");
                 }}
-              >
-                Back to saved banks
-              </button>
+              />
             )}
           </div>
         </FormDialog>

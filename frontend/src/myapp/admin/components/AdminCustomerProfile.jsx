@@ -3,7 +3,6 @@ import { useReadApi } from "../../../hooks/useReadApi.js";
 import { Link } from "react-router-dom";
 import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 import {
-  ArrowLeft,
   BadgeCheck,
   CalendarDays,
   Camera,
@@ -227,13 +226,9 @@ export default function AdminCustomerProfile({ userId }) {
           {profileQuery.error?.response?.data?.message ||
             "The customer record could not be loaded."}
         </p>
-        <Link
-          to="/admin/users"
-          className="mt-4 inline-flex items-center gap-2 font-semibold underline"
-        >
-          <ArrowLeft className="size-4" />
-          Back to customers
-        </Link>
+        <div className="mt-4">
+          <SeamlessBack to="/admin/users" label="Back to customers" />
+        </div>
       </div>
     );
 
