@@ -93,7 +93,7 @@ export default function ServicePricingWorkspace({
       {pendingTransition && (
         <p className="scheme-manager__muted text-sm" role="status">
           {service.version?.status === "published" ? "Prices published." : "Configure and publish pricing."}{" "}
-          Checkout setup pending for {operators.filter((operator) => !operator.approved).map((operator) => operator.name).join(", ") || "legacy payment methods"}.
+          Checkout setup pending for {service.pendingOperatorCodes?.join(", ") || "legacy payment methods"}.
           Existing checkout methods stay unchanged until the integration is verified.
         </p>
       )}

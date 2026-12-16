@@ -123,9 +123,13 @@ async function pricingWorkspace(
         operators.filter((operator) => operator.code === code),
       )
     : [];
+  const pendingOperatorCodes = standardPayin
+    ? PAYIN_OPERATOR_CODES.filter((code) =>
+        !standardOperators.some((operator) => operator.code === code && operator.approved),
+      )
+    : [];
   const pendingOperatorTransition = standardPayin && (
-    standardOperators.length !== PAYIN_OPERATOR_CODES.length ||
-    standardOperators.some((operator) => !operator.approved) ||
+    pendingOperatorCodes.length > 0 ||
     operators.some((operator) => operator.approved && !PAYIN_OPERATOR_CODES.includes(operator.code))
   );
   const visibleOperators =
@@ -155,6 +159,8 @@ async function pricingWorkspace(
     status,
     publishedStatus: statusFor(published?.id),
     operators: visibleOperators,
+    standardPayin,
+    pendingOperatorCodes,
     pendingOperatorTransition,
     revision,
   };

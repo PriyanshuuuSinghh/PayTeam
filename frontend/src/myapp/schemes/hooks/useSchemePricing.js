@@ -9,10 +9,6 @@ import {
   savePricingDraft,
 } from "../schemeApi.js";
 import {
-  STANDARD_PAYIN_GATEWAYS,
-  STANDARD_PAYIN_OPERATORS,
-} from "../schemeConfig.js";
-import {
   newOperatorPricing,
   operatorPricingPayload,
   validCoinsMultiplier,
@@ -35,21 +31,12 @@ export function useSchemePricing({
   const [credential] = useState(() => getSessionTag());
   const pending = useRef(false);
   const dmt = service.serviceCode === "DMT";
-  const standardPayin =
-    !historical &&
-    STANDARD_PAYIN_GATEWAYS.has(service.integration?.gatewayCode);
+  // The backend catalogue owns the operator list and checkout readiness.
+  const standardPayin = !historical && service.standardPayin === true;
   const operators = historical
     ? service.operators.filter((operator) => operator.approved || operator.pricing)
-    : standardPayin
-      ? STANDARD_PAYIN_OPERATORS.flatMap((code) =>
-          service.operators.filter((operator) => operator.code === code),
-        )
-      : service.operators.filter((operator) => operator.code !== "PG5_CHECKOUT");
-  const pendingTransition = standardPayin && (
-    service.pendingOperatorTransition === true ||
-    operators.length !== STANDARD_PAYIN_OPERATORS.length ||
-    operators.some((operator) => !operator.approved)
-  );
+    : service.operators.filter((operator) => operator.code !== "PG5_CHECKOUT");
+  const pendingTransition = standardPayin && service.pendingOperatorTransition === true;
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;
@@ -65,11 +52,7 @@ export function useSchemePricing({
       (dirty || pending.current),
   );
   useEffect(() => {
-    if (
-      blocker.state === "blocked" &&
-      pending.current
-    )
-      blocker.reset();
+    if (blocker.state === "blocked" && pending.current) blocker.reset();
   }, [blocker]);
   useEffect(() => {
     if (!dirty && !busy) return;

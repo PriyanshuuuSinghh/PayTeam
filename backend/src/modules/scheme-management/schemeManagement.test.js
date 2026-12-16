@@ -1322,6 +1322,8 @@ test("standard pay-in workspace only exposes the five supported methods and reje
   const write = t.mock.method(pricingModel, "savePricing", () => assert.fail("Obsolete price must not be written"));
   const workspace = await service.getSchemeService("8", uuid);
   assert.deepEqual(workspace.operators.map((operator) => operator.code), standard);
+  assert.equal(workspace.standardPayin, true);
+  assert.deepEqual(workspace.pendingOperatorCodes, standard);
   assert.equal(workspace.pendingOperatorTransition, true);
   const pricing = { charge: { type: "flat", value: "2.00" }, cashback: { type: "disabled" }, instantCharge: null, coinsMultiplier: "0" };
   await assert.rejects(service.savePricingWorkspace("8", uuid, {

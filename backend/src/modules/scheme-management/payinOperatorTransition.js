@@ -1,6 +1,7 @@
 import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
 import {
   getPayinGateway,
+  gatewayCodes,
   gatewayReady,
   payinPolicyEnv,
 } from "../payments/payinGateways.js";
@@ -181,13 +182,7 @@ export async function transitionPayinOperators(
 // The standard catalogue is independent of provider runtime configuration.
 export function standardPayinGroups(rows) {
   const groups = [];
-  for (const code of [
-    "SILVER_PG_1",
-    "SILVER_PG_2",
-    "SILVER_PG_3",
-    "SILVER_PG_5",
-    "PREMIUM_PG_3",
-  ]) {
+  for (const code of gatewayCodes) {
     const profile = getPayinGateway(code);
     const all = rows.filter((row) => row.serviceCode === profile.service);
     const standard = PAYIN_OPERATOR_CODES.map((operatorCode) =>
