@@ -65,9 +65,8 @@ export default function SchemePublicationChanges({ review }) {
       )}
       {review.operatorTransition && (
         <p className="scheme-manager__muted text-sm">
-          The five standard methods will replace previous methods automatically
-          when provider configuration and all affected published schemes are
-          ready. Until then, current checkout methods are preserved.
+          Checkout mappings are managed separately from pricing. Publishing
+          does not activate new methods or replace existing checkout mappings.
         </p>
       )}
       {review.cashbackTransitions?.length > 0 && (

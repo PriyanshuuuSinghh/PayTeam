@@ -1394,3 +1394,31 @@ test("legacy Add Money pricing is read-only", () => {
   assert.equal(service.setAddMoneyConfiguration, undefined);
   assert.equal(service.calculateAddMoney, undefined);
 });
+
+
+test("publishing valid standard pricing does not change shared checkout mappings", async (t) => {
+  const draft = { id: "4", schemeId: "5", status: "draft" };
+  const published = { ...draft, status: "published" };
+  const connection = { execute: () => assert.fail("Publication must not perform gateway setup") };
+  const disabled = { type: "disabled" };
+  const rows = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"].map((operatorCode) => ({
+    serviceId: "6", serviceCode: "Diamond 3", serviceName: "Silver 2", operatorCode,
+    approved: operatorCode === "UPI" ? 1 : 0,
+    charge: { type: "percentage", value: "1.5000" },
+    cashback: disabled, commission: disabled, instantCharge: null, coinsMultiplier: "1.0000",
+  }));
+  t.mock.method(model, "transaction", async (work) => work(connection));
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  const version = t.mock.method(model, "findVersion", async () => draft);
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", operatorPricing: 1, addMoney: 0 }]);
+  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(pricingModel, "versionConfiguration", async () => []);
+  t.mock.method(pricingModel, "publicationRows", async () => rows);
+  t.mock.method(model, "appendAudit", async () => {});
+  t.mock.method(pricingModel, "publishVersion", async () => {
+    version.mock.mockImplementation(async () => published);
+    return [];
+  });
+  assert.deepEqual(await service.publishVersion("5", "4", "1"), published);
+  await assert.rejects(service.publishVersion("5", "4", "1"), { statusCode: 409 });
+});

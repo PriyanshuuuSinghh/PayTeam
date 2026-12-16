@@ -94,7 +94,7 @@ export default function ServicePricingWorkspace({
         <p className="scheme-manager__muted text-sm" role="status">
           {service.version?.status === "published" ? "Prices published." : "Configure and publish pricing."}{" "}
           Checkout setup pending for {service.pendingOperatorCodes?.join(", ") || "legacy payment methods"}.
-          Existing checkout methods stay unchanged until the integration is verified.
+          Pricing can be published independently. Checkout requires verified provider setup.
         </p>
       )}
       <OperatorPricingTable
@@ -130,7 +130,7 @@ export default function ServicePricingWorkspace({
             <button
               className="scheme-button scheme-button--primary"
               type="button"
-              disabled={disabled || (!dirty && service.version?.status !== "draft" && !pendingTransition)}
+              disabled={disabled || (!dirty && service.version?.status !== "draft")}
               onClick={() => dirty ? save() : openPublication()}
             >
               Save &amp; Publish

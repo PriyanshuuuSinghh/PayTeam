@@ -5,7 +5,7 @@ import { parseId, validateEmptyAction } from "./schemeManagement.validator.js";
 import { parsePricing, parseActivePricing } from "./schemePricing.validator.js";
 import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payinGateways.js";
-import { transitionPayinOperators, standardPayinGroups, recordOperatorTransition } from "./payinOperatorTransition.js";
+import { standardPayinGroups } from "./payinOperatorTransition.js";
 import { comparePricingVersions, hasMonetaryCashback, revisionFor, validRevision } from "./pricingWorkspace.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
 import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
@@ -31,36 +31,6 @@ function publishVersion(rawId, rawVersionId, actor, body) {
         ))
       )
         return version;
-      if (version.status === "published" && reviewed) {
-        const domains = await model.listPublicationDomains(
-          connection,
-          schemeId,
-          versionId,
-        );
-        const review = await readPublicationReview(
-          connection,
-          schemeId,
-          version,
-          domains,
-        );
-        if (!review.token || review.token !== body.reviewToken)
-          throw new ApiError(
-            409,
-            review.blocker ?? "Review the latest published configuration.",
-            "SCHEME_REVIEW_STALE",
-          );
-        const rows = await validatePricingPublication(
-          connection,
-          schemeId,
-          versionId,
-        );
-        const operatorWarnings = await synchronizePublishedOperators(
-          connection,
-          rows,
-          actor,
-  );
-        return { ...version, operatorWarnings };
-      }
       throw new ApiError(409, "Only a draft scheme version can be published");
     }
     const domains = await model.listPublicationDomains(
@@ -393,7 +363,7 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     return { ...context, blocker: error.message };
   }
   const pendingGroups = publicationTransitions(approvedRows);
-  if (version.status === "published" && !pendingGroups.length) {
+  if (version.status === "published") {
     return {
       ...context,
       blocker: "This pricing version is already published.",
@@ -468,23 +438,6 @@ function publicationTransitions(rows) {
   return standardPayinGroups(rows).filter((group) => group.pending);
 }
 
-async function synchronizePublishedOperators(connection, rows, actor) {
-  const warnings = [];
-  for (const group of publicationTransitions(rows)) {
-    const result = await transitionPayinOperators(connection, group.code, { apply: true });
-    if (result.blockers.length) {
-      warnings.push({
-        gatewayCode: group.code,
-        message: "Prices published. Existing checkout methods are preserved.",
-        blockers: result.blockers,
-      });
-      continue;
-    }
-    await recordOperatorTransition(connection, result, group.serviceId, actor);
-  }
-  return warnings;
-}
-
 async function publishPricing(
   connection,
   schemeId,
@@ -514,11 +467,7 @@ async function publishPricing(
       );
     }
   }
-  const rows = await validatePricingPublication(
-    connection,
-    schemeId,
-    versionId,
-  );
+  await validatePricingPublication(connection, schemeId, versionId);
   const retiredVersionIds = await pricingModel.publishVersion(
     connection,
     schemeId,
@@ -537,15 +486,8 @@ async function publishPricing(
       ...(reviewToken ? { reviewToken } : {}),
     },
   });
-  const operatorWarnings = await synchronizePublishedOperators(
-    connection,
-    rows,
-    actor,
-  );
-  const published = await requireVersion(schemeId, versionId, connection);
-  return operatorWarnings.length
-    ? { ...published, operatorWarnings }
-    : published;
+  // Gateway mappings are shared across schemes and are not pricing edits.
+  return requireVersion(schemeId, versionId, connection);
 }
 
 export { publishVersion, getPublicationReview };
