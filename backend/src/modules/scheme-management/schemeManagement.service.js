@@ -191,8 +191,17 @@ async function copyDefaultPricing(connection, schemeId, actor) {
     throw new ApiError(409, "Configure and publish Default Scheme services first.", [], "SCHEME_TEMPLATE_REQUIRED");
 
   const initialVersion = await addDraft(connection, schemeId, actor, source.id);
-  await model.initializeClonedAvailability(connection, schemeId, initialVersion.id, actor);
+  const count = await model.initializeClonedAvailability(connection, schemeId, initialVersion.id, actor);
+  if (!count)
+    throw new ApiError(409, "The Default Scheme has no services to copy.", [], "SCHEME_TEMPLATE_REQUIRED");
   return initialVersion;
+}
+
+// Preserve historical API workflows for old records. Newly created custom
+// schemes inherit their catalogue; the Default Scheme provisions future services.
+async function requireManualCatalogueAccess(connection, scheme) {
+  if (scheme.isDefault !== 1 && await model.createdFromTemplate(connection, scheme.id))
+    throw new ApiError(409, "Services and operators come from the Default Scheme. Configure their pricing instead.", [], "SCHEME_TEMPLATE_CATALOGUE_LOCKED");
 }
 
 const creationHash = (...fields) =>
@@ -328,6 +337,9 @@ function setSchemeStatus(rawId, actor, body, status) {
         "Replace the default scheme before deactivating it",
       );
     if (current.status === status) return current;
+    if (status === 1 && await model.createdFromTemplate(connection, id) &&
+        !(await model.findLatestVersion(id, "published", connection)))
+      throw new ApiError(409, "Publish this scheme's pricing before activating it.", [], "SCHEME_PRICING_REQUIRED");
     const updated = await model.updateSchemeStatus(
       connection,
       id,
@@ -459,7 +471,8 @@ function createDraft(rawId, actor, body, rawSourceVersionId) {
       : parseId(rawSourceVersionId, "version");
   validateEmptyAction(body);
   return write(async (connection) => {
-    await requireScheme(schemeId, connection, true);
+    const scheme = await requireScheme(schemeId, connection, true);
+    await requireManualCatalogueAccess(connection, scheme);
     if (sourceVersionId)
       await requireVersion(schemeId, sourceVersionId, connection, true);
     return addDraft(connection, schemeId, actor, sourceVersionId);
@@ -1125,7 +1138,8 @@ function addSchemeService(rawId, body, actor) {
   }
   const serviceId = parseId(body.serviceId, "service");
   return write(async (connection) => {
-    await requireScheme(schemeId, connection, true);
+    const scheme = await requireScheme(schemeId, connection, true);
+    await requireManualCatalogueAccess(connection, scheme);
     const existing = await model.findServiceIdentity(
       schemeId,
       serviceId,
@@ -1289,7 +1303,8 @@ function addSchemeServiceOperator(rawId, uuid, body, actor) {
     throw new ApiError(400, "Enter an operator name with 1 to 64 characters.");
   }
   return write(async (connection) => {
-    await requireScheme(schemeId, connection, true);
+    const scheme = await requireScheme(schemeId, connection, true);
+    await requireManualCatalogueAccess(connection, scheme);
     const identity = await requireIdentity(schemeId, uuid, connection);
     if (identity.serviceCode === "ADD_MONEY")
       throw new ApiError(409, "Add Money uses separate configuration.");
@@ -1379,6 +1394,9 @@ function savePricingWorkspace(rawId, uuid, body, actor) {
     const identity = await requireIdentity(schemeId, uuid, connection);
     if (identity.serviceCode === "ADD_MONEY")
       throw new ApiError(409, "Add Money uses separate configuration.");
+    if (input.status !== undefined && scheme.isDefault !== 1 &&
+        await model.createdFromTemplate(connection, schemeId))
+      throw new ApiError(409, "Use the service availability toggle instead of changing publication status.", [], "SCHEME_USE_LIVE_AVAILABILITY");
     const current = await pricingWorkspace(connection, scheme, identity);
     const operators = new Map(
       current.operators
@@ -1566,16 +1584,16 @@ async function validateServiceEnable(
   const independent =
     ["SILVER_PG_1", "SILVER_PG_2"].includes(integration.gatewayCode) &&
     independentGatewayReady(integration.gatewayCode);
-  const approved =
+  const requiredCodes =
     (integration.gatewayCode === "SILVER_PG_1" &&
       integration.pricingPreparationAllowed) ||
     independent
-      ? ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"].map((code) =>
-          operators.find((operator) => operator.code === code),
-        )
-      : operators.filter(({ approved: mapped }) => mapped);
-  if (!approved.length || approved.some((operator) => !operator?.pricing)) {
-    const missing = approved.filter((operator) => !operator?.pricing).map((operator) => operator?.code ?? "missing catalogue mapping");
+      ? ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"]
+      : operators.filter((operator) => operator.approved && operator.code !== "PG5_CHECKOUT")
+          .map((operator) => operator.code);
+  const approved = requiredCodes.map((code) => operators.find((operator) => operator.code === code));
+  const missing = requiredCodes.filter((_, index) => !approved[index]?.pricing);
+  if (!requiredCodes.length || missing.length) {
     throw new ApiError(
       409,
       missing.length
@@ -1628,6 +1646,9 @@ function configureService(rawId, rawVersionId, rawServiceId, body, actor) {
       connection,
     );
     if (current?.status === status) return current;
+    if (!current) await requireManualCatalogueAccess(
+      connection, await requireScheme(schemeId, connection),
+    );
     if (
       status === 1 &&
       (master.code !== "ADD_MONEY" || UUID.test(rawServiceId))
@@ -1774,15 +1795,19 @@ async function saveOperatorPricing(
 async function validatePricingPublication(connection, schemeId, versionId) {
   const rows = await pricingModel.publicationRows(connection, versionId);
   validateTransferPublication(rows);
-  // An existing scheme must be able to withdraw its last active service in a new version.
+  // Pricing can be published while all services are OFF. Availability is
+  // independent, and activation always rechecks the required published prices.
   if (!rows.length) {
-    const published = await model.findLatestVersion(
-      schemeId,
-      "published",
-      connection,
-    );
-    if (!published || !(await model.hasLinkedServices(connection, versionId))) {
-      throw new ApiError(409, "Enable at least one service before publishing");
+    if (!(await model.hasLinkedServices(connection, versionId)))
+      throw new ApiError(409, "This scheme has no linked services to publish.");
+    const published = await model.findLatestVersion(schemeId, "published", connection);
+    if (!published) {
+      const configured = (await pricingModel.versionConfiguration(connection, versionId))
+        .filter((row) => row.operatorId && row.charge != null);
+      if (!configured.length)
+        throw new ApiError(409, "Configure service pricing before publishing.");
+      for (const { charge, cashback, commission, instantCharge, coinsMultiplier } of configured)
+        parseActivePricing({ charge, cashback, commission, instantCharge, coinsMultiplier });
     }
   }
   const unconfigured = new Map(

@@ -1258,7 +1258,7 @@ test("new scheme copies the current published default and initializes disabled s
   const services = t.mock.method(model, "initializeServices", async () => {});
   const prices = t.mock.method(pricingModel, "clonePricing", async () => {});
   t.mock.method(model, "cloneAddMoneyConfigurations", async () => {});
-  const availability = t.mock.method(model, "initializeClonedAvailability", async () => {});
+  const availability = t.mock.method(model, "initializeClonedAvailability", async () => 2);
   t.mock.method(model, "appendAudit", async () => {});
   const created = await service.createScheme({ name: "Custom" }, "1", "request-123");
   assert.equal(created.status, 0);
@@ -1278,4 +1278,18 @@ test("new scheme rejects an unpublished default instead of creating empty pricin
   const draft = t.mock.method(model, "insertDraft", () => assert.fail("No source version"));
   await assert.rejects(service.createScheme({ name: "Custom" }, "1", "request-123"), { code: "SCHEME_TEMPLATE_REQUIRED" });
   assert.equal(draft.mock.callCount(), 0);
+});
+
+
+test("new custom schemes cannot manually add services or create empty drafts", async (t) => {
+  const db = {};
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "findScheme", async () => ({ id: "8", isDefault: 0 }));
+  t.mock.method(model, "createdFromTemplate", async () => true);
+  const insert = t.mock.method(model, "insertDraft", () => assert.fail("Manual draft forbidden"));
+  const add = t.mock.method(model, "ensureServiceIdentity", () => assert.fail("Manual service forbidden"));
+  await assert.rejects(service.addSchemeService("8", { serviceId: "9" }, "1"), { code: "SCHEME_TEMPLATE_CATALOGUE_LOCKED" });
+  await assert.rejects(service.createDraft("8", "1", {}), { code: "SCHEME_TEMPLATE_CATALOGUE_LOCKED" });
+  assert.equal(insert.mock.callCount(), 0);
+  assert.equal(add.mock.callCount(), 0);
 });
