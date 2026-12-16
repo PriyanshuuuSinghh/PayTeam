@@ -985,7 +985,7 @@ test("published and configured pay-in pricing can be activated without creating 
     APP_ENV: "test",
     NODE_ENV: "test",
     NIXASOFT_SILVER_PG_5_ENABLED: "true",
-    NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token",
+    NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
     NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice",
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5",

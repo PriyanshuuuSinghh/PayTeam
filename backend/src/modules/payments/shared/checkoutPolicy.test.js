@@ -96,7 +96,7 @@ test("real gateway readiness requires verified method policy and provider creden
     ...env,
     PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true",
     NIXASOFT_SILVER_PG_5_ENABLED: "true",
-    NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token",
+    NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
     NIXASOFT_ADD_MONEY_REDIRECT_URL:
       "https://merchant.test/user/payments/invoice",
