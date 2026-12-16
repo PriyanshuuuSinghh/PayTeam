@@ -1,7 +1,17 @@
 import express from "express";
+import helmet from "helmet";
 import { accessSync, constants, statSync } from "node:fs";
 import path from "node:path";
 import { backendRoot } from "./config/env.js";
+
+// Every SPA entry can navigate to KYC. Keep Helmet's defaults for APIs and assets.
+const shellPolicy = helmet.contentSecurityPolicy({
+  directives: {
+    scriptSrc: ["'self'", "'wasm-unsafe-eval'"], // Local MediaPipe detector
+    imgSrc: ["'self'", "data:", "blob:"], // Captured selfie
+    mediaSrc: ["'self'", "blob:"], // Recorded video preview
+  },
+});
 
 export function frontendHandler(root = path.resolve(backendRoot, "../frontend/dist")) {
   const index = path.join(root, "index.html");
@@ -13,6 +23,12 @@ export function frontendHandler(root = path.resolve(backendRoot, "../frontend/di
     if (!["GET", "HEAD"].includes(req.method) || /^\/api(?:\/|$)/i.test(req.path)) {
       return next();
     }
+    const sendShell = () => shellPolicy(req, res, (error) => {
+      if (error) return next(error);
+      res.set("Cache-Control", "no-cache");
+      return res.sendFile(index);
+    });
+    if (req.path === "/index.html") return sendShell();
     files(req, res, (error) => {
       if (error) return next(error);
       // Only browser navigations should receive the React shell.
@@ -21,8 +37,7 @@ export function frontendHandler(root = path.resolve(backendRoot, "../frontend/di
           req.path.split("/").some((segment) => segment.startsWith("."))) {
         return next();
       }
-      res.set("Cache-Control", "no-cache");
-      return res.sendFile(index);
+      return sendShell();
     });
   };
 }

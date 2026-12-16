@@ -106,7 +106,7 @@ test("rejects a verified Aadhaar name exceeding 100 characters", async () => {
   });
 });
 
-test("production startup guard rejects persisted development-only PAN mock records", async () => {
+test("production worker activation rejects persisted development-only PAN mock records", async () => {
   let capturedParams;
   const model = createDigilockerModel({
     dbPool: {
@@ -128,7 +128,7 @@ test("production startup guard rejects persisted development-only PAN mock recor
   ]);
 });
 
-test("provider-trust Aadhaar cannot be persisted outside explicitly configured live development", async () => {
+test("provider-trust Aadhaar cannot be persisted without explicit live configuration", async () => {
   for (const env of [
     { APP_ENV: "production" },
     { APP_ENV: "development", IDTO_PROVIDER_MODE: "mock" },
@@ -146,7 +146,7 @@ test("provider-trust Aadhaar cannot be persisted outside explicitly configured l
   }
 });
 
-test("production startup rejects development acknowledgements even with no development-only provider records", async () => {
+test("production worker activation rejects development acknowledgements even with no development-only provider records", async () => {
   const queries = [];
   const model = createDigilockerModel({
     dbPool: {

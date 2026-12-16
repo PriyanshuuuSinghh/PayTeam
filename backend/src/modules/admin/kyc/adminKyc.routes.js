@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireKycReviewConfig } from "../../kyc/liveKycConfig.js";
 import adminKycController from "./adminKyc.controller.js";
 
 import {
@@ -54,6 +55,7 @@ router.patch(
   "/:caseId/approve",
   requireAuth,
   requireAdmin,
+  requireKycReviewConfig,
   adminKycController.approveKycApplicationController,
 );
 
@@ -62,6 +64,7 @@ router.patch(
   "/:caseId/reject",
   requireAuth,
   requireAdmin,
+  requireKycReviewConfig,
   adminKycController.rejectKycApplicationController,
 );
 

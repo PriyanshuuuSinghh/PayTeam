@@ -23,7 +23,7 @@ test("hosted Express routes retain authentication, ownership and validation", as
   const previous = process.env;
   process.env = {
     ...previous, NODE_ENV: "production", APP_ENV: "production",
-    PAYTEAM_STAGING_MODE: "true", SERVE_FRONTEND: "false",
+    SERVE_FRONTEND: "false",
     ADMIN_SCHEME_MANAGEMENT_ENABLED: "true", ADMIN_CATALOGUE_ENABLED: "true",
     PRICING_PREVIEWS_ENABLED: "true", REDIS_PASSWORD: "isolated-test-only",
   };
@@ -31,8 +31,9 @@ test("hosted Express routes retain authentication, ownership and validation", as
   const counter = t.mock.method(auth, "incrementRateLimitCounter", async () => 1);
   const register = t.mock.method(auth, "registerCustomer", async () => ({ id: "8" }));
   t.mock.method(auth, "getAdminAccess", async id => id === "1" ? "admin" : "customer");
+  t.mock.method(auth, "isAdmin", async id => id === "1");
   t.mock.method(auth, "isUserActive", async id => id !== "3");
-  t.mock.method(authService, "getCurrentUser", async id => ({ id, role_id: 2 }));
+  t.mock.method(authService, "getCurrentUser", async id => ({ id, role_id: id === "1" ? 1 : 2 }));
   t.mock.method(users, "findUserForAuth", async id => ({ id, role_id: 2 }));
   const rollback = t.mock.fn();
   t.mock.method(pool, "getConnection", async () => ({
@@ -47,11 +48,14 @@ test("hosted Express routes retain authentication, ownership and validation", as
     }
     if (sql.includes("AND request_id=? LIMIT 1") && args[0] === "2") {
       return [[{
-        id: "7", user_id: "2", request_id: reference, gateway_code: "SILVER_PG_5",
+        id: "7", user_id: "2", request_id: args[1], gateway_code: "SILVER_PG_5",
         status: "PENDING", payment_link: "private-link", currency: "INR",
         payable_amount_paise: "500", requested_amount_paise: "500",
         wallet_credit_paise: "500", cashback_paise: "0", reward_points: "0",
       }]];
+    }
+    if (sql.includes("FROM dmt_dev_unfunded_payouts") && args[0] === "9" && args[1] === "2") {
+      return [[{ id: "9", requestId: "test-receipt", principalPaise: "500", feePaise: "20", status: "SUCCESS" }]];
     }
     if (sql.includes("FROM payouts") && args[0] === "9" && args[1] === "2") {
       return [[{ id: "9", amount_paise: "500", currency: "INR", status: "SUCCESS" }]];
@@ -63,8 +67,7 @@ test("hosted Express routes retain authentication, ownership and validation", as
     return [[]];
   });
 
-  const { default: app, staging } = await import("./app.js");
-  assert.equal(staging, true);
+  const { default: app } = await import("./app.js");
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -79,6 +82,20 @@ test("hosted Express routes retain authentication, ownership and validation", as
     return result;
   }
   await request(200, "/health");
+  for (const [method, path] of [
+    ["GET", "/kyc/status"], ["GET", "/admin/account-summary"], ["GET", "/admin/catalogue/services/1/operators"],
+    ["GET", "/admin/schemes/1/audit"], ["GET", "/admin/schemes/customers/2/resolution"],
+    ["POST", "/admin/schemes/1/services"], ["POST", "/admin/schemes/1/versions/2/publish"],
+    ["PUT", "/admin/schemes/customers/assignments"], ["PUT", "/admin/schemes/customers/2/assignment"],
+    ["PUT", "/admin/schemes/1/versions/2/services/3/operators/4/pricing"],
+    ["PATCH", "/admin/schemes/1"], ["POST", "/users/2/reset-password"],
+    ["POST", "/auth/admin-account/password/verify"], ["GET", "/dmt/dev-payouts/9"],
+  ]) await request(401, path, null, method);
+  for (const [method, path] of [
+    ["PUT", "/admin/schemes"], ["GET", "/admin/schemes/1/future"],
+    ["GET", "/admin/catalogue/services/1/pay"], ["DELETE", "/users/2"],
+    ["GET", "/users/2/status/extra"], ["POST", "/auth/register-now"], ["GET", "/future"],
+  ]) await request(404, path, "1", method);
   const signup = {
     name: "Test Customer", email: "customer@example.test", mobile: "9876543210",
     password: "SyntheticTestOnly123!",
@@ -129,20 +146,51 @@ test("hosted Express routes retain authentication, ownership and validation", as
   await request(200, "/payments/add-money/overview", "2");
   const invoice = await request(200, "/payments/" + reference, "2");
   assert.equal(invoice.data.payment_url, null);
+  assert.equal(invoice.data.canVerify, false);
+  assert.equal(invoice.data.canResumeCheckout, false);
   assert.deepEqual(queries.at(-1).args, ["2", reference]);
+  const legacy = "PG5-test.order:001";
+  await request(200, "/payments/" + encodeURIComponent(legacy), "2");
+  assert.deepEqual(queries.at(-1).args, ["2", legacy]);
+  await request(404, "/payments/" + encodeURIComponent(legacy), "4");
+  await request(400, "/payments/invalid%2Freference", "2");
   await request(404, "/payments/" + reference, "4");
   await request(200, "/payments/payouts/9", "2");
   assert.deepEqual(queries.at(-1).args, ["9", "2"]);
   await request(404, "/payments/payouts/9", "4");
+  const receipt = await request(200, "/dmt/dev-payouts/9", "2");
+  assert.equal(receipt.data.totalDebit, "5.20");
+  assert.equal(receipt.data.developmentUnfunded, true);
+  assert.deepEqual(queries.at(-1).args, ["9", "2"]);
+  assert.doesNotMatch(queries.at(-1).sql, /ciphertext|payload_hash/i);
+  await request(400, "/dmt/dev-payouts/9", "4");
+  await request(400, "/dmt/dev-payouts/18446744073709551615", "9007199254740993");
+  assert.deepEqual(queries.at(-1).args, ["18446744073709551615", "9007199254740993"]);
+  await request(403, "/dmt/dev-payouts/9", "1");
   for (const { sql } of queries) {
     assert.match(sql, /^\s*(SELECT\b|WITH report_rows)/i);
     assert.doesNotMatch(sql, /\b(UPDATE|DELETE|INSERT|CALL|REPLACE)\b/i);
   }
   const count = queries.length;
+  await request(404, "/admin/dmt-development-payouts/9/reconcile", "1", "POST", {});
   for (const path of ["/payments/add-money", "/payments/" + reference + "/refresh",
-    "/dmt/payout-pay", "/dmt/verification-requests", "/kyc/pan/verify",
-    "/admin/payments/silver-pg5/9/release-t1", "/admin/dmt-funded-payouts/9/reconcile"]) {
-    assert.equal((await request(403, path, "1", "POST", {})).code, "STAGING_RESTRICTED");
+    "/payments/add-money/preview", "/admin/payments/silver-pg5/9/release-t1"]) {
+    await request(404, path, path.startsWith("/admin/") ? "1" : "2", "POST", {});
   }
+  await request(404, "/payments/add-money/gateways", "2");
+  await request(503, "/payments/callbacks/silver-1", null, "POST", {});
+  await request(503, "/admin/dmt-funded-payouts/9/reconcile", "1", "POST", {});
+  await request(503, "/admin/kyc/9/approve", "1", "PATCH", {});
+  await request(503, "/kyc/submit", "2", "POST", {});
+  await request(503, "/kyc/pan/verify", "2", "POST", {});
+  await request(503, "/kyc/digilocker/aadhaar/status", "2");
+  await request(401, "/kyc/basic-details", null, "PUT", {});
+  await request(401, "/kyc/aadhaar/details");
   assert.equal(queries.length, count);
+  for (const path of ["/pricing/quotes", "/pricing/quotes/1/accept",
+    "/dmt/payout-pay", "/dmt/payout-quotes", "/dmt/verification-requests", "/dmt/verification-decisions"]) {
+    const result = await request(403, path, "2", "POST", {});
+    assert.equal(result.code, "FINANCIAL_KYC_REQUIRED");
+    assert.equal(queries.length, count, "No financial query without approved production terms");
+  }
 });

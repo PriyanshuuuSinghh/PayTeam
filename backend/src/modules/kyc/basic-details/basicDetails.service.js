@@ -256,10 +256,10 @@ async function requestStep1Otp(userId, ipAddress) {
     await connection.beginTransaction();
     const { user, kycCase } = await findStep1Context(connection, userId);
     const details = getSavedBasicDetails(user, kycCase);
-    if (!isDevelopmentEnvironment()) {
+    const production = process.env.APP_ENV === "production" && process.env.NODE_ENV === "production";
+    if (production ? process.env.PAYTEAM_LIVE_KYC_ENABLED !== "true" : !isDevelopmentEnvironment())
       throw serviceUnavailable();
-    }
-    if (hasMobiroutePurposeConfig("kyc")) {
+    if (production || hasMobiroutePurposeConfig("kyc")) {
       sendSms = createMobirouteOtpSender({ purpose: "kyc" });
       mobile = details.mobile;
       if (!isValidMobile(mobile)) {

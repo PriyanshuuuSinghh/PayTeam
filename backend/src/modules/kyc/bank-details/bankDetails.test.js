@@ -275,7 +275,7 @@ function testPreviewToken() {
 // IFSC and IDTO API mocks
 // ------------------------------------------------------------
 
-function mockSuccessfulIdtoVerification() {
+function mockSuccessfulIdtoVerification(overrides = {}) {
   const originalFetch = globalThis.fetch;
   const originalClientId = process.env.IDTO_CLIENT_ID;
   const originalApiKey = process.env.IDTO_API_KEY;
@@ -323,6 +323,7 @@ function mockSuccessfulIdtoVerification() {
             data: {
               account_holder_name: "Test User",
             },
+            ...overrides,
           };
         },
       };
@@ -813,6 +814,21 @@ test("Bank preview: rejects tampering, another customer and expiration", () => {
   assert.throws(() =>
     readBankPreviewToken(52, bytes.toString("base64url"), now),
   );
+});
+
+test("production bank preview rejects missing reference or contradictory success", async t => {
+  const previous = process.env;
+  process.env = { ...previous, APP_ENV: "production", NODE_ENV: "production" };
+  t.after(() => { process.env = previous; restoreBankDetailsModel(); });
+  mockBankDetailsModel({ ...mockValidContext(), async getConnection() { return createMockConnection(); } });
+  for (const response of [{ tranx_id: null }, { error_code: "IDTO_001" }]) {
+    const restore = mockSuccessfulIdtoVerification(response);
+    try {
+      await assert.rejects(bankDetailsService.previewBankDetails(52, sampleBankDetails), { statusCode: 503 });
+    } finally {
+      restore();
+    }
+  }
 });
 
 test("Bank preview: verifies without saving, confirms once without another provider call", async () => {

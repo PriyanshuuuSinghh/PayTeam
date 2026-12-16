@@ -4,7 +4,7 @@ import {
   getRedisConfig,
   validateProductionIntegrations,
 } from "./config/env.js";
-import { checkKycStartup } from "./staging.js";
+import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
 import { fileURLToPath } from "url";
 
 import { getAuthConfig } from "./config/auth.js";
@@ -20,11 +20,35 @@ let dmtPayoutWorker;
 let developmentPayoutTimer;
 let developmentPayoutWork;
 
-export function financialWorkers(staging, payinEnabled, env = process.env) {
-  return {
-    settlement: !staging && payinEnabled,
-    payout: !staging && env.NIXASOFT_DMT_PAYOUT_ENABLED === "true",
+export async function checkStartup(model, db, env = process.env) {
+  await model.assertSessionSchema();
+  const workers = {
+    settlement: payinRoutesEnabled(env),
+    payout: env.NIXASOFT_DMT_PAYOUT_ENABLED === "true",
   };
+  if (getAppConfig(env).environment !== "production" || (!workers.settlement && !workers.payout))
+    return workers;
+
+  // Imported jobs have no trusted origin marker. Never start an automatic
+  // sweep against development evidence or a pre-existing actionable backlog.
+  await model.assertNoDevelopmentUnverifiedRecords();
+  if (workers.settlement) {
+    const [jobs] = await db.execute(
+      `SELECT 1 FROM payment_transactions
+       WHERE status IN ('PENDING','INITIATED')
+          OR (status='SUCCESS' AND JSON_UNQUOTE(JSON_EXTRACT(provider_response,
+             '$.settlementStatus'))='AWAITING_RELEASE') LIMIT 1`,
+    );
+    if (jobs.length) throw new Error("Review existing payment jobs before enabling settlement");
+  }
+  if (workers.payout) {
+    const [jobs] = await db.execute(
+      `SELECT 1 FROM payout_dispatch_outbox
+       WHERE state IN ('READY','LEASED','SUBMITTING') LIMIT 1`,
+    );
+    if (jobs.length) throw new Error("Review existing payout jobs before enabling dispatch");
+  }
+  return workers;
 }
 
 async function start() {
@@ -57,13 +81,13 @@ async function start() {
 
     // Load routes only after dotenv has populated the environment. DigiLocker selects
     // its real or mock provider and registers the mock-only route during module load.
-    const { default: app, staging } = await import("./app.js");
+    const { default: app } = await import("./app.js");
 
     // Verify DB connection before starting server
     await database.verifyDatabaseConnection();
     const { default: digilockerModel } =
       await import("./modules/kyc/document-verification/digilocker/digilocker.model.js");
-    await checkKycStartup(digilockerModel, staging);
+    const workers = await checkStartup(digilockerModel, pool);
     const port = appConfig.port;
 
     const { default: digilockerProvider } =
@@ -75,7 +99,7 @@ async function start() {
     );
     if (aadhaarMode === "idto_provider")
       console.warn(
-        "Aadhaar relies on the authorized IDTO response; independent XML signature verification is not performed. Results are tagged for development review.",
+        "Aadhaar relies on the authorized IDTO response. Independent XML signature verification is not performed.",
       );
     if (signaturePolicy.developmentOnly) {
       console.warn(
@@ -83,9 +107,6 @@ async function start() {
       );
     }
 
-    const { payinRoutesEnabled } =
-      await import("./modules/payments/payinGateways.js");
-    const workers = financialWorkers(staging, payinRoutesEnabled());
     if (workers.settlement) {
       const { createPayinWorker } =
         await import("./modules/payments/payin.service.js");

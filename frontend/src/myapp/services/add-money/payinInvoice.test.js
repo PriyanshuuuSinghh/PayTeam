@@ -16,6 +16,15 @@ import {
 } from "./payinInvoice.js";
 const base = { request_id: "PG5-invoice-123", amount: "12.00", settlementType: "T_PLUS_1" };
 
+test("read-only invoices remain pending without provider verification or retries", () => {
+  for (const status of ["INITIATED", "PENDING"]) {
+    const row = { ...base, status, canVerify: false, verificationRetryAfterSeconds: 10 };
+    assert.equal(invoiceStatus(row), "PENDING");
+    assert.equal(invoiceCanVerify(row), false);
+    assert.equal(invoiceVerificationRetryAt(row), 0);
+  }
+});
+
 test("TXN/unknown/cancelled checkout without verified terminal status stays pending", () => {
   for (const status of ["INITIATED", "PENDING", "TXN", "TXF", undefined]) {
     const row = { ...base, status };

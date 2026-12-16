@@ -8,7 +8,8 @@ import { getBankCatalogue } from "./bankCatalogue.js";
 import { approvedDmtNixasoftExecution } from "./dmtNixasoftAdapter.js";
 import { configuredDmtPayoutPolicy } from "./dmtPayoutPolicy.js";
 import { configuredDmtPayoutProvider } from "./dmtPayoutExecution.js";
-import { createDevelopmentPayoutService } from "./dmtDevelopmentPayout.js";
+import { createDevelopmentPayoutService, readDevelopmentReceipt } from "./dmtDevelopmentPayout.js";
+import { requireCustomerFinancialKyc } from "../../kyc/financialEligibility.js";
 import { createDmtCustomerController } from "./dmtCustomer.controller.js";
 
 export function createDmtCustomerRouter({
@@ -58,6 +59,15 @@ export function createDmtCustomerRouter({
       res.status(status).json(new ApiResponse(status, data));
     });
 
+  router.get("/dev-payouts/:payoutId", send((req, userId) =>
+    readDevelopmentReceipt({ userId, payoutId: req.params.payoutId }),
+  ));
+  router.get(
+    "/payout-attempts/:idempotencyKey",
+    send(controller.readPayoutAttempt),
+  );
+  router.use(requireCustomerFinancialKyc);
+
   router.post("/recipients/lookup", send(controller.lookupRecipient));
   router.post("/recipients", send(controller.registerRecipient));
   router.get("/recipients/:recipientId", send(controller.readRecipient));
@@ -81,11 +91,5 @@ export function createDmtCustomerRouter({
   router.post("/payout-preview/review", send(controller.reviewPayout));
   router.post("/payout-quotes", send(controller.issuePayoutQuote));
   router.post("/payout-pay", send(controller.payPayout));
-  router.get("/dev-payouts/:payoutId", send(controller.readDevelopmentPayout));
-  router.get(
-    "/payout-attempts/:idempotencyKey",
-    send(controller.readPayoutAttempt),
-  );
-
   return router;
 }

@@ -518,13 +518,15 @@ test("KYC OTP request fails closed outside development without logging or return
   }
 });
 
-test("KYC SMS request and resend use the stored mobile and only activate after acceptance", async (t) => {
+for (const runtime of ["development", "production"])
+test(runtime + " KYC SMS request and resend use the stored mobile and only activate after acceptance", async (t) => {
   const userOverrides = { mobile: "+919876543210" };
   const scenario = setupOtpContext({ userOverrides });
   const store = createFakeOtpStore();
   const env = {
-    APP_ENV: "development",
-    NODE_ENV: "development",
+    APP_ENV: runtime,
+    NODE_ENV: runtime,
+    PAYTEAM_LIVE_KYC_ENABLED: "true",
     MOBIROUTE_API_URL: "https://sms.example.test/domestic/sendsms/bulksms.php",
     MOBIROUTE_USERNAME: "fixture",
     MOBIROUTE_PASSWORD: "fixture",

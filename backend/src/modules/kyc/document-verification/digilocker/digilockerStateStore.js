@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import pool from "../../../../config/db.js";
+import { getLiveKycConfig } from "../../liveKycConfig.js";
 import {
   encryptReferenceKey,
   decryptReferenceKey,
@@ -148,14 +149,20 @@ function createDigilockerStateStore({
       await connection.beginTransaction();
       const [rows] = await connection.execute(
         `SELECT id, session_uuid, user_id, case_id, verification_id, verification_type,
-                authorization_session_hash, state_expires_at, status
+                authorization_session_hash, state_expires_at, status, provider,
+                provider_init_status, provider_init_code
            FROM kyc_digilocker_sessions
           WHERE authorization_state_hash = ?
           LIMIT 1 FOR UPDATE`,
         [hash(state)],
       );
       const row = rows[0];
-      if (!row || row.status !== "pending") {
+      if (!row || row.status !== "pending" ||
+          (process.env.APP_ENV === "production" && (
+            row.verification_type !== "aadhaar" || !row.provider ||
+            row.provider !== getLiveKycConfig()?.policy?.aadhaarProvider ||
+            row.provider_init_status !== "success" || row.provider_init_code !== "1000"
+          ))) {
         await connection.commit();
         return null;
       }

@@ -30,23 +30,21 @@ function fundingBody(body) {
   return { amount: body.amount, reference: body.reference };
 }
 // Legacy reconciliation only; no new merchant prefunding deposits.
-export const readInstantFunding = asyncHandler(async (_req, res) => {
+const readInstantFunding = asyncHandler(async (_req, res) => {
   res.json(new ApiResponse(200, await repository.getInstantFunding()));
 });
 router.get("/instant-funding", readInstantFunding);
-router.post(
-  "/:requestId/release-t1",
-  asyncHandler(async (req, res) => {
-    res.json(
-      new ApiResponse(
-        200,
-        await repository.releaseT1({
-          actorId: req.user.id,
-          requestId: req.params.requestId,
-          ...fundingBody(req.body),
-        }),
-      ),
-    );
-  }),
-);
+if (process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true") {
+  router.post(
+    "/:requestId/release-t1",
+    asyncHandler(async (req, res) => {
+      const result = await repository.releaseT1({
+        actorId: req.user.id,
+        requestId: req.params.requestId,
+        ...fundingBody(req.body),
+      });
+      res.json(new ApiResponse(200, result));
+    }),
+  );
+}
 export default router;

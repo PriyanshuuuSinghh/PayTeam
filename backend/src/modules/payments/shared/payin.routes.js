@@ -122,7 +122,10 @@ function createPayinRouter({
         userId: req.user.id,
         requestId: req.params.requestId,
       });
-      res.status(200).json(new ApiResponse(200, data));
+      const invoice = readOnly
+        ? { ...data, canVerify: false, canResumeCheckout: false, payment_url: null }
+        : data;
+      res.status(200).json(new ApiResponse(200, invoice));
     }),
   );
   if (readOnly) return router;

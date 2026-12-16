@@ -1,4 +1,5 @@
 import { effectiveServiceStatusSql } from "../../scheme-management/serviceAvailability.js";
+import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import { activePayoutReservationPaise } from "../payout/payoutWallet.js";
 import { pg5Failure } from "./pg5Diagnostics.js";
 import { createHash } from "node:crypto";
@@ -231,6 +232,11 @@ function createPayinRepository(
   }
 
   async function customerFor(userId, connection = db, lock = false) {
+    await requireFinancialKyc(connection, userId);
+    return readCustomer(userId, connection, lock);
+  }
+
+  async function readCustomer(userId, connection = db, lock = false) {
     const [rows] = await connection.execute(
       `SELECT u.name, u.email, u.mobile, CAST(u.scheme_id AS CHAR) AS schemeId
       FROM users u JOIN roles r ON r.id = u.role_id AND r.slug = 'US'
@@ -914,6 +920,7 @@ function createPayinRepository(
     return transaction(async (connection) => {
       stage = "verify_payment_lock";
       let row = await requireOwned(userId, requestId, connection, true);
+      await requireFinancialKyc(connection, row.user_id);
       stage = "verify_evidence";
       if (
         evidence.requestId !== row.request_id ||
@@ -1279,6 +1286,7 @@ function createPayinRepository(
       );
       if (!row) return false;
       stage = "release_evidence";
+      await requireFinancialKyc(connection, row.user_id);
       const snapshot = storedHostedCalculation(row);
       const evidence =
         typeof row.provider_response === "string"
@@ -1351,6 +1359,7 @@ function createPayinRepository(
         [requestId, GATEWAY],
       );
       if (!row) throw new ApiError(404, "Payment not found");
+      await requireFinancialKyc(connection, row.user_id);
       const snapshot = storedHostedCalculation(row);
       const evidence =
         typeof row.provider_response === "string"
@@ -1421,6 +1430,8 @@ function createPayinRepository(
   }
   return Object.freeze({
     customerFor,
+    readCustomer,
+    requireFinancialKyc: userId => requireFinancialKyc(db, userId),
     calculate,
     listOffers,
     listPublishedStandardRates,

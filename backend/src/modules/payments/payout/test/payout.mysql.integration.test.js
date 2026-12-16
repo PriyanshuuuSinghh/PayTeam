@@ -1410,8 +1410,14 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         const decision = { userId, beneficiaryId: acceptedBank.id, attemptId: acceptedRequest.attemptId, decision: "accept" };
         assert.equal(await success.decideDmtVerification({ ...decision, userId: "24" }), null);
         assert.equal((await view()).otherBanks.find(row => row.id === acceptedBank.id).attempt.verificationChargePaise, "400");
-        assert.deepEqual(await success.decideDmtVerification(decision), { status: "VERIFIED" });
-        assert.deepEqual(await success.decideDmtVerification(decision), { status: "VERIFIED" });
+        await assert.rejects(dmtRepository.decideDmtVerification(decision), { code: "NOT_CONFIGURED" });
+        assert.equal(await balance(userId), "100.00");
+        const [beforeAcceptance] = await db.execute(
+          "SELECT 1 FROM wallet_ledger_entries WHERE verification_attempt_id=?", [decision.attemptId]);
+        assert.equal(beforeAcceptance.length, 0);
+        assert.deepEqual(await Promise.all([success.decideDmtVerification(decision), success.decideDmtVerification(decision)]),
+          [{ status: "VERIFIED" }, { status: "VERIFIED" }]);
+        assert.deepEqual(await dmtRepository.decideDmtVerification(decision), { status: "VERIFIED" });
         assert.equal(await balance(userId), "96.00");
         const [[captured]] = await db.execute("SELECT COUNT(*) AS count FROM dmt_verification_fee_events WHERE attempt_id=? AND kind='CHARGED'", [acceptedRequest.attemptId]);
         assert.equal(captured.count, "1");
