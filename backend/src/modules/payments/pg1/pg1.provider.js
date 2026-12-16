@@ -18,6 +18,7 @@ const profile = Object.freeze({
   statusServiceKey: "NIXASOFT_SILVER_PG_1_STATUS_SERVICE",
   redirectField: "redirectUrl",
   checkoutField: "payment_link",
+  returnStatusUrls: true,
   supportsTxf: false,
   returnUrlKey: "NIXASOFT_SILVER_PG_1_REDIRECT_URL",
   // Preserve the configured return URL as in the observed request.

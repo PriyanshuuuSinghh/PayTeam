@@ -20,6 +20,8 @@ const PG3_PROFILE = Object.freeze({
   statusService: "Silver-3",
   redirectField: "redirectUrl",
   checkoutField: "payment_link",
+  alternateCheckoutField: "payment_url",
+  allowMissingInitiationAmount: true,
   supportsTxf: false,
   returnUrlKey: "NIXASOFT_SILVER_PG_3_REDIRECT_URL",
   // Preserve the existing plain-loopback contract and HTTPS reference behavior.

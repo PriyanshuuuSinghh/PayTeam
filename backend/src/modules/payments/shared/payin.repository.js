@@ -870,7 +870,8 @@ function createPayinRepository(
         payment_link = ?, provider_response = ?, reconciliation_required = 0,
         pending_at = CASE WHEN ? = 'PENDING' THEN UTC_TIMESTAMP(3) ELSE NULL END,
         completed_at = CASE WHEN ? = 'FAILED' THEN UTC_TIMESTAMP(3) ELSE NULL END,
-        failure_reason = CASE WHEN ? = 'FAILED' THEN 'PG5_INITIATION_REJECTED' ELSE NULL END
+        failure_reason = CASE WHEN ? = 'FAILED' THEN 'PG5_INITIATION_REJECTED' ELSE NULL END,
+        gateway_order_id = ?
         WHERE id = CAST(CAST(? AS CHAR) AS UNSIGNED)`,
         [
           next,
@@ -884,6 +885,7 @@ function createPayinRepository(
           next,
           next,
           next,
+          evidence.gatewayOrderId ?? null,
           row.id,
         ],
       );

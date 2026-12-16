@@ -231,7 +231,7 @@ function createNixaPayinProvider(
     const value = override || env.NIXASOFT_ADD_MONEY_REDIRECT_URL;
     return redirectUrl(value, env);
   }
-  function config() {
+  function config(initiation = false) {
     const token = env[profile.tokenKey]?.trim();
     const timeout = Number(env.NIXASOFT_TIMEOUT_MS || 15000);
     if (
@@ -245,15 +245,22 @@ function createNixaPayinProvider(
     ) {
       fail("CONFIGURATION_REQUIRED");
     }
-    return { token, timeout };
+    let authorization;
+    if (initiation && profile.basicAuthKey) {
+      authorization = env[profile.basicAuthKey]?.trim();
+      if (!authorization || !/^Basic [A-Za-z0-9+/]+={0,2}$/.test(authorization))
+        fail("BASIC_AUTH_REQUIRED");
+    }
+    return { token, timeout, authorization };
   }
-  async function post(path, payload, { token, timeout }) {
+  async function post(path, payload, { token, timeout, authorization }) {
     let response;
     try {
       response = await fetchImpl(`${BASE}/${path}`, {
         method: "POST",
         headers: {
           apiToken: token,
+          ...(authorization ? { Authorization: authorization } : {}),
           "Content-Type": "application/json",
           Accept: "application/json",
         },
@@ -313,7 +320,7 @@ function createNixaPayinProvider(
 
   function assertInitiationReady() {
     if (env[profile.enabledKey] !== "true") fail("DISABLED");
-    config();
+    config(true);
     configuredReturnUrl();
     if (!(env[profile.hostsKey] || "").split(",").some((host) => host.trim()))
       fail("CHECKOUT_HOST_REQUIRED");
@@ -342,7 +349,7 @@ function createNixaPayinProvider(
   }
   async function initiate({ customer, amount, requestId } = {}) {
     if (env[profile.enabledKey] !== "true") fail("DISABLED");
-    const settings = config();
+    const settings = config(true);
     const returnUrl = configuredReturnUrl();
     const hosts = new Set(
       (env[profile.hostsKey] || "")
@@ -382,6 +389,7 @@ function createNixaPayinProvider(
         [fields.email]: emailId,
         amount: payable,
         [profile.redirectField]: returnUrl.toString(),
+        ...(profile.returnStatusUrls ? { surl: returnUrl.toString(), furl: returnUrl.toString() } : {}),
         requestId: reference,
       },
       settings,
@@ -407,8 +415,13 @@ function createNixaPayinProvider(
     // Extra echoed fields are not required, but never ignore a contradictory request ID.
     if (body.requestId !== undefined && body.requestId !== reference)
       fail("REFERENCE_MISMATCH");
+    const checkout = body[profile.checkoutField];
+    const alternate = profile.alternateCheckoutField ? body[profile.alternateCheckoutField] : undefined;
+    if (checkout !== undefined && alternate !== undefined && checkout !== alternate)
+      fail("INVALID_RESPONSE");
+    const checkoutValue = checkout ?? alternate;
     if (body.statuscode === "TXF") {
-      if (body[profile.checkoutField] !== "") fail("INVALID_RESPONSE");
+      if (checkoutValue !== "") fail("INVALID_RESPONSE");
       // PayTeam classified TXF reason
       const reason = safeProviderDiagnostic(
         providerDetails(undefined, body),
@@ -429,7 +442,10 @@ function createNixaPayinProvider(
       orderId,
       amount: payable,
       status: "PENDING",
-      paymentUrl: validateCheckoutUrl(body[profile.checkoutField]),
+      paymentUrl: validateCheckoutUrl(checkoutValue),
+      ...(profile.gatewayOrderReference && body.gateway_order_id !== undefined
+        ? { gatewayOrderId: text(body.gateway_order_id, 255, "INVALID_RESPONSE") }
+        : {}),
     };
   }
 
