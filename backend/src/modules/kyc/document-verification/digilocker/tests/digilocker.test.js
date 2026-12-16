@@ -412,7 +412,8 @@ test("pending KYC verification, Step 2, and authorization session are created in
   assert.equal(result.stepNumber, 2);
   assert.ok(storedSessionParams);
   assert.equal(storedSessionParams[0], preparedAuthorization.sessionId);
-  assert.equal(storedSessionParams[6], preparedAuthorization.stateHash);
+  assert.equal(storedSessionParams[5], "idto_digilocker_v1");
+  assert.equal(storedSessionParams[7], preparedAuthorization.stateHash);
   assert.equal(storedSessionParams.includes(STATE), false);
   assert.equal(calls[0], "begin");
   assert.equal(calls.at(-2), "commit");

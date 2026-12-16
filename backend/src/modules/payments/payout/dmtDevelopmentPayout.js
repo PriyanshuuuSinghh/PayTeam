@@ -64,6 +64,23 @@ function publicRecord(row) {
   };
 }
 
+// Viewing an existing receipt never needs a provider or an execution policy.
+export async function readDevelopmentReceipt({ userId, payoutId: id }, db = pool) {
+  payoutId(userId);
+  payoutId(id);
+  const [[row]] = await db.execute(
+    `SELECT CAST(id AS CHAR) AS id, request_id AS requestId,
+      CAST(amount_paise AS CHAR) AS principalPaise, CAST(fee_paise AS CHAR) AS feePaise,
+      status, reconciliation_required AS reconciliationRequired,
+      provider_reference AS providerReference, utr
+     FROM dmt_dev_unfunded_payouts
+     WHERE id=CAST(? AS UNSIGNED) AND user_id=CAST(? AS UNSIGNED)`,
+    [id, userId],
+  );
+  if (!row) throw invalid("Development payout not found");
+  return publicRecord(row);
+}
+
 function evidenceReference(outcome) {
   return (
     "nixasoft:" +
@@ -432,15 +449,8 @@ export function createDevelopmentPayoutService({
     });
   }
 
-  async function read({ userId, payoutId: id }) {
-    payoutId(userId);
-    payoutId(id);
-    const [[row]] = await db.execute(`${select} WHERE id=? AND user_id=?`, [
-      id,
-      userId,
-    ]);
-    if (!row) throw invalid("Development payout not found");
-    return publicRecord(row);
+  function read(input) {
+    return readDevelopmentReceipt(input, db);
   }
 
   async function readByKey({ userId, idempotencyKey }) {

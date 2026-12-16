@@ -6,6 +6,7 @@ import schemeManagementRoutes from "../scheme-management/schemeManagement.routes
 import silverPg5FundingRoutes from "../payments/shared/funding.routes.js";
 import { requireActiveAdmin } from "../../middlewares/auth.middleware.js";
 import ApiResponse from "../../utils/ApiResponse.js";
+import ApiError from "../../utils/ApiError.js";
 import {
   getIdtoErrors,
   requestLatency,
@@ -137,6 +138,8 @@ router.post(
   requireActiveAdmin,
   async (req, res, next) => {
     try {
+      if (process.env.NIXASOFT_DMT_PAYOUT_ENABLED !== "true")
+        throw new ApiError(503, "DMT payout reconciliation is disabled", [], "NOT_CONFIGURED");
       const fields = req.body;
       if (
         !fields ||
@@ -197,8 +200,7 @@ router.get(
 // Admin KYC routes
 router.use("/kyc", adminKycRoutes);
 router.use("/reports", adminReportsRoutes);
-if (process.env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true")
-  router.use("/payments/silver-pg5", silverPg5FundingRoutes);
+router.use("/payments/silver-pg5", silverPg5FundingRoutes);
 if (process.env.ADMIN_CATALOGUE_ENABLED === "true") {
   router.use("/catalogue", catalogueRoutes);
 }

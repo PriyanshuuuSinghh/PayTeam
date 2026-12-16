@@ -40,6 +40,7 @@ import {
 } from "./payout/dmtCustomer.js";
 import { currentRecipientEvidence } from "./payout/recipientAccess.js";
 import { decryptAccountNumber } from "../kyc/bank-details/bankAccountEncryption.js";
+import { requireFinancialKyc } from "../kyc/financialEligibility.js";
 import {
   validateDmtDispatchDetails,
   encryptDmtDispatchDetails,
@@ -1533,6 +1534,7 @@ function createMysqlPaymentRepository(
           connection,
           requestId,
         );
+        await requireFinancialKyc(connection, payout.user_id);
         if (
           payout.status !== "PENDING" ||
           dispatch.submission_started_at ||
@@ -1566,6 +1568,7 @@ function createMysqlPaymentRepository(
           connection,
           requestId,
         );
+        await requireFinancialKyc(connection, payout.user_id);
         if (
           payout.status !== "PENDING" ||
           dispatch.state !== "LEASED" ||
@@ -1916,6 +1919,7 @@ function createMysqlPaymentRepository(
           connection,
           requestId,
         );
+        await requireFinancialKyc(connection, payout.user_id);
         const [[dmt]] = await connection.execute(
           `SELECT 1 FROM dmt_payout_dispatch_details
           WHERE payout_id=CAST(? AS UNSIGNED) AND user_id=CAST(? AS UNSIGNED)`,

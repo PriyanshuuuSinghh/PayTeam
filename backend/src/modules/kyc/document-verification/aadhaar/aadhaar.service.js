@@ -8,7 +8,7 @@ import { getLiveKycConfig } from "../../liveKycConfig.js";
 function validateRuntimeAadhaar(xml, options) {
   const config = getLiveKycConfig();
   // Original AquaPay trust boundary: authorized IDTO response, strict XML parser,
-  // no claim of independent XML signature verification. Explicit development opt-in only.
+  // no claim of independent XML signature verification.
   if (!config || config.aadhaarTrustMode === "idto_provider")
     return validateAadhaarXml(xml, options);
   const signed = verifyDigiLockerXmlSignature(xml, {

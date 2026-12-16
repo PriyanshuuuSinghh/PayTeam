@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
+import fs from "node:fs";
 import { X509Certificate } from "node:crypto";
-import { getDigilockerCallbackUrl, isDevelopmentEnvironment } from "../../config/env.js";
+import { getDigilockerCallbackUrl, getRuntimeEnvironment, isDevelopmentEnvironment } from "../../config/env.js";
+import ApiError from "../../utils/ApiError.js";
 import { getR2Config } from "../../config/r2.js";
+import { createMobirouteOtpSender } from "../auth/mobirouteLoginSms.js";
 
 const steps = ["aadhaar", "pan", "bank", "media"];
 const validVersion = v => typeof v === "string" && /^[A-Za-z0-9._-]{1,50}$/.test(v);
@@ -10,6 +12,7 @@ const validText = v => typeof v === "string" && v.trim().length >= 20 && v.lengt
 // Built-in notices for explicitly authorized live-provider development testing only.
 // These are not production terms or a substitute for a reviewed retention policy.
 export const DEVELOPMENT_AGREEMENT_CODE = "PAYTEAM_DEVELOPMENT_KYC_ACKNOWLEDGEMENT";
+export const CUSTOMER_AGREEMENT_CODE = "PAYTEAM_CUSTOMER_AGREEMENT";
 const developmentDocument = Object.freeze({
   version: "dev-v2",
   disclosures: Object.freeze({
@@ -38,15 +41,39 @@ function isMediaStorageReady(env) {
 }
 
 function verifyCertificate(path) {
-  const certificate = new X509Certificate(readFileSync(path));
+  const certificate = new X509Certificate(fs.readFileSync(path));
   if (certificate.publicKey.asymmetricKeyType !== "rsa" || Date.now() < Date.parse(certificate.validFrom) || Date.now() > Date.parse(certificate.validTo)) throw new Error("Invalid certificate");
 }
 
-// Live development only. Provider trust is an explicit approved alternative to local signature verification.
-export function readLiveKycConfig(env = process.env, read = readFileSync, checkCertificate = verifyCertificate) {
+// Internal provenance labels. Never reuse labels written by development or legacy builds.
+const productionAadhaarProviders = Object.freeze({
+  idto_provider: "idto_digilocker_v1_prod_provider_trust",
+  issuer_signature: "idto_digilocker_v1_prod_issuer_signature",
+});
+
+// The deployment-controlled document binds the reviewed tenant and callback to
+// one trust method. These settings are never part of the public consent response.
+function productionPolicy(doc, env, callback, mode, agreement) {
+  const policy = doc.production;
+  if (policy?.callbackUrl !== callback.href || policy.idtoClientId !== env.IDTO_CLIENT_ID ||
+      policy.aadhaarTrustMode !== mode || env.PAYTEAM_AADHAAR_TRUST_MODE !== mode ||
+      ["localhost", "127.0.0.1", "[::1]"].includes(callback.hostname)) {
+    throw new Error("Production KYC requires the reviewed IDTO tenant, callback URL and trust mode");
+  }
+  const prior = policy.approvedPriorAgreementVersions ?? [];
+  if (!Array.isArray(prior) || !prior.every(validVersion))
+    throw new Error("Invalid approved prior agreement versions");
+  return Object.freeze({
+    aadhaarProvider: productionAadhaarProviders[mode],
+    agreementVersions: Object.freeze([...new Set([agreement.version, ...prior])]),
+  });
+}
+
+export function readLiveKycConfig(env = process.env, read = fs.readFileSync, checkCertificate = verifyCertificate) {
   if (env.PAYTEAM_LIVE_KYC_ENABLED !== "true") return null;
-  if (!isDevelopmentEnvironment(env) || env.IDTO_PROVIDER_MODE !== "idto" || String(env.IDTO_SKIP_XML_SIGNATURE_VERIFICATION || "false").toLowerCase() !== "false") {
-    throw new Error("Live KYC testing requires development, IDTO mode and no global XML signature bypass");
+  const production = env.APP_ENV === "production" && env.NODE_ENV === "production";
+  if ((!production && !isDevelopmentEnvironment(env)) || env.IDTO_PROVIDER_MODE !== "idto" || String(env.IDTO_SKIP_XML_SIGNATURE_VERIFICATION || "false").toLowerCase() !== "false") {
+    throw new Error("Live KYC requires development or configured production, IDTO mode and no global XML signature bypass");
   }
   for (const key of ["IDTO_CLIENT_ID", "IDTO_API_KEY", "IDTO_BASE_URL", "PUBLIC_BACKEND_URL"]) {
     if (!env[key]?.trim()) throw new Error(`Live KYC requires ${key}`);
@@ -64,6 +91,7 @@ export function readLiveKycConfig(env = process.env, read = readFileSync, checkC
   // An existing approved document can still be used explicitly. Normal development
   // requires no external disclosure file. Never silently replace an invalid override.
   const documentPath = env.PAYTEAM_KYC_DISCLOSURES_PATH?.trim();
+  if (production && !documentPath) throw new Error("Production requires PAYTEAM_KYC_DISCLOSURES_PATH");
   let doc = developmentDocument;
   if (documentPath) {
     try { doc = JSON.parse(read(documentPath, "utf8")); } catch { throw new Error("PayTeam KYC disclosure override is missing or invalid"); }
@@ -73,16 +101,36 @@ export function readLiveKycConfig(env = process.env, read = readFileSync, checkC
   const mediaReady = Boolean(disclosures.media && validText(doc.mediaRetention) && validText(doc.videoConsentScript) &&
     isMediaStorageReady(env));
   const a = doc.agreement;
-  const expectedAgreementCode = documentPath ? "PAYTEAM_CUSTOMER_AGREEMENT" : DEVELOPMENT_AGREEMENT_CODE;
+  const expectedAgreementCode = documentPath ? CUSTOMER_AGREEMENT_CODE : DEVELOPMENT_AGREEMENT_CODE;
   const agreement = a?.code === expectedAgreementCode && validVersion(a.version) && typeof a.title === "string" && a.title.trim() && a.title.length <= 200 && validText(a.content)
     ? Object.freeze({ code: a.code, version: a.version, title: a.title.trim(), content: a.content.trim() }) : null;
-  return Object.freeze({ version: doc.version, disclosures, aadhaarTrustMode, aadhaar: true, pan: Boolean(disclosures.pan), bank: Boolean(disclosures.bank), media: mediaReady, mediaRetention: validText(doc.mediaRetention) ? doc.mediaRetention.trim() : null, videoConsentScript: validText(doc.videoConsentScript) ? doc.videoConsentScript.trim() : null, agreement });
+  let policy = null;
+  if (production) {
+    if (!agreement || !disclosures.pan || !disclosures.bank || !mediaReady || env.CLOUDFLARE_R2_PUBLIC_URL?.trim())
+      throw new Error("Production requires complete KYC disclosures, customer agreement and approved private R2");
+    policy = productionPolicy(doc, env, callback, aadhaarTrustMode, agreement);
+    createMobirouteOtpSender({ purpose: "kyc", env });
+  }
+  return Object.freeze({
+    version: doc.version, disclosures, aadhaarTrustMode, agreement, policy,
+    aadhaar: true, pan: Boolean(disclosures.pan), bank: Boolean(disclosures.bank),
+    media: mediaReady,
+    mediaRetention: validText(doc.mediaRetention) ? doc.mediaRetention.trim() : null,
+    videoConsentScript: validText(doc.videoConsentScript) ? doc.videoConsentScript.trim() : null,
+  });
 }
 
 let runtimeConfig;
 export function getLiveKycConfig() {
   if (runtimeConfig === undefined) runtimeConfig = readLiveKycConfig();
   return runtimeConfig;
+}
+
+// Imported submissions must not enter review on a deployment without approved terms.
+export function requireKycReviewConfig(_req, _res, next) {
+  if (getRuntimeEnvironment() === "production" && !getLiveKycConfig()?.agreement)
+    return next(new ApiError(503, "KYC review is unavailable", [], "KYC_INTEGRATION_UNAVAILABLE"));
+  next();
 }
 
 // Only public, approved consent information; never expose provider settings.

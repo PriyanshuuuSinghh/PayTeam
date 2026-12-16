@@ -42,7 +42,7 @@ test("development receipt stays explicitly unfunded, payer-scoped and has no wal
   const db = {
     async execute(query, parameters) {
       sql.push(query);
-      assert.match(query, /WHERE id=\? AND user_id=\?/);
+        assert.match(query, /WHERE id=CAST\(\? AS UNSIGNED\) AND user_id=CAST\(\? AS UNSIGNED\)/);
       assert.deepEqual(parameters, ["5", "17"]);
       return [
         [

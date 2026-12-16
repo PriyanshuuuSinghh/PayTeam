@@ -6,6 +6,18 @@ import { createMysqlPaymentRepository } from "../mysqlPayment.repository.js";
 import { createProductContracts } from "./productContracts.service.js";
 import { createPaymentStatusService } from "./paymentStatus.service.js";
 
+export function createPayoutReceiptRouter(products = createProductContracts(createMysqlPaymentRepository())) {
+  const router = Router();
+  router.get("/payouts/:payoutId", requireAuth, asyncHandler(async (req, res) => {
+    const data = await products.getPayout({
+      actorId: req.user.id,
+      payoutId: req.params.payoutId,
+    });
+    res.set("Cache-Control", "no-store").json(new ApiResponse(200, data, "Success"));
+  }));
+  return router;
+}
+
 function createPaymentRouter({
   repository = createMysqlPaymentRepository(),
   billProvider,
@@ -78,16 +90,7 @@ function createPaymentRouter({
       }),
     ),
   );
-  router.get(
-    "/payouts/:payoutId",
-    requireAuth,
-    send((req) =>
-      products.getPayout({
-        actorId: req.user.id,
-        payoutId: req.params.payoutId,
-      }),
-    ),
-  );
+  router.use(createPayoutReceiptRouter(products));
   router.post(
     "/credit-card-bill-2/enquiries",
     requireAuth,

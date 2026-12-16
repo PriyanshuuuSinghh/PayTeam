@@ -1,4 +1,5 @@
 import ApiError from "../../../utils/ApiError.js";
+import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import { resolveCustomerScheme } from "../../scheme-management/schemeResolution.js";
 import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
 import { DMT } from "../../scheme-management/transferPricing.js";
@@ -197,6 +198,7 @@ async function currentPayoutTerms(
   { userId, beneficiaryId, principalPaise },
   policy,
 ) {
+  await requireFinancialKyc(connection, userId);
   const [[customer]] = await connection.execute(
     `SELECT u.status, r.slug AS role, k.status AS kycStatus,
     CAST(k.id AS CHAR) AS kycId, k.reviewed_at AS kycReviewedAt

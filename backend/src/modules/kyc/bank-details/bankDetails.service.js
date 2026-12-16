@@ -21,6 +21,7 @@ async function getBankNameByIfsc(ifscCode) {
 
     response = await fetch(endpoint, {
       method: "GET",
+      redirect: "error",
       headers: {
         Accept: "application/json",
       },
@@ -87,7 +88,7 @@ async function verifyBankAccountWithIdto(bankDetails) {
     );
   }
 
-  if (!hasIdtoBankSuccessEnvelope(response)) {
+  if (!hasIdtoBankSuccessEnvelope(response) || result.error_code) {
     console.error("[PayTeam KYC] IDTO bank verification failed", {
       httpStatus: response.status,
     });
@@ -95,7 +96,8 @@ async function verifyBankAccountWithIdto(bankDetails) {
     throw serviceUnavailable();
   }
 
-  if (!result?.data?.account_holder_name) {
+  if (!result?.data?.account_holder_name || (process.env.APP_ENV === "production" &&
+      (typeof result.tranx_id !== "string" || !result.tranx_id.trim() || result.tranx_id.length > 255))) {
     logKycFailure(
       "IDTO bank verification response",
       new Error("Missing account-holder data"),

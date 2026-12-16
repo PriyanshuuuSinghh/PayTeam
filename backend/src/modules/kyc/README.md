@@ -21,9 +21,9 @@ browser storage, popup closure, a provider URL, or a local success flag.
 - `agreement/`: Step 6 current version acceptance.
 - `submission/`: Step 7 eligibility, transactional submission, status projection.
 - `status/`: authoritative case/step progress and masked document display data.
-- `liveKycConfig.js`: provider enablement and consent configuration. Live KYC is
-  currently deliberately development-gated; production enablement is a separate
-  approval and security task.
+- `liveKycConfig.js` validates provider settings and consent. Production
+  requires a reviewed deployment document. See the hosted KYC activation
+  checklist in [RENDER_TESTING.md](../../../../RENDER_TESTING.md).
 
 The frontend lives in `frontend/src/myapp/kyc/`:
 

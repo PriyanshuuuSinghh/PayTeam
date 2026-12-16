@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
+import helmet from "helmet";
 import { frontendHandler } from "./frontend.js";
 import { getAppConfig } from "./config/env.js";
 
@@ -22,6 +23,7 @@ test("serve browser routes and files without swallowing API errors", async (t) =
   writeFileSync(path.join(root, "index.html"), "shell");
   writeFileSync(path.join(root, "app.js"), "asset");
   const app = express();
+  app.use(helmet());
   app.get("/api/health", (_req, res) => res.json({ success: true }));
   app.use(frontendHandler(root));
   app.use((_req, res) => res.status(404).json({ success: false }));
@@ -30,8 +32,19 @@ test("serve browser routes and files without swallowing API errors", async (t) =
   t.after(() => new Promise(resolve => server.close(resolve)));
   const request = (url, accept = "text/html", method = "GET") =>
     fetch("http://127.0.0.1:" + server.address().port + url, { headers: { accept }, method });
-  for (const url of ["/", "/admin/users", "/kyc?step=2"]) {
+  const defaults = (await request("/api/health")).headers.get("content-security-policy");
+  assert.equal((await request("/app.js")).headers.get("content-security-policy"), defaults);
+  assert.doesNotMatch(defaults, /wasm-unsafe-eval|blob:/);
+  for (const url of ["/", "/index.html", "/admin/users", "/kyc?step=2"]) {
     const response = await request(url);
+    const policy = response.headers.get("content-security-policy").split(";");
+    assert.ok(policy.includes("script-src 'self' 'wasm-unsafe-eval'"));
+    assert.ok(policy.includes("img-src 'self' data: blob:"));
+    assert.ok(policy.includes("media-src 'self' blob:"));
+    for (const directive of defaults.split(";")) {
+      if (!/^(script-src|img-src) /.test(directive)) assert.ok(policy.includes(directive));
+    }
+    assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     assert.equal(response.headers.get("cache-control"), "no-cache");
     assert.equal(await response.text(), "shell");
   }

@@ -245,6 +245,18 @@ test("PAN model completion encrypts identity and commits verification, Step 3 an
   assert.equal(harness.tx.rollback, 0);
 });
 
+test("new production PAN completions have distinct provenance", async t => {
+  const previous = process.env;
+  process.env = { ...previous, APP_ENV: "production", NODE_ENV: "production", IDTO_PROVIDER_MODE: "idto" };
+  t.after(() => { process.env = previous; });
+  const harness = createHarness({
+    panStep: "in_progress",
+    existingVerification: { id: 11, status: "pending", provider: "idto_pan_lite" },
+  });
+  await harness.model.completeVerification(completionData);
+  assert.equal(harness.state.verification.provider, "idto_pan_lite_prod");
+});
+
 test("PAN model rolls back identity and step changes when encrypted persistence fails", async () => {
   const harness = createHarness({
     panStep: "in_progress",
