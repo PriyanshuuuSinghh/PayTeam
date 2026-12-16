@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { realpath } from "node:fs/promises";
 import { test } from "node:test";
-import express from "express";
-import jwt from "jsonwebtoken";
 import mysql from "mysql2/promise";
 
 test(
-  "scheme service catalogue and assignment on isolated MySQL",
+  "scheme synchronization preserves existing pricing and imports disabled services on isolated MySQL",
   {
     skip: process.env.SCHEME_MANAGEMENT_MYSQL_TEST !== "1",
   },
@@ -48,185 +45,118 @@ test(
     );
     assert.equal(server.bindAddress, DB_HOST);
 
-    Object.assign(process.env, {
-      ADMIN_SCHEME_MANAGEMENT_ENABLED: "true",
-      NIXASOFT_PREMIUM_PG3_ENABLED: "false",
-      JWT_SECRET: "scheme-assignment-test-only-signing-secret",
-      JWT_EXPIRES_IN: "1h",
-    });
-    const { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } =
-      await import("../../config/auth.js");
-    const { default: router } = await import("../admin/admin.routes.js");
     const { default: model } = await import("./schemeManagement.model.js");
-    const { default: pool } = await import("../../config/db.js");
-    const { errorHandler } =
-      await import("../../middlewares/error.middleware.js");
-    t.after(() => pool.end());
-    const app = express();
-    app.use(express.json());
-    app.use("/api/admin", router);
-    app.use(errorHandler);
-    const http = app.listen(0, "127.0.0.1");
-    await once(http, "listening");
-    t.after(() => new Promise((resolve) => http.close(resolve)));
-
-    async function request(
-      path,
-      { body, method = "GET", actor = "30001" } = {},
-    ) {
-      const headers = { "Content-Type": "application/json" };
-      if (actor)
-        headers.Authorization = `Bearer ${jwt.sign(
-          { ver: 0 },
-          getAuthConfig().secret,
-          {
-            subject: actor,
-            issuer: JWT_ISSUER,
-            audience: JWT_AUDIENCE,
-            expiresIn: "5m",
-          },
-        )}`;
-      const response = await fetch(
-        `http://127.0.0.1:${http.address().port}/api/admin/schemes${path}`,
-        {
-          method,
-          headers,
-          body: JSON.stringify(body),
-        },
-      );
-      return { status: response.status, ...(await response.json()) };
-    }
-
-    const suffix = randomUUID().slice(0, 12);
-    const create = (name) =>
-      request("", { method: "POST", body: { name: name + " " + suffix } });
-    const { data: scheme } = await create("Assignment");
-    const { data: other } = await create("Other Assignment");
-    const options = (id, search) =>
-      `/${id}/service-options?view=catalogue&limit=8&search=${encodeURIComponent(search)}`;
-    const assign = (id, serviceId, actor) =>
-      request(`/${id}/services`, {
-        method: "POST",
-        body: { serviceId },
-        actor,
-      });
-    const list = await request(options(scheme.id, "diamond 4"));
-    assert.equal(list.status, 200);
-    assert.equal(list.data.pagination.total, 1);
-    const [diamond] = list.data.items;
-    assert.deepEqual(diamond.integration, {
-      gatewayCode: "PREMIUM_PG_3",
-      status: "unavailable",
+    const { default: pricingModel } = await import("./schemePricing.model.js");
+    const { synchronizeServices, createScheme, addSchemeService } =
+      await import("./schemeManagement.service.js");
+    const actor = "30001";
+    const suffix = randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase();
+    const disabled = { type: "disabled" };
+    const pricing = (value) => ({
+      charge: { type: "flat", value },
+      cashback: disabled,
+      commission: disabled,
+      instantCharge: null,
+      coinsMultiplier: "0.0000",
     });
-    assert.equal(diamond.canAssign, true);
-    assert.equal(diamond.assignedUuid, null);
-    for (const search of ["BBPS", "Silver 4", "Premium 5", "Add Money"]) {
-      const result = await request(options(scheme.id, search));
-      assert.equal(result.status, 200);
-      assert.deepEqual(result.data.items, []);
-      assert.equal(result.data.pagination.total, 0);
-    }
-    const [[bbps]] = await connection.query(
-      "SELECT CAST(id AS CHAR) AS id FROM services WHERE code = 'BBPS'",
-    );
 
-    assert.equal(
-      (await request(options(scheme.id, ""), { actor: "30002" })).status,
-      403,
-    );
-    assert.equal((await assign(scheme.id, diamond.id, null)).status, 401);
-    assert.equal((await assign(scheme.id, diamond.id, "30002")).status, 403);
-    assert.equal((await assign("invalid", diamond.id)).status, 400);
-    assert.equal((await assign(scheme.id, Number(diamond.id))).status, 400);
-    assert.equal((await assign(scheme.id, "18446744073709551615")).status, 404);
-    assert.equal((await assign(scheme.id, bbps.id)).status, 409);
-    const master = model.findMasterService;
-    const pretendActive = t.mock.method(
-      model,
-      "findMasterService",
-      async (db, id) => ({ ...(await master(db, id)), status: 1 }),
-    );
+    // All fixture mutations, including the temporary default selection, stay
+    // inside one outer transaction and are rolled back even after a failure.
+    await connection.beginTransaction();
     try {
-      assert.equal(
-        (await assign(scheme.id, bbps.id)).code,
-        "SERVICE_INTEGRATION_UNVERIFIED",
-      );
-    } finally {
-      pretendActive.mock.restore();
-    }
+      const [catalogue] = await connection.query(`
+        SELECT CAST(s.id AS CHAR) AS serviceId, s.code,
+               CAST(o.id AS CHAR) AS operatorId, o.code AS operatorCode
+        FROM services s
+        JOIN service_operators m ON m.service_id = s.id
+        JOIN operators o ON o.id = m.operator_id
+        WHERE (s.code = 'DMT' AND o.code IN
+          ('DMT_ACCOUNT_VERIFY','DMT_PAYOUT_1','DMT_PAYOUT_2','DMT_PAYOUT_3'))
+          OR (s.code = 'Diamond 4' AND o.code = 'UPI')
+        ORDER BY s.id, o.id
+      `);
+      const existing = catalogue.find((row) => row.code === "Diamond 4");
+      const missing = catalogue.filter((row) => row.code === "DMT");
+      assert.ok(existing, "Fixture requires the registered Premium 3 UPI mapping");
+      assert.equal(missing.length, 4, "Apply DMT catalogue migrations to the isolated fixture");
+      const createFixtureScheme = async (label) => model.insertScheme(connection, {
+        code: `TEST-${label}-${suffix}`, name: `Sync ${label} ${suffix}`, description: null,
+      }, actor);
+      const addPrices = async (scheme, draft, operators, amount) => {
+        const serviceId = operators[0].serviceId;
+        await model.ensureServiceIdentity(connection, scheme.id, serviceId, actor);
+        await model.saveLinkedService(connection, draft.id, serviceId, 0, false);
+        for (const { operatorId } of operators)
+          await pricingModel.savePricing(connection, draft.id, serviceId, operatorId, pricing(amount), false);
+      };
 
-    const responses = await Promise.all(
-      Array.from({ length: 5 }, () => assign(scheme.id, diamond.id)),
-    );
-    const { uuid } = responses[0].data;
-    assert.ok(
-      responses.every(
-        (result) => result.status === 200 && result.data.uuid === uuid,
-      ),
-    );
-    assert.equal((await assign(scheme.id, diamond.id)).data.uuid, uuid);
-    const [present] = (await request(options(scheme.id, "Diamond 4"))).data
-      .items;
-    assert.equal(present.assignedUuid, uuid);
-    assert.equal(present.canAssign, false);
-    assert.equal(
-      (await request(`/${scheme.id}/service-options`)).data.items.some(
-        (item) => item.id === diamond.id,
-      ),
-      false,
-    );
-    assert.equal((await request(`/${other.id}/services/${uuid}`)).status, 404);
-    assert.equal(
-      (await request(`/${scheme.id}/services/not-a-uuid`)).status,
-      400,
-    );
-    const detail = await request(`/${scheme.id}/services/${uuid}`);
-    assert.equal(detail.data.status, 0);
-    assert.equal(detail.data.publishedStatus, null);
-    assert.equal(detail.data.integration.status, "unavailable");
-    assert.deepEqual(
-      detail.data.operators
-        .filter((item) => item.approved)
-        .map((item) => item.code),
-      ["MASTERCARD", "RUPAY", "VISA", "UPI"],
-    );
-    for (const service of [uuid, diamond.id]) {
-      const result = await request(
-        `/${scheme.id}/versions/${scheme.initialVersion.id}/services/${service}`,
-        { method: "PUT", body: { status: 1 } },
-      );
-      assert.equal(result.code, "SERVICE_INTEGRATION_UNAVAILABLE");
-    }
-    const [[counts]] = await connection.execute(
-      `SELECT
-    (SELECT COUNT(*) FROM scheme_service_identities WHERE scheme_id = ?) AS identities,
-    (SELECT COUNT(*) FROM scheme_services WHERE scheme_version_id = ? AND status = 0) AS inactiveLinks,
-    (SELECT COUNT(*) FROM scheme_audit_events WHERE scheme_id = ? AND action = 'SCHEME_SERVICE_ADDED') AS additions`,
-      [scheme.id, scheme.initialVersion.id, scheme.id],
-    );
-    assert.deepEqual(
-      [counts.identities, counts.inactiveLinks, counts.additions].map(Number),
-      [1, 1, 1],
-    );
+      const template = await createFixtureScheme("DEFAULT");
+      await model.updateSchemeStatus(connection, template.id, 1, actor);
+      const baseline = await model.insertDraft(connection, template.id, actor);
+      await addPrices(template, baseline, [existing], "2.00");
+      await addPrices(template, baseline, missing, "5.00");
+      await pricingModel.publishVersion(connection, template.id, baseline.id, actor);
+      await model.updateDefault(connection, template.id);
 
-    const append = model.appendAudit;
-    const auditFailure = t.mock.method(
-      model,
-      "appendAudit",
-      async (db, event) => {
-        if (event.action === "SCHEME_SERVICE_ADDED")
-          throw new Error("Injected isolated audit failure");
-        return append(db, event);
-      },
-    );
-    try {
-      assert.equal((await assign(other.id, diamond.id)).status, 503);
-      assert.deepEqual((await request(`/${other.id}/services`)).data.items, []);
+      const custom = await createFixtureScheme("CUSTOM");
+      const original = await model.insertDraft(connection, custom.id, actor);
+      await addPrices(custom, original, [existing], "7.00");
+      await pricingModel.publishVersion(connection, custom.id, original.id, actor);
+      const snapshot = await pricingModel.versionConfiguration(connection, original.id);
+
+      // The service uses the real database model with the guarded fixture
+      // connection. Savepoints emulate individual commit/rollback boundaries.
+      t.mock.method(model, "transaction", async (work) => {
+        await connection.query("SAVEPOINT scheme_sync_test");
+        try {
+          const result = await work(connection);
+          await connection.query("RELEASE SAVEPOINT scheme_sync_test");
+          return result;
+        } catch (error) {
+          await connection.query("ROLLBACK TO SAVEPOINT scheme_sync_test");
+          await connection.query("RELEASE SAVEPOINT scheme_sync_test");
+          throw error;
+        }
+      });
+      await assert.rejects(
+        addSchemeService(custom.id, { serviceId: missing[0].serviceId }, actor),
+        { code: "SCHEME_TEMPLATE_CATALOGUE_LOCKED" },
+      );
+      const preview = await synchronizeServices(custom.id, {});
+      assert.deepEqual(preview.services.map((row) => row.serviceCode), ["DMT"]);
+      assert.equal(preview.draftId, null);
+      const originalAppend = model.appendAudit;
+      const auditFailure = t.mock.method(model, "appendAudit", async (db, event) => {
+        if (event.action === "SCHEME_SERVICE_SYNCED") throw new Error("Injected sync failure");
+        return originalAppend(db, event);
+      });
+      try {
+        await assert.rejects(synchronizeServices(custom.id, {}, actor), { statusCode: 503 });
+        assert.equal((await synchronizeServices(custom.id, {})).draftId, null);
+        assert.equal(await model.findServiceIdentity(custom.id, missing[0].serviceId, connection, false), null);
+      } finally {
+        auditFailure.mock.restore();
+      }
+      const synced = await synchronizeServices(custom.id, {}, actor);
+      assert.deepEqual(synced.services.map((row) => row.serviceCode), ["DMT"]);
+      const draft = await model.findVersion(custom.id, synced.draftId, connection);
+      assert.equal(draft.status, "draft");
+      const rows = await pricingModel.versionConfiguration(connection, draft.id);
+      assert.equal(rows.find((row) => row.serviceId === existing.serviceId).charge.value, "7.00");
+      const imported = rows.filter((row) => row.serviceId === missing[0].serviceId);
+      assert.equal(imported.length, 4);
+      assert.ok(imported.every((row) => row.charge.value === "5.00" && row.status === 0));
+      assert.equal((await model.findLiveAvailability(connection, custom.id, missing[0].serviceId)).status, 0);
+      assert.deepEqual(await pricingModel.versionConfiguration(connection, original.id), snapshot);
+      assert.deepEqual(await synchronizeServices(custom.id, {}, actor), { services: [], draftId: draft.id });
+
+      const created = await createScheme({ name: `Inherited ${suffix}` }, actor);
+      const inherited = await pricingModel.versionConfiguration(connection, created.initialVersion.id);
+      assert.equal(inherited.length, 5);
+      assert.equal(inherited.find((row) => row.serviceId === existing.serviceId).charge.value, "2.00");
+      assert.equal((await model.findLiveAvailability(connection, created.id, missing[0].serviceId)).status, 0);
     } finally {
-      auditFailure.mock.restore();
+      await connection.rollback();
     }
-    const retried = await assign(other.id, diamond.id);
-    assert.equal(retried.status, 200);
-    assert.notEqual(retried.data.uuid, uuid);
   },
 );
