@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   createSilverPg5Provider,
-  parseSilverPg5CallbackHint,
 } from "./pg5.provider.js";
 
 const env = Object.freeze({
@@ -292,21 +291,6 @@ test("status verification rejects mismatches and unknown status codes", async ()
     );
   }
 });
-test("callback is an untrusted hint and never returns verified success or raw customer details", () => {
-  const hint = parseSilverPg5CallbackHint({
-    ...order,
-    amount: 100,
-    status: "SUCCESS",
-    payment_mode: "UPI",
-    mobileNumber: "9999999999",
-  });
-  assert.deepEqual(hint, { ...order, reportedStatus: "SUCCESS" });
-  assert.throws(
-    () => parseSilverPg5CallbackHint({ ...order, status: "UNKNOWN" }),
-    { code: "PG5_INVALID_CALLBACK_STATUS" },
-  );
-});
-
 test("explicit development permits HTTP loopback browser redirects only", async () => {
   for (const url of ["http://localhost:5173/", "http://127.0.0.1:5173/"]) {
     const { provider, calls } = fake(success, {

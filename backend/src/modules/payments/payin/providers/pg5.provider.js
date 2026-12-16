@@ -1,10 +1,5 @@
 // Silver 5 provider contract. Shared transport and validation are not duplicated.
-import {
-  createNixaPayinProvider,
-  createValidation,
-  makeProviderError,
-  STATUSES,
-} from "../nixaPayin.client.js";
+import { createNixaPayinProvider } from "../nixaPayin.client.js";
 
 class SilverPg5Error extends Error {
   constructor(code, details = {}) {
@@ -33,23 +28,6 @@ const PG5_PROFILE = Object.freeze({
   },
 });
 
-// A callback is an untrusted notification, not proof of payment. Do not register
-// a public handler until provider transport/authentication/acknowledgement is known.
-// A future handler must rate-limit, match a stored order and call checkStatus.
-function parseSilverPg5CallbackHint(input) {
-  const { fail, record, requestReference, text, money } = createValidation(
-    makeProviderError(PG5_PROFILE),
-  );
-  const body = record(input, "INVALID_CALLBACK");
-  if (!STATUSES.has(body.status)) fail("INVALID_CALLBACK_STATUS");
-  return {
-    requestId: requestReference(body.requestId),
-    orderId: text(body.orderId, 255, "INVALID_CALLBACK"),
-    amount: money(body.amount, { allowNumber: true }),
-    reportedStatus: body.status,
-  };
-}
-
 const createSilverPg5Provider = (options) =>
   createNixaPayinProvider(PG5_PROFILE, options);
-export { createSilverPg5Provider, parseSilverPg5CallbackHint, SilverPg5Error };
+export { createSilverPg5Provider, SilverPg5Error };

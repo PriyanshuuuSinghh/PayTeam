@@ -21,4 +21,11 @@ function notConfigured(capability) {
   );
 }
 
-export { unavailable, invalid, conflict, notConfigured };
+const reconciliationRequired = () =>
+  new ApiError(
+    503,
+    "Payment requires reconciliation",
+    [],
+    "PG5_RECONCILIATION_REQUIRED",
+  );
+export { unavailable, invalid, conflict, notConfigured, reconciliationRequired };
