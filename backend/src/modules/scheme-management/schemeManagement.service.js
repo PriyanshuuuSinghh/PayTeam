@@ -333,7 +333,7 @@ function createDraft(rawId, actor, body, rawSourceVersionId) {
   validateEmptyAction(body);
   return write(async (connection) => {
     const scheme = await requireScheme(schemeId, connection, true);
-    await requireManualCatalogueAccess(connection, scheme);
+    requireManualCatalogueAccess(scheme);
     if (sourceVersionId)
       await requireVersion(schemeId, sourceVersionId, connection, true);
     return addDraft(connection, schemeId, actor, sourceVersionId);
@@ -470,7 +470,7 @@ function addSchemeService(rawId, body, actor) {
   const serviceId = parseId(body.serviceId, "service");
   return write(async (connection) => {
     const scheme = await requireScheme(schemeId, connection, true);
-    await requireManualCatalogueAccess(connection, scheme);
+    requireManualCatalogueAccess(scheme);
     const existing = await model.findServiceIdentity(
       schemeId,
       serviceId,

@@ -88,11 +88,11 @@ async function readServiceIntegration(serviceCode, connection) {
   return serviceIntegration(serviceCode, gateway);
 }
 
-// Preserve historical API workflows for old records. Newly created custom
-// schemes inherit their catalogue; the Default Scheme provisions future services.
-async function requireManualCatalogueAccess(connection, scheme) {
-  if (scheme.isDefault !== 1 && await model.createdFromTemplate(connection, scheme.id))
-    throw new ApiError(409, "Services and operators come from the Default Scheme. Configure their pricing instead.", [], "SCHEME_TEMPLATE_CATALOGUE_LOCKED");
+// Only the Default Scheme provisions new catalogue services. All custom
+// schemes, including older ones, use the same synchronization workflow.
+function requireManualCatalogueAccess(scheme) {
+  if (Number(scheme.isDefault) !== 1)
+    throw new ApiError(409, "New services come from the Default Scheme. Use Sync new services.", [], "SCHEME_TEMPLATE_CATALOGUE_LOCKED");
 }
 
 export { UUID, database, write, requireScheme, requireVersion, requireIdentity, getCurrentVersions, readServiceIntegration, requireManualCatalogueAccess };

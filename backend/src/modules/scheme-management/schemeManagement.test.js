@@ -1182,11 +1182,11 @@ test("new scheme rejects an unpublished default instead of creating empty pricin
 });
 
 
-test("new custom schemes cannot manually add services or create empty drafts", async (t) => {
+test("all custom schemes must sync services rather than manually adding them or creating empty drafts", async (t) => {
   const db = {};
   t.mock.method(model, "transaction", async (work) => work(db));
   t.mock.method(model, "findScheme", async () => ({ id: "8", isDefault: 0 }));
-  t.mock.method(model, "createdFromTemplate", async () => true);
+  t.mock.method(model, "createdFromTemplate", () => assert.fail("Catalogue access must not depend on scheme history"));
   const insert = t.mock.method(model, "insertDraft", () => assert.fail("Manual draft forbidden"));
   const add = t.mock.method(model, "ensureServiceIdentity", () => assert.fail("Manual service forbidden"));
   await assert.rejects(service.addSchemeService("8", { serviceId: "9" }, "1"), { code: "SCHEME_TEMPLATE_CATALOGUE_LOCKED" });
