@@ -306,13 +306,18 @@ async function versionConfiguration(connection, versionId) {
 async function publishVersion(connection, schemeId, versionId, actor) {
   // Retire the obsolete field only in the draft being published.
   // Published/retired pricing and payment snapshots are never rewritten.
-  await connection.execute(
-    `UPDATE scheme_operator_pricing p
-     JOIN scheme_versions v ON v.id = p.scheme_version_id
-     SET p.commission = JSON_OBJECT('type', 'disabled')
-     WHERE v.scheme_id = ${ID} AND v.id = ${ID} AND v.status = 'draft'
-       AND NOT (p.commission <=> JSON_OBJECT('type', 'disabled'))`,
+  const [[draft]] = await connection.execute(
+    `SELECT id FROM scheme_versions
+     WHERE scheme_id = ${ID} AND id = ${ID} AND status = 'draft' FOR UPDATE`,
     [schemeId, versionId],
+  );
+  if (!draft) throw new ApiError(409, "Only draft pricing can be published");
+  await connection.execute(
+    `UPDATE scheme_operator_pricing
+     SET commission = JSON_OBJECT('type', 'disabled')
+     WHERE scheme_version_id = ${ID}
+       AND NOT (commission <=> JSON_OBJECT('type', 'disabled'))`,
+    [versionId],
   );
   const [previous] = await connection.execute(
     `

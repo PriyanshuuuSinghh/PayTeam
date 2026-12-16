@@ -1470,12 +1470,15 @@ test("pricing clone and publication clear legacy commission only in the destinat
   const calls = [];
   const connection = { execute: async (sql, params) => {
     calls.push({ sql, params });
+    if (sql.includes("SELECT id FROM scheme_versions")) return [[{ id: "4" }]];
     return sql.includes("SELECT CAST(id AS CHAR)") ? [[{ id: "3" }]] : [{ affectedRows: 1 }];
   } };
   await pricingModel.clonePricing(connection, "20", "4", "9");
   assert.match(calls[0].sql, /JSON_OBJECT\('type', 'disabled'\)/);
   assert.deepEqual(calls[0].params, ["4", "20", "9"]);
   assert.deepEqual(await pricingModel.publishVersion(connection, "5", "4", "1"), ["3"]);
-  assert.match(calls[1].sql, /v\.status = 'draft'/);
+  assert.match(calls[1].sql, /status = 'draft' FOR UPDATE/);
   assert.deepEqual(calls[1].params, ["5", "4"]);
+  assert.match(calls[2].sql, /WHERE scheme_version_id =/);
+  assert.deepEqual(calls[2].params, ["4"]);
 });
