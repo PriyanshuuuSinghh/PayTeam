@@ -176,6 +176,25 @@ async function addDraft(
   return version;
 }
 
+// Read the template under the same transaction as the new scheme.
+async function copyDefaultPricing(connection, schemeId, actor) {
+  const defaultId = await requireDefaultScheme(connection);
+  const template = await requireScheme(defaultId, connection, true);
+  const source = await model.findLatestVersion(defaultId, "published", connection);
+  if (template.status !== 1 || !source)
+    throw new ApiError(409, "Publish the active Default Scheme before creating another scheme.", [], "SCHEME_TEMPLATE_REQUIRED");
+
+  const domains = await model.listPublicationDomains(connection, defaultId, source.id);
+  if (domains.length !== 1 || domains.some((row) => row.addMoney))
+    throw new ApiError(409, "The Default Scheme has ambiguous or legacy Add Money pricing. Resolve its publication history first.", [], "SCHEME_TEMPLATE_UNSUPPORTED");
+  if (!(await model.hasLinkedServices(connection, source.id)))
+    throw new ApiError(409, "Configure and publish Default Scheme services first.", [], "SCHEME_TEMPLATE_REQUIRED");
+
+  const initialVersion = await addDraft(connection, schemeId, actor, source.id);
+  await model.initializeClonedAvailability(connection, schemeId, initialVersion.id, actor);
+  return initialVersion;
+}
+
 const creationHash = (...fields) =>
   createHash("sha256").update(JSON.stringify(fields)).digest("hex");
 
@@ -220,7 +239,7 @@ function createScheme(body, actor, key) {
             action: "SCHEME_CREATED",
             after,
           });
-          const initialVersion = await addDraft(connection, scheme.id, actor);
+          const initialVersion = await copyDefaultPricing(connection, scheme.id, actor);
           return { ...scheme, initialVersion };
         });
       } catch (error) {
@@ -954,6 +973,7 @@ function setServiceAvailability(rawId, uuid, body, actor) {
         identity.serviceId,
         identity.serviceCode,
         identity.catalogueStatus,
+        { live: true },
       );
     }
     if (!current)
@@ -1514,6 +1534,7 @@ async function validateServiceEnable(
   serviceId,
   code,
   catalogueStatus,
+  { live = false } = {},
 ) {
   if (catalogueStatus !== 1)
     throw new ApiError(409, "Master service is inactive");
@@ -1529,11 +1550,12 @@ async function validateServiceEnable(
   const integration = await readServiceIntegration(code, connection);
   if (
     integration.status !== "configured" &&
-    !integration.pricingPreparationAllowed
+    (live || !integration.pricingPreparationAllowed)
   ) {
     throw new ApiError(
       409,
       "The service gateway configuration is unavailable",
+      [],
       "SERVICE_INTEGRATION_UNAVAILABLE",
     );
   }
@@ -1553,9 +1575,14 @@ async function validateServiceEnable(
         )
       : operators.filter(({ approved: mapped }) => mapped);
   if (!approved.length || approved.some((operator) => !operator?.pricing)) {
+    const missing = approved.filter((operator) => !operator?.pricing).map((operator) => operator?.code ?? "missing catalogue mapping");
     throw new ApiError(
       409,
-      "Configure pricing for every approved operator before enabling this service",
+      missing.length
+        ? `Configure ${live ? "published " : ""}pricing for ${code}: ${missing.join(", ")}.`
+        : `${code} has no approved operator mappings.`,
+      [],
+      "SCHEME_PRICING_REQUIRED",
     );
   }
   const profile = getPayinGateway(verifiedGatewayCode(code));

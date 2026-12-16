@@ -1240,3 +1240,42 @@ test("a pay-in identity missing its migration-035 availability row can be toggle
   );
   assert.equal(update.mock.callCount(), 1);
 });
+
+
+test("new scheme copies the current published default and initializes disabled service identities", async (t) => {
+  const db = { execute: async () => [[{ id: "7" }]] };
+  const draft = { id: "30", versionNumber: 1, status: "draft" };
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "insertScheme", async () => ({ id: "8", status: 0, name: "Custom" }));
+  t.mock.method(model, "findScheme", async (id) => ({ id, status: 1 }));
+  t.mock.method(model, "findLatestVersion", async (id, status) => {
+    assert.deepEqual([id, status], ["7", "published"]);
+    return { id: "20" };
+  });
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "published", addMoney: 0 }]);
+  t.mock.method(model, "hasLinkedServices", async () => true);
+  t.mock.method(model, "insertDraft", async () => draft);
+  const services = t.mock.method(model, "initializeServices", async () => {});
+  const prices = t.mock.method(pricingModel, "clonePricing", async () => {});
+  t.mock.method(model, "cloneAddMoneyConfigurations", async () => {});
+  const availability = t.mock.method(model, "initializeClonedAvailability", async () => {});
+  t.mock.method(model, "appendAudit", async () => {});
+  const created = await service.createScheme({ name: "Custom" }, "1", "request-123");
+  assert.equal(created.status, 0);
+  assert.equal(created.initialVersion, draft);
+  assert.deepEqual(services.mock.calls[0].arguments, [db, "30", "20"]);
+  assert.deepEqual(prices.mock.calls[0].arguments, [db, "20", "30"]);
+  assert.deepEqual(availability.mock.calls[0].arguments, [db, "8", "30", "1"]);
+});
+
+test("new scheme rejects an unpublished default instead of creating empty pricing", async (t) => {
+  const db = { execute: async () => [[{ id: "7" }]] };
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "insertScheme", async () => ({ id: "8", status: 0 }));
+  t.mock.method(model, "findScheme", async () => ({ id: "7", status: 1 }));
+  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(model, "appendAudit", async () => {});
+  const draft = t.mock.method(model, "insertDraft", () => assert.fail("No source version"));
+  await assert.rejects(service.createScheme({ name: "Custom" }, "1", "request-123"), { code: "SCHEME_TEMPLATE_REQUIRED" });
+  assert.equal(draft.mock.callCount(), 0);
+});

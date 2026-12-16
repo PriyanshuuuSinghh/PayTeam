@@ -694,6 +694,20 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
   return findServiceIdentity(schemeId, uuid, connection);
 }
 
+// A new scheme must not inherit live access from published link statuses.
+async function initializeClonedAvailability(connection, schemeId, versionId, actor) {
+  const [rows] = await connection.execute(
+    `SELECT CAST(service_id AS CHAR) AS serviceId FROM scheme_services
+     WHERE scheme_version_id = ${ID} ORDER BY service_id`,
+    [versionId],
+  );
+  for (const { serviceId } of rows) {
+    await ensureServiceIdentity(connection, schemeId, serviceId, actor);
+    if (!(await setLiveAvailability(connection, schemeId, serviceId, 0, "0", actor)))
+      throw new Error("Unable to initialize cloned service availability");
+  }
+}
+
 function findLiveAvailability(connection, schemeId, serviceId, lock = false) {
   return first(
     connection,
@@ -980,6 +994,7 @@ export default {
   listEligibleServices,
   findServiceIdentity,
   ensureServiceIdentity,
+  initializeClonedAvailability,
   findLiveAvailability,
   initializePayinAvailability,
   setLiveAvailability,
