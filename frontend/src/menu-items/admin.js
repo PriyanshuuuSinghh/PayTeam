@@ -84,6 +84,8 @@ export const adminNavigationGroups = [
   {
     label: "System",
     items: [
+      { label: "Login Logs", icon: ShieldCheck, path: "/admin/login-logs" },
+      { label: "Admin Activity Logs", icon: ClipboardList, path: "/admin/activity-logs" },
       {
         label: "Notifications",
         icon: Bell,

@@ -1129,8 +1129,17 @@
   flex: none;
 }
 .gw .gw-inline-search:focus-within {
-  outline: 2px solid var(--payteam-focus, #2563eb);
-  outline-offset: 2px;
+  outline: none;
+  border-color: rgba(100, 149, 220, 0.45);
+  box-shadow: var(--shadow);
+}
+
+.gw .gw-inline-search > input:is(:focus, :focus-visible) {
+  outline: none;
+  border: none;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
 }
 .gw .gw-search-clear {
   display: grid;

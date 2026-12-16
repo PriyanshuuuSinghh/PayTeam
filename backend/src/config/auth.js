@@ -64,6 +64,8 @@ function getAuthConfig() {
     ),
     rateLimits: {
       register: { windowSeconds: 900, ip: 20, identifier: 5 },
+      registrationOtp: { windowSeconds: 300, ip: 60, identifier: 10 },
+      registrationOtpResend: { windowSeconds: 300, ip: 30, identifier: 5 },
       loginOtp: { windowSeconds: 300, ip: 60, identifier: 10 },
       loginOtpResend: { windowSeconds: 300, ip: 30, identifier: 5 },
       login: {

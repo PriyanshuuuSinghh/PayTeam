@@ -162,6 +162,13 @@ function createMockConnection({
         calls.push("begin");
       },
 
+      async execute(sql, params) {
+        assert.match(sql, /INSERT INTO account_security_events/);
+        assert.deepEqual(params, [1, 10, "profile_updated"]);
+        calls.push("audit");
+        return [{ affectedRows: 1 }];
+      },
+
       async commit() {
         calls.push("commit");
       },
@@ -381,7 +388,20 @@ test("update-user service: updates permitted fields and commits", async () => {
     assert.deepEqual(mock.updateArguments[1], fields);
     assert.equal(mock.updateArguments[2], mock.connection);
 
-    assert.deepEqual(mock.calls, ["begin", "commit", "release"]);
+    assert.deepEqual(mock.calls, ["begin", "audit", "commit", "release"]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("update-user service: profile write rolls back when mandatory audit fails", async () => {
+  const mock = mockUpdateUserDependencies();
+  mock.connection.execute = async () => { throw new Error("Audit unavailable"); };
+  try {
+    await assert.rejects(updateUserService.updateUser({
+      actorId: 1, targetUserId: 10, fields: { city: "Vadodara" },
+    }), /Audit unavailable/);
+    assert.deepEqual(mock.calls, ["begin", "rollback", "release"]);
   } finally {
     mock.restore();
   }

@@ -530,4 +530,56 @@ test("S06 migrations and account security routes on disposable MySQL", {
     token = bearer(await readUser(1));
     assert.equal((await confirm("password", final.body.data.challengeId, sent.at(-1).code, passwordChange)).status, 400);
   });
+
+  await t.test("security log hardening is transactional and append-only on disposable MySQL", async () => {
+    const [committed] = await db.query("SELECT action, http_status, ip_address FROM admin_activity_logs WHERE record_source = 'transaction'");
+    for (const action of ["Customer contacts changed", "Customer password reset", "Admin profile update", "Admin password update"]) {
+      assert.ok(committed.some(row => row.action === action), action);
+    }
+    assert.ok(committed.every(row => row.http_status === null && row.ip_address === null));
+    const countProfile = async () => {
+      const [[row]] = await db.query("SELECT COUNT(*) AS total FROM admin_activity_logs WHERE record_source = 'transaction' AND action = 'Customer profile update' AND target_ref = 'user:2'");
+      return Number(row.total);
+    };
+    const before = await countProfile();
+    await db.beginTransaction();
+    try {
+      await db.query("INSERT INTO account_security_events (actor_user_id,target_user_id,event_type,outcome) VALUES (1,2,'profile_updated','succeeded')");
+      assert.equal(await countProfile(), before + 1);
+    } finally { await db.rollback(); }
+    assert.equal(await countProfile(), before);
+    const update = await patch({ city: "Audit Test City" }, bearer(await readUser(1)));
+    assert.equal(update.status, 200);
+    assert.equal(await countProfile(), before + 1);
+    assert.equal((await readUser()).city, "Audit Test City");
+    await assert.rejects(db.query("UPDATE admin_activity_logs SET action = 'changed' WHERE record_source = 'transaction' LIMIT 1"), /append-only/);
+    await assert.rejects(db.query("DELETE FROM admin_activity_logs WHERE record_source = 'transaction' LIMIT 1"), /append-only/);
+
+    // Inject an actual audit insert failure, not just an HTTP error. Only this
+    // disposable MySQL fixture receives the temporary test trigger.
+    await db.query("CREATE TRIGGER fixture_reject_audit BEFORE INSERT ON admin_activity_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture audit unavailable'");
+    try {
+      const rejected = await patch({ city: "Must Roll Back" }, bearer(await readUser(1)));
+      assert.equal(rejected.status, 500);
+      assert.equal((await readUser()).city, "Audit Test City");
+      assert.equal(await countProfile(), before + 1);
+    } finally { await db.query("DROP TRIGGER fixture_reject_audit"); }
+  });
+
+  await t.test("concurrent login failures are serialized across database connections", async () => {
+    const { writeLoginLog } = await import("../admin/security-logs/securityLogs.model.js");
+    const event = { userId: null, mobile: null, eventType: "login", stage: "outcome",
+      status: "failed", message: "Invalid credentials", ipAddress: "203.0.113.77",
+      deviceType: "Unknown", browser: "Unknown", operatingSystem: "Unknown",
+      latitude: null, longitude: null, locationAccuracy: null };
+    await Promise.all(Array.from({ length: 5 }, () => writeLoginLog(event, pool)));
+    const [rows] = await db.execute("SELECT risk_reason FROM login_logs WHERE ip_address = ? ORDER BY id", [event.ipAddress]);
+    assert.equal(rows.length, 5);
+    assert.deepEqual(rows.map(row => row.risk_reason), [null, null, null, null, "Repeated failures within 10 minutes"]);
+    await writeLoginLog({ ...event, stage: "otp_resend" }, pool);
+    const [[resend]] = await db.query("SELECT risk_reason FROM login_logs WHERE event_stage = 'otp_resend' AND ip_address = '203.0.113.77'");
+    assert.equal(resend.risk_reason, null);
+    await assert.rejects(db.query("UPDATE login_logs SET message = 'changed' WHERE ip_address = '203.0.113.77' LIMIT 1"), /append-only/);
+    await assert.rejects(db.query("DELETE FROM login_logs WHERE ip_address = '203.0.113.77' LIMIT 1"), /append-only/);
+  });
 });

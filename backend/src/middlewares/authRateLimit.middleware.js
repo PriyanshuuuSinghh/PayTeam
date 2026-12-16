@@ -5,8 +5,9 @@ import {
   normalizeIdentifier,
   normalizeRecoveryIdentifier,
   isValidLoginToken,
+  isValidRegistrationToken,
 } from "../modules/auth/auth.validator.js";
-import { normalizeMobile } from "../utils/validationHelper.js";
+import { isValidMobile, normalizeMobile } from "../utils/validationHelper.js";
 import ApiError from "../utils/ApiError.js";
 
 function sqlDate(date) {
@@ -52,6 +53,11 @@ function createRateLimiter({
             maximum: policy.identifier,
           });
         }
+      } else if (scope === "registrationOtp" || scope === "registrationOtpResend") {
+        const token = req.body?.registrationToken;
+        if (isValidRegistrationToken(token)) {
+          buckets.push({ kind: "token", value: token, maximum: policy.identifier });
+        }
       } else if (scope === "resetPassword") {
         const token = req.body?.token;
         if (typeof token === "string" && /^[A-Za-z0-9_-]{43}$/.test(token)) {
@@ -77,6 +83,10 @@ function createRateLimiter({
             maximum: policy.identifier,
           });
         }
+      }
+
+      if (scope === "register" && typeof req.body?.mobile === "string" && isValidMobile(req.body.mobile)) {
+        buckets.push({ kind: "mobile", value: normalizeMobile(req.body.mobile), maximum: policy.identifier });
       }
 
       const key = crypto

@@ -57,7 +57,17 @@ async function findLoginAccountById(userId) {
   return rows[0] || null;
 }
 
-async function registerCustomer({ name, email, mobile, passwordHash }) {
+async function checkRegistrationDuplicate(details) {
+  return userModel.checkDuplicateUser(details);
+}
+
+async function registerCustomer({
+  name,
+  email,
+  mobile,
+  passwordHash,
+  mobileVerified = false,
+}) {
   const connection = await getConnection();
   try {
     await connection.beginTransaction();
@@ -86,6 +96,12 @@ async function registerCustomer({ name, email, mobile, passwordHash }) {
       },
       connection,
     );
+    if (mobileVerified) {
+      await connection.execute(
+        "UPDATE users SET mobile_verified_at = UTC_TIMESTAMP(3) WHERE id = ?",
+        [userId],
+      );
+    }
     await connection.execute("INSERT INTO user_wallets (user_id) VALUES (?)", [
       userId,
     ]);
@@ -510,6 +526,7 @@ const authModel = {
   updatePasswordHash,
   findUserByIdentifier,
   findLoginAccountById,
+  checkRegistrationDuplicate,
   registerCustomer,
   findActiveUserById,
   isUserActive,

@@ -1,9 +1,11 @@
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
+import { isIP } from "node:net";
 
 import healthRoutes from "./routes/health.routes.js";
 import adminRoutes from "./modules/admin/admin.routes.js";
+import { securityAudit } from "./modules/admin/security-logs/securityLogs.middleware.js";
 import { measureApiLatency } from "./modules/admin/platformHealth/requestLatency.js";
 import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
@@ -21,6 +23,12 @@ import { getAppConfig } from "./config/env.js";
 
 getAppConfig();
 const app = express();
+
+// Trust only explicitly configured, verified proxy addresses. Never trust every hop.
+const trustedProxies = (process.env.PAYTEAM_TRUSTED_PROXIES || "")
+  .split(",").map(value => value.trim()).filter(Boolean);
+if (trustedProxies.some(value => !isIP(value))) throw new Error("PAYTEAM_TRUSTED_PROXIES must contain exact IP addresses");
+if (trustedProxies.length) app.set("trust proxy", trustedProxies);
 
 app.use(measureApiLatency);
 app.use(helmet());
@@ -42,6 +50,7 @@ app.use(
 );
 
 app.use(express.json({ limit: "16kb" }));
+app.use(securityAudit);
 
 app.use("/api/health", healthRoutes);
 app.use("/api/admin", adminRoutes);

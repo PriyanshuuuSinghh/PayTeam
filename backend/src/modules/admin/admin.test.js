@@ -9,6 +9,7 @@ import app from "../../app.js";
 import { createAdmin } from "./admin.service.js";
 import authService from "../auth/auth.service.js";
 import authModel from "../auth/auth.model.js";
+import registrationOtpStore from "../auth/registrationOtpStore.js";
 
 function runAdminValidator(body) {
   const req = { body };
@@ -365,45 +366,61 @@ test("admin.service: validates password and uses configured bcrypt salt rounds b
   }
 });
 
-test("bcrypt configuration is consistent across Admin creation and public registration", async () => {
-  const originalGetConnection = pool.getConnection;
-  const originalRegister = authModel.registerCustomer;
-  const originalHash = bcrypt.hash;
-  try {
-    pool.getConnection = async () => ({
-      beginTransaction: async () => {},
-      commit: async () => {},
-      rollback: async () => {},
-      release: () => {},
-      execute: async sql => {
-        if (sql.includes("FROM users WHERE role_id = 1")) return [[]];
-        if (sql.includes("FROM companies WHERE name = ?")) return [[{ id: 1 }]];
-        if (sql.includes("FROM users WHERE email = ? OR mobile = ?")) return [[]];
-        if (sql.includes("INSERT INTO users")) return [{ insertId: 1 }];
-        return [[]];
-      },
-    });
-    authModel.registerCustomer = async ({ passwordHash }) => {
-      assert.equal(passwordHash, "mock-hash");
-      return { id: 10 };
-    };
-    const capturedRounds = [];
-    bcrypt.hash = async (_password, rounds) => {
-      capturedRounds.push(rounds);
-      return "mock-hash";
-    };
-    await createAdmin({
-      name: "Admin", email: "admin@example.test", mobile: "9876543210",
-      companyName: "PayTeam", password: "Password123",
-    });
-    await authService.register({
-      name: "Customer", email: "customer@example.test", mobile: "+919876543211",
-      password: "Password123",
-    });
-    assert.deepEqual(capturedRounds, [getAuthConfig().bcryptSaltRounds, getAuthConfig().bcryptSaltRounds]);
-  } finally {
-    pool.getConnection = originalGetConnection;
-    authModel.registerCustomer = originalRegister;
-    bcrypt.hash = originalHash;
-  }
+test("bcrypt configuration is consistent across Admin creation and public registration", async (t) => {
+  const previousEnv = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
+  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
+  t.after(() => Object.assign(process.env, previousEnv));
+  t.mock.method(console, "info", () => {});
+  t.mock.method(pool, "getConnection", async () => ({
+    beginTransaction: async () => {},
+    commit: async () => {},
+    rollback: async () => {},
+    release: () => {},
+    execute: async (sql) => {
+      if (sql.includes("FROM users WHERE role_id = 1")) return [[]];
+      if (sql.includes("FROM companies WHERE name = ?")) return [[{ id: 1 }]];
+      if (sql.includes("FROM users WHERE email = ? OR mobile = ?")) return [[]];
+      if (sql.includes("INSERT INTO users")) return [{ insertId: 1 }];
+      return [[]];
+    },
+  }));
+  const capturedRounds = [];
+  t.mock.method(bcrypt, "hash", async (_password, rounds) => {
+    capturedRounds.push(rounds);
+    return "mock-hash";
+  });
+  t.mock.method(authModel, "checkRegistrationDuplicate", async () => null);
+  const registrationToken = "a".repeat(43);
+  let pendingDetails;
+  t.mock.method(registrationOtpStore, "issue", async (details) => {
+    assert.equal(details.passwordHash, "mock-hash");
+    assert.equal(details.password, undefined);
+    pendingDetails = details;
+    return { registrationToken, mobile: details.mobile, otp: "123456" };
+  });
+  t.mock.method(registrationOtpStore, "confirmDelivery", async () => 299);
+  t.mock.method(registrationOtpStore, "verify", async (token, otp) => {
+    assert.equal(token, registrationToken);
+    assert.equal(otp, "123456");
+    return pendingDetails;
+  });
+  const create = t.mock.method(authModel, "registerCustomer", async (details) => {
+    assert.equal(details.passwordHash, "mock-hash");
+    assert.equal(details.mobileVerified, true);
+    return { id: 10 };
+  });
+  await createAdmin({
+    name: "Admin", email: "admin@example.test", mobile: "9876543210",
+    companyName: "PayTeam", password: "Password123",
+  });
+  const challenge = await authService.register({
+    name: "Customer", email: "customer@example.test", mobile: "+919876543211",
+    password: "Password123",
+  });
+  assert.equal(challenge.otpRequired, true);
+  assert.equal(challenge.registrationToken, registrationToken);
+  assert.equal(create.mock.callCount(), 0);
+  assert.deepEqual(await authService.verifyRegistrationOtp({ registrationToken, otp: "123456" }), { id: 10 });
+  assert.equal(create.mock.callCount(), 1);
+  assert.deepEqual(capturedRounds, [getAuthConfig().bcryptSaltRounds, getAuthConfig().bcryptSaltRounds]);
 });

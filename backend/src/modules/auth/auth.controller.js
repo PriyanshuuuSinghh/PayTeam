@@ -12,9 +12,20 @@ import {
 
 const register = asyncHandler(async (req, res) => {
   const data = await authService.register(req.validatedBody);
-  res
-    .status(201)
+  res.set("Cache-Control", "no-store").status(200)
+    .json({ success: true, message: "OTP verification required", data });
+});
+
+const verifyRegistrationOtp = asyncHandler(async (req, res) => {
+  const data = await authService.verifyRegistrationOtp(req.validatedBody);
+  res.set("Cache-Control", "no-store").status(201)
     .json({ success: true, message: "Registration successful", data });
+});
+
+const resendRegistrationOtp = asyncHandler(async (req, res) => {
+  const data = await authService.resendRegistrationOtp(req.validatedBody);
+  res.set("Cache-Control", "no-store").status(200)
+    .json({ success: true, message: "Registration OTP regenerated", data });
 });
 
 const verifyLoginOtp = asyncHandler(async (req, res) => {
@@ -95,6 +106,8 @@ const changePassword = asyncHandler(async (req, res) => {
 
 export {
   register,
+  verifyRegistrationOtp,
+  resendRegistrationOtp,
   login,
   verifyLoginOtp,
   resendLoginOtp,
@@ -105,6 +118,8 @@ export {
 };
 export default {
   register,
+  verifyRegistrationOtp,
+  resendRegistrationOtp,
   login,
   verifyLoginOtp,
   resendLoginOtp,
