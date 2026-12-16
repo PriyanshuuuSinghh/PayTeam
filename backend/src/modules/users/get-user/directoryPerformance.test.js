@@ -3,7 +3,9 @@ import { test } from "node:test";
 import "../../auth/setupEnv.js";
 import pool from "../../../config/db.js";
 import { r2Storage } from "../../../config/r2.js";
-import { findAllUsersPaginated } from "./get-user.model.js";
+import { gatewayCodes } from "../../payments/payinGateways.js";
+import { HOSTED_POLICY } from "../../payments/shared/checkoutPolicy.js";
+import { attachDirectoryWallets, findAllUsersPaginated } from "./get-user.model.js";
 import { findDirectorySelfies } from "../../admin/kyc/adminKyc.model.js";
 import { attachDirectorySelfies } from "../../admin/kyc/adminKyc.service.js";
 
@@ -86,4 +88,36 @@ test("KYC status filter keeps necessary join in count and later pages skip summa
   assert.deepEqual(calls[1].params, ["approved", 2, 20, 20]);
   assert.equal(result.summary, null);
   assert.equal(result.pagination.totalPages, 2);
+});
+
+test("each directory read refreshes one batch of wallets without changing the cached page", async (t) => {
+  const page = { items: [{ id: 3 }, { id: 7 }, { id: 8 }], pagination: { total: 3 } };
+  let pending = "9007199254740993";
+  const execute = t.mock.method(pool, "execute", async (sql, params) => {
+    assert.ok(sql.includes("u.id IN (?, ?, ?)"));
+    assert.match(sql, /r.slug = 'US'/);
+    assert.match(sql, /w.pgbalance AS pg_wallet_balance/);
+    assert.match(sql, /p.user_id=u.id/);
+    assert.match(sql, /p.reconciliation_required=0/);
+    assert.match(sql, /'T_PLUS_1'/);
+    assert.match(sql, /'AWAITING_FUNDS','AWAITING_RELEASE'/);
+    assert.doesNotMatch(sql, /settlementwallet|lockamount|qrbalance/);
+    assert.deepEqual(params, [...gatewayCodes, HOSTED_POLICY, "3", "7", "8"]);
+    return [[
+      { id: "8", main_wallet_balance: "0.00", pg_wallet_balance: "0.00", settlement_paise: "0" },
+      { id: "3", main_wallet_balance: "12.34", pg_wallet_balance: "5.00", settlement_paise: pending },
+    ]];
+  });
+  const first = await attachDirectoryWallets(page);
+  assert.deepEqual(first.items.map(row => row.wallet), [
+    { main_wallet: "12.34", pg_wallet: "5.00", settlement_wallet: "90071992547409.93" },
+    null,
+    { main_wallet: "0.00", pg_wallet: "0.00", settlement_wallet: "0.00" },
+  ]);
+  pending = "0";
+  assert.equal((await attachDirectoryWallets(page)).items[0].wallet.settlement_wallet, "0.00");
+  assert.equal(page.items[0].wallet, undefined);
+  assert.deepEqual(first.pagination, page.pagination);
+  assert.deepEqual(await attachDirectoryWallets({ items: [] }), { items: [] });
+  assert.equal(execute.mock.callCount(), 2);
 });

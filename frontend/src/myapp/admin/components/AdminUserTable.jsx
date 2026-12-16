@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { formatMoney } from "../../../components/workspace/format.js";
 import RouteSkeleton from "../../../routes/RouteSkeleton";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { getAdminUserSelfie } from "../services/adminKycApi";
@@ -352,7 +353,6 @@ export function AdminUserTable({
   setStatusFilter = () => {},
   filteredMembers = [],
   handleExportCSV = () => {},
-  setActionModalUser = () => {},
   isLoadingUsers = false,
   loadError,
   selectedRoleId = "",
@@ -679,26 +679,13 @@ export function AdminUserTable({
                         </div>
                       </td>
 
-                      {/* Main wallet balance */}
-                      <td className="py-4 px-5 text-center align-middle">
-                        <span className="inline-flex min-w-[120px] justify-center font-semibold tabular-nums text-sm text-slate-900">
-                          {m.main_wallet_balance == null
-                            ? "Unavailable"
-                            : `₹${Number(m.main_wallet_balance).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                        </span>
-                      </td>
-
-                      {/* PG and settlement wallet balances are not exposed by the customer-directory API. */}
-                      <td className="py-4 px-4 text-center align-middle">
-                        <span className="inline-flex min-w-[110px] justify-center font-semibold tabular-nums text-sm text-slate-900">
-                          Unavailable
-                        </span>
-                      </td>
-                      <td className="py-4 px-4 text-center align-middle">
-                        <span className="inline-flex min-w-[110px] justify-center font-semibold tabular-nums text-sm text-slate-900">
-                          Unavailable
-                        </span>
-                      </td>
+                      {["main_wallet", "pg_wallet", "settlement_wallet"].map((key) => (
+                        <td key={key} className="py-4 px-4 text-center align-middle">
+                          <span className="inline-flex min-w-[110px] justify-center whitespace-nowrap font-semibold tabular-nums text-sm text-slate-900">
+                            {formatMoney(m.wallet?.[key]) ?? "Unavailable"}
+                          </span>
+                        </td>
+                      ))}
 
                       {/* KYC Compliance Status */}
                       <td className="py-4 px-5 text-center align-middle">
