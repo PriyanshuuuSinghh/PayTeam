@@ -5,12 +5,15 @@ on:
   push:
     branches:
       - main
+      - integration/production-readiness
+      - feature/scheme-catalogue-sync
       - feature/phase2-kyc-reimplementation
       - feature/premium-pg3-pricing-preparation
 
   pull_request:
     branches:
       - main
+      - integration/production-readiness
 
 jobs:
   test:

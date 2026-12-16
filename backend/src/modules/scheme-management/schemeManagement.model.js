@@ -605,7 +605,7 @@ const IDENTITY_FROM = `FROM scheme_service_identities AS identity_row
 
 // Use the executable gateway registry for current Scheme Manager lists. Historical
 // version and audit reads deliberately retain all stored records.
-function registeredPayinFilter() {
+function registeredServiceFilter() {
   const profiles = gatewayCodes.map(getPayinGateway);
   const clauses = profiles.map(
     () =>
@@ -624,27 +624,27 @@ function registeredPayinFilter() {
 // Only import registered catalogue services with published baseline prices.
 // Existing identities and historical links are never overwritten.
 async function listMissingTemplateServices(connection, schemeId, sourceVersionId) {
-  const registered = registeredPayinFilter();
+  const registered = registeredServiceFilter();
   const [rows] = await connection.execute(
     `SELECT CAST(service.id AS CHAR) AS serviceId, service.code AS serviceCode,
       service.name
-    FROM scheme_services source
-    JOIN services service ON service.id=source.service_id
-    WHERE source.scheme_version_id=${ID} AND service.status=1
+    FROM scheme_services template_link
+    JOIN services service ON service.id=template_link.service_id
+    WHERE template_link.scheme_version_id=${ID} AND service.status=1
       AND ${registered.sql}
       AND EXISTS (
         SELECT 1 FROM scheme_operator_pricing price
-        WHERE price.scheme_version_id=source.scheme_version_id
-          AND price.service_id=source.service_id
+        WHERE price.scheme_version_id=template_link.scheme_version_id
+          AND price.service_id=template_link.service_id
       )
       AND NOT EXISTS (
         SELECT 1 FROM scheme_service_identities existing
-        WHERE existing.scheme_id=${ID} AND existing.service_id=source.service_id
+        WHERE existing.scheme_id=${ID} AND existing.service_id=template_link.service_id
       )
       AND NOT EXISTS (
         SELECT 1 FROM scheme_services existing
         JOIN scheme_versions version ON version.id=existing.scheme_version_id
-        WHERE version.scheme_id=${ID} AND existing.service_id=source.service_id
+        WHERE version.scheme_id=${ID} AND existing.service_id=template_link.service_id
       )
     ORDER BY service.display_order, service.id`,
     [sourceVersionId, ...registered.params, schemeId, schemeId],
@@ -653,7 +653,7 @@ async function listMissingTemplateServices(connection, schemeId, sourceVersionId
 }
 
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
-  const registered = registeredPayinFilter();
+  const registered = registeredServiceFilter();
   return list(
     `${IDENTITY_FIELDS}, CASE WHEN service.code = 'DMT' THEN live.status ELSE COALESCE(${effectiveServiceStatusSql("service", "published", "live")}, 0) END AS liveStatus, CASE WHEN service.code = 'DMT' THEN CAST(live.revision AS CHAR) ELSE COALESCE(CAST(live.revision AS CHAR), '0') END AS statusRevision,
     ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
@@ -669,7 +669,7 @@ function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
 }
 
 function listEligibleServices(schemeId, { catalogue, search, ...pagination }) {
-  const registered = registeredPayinFilter();
+  const registered = registeredServiceFilter();
   const filters = [
     registered.sql,
     ...(catalogue ? [] : ["service.status = 1", "identity_row.uuid IS NULL"]),

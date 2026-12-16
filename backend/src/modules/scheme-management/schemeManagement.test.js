@@ -733,6 +733,8 @@ test("scheme admin routes enforce existing authentication and the feature flag",
     ["GET", "/1/customers"],
     ["GET", "/1/audit"],
     ["GET", "/1/services"],
+    ["GET", "/1/services/sync"],
+    ["POST", "/1/services/sync"],
     ["PUT", "/customers/1/assignment"],
     ["PUT", "/customers/assignments"],
     ["POST", "/pricing/preview"],
@@ -1392,4 +1394,48 @@ test("sync rejects ambiguous legacy pricing before changing a scheme", async (t)
   );
   t.mock.method(model, "listMissingTemplateServices", () => assert.fail("No writes or imports"));
   await assert.rejects(service.synchronizeServices("8", {}, "1"), { code: "SCHEME_TEMPLATE_UNSUPPORTED" });
+});
+
+
+test("sync creates a draft from the target publication before copying missing default prices", async (t) => {
+  const db = { execute: async () => [[{ id: "1" }]] };
+  const published = { id: "11", versionNumber: 1, status: "published" };
+  const draft = { id: "12", versionNumber: 2, status: "draft" };
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "findScheme", async (id) => ({ id, status: 1 }));
+  t.mock.method(model, "findLatestVersion", async () => ({ id: "20", status: "published" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ selected: null, published }));
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "published", addMoney: 0 }]);
+  t.mock.method(model, "listMissingTemplateServices", async () => [{ serviceId: "9", serviceCode: "DMT" }]);
+  t.mock.method(model, "insertDraft", async () => draft);
+  const initialize = t.mock.method(model, "initializeServices", async () => {});
+  const prices = t.mock.method(pricingModel, "clonePricing", async () => {});
+  t.mock.method(model, "cloneAddMoneyConfigurations", async () => {});
+  t.mock.method(model, "appendAudit", async () => {});
+  t.mock.method(model, "ensureServiceIdentity", async () => ({ serviceId: "9", uuid: "new-identity" }));
+  t.mock.method(model, "findLinkedService", async () => null);
+  t.mock.method(model, "saveLinkedService", async () => {});
+  assert.equal((await service.synchronizeServices("8", {}, "1")).draftId, "12");
+  assert.deepEqual(initialize.mock.calls[0].arguments, [db, "12", "11"]);
+  assert.deepEqual(prices.mock.calls.map((call) => call.arguments), [
+    [db, "11", "12"],
+    [db, "20", "12", "9"],
+  ]);
+});
+
+test("template synchronization uses scoped inserts and excludes existing identities and links", async () => {
+  const calls = [];
+  const connection = { execute: async (sql, params) => { calls.push({ sql, params }); return [[]]; } };
+  await model.listMissingTemplateServices(connection, "8", "20");
+  assert.match(calls[0].sql, /service.status=1/);
+  assert.match(calls[0].sql, /scheme_operator_pricing/);
+  assert.match(calls[0].sql, /NOT EXISTS[\s\S]*scheme_service_identities/);
+  assert.match(calls[0].sql, /NOT EXISTS[\s\S]*scheme_versions/);
+  assert.deepEqual(calls[0].params.slice(-2), ["8", "8"]);
+  assert.equal(calls[0].params[0], "20");
+  await pricingModel.clonePricing(connection, "20", "12", "9");
+  assert.match(calls[1].sql, /INSERT INTO scheme_operator_pricing/);
+  assert.match(calls[1].sql, /AND p.service_id =/);
+  assert.doesNotMatch(calls[1].sql, /ON DUPLICATE KEY UPDATE|REPLACE INTO/);
+  assert.deepEqual(calls[1].params, ["12", "20", "9"]);
 });
