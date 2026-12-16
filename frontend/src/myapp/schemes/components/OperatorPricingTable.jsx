@@ -1,6 +1,5 @@
 import { Info } from "lucide-react";
 import { newRule } from "../utils/pricingWorkspace.js";
-import { STANDARD_PAYIN_OPERATORS } from "../schemeConfig.js";
 
 const hasLegacyCashback = ({ pricing }) =>
   Boolean(pricing?.cashback && pricing.cashback.type !== "disabled");
@@ -149,7 +148,6 @@ export default function OperatorPricingTable({
   operators,
   dmt,
   editable,
-  standardPayin,
   disabled,
   chargeFor,
   instantChargeFor,
@@ -205,12 +203,6 @@ export default function OperatorPricingTable({
                   {!operator.approved && (
                     <small className="scheme-manager__muted block">
                       Not yet approved for checkout
-                    </small>
-                  )}
-                  {standardPayin && operator.approved &&
-                    !STANDARD_PAYIN_OPERATORS.includes(operator.code) && (
-                    <small className="scheme-manager__muted block">
-                      Currently mapped method
                     </small>
                   )}
                 </th>

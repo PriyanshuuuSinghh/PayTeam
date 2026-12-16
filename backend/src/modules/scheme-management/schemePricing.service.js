@@ -8,6 +8,7 @@ import { assertNoMonetaryCashback, parseWorkspaceSave, revisionFor } from "./pri
 import { DMT, dmtOperatorBasis, validateDmtOperator } from "./transferPricing.js";
 import { UUID, database, write, requireScheme, requireVersion, requireIdentity, getCurrentVersions, readServiceIntegration, requireManualCatalogueAccess } from "./schemeManagementContext.js";
 import { validateServiceEnable } from "./schemeAvailability.service.js";
+import { PAYIN_OPERATOR_CODES, hasStandardPayinOperators } from "../schemes/serviceCatalogue.js";
 
 async function addDraft(
   connection,
@@ -116,6 +117,17 @@ async function pricingWorkspace(
   const statusFor = (id) =>
     links.find((link) => link.versionId === id)?.status ?? null;
   const status = statusFor(version?.id);
+  const standardPayin = hasStandardPayinOperators(identity.serviceCode);
+  const standardOperators = standardPayin
+    ? PAYIN_OPERATOR_CODES.flatMap((code) =>
+        operators.filter((operator) => operator.code === code),
+      )
+    : [];
+  const pendingOperatorTransition = standardPayin && (
+    standardOperators.length !== PAYIN_OPERATOR_CODES.length ||
+    standardOperators.some((operator) => !operator.approved) ||
+    operators.some((operator) => operator.approved && !PAYIN_OPERATOR_CODES.includes(operator.code))
+  );
   const visibleOperators =
     identity.serviceCode === DMT
       ? operators
@@ -124,13 +136,15 @@ async function pricingWorkspace(
             ...operator,
             pricingBasis: dmtOperatorBasis(operator.code),
           }))
-      : operators;
+      : standardPayin && !versionId
+        ? standardOperators
+        : operators;
   const revision = revisionFor(
     identity.uuid,
     version?.id ?? null,
     version?.status ?? null,
     status,
-    visibleOperators,
+    operators,
     audit.revision,
   );
   return {
@@ -141,6 +155,7 @@ async function pricingWorkspace(
     status,
     publishedStatus: statusFor(published?.id),
     operators: visibleOperators,
+    pendingOperatorTransition,
     revision,
   };
 }
@@ -388,11 +403,16 @@ function listPricingOperators(rawId, rawVersionId, rawServiceId) {
   const versionId = parseId(rawVersionId, "version");
   return database(async () => {
     const serviceId = await resolveServiceId(schemeId, rawServiceId);
-    await requireVersion(schemeId, versionId);
+    const version = await requireVersion(schemeId, versionId);
     const service = await model.findLinkedService(versionId, serviceId);
     if (!service)
       throw new ApiError(404, "Service is not linked to this version");
-    return pricingModel.listOperators(versionId, serviceId);
+    const operators = await pricingModel.listOperators(versionId, serviceId);
+    return version.status === "draft" && hasStandardPayinOperators(service.code)
+      ? PAYIN_OPERATOR_CODES.flatMap((code) =>
+          operators.filter((operator) => operator.code === code),
+        )
+      : operators;
   });
 }
 
@@ -436,6 +456,9 @@ function configurePricing(
         404,
         "No catalogue mapping for this version, service and operator",
       );
+    if (hasStandardPayinOperators(operator.serviceCode) &&
+        !PAYIN_OPERATOR_CODES.includes(operator.code))
+      throw new ApiError(409, "Only UPI, Visa, RuPay, Mastercard and Corporate can be configured for this gateway.", [], "SCHEME_OPERATOR_UNSUPPORTED");
     if (operator.approved !== 1)
       throw new ApiError(409, "This operator mapping is inactive");
     if (operator.serviceCode === DMT)

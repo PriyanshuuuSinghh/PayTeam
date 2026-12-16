@@ -110,7 +110,7 @@ export default function ServicePricingWorkspace({
       {pendingTransition && (
         <p className="scheme-manager__muted text-sm" role="status">
           {service.version?.status === "published"
-            ? "Prices are published. Existing checkout methods remain in use until the provider supports the five-operator configuration."
+            ? "Prices are published. Confirmed provider mappings are still required before all five methods can be used for checkout."
             : "Save and publish all five operator prices. Publication applies the new mappings automatically when the provider configuration is ready."}
         </p>
       )}
@@ -118,7 +118,6 @@ export default function ServicePricingWorkspace({
         operators={operators}
         dmt={dmt}
         editable={editable}
-        standardPayin={standardPayin}
         disabled={disabled}
         chargeFor={chargeFor}
         instantChargeFor={instantChargeFor}

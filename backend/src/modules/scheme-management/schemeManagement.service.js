@@ -8,6 +8,7 @@ import { isConfirmedPg5Operator } from "../payments/shared/checkoutPolicy.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
 import { getPayinGateway, payinPolicyEnv } from "../payments/payinGateways.js";
 import { DMT } from "./transferPricing.js";
+import { hasStandardPayinOperators } from "../schemes/serviceCatalogue.js";
 import { database, write, requireScheme, requireVersion, requireIdentity, getCurrentVersions, readServiceIntegration, requireManualCatalogueAccess } from "./schemeManagementContext.js";
 import { addDraft, ensureWorkingDraft, linkInactive, getSchemeService, savePricingWorkspace, prepareServiceDraft, configureService, listPricingOperators, configurePricing } from "./schemePricing.service.js";
 import { setServiceAvailability } from "./schemeAvailability.service.js";
@@ -517,6 +518,8 @@ function addSchemeServiceOperator(rawId, uuid, body, actor) {
       throw new ApiError(409, "Add Money uses separate configuration.");
     if (identity.serviceCode === DMT)
       throw new ApiError(409, "DMT uses the four existing operators.");
+    if (hasStandardPayinOperators(identity.serviceCode))
+      throw new ApiError(409, "This gateway uses only UPI, Visa, RuPay, Mastercard and Corporate.", [], "SCHEME_OPERATOR_UNSUPPORTED");
     // The master service row serializes catalogue changes across schemes sharing the service.
     const master = await model.findMasterService(
       connection,

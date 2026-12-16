@@ -8,6 +8,7 @@ import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payin
 import { transitionPayinOperators, standardPayinGroups, recordOperatorTransition } from "./payinOperatorTransition.js";
 import { comparePricingVersions, hasMonetaryCashback, revisionFor, validRevision } from "./pricingWorkspace.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
+import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
 import { write, requireScheme, requireVersion, readServiceIntegration } from "./schemeManagementContext.js";
 
 function publishVersion(rawId, rawVersionId, actor, body) {
@@ -181,18 +182,15 @@ async function validatePricingPublication(connection, schemeId, versionId) {
       .filter((row) => row.serviceCode !== DMT)
       .map(({ serviceId, serviceName }) => [serviceId, serviceName]),
   );
-  const pg1Group = standardPayinGroups(rows).find(
-    (group) => group.code === "SILVER_PG_1",
-  );
-  // New Silver 1 catalogue may be staged while explicitly disabled at both layers.
-  if (
-    pg1Group &&
-    (await readServiceIntegration("Silver 1", connection))
-      .pricingPreparationAllowed
-  )
-    unconfigured.delete(pg1Group.serviceId);
+  const standardGroups = standardPayinGroups(rows);
+  // A complete standard catalogue is validated below. Old mappings without
+  // prices cannot be used for checkout and must not force new legacy pricing.
+  const standardServiceIds = new Set(standardGroups.map((group) => group.serviceId));
+  for (const serviceId of standardServiceIds) unconfigured.delete(serviceId);
   for (const row of rows) {
     if (row.approved !== 1 || row.serviceCode === DMT) continue;
+    if (standardServiceIds.has(row.serviceId) &&
+        !PAYIN_OPERATOR_CODES.includes(row.operatorCode) && row.charge == null) continue;
     unconfigured.delete(row.serviceId);
     try {
       parsePricing({
@@ -216,7 +214,6 @@ async function validatePricingPublication(connection, schemeId, versionId) {
       `${unconfigured.values().next().value} has no approved operator mappings`,
     );
   }
-  const standardGroups = standardPayinGroups(rows);
   for (const group of standardGroups) {
     for (const row of group.standard) {
       try {

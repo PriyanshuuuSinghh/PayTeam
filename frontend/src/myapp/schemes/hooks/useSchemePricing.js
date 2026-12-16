@@ -40,28 +40,18 @@ export function useSchemePricing({
   const standardPayin =
     !historical &&
     STANDARD_PAYIN_GATEWAYS.has(service.integration?.gatewayCode);
-  const legacyActive = standardPayin
-    ? service.operators.filter(
-        (operator) =>
-          operator.approved &&
-          !STANDARD_PAYIN_OPERATORS.includes(operator.code),
-      )
-    : [];
   const operators = historical
-    ? service.operators.filter(
-        (operator) => operator.approved || operator.pricing,
-      )
+    ? service.operators.filter((operator) => operator.approved || operator.pricing)
     : standardPayin
       ? STANDARD_PAYIN_OPERATORS.flatMap((code) =>
           service.operators.filter((operator) => operator.code === code),
-        ).concat(legacyActive.filter((operator) => operator.code !== "PG5_CHECKOUT"))
-      : service.operators.filter(
-          (operator) => operator.code !== "PG5_CHECKOUT",
-        );
-  const pendingTransition =
-    standardPayin &&
-    (legacyActive.length > 0 ||
-      operators.some((operator) => !operator.approved));
+        )
+      : service.operators.filter((operator) => operator.code !== "PG5_CHECKOUT");
+  const pendingTransition = standardPayin && (
+    service.pendingOperatorTransition === true ||
+    operators.length !== STANDARD_PAYIN_OPERATORS.length ||
+    operators.some((operator) => !operator.approved)
+  );
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;

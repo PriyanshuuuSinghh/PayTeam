@@ -67,6 +67,10 @@ const SERVICE_BY_ID = new Map(
 function getServiceDefinition(serviceId) {
   return SERVICE_BY_ID.get(serviceId) || null;
 }
+function hasStandardPayinOperators(serviceId) {
+  return getServiceDefinition(serviceId)?.operators === PAYIN_OPERATOR_CODES;
+}
+
 function validateServiceOperator(serviceId, operator) {
   const service = getServiceDefinition(serviceId);
   if (!service) return false;
@@ -80,4 +84,5 @@ export {
   SERVICE_CATALOGUE,
   getServiceDefinition,
   validateServiceOperator,
+  hasStandardPayinOperators,
 };
