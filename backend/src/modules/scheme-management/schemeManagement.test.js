@@ -839,7 +839,7 @@ test("inactive Silver 1 is assignable for pricing with database checkout disable
     if (previous === undefined) delete process.env.NIXASOFT_SILVER_PG_1_ENABLED;
     else process.env.NIXASOFT_SILVER_PG_1_ENABLED = previous;
   });
-  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  const scheme = t.mock.method(model, "findScheme", async () => ({ id: "5", isDefault: 1 }));
   t.mock.method(model, "listEligibleServices", async () => ({
     items: [
       {
@@ -868,6 +868,8 @@ test("inactive Silver 1 is assignable for pricing with database checkout disable
       .canAssign,
     false,
   );
+  scheme.mock.mockImplementation(async () => ({ id: "5", isDefault: 0 }));
+  await assert.rejects(service.listEligibleServices("5", { view: "catalogue" }), { code: "SCHEME_TEMPLATE_CATALOGUE_LOCKED" });
 });
 
 test("every registered pay-in service can be disabled immediately without publishing a pricing version", async (t) => {

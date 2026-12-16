@@ -414,7 +414,8 @@ function listEligibleServices(rawId, query) {
   const schemeId = parseId(rawId, "scheme");
   const options = parseServiceOptions(query);
   return database(async () => {
-    await requireScheme(schemeId);
+    const scheme = await requireScheme(schemeId);
+    requireManualCatalogueAccess(scheme);
     const page = await model.listEligibleServices(schemeId, options);
     if (!options.catalogue) return page;
     const codes = [

@@ -130,7 +130,6 @@ export function useSchemePricing({
       if (!workspace) await reloadService();
       if (getSessionTag() === credential) {
         toast.success(workspace ? "Changes saved." : "Publication confirmed.");
-
       }
     } catch (failure) {
       const status = failure.response?.status;
