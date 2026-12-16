@@ -58,12 +58,6 @@ export default function SchemePublicationChanges({ review }) {
           </p>
         )
       )}
-      {review.gatewayActivation && (
-        <p className="scheme-manager__muted text-sm">
-          Publishing activates Silver 1 in the configured environment when all
-          affected schemes are ready. Unverified payments cannot credit wallets.
-        </p>
-      )}
       {review.operatorTransition && (
         <p className="scheme-manager__muted text-sm">
           The five standard methods will replace previous methods automatically

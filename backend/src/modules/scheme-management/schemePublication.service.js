@@ -5,7 +5,7 @@ import { parseId, validateEmptyAction } from "./schemeManagement.validator.js";
 import { parsePricing, parseActivePricing } from "./schemePricing.validator.js";
 import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payinGateways.js";
-import { transitionPayinOperators, standardPayinGroups } from "./payinOperatorTransition.js";
+import { transitionPayinOperators, standardPayinGroups, recordOperatorTransition } from "./payinOperatorTransition.js";
 import { comparePricingVersions, hasMonetaryCashback, revisionFor, validRevision } from "./pricingWorkspace.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
 import { write, requireScheme, requireVersion, readServiceIntegration } from "./schemeManagementContext.js";
@@ -57,8 +57,7 @@ function publishVersion(rawId, rawVersionId, actor, body) {
           connection,
           rows,
           actor,
-          true,
-        );
+  );
         return { ...version, operatorWarnings };
       }
       throw new ApiError(409, "Only a draft scheme version can be published");
@@ -382,7 +381,7 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     if (!(error instanceof ApiError) || error.statusCode !== 409) throw error;
     return { ...context, blocker: error.message };
   }
-  const pendingGroups = await publicationTransitions(connection, approvedRows);
+  const pendingGroups = publicationTransitions(approvedRows);
   if (version.status === "published" && !pendingGroups.length) {
     return {
       ...context,
@@ -393,7 +392,7 @@ async function readPublicationReview(connection, schemeId, version, domains) {
   return {
     ...context,
     operatorTransition: pendingGroups.length > 0,
-    gatewayActivation: pendingGroups.some((group) => group.activate),
+    gatewayActivation: false,
     token: revisionFor(
       schemeId,
       version.id,
@@ -402,7 +401,7 @@ async function readPublicationReview(connection, schemeId, version, domains) {
       after,
       approvedRows,
       audit.revision,
-      pendingGroups.map(({ code, activate }) => ({ code, activate })),
+      pendingGroups.map(({ code }) => code),
     ),
   };
 }
@@ -453,64 +452,22 @@ function getPublicationReview(rawId, rawVersionId) {
   });
 }
 
-async function publicationTransitions(connection, rows) {
-  const groups = standardPayinGroups(rows);
-  for (const group of groups) {
-    if (group.code === "SILVER_PG_1") {
-      group.activate =
-        (await readServiceIntegration("Silver 1", connection))
-          .activationReady === true;
-    }
-  }
-  return groups.filter((group) => group.pending || group.activate);
+function publicationTransitions(rows) {
+  return standardPayinGroups(rows).filter((group) => group.pending);
 }
 
-async function synchronizePublishedOperators(
-  connection,
-  rows,
-  actor,
-  reviewed = false,
-) {
+async function synchronizePublishedOperators(connection, rows, actor) {
   const warnings = [];
-  for (const group of await publicationTransitions(connection, rows)) {
-    const result = await transitionPayinOperators(connection, group.code, {
-      apply: true,
-      activateSilver1: reviewed && group.activate === true,
-    });
+  for (const group of publicationTransitions(rows)) {
+    const result = await transitionPayinOperators(connection, group.code, { apply: true });
     if (result.blockers.length) {
       warnings.push({
         gatewayCode: group.code,
-        message:
-          "Prices published. Existing payment methods remain active until the provider and all affected schemes are ready.",
+        message: "Prices published. Existing payment methods remain active until the provider and all affected schemes are ready.",
       });
       continue;
     }
-    if (result.changed || result.activated) {
-      for (const version of result.versions) {
-        await model.appendAudit(connection, {
-          schemeId: version.schemeId,
-          versionId: version.versionId,
-          actor,
-          action: "SERVICE_OPERATOR_APPROVED",
-          before: {
-            serviceId: group.serviceId,
-            mappings: result.plan.map((row) => ({
-              operator: row.operator,
-              status: row.current,
-            })),
-          },
-          after: {
-            serviceId: group.serviceId,
-            mappings: result.plan.map((row) => ({
-              operator: row.operator,
-              status: row.target,
-            })),
-            preparationOnly: result.preparation,
-            gatewayActivated: result.activated,
-          },
-        });
-      }
-    }
+    await recordOperatorTransition(connection, result, group.serviceId, actor);
   }
   return warnings;
 }
@@ -571,7 +528,6 @@ async function publishPricing(
     connection,
     rows,
     actor,
-    Boolean(reviewToken),
   );
   const published = await requireVersion(schemeId, versionId, connection);
   return operatorWarnings.length

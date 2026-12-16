@@ -5,6 +5,8 @@ import { parsePricing } from "./schemePricing.validator.js";
 import { parseId } from "./schemeManagement.validator.js";
 import { effectivePayinStatus } from "./serviceAvailability.js";
 import { verifiedGatewayCode } from "./serviceIntegration.js";
+import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
+import { transitionPayinOperators, recordOperatorTransition } from "./payinOperatorTransition.js";
 import { getPayinGateway, independentGatewayReady, payinPolicyEnv } from "../payments/payinGateways.js";
 import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
@@ -99,6 +101,9 @@ function setServiceAvailability(rawId, uuid, body, actor) {
           "SCHEME_PRICING_REQUIRED",
         );
       }
+      if (payin && identity.catalogueStatus === 1) {
+        await prepareLiveMappings(connection, schemeId, identity, published.id, actor);
+      }
       await validateServiceEnable(
         connection,
         published.id,
@@ -146,6 +151,24 @@ function setServiceAvailability(rawId, uuid, body, actor) {
       revision: (BigInt(body.revision) + 1n).toString(),
     };
   });
+}
+
+async function prepareLiveMappings(connection, schemeId, identity, versionId, actor) {
+  const integration = await readServiceIntegration(identity.serviceCode, connection);
+  const code = integration.gatewayCode;
+  const activateSilver1 = integration.activationReady === true;
+  if (!activateSilver1 && (!["SILVER_PG_1", "SILVER_PG_2"].includes(code) || !independentGatewayReady(code))) return;
+  const operators = await pricingModel.listOperators(versionId, identity.serviceId, { connection, catalogueOnly: true });
+  const pending = PAYIN_OPERATOR_CODES.some((code) => !operators.some((operator) => operator.code === code && operator.approved)) ||
+    operators.some((operator) => operator.approved && !PAYIN_OPERATOR_CODES.includes(operator.code));
+  if (!activateSilver1 && !pending) return;
+  const result = await transitionPayinOperators(connection, code, {
+    apply: true,
+    activateSilver1,
+    candidate: { schemeId, versionId },
+  });
+  if (result.blockers.length) throw new ApiError(409, result.blockers.slice(0, 3).join("; "), [], "SCHEME_OPERATOR_MAPPING_PENDING");
+  await recordOperatorTransition(connection, result, identity.serviceId, actor);
 }
 
 async function validateServiceEnable(
@@ -204,6 +227,9 @@ async function validateServiceEnable(
       [],
       "SCHEME_PRICING_REQUIRED",
     );
+  }
+  if (live && independent && approved.some((operator) => !operator.approved)) {
+    throw new ApiError(409, "Payment operator mappings are not ready.", [], "SCHEME_OPERATOR_MAPPING_PENDING");
   }
   const profile = getPayinGateway(verifiedGatewayCode(code));
   if (

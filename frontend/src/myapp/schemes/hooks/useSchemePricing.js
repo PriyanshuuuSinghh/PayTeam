@@ -61,8 +61,7 @@ export function useSchemePricing({
   const pendingTransition =
     standardPayin &&
     (legacyActive.length > 0 ||
-      operators.some((operator) => !operator.approved) ||
-      service.integration?.activationReady === true);
+      operators.some((operator) => !operator.approved));
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;

@@ -103,7 +103,7 @@ export default function ServicePricingWorkspace({
       {preparing && (
         <p className="scheme-manager__muted text-sm" role="status">
           {service.integration?.activationReady
-            ? "Enable and publish Silver 1 for the configured checkout environment. Unverified payment methods remain pending."
+            ? "Publish pricing first, then enable Silver 1 from Manage Scheme. Unverified payment methods remain pending."
             : "Pricing preparation only. This gateway is disabled for customer payments until provider verification is complete."}
         </p>
       )}
