@@ -98,7 +98,6 @@ async function snapshotFor(
     configuration = parsePricing({
       charge: row.charge,
       cashback: row.cashback,
-      commission: row.commission,
       instantCharge: row.instantCharge,
       coinsMultiplier: row.coinsMultiplier ?? "0",
     });

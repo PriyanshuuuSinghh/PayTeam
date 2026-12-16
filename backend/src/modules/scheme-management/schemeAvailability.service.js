@@ -246,7 +246,7 @@ async function validateServiceEnable(
       ),
     );
   }
-  approved.forEach(({ pricing }) => parsePricing(pricing));
+  approved.forEach(({ pricing }) => parsePricing({ ...pricing, commission: { type: "disabled" } }));
 }
 
 export { setServiceAvailability, validateServiceEnable };

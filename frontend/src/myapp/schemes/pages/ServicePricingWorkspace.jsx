@@ -110,7 +110,7 @@ export default function ServicePricingWorkspace({
       {pendingTransition && (
         <p className="scheme-manager__muted text-sm" role="status">
           {service.version?.status === "published"
-            ? "Prices are published. Confirmed provider mappings are still required before all five methods can be used for checkout."
+            ? "Prices are published. Some checkout mappings are pending. Save & Publish retries approval for active services; enabling a prepared Silver 2 service also checks its provider mappings."
             : "Save and publish all five operator prices. Publication applies the new mappings automatically when the provider configuration is ready."}
         </p>
       )}

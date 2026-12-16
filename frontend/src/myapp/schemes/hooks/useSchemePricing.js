@@ -157,10 +157,15 @@ export function useSchemePricing({
       if (!workspace) await reloadService();
       if (getSessionTag() === credential) {
         toast.success(workspace ? "Changes saved." : "Publication confirmed.");
-        if (!workspace && result.operatorWarnings?.length)
-          toast.info(
-            "Prices are published. Existing checkout methods are preserved until the provider is ready.",
-          );
+        if (!workspace && result.operatorWarnings?.length) {
+          const reasons = result.operatorWarnings.flatMap((warning) => warning.blockers ?? []);
+          toast.info("Prices published; checkout mappings are pending.", {
+            description: reasons.length
+              ? reasons.slice(0, 5).join("; ")
+              : "Existing methods are preserved until provider configuration is ready.",
+            duration: 12000,
+          });
+        }
       }
     } catch (failure) {
       const status = failure.response?.status;
