@@ -488,6 +488,19 @@ function findSchemeCreation(code, connection = pool) {
   );
 }
 
+// The initial immutable audit event distinguishes the new template workflow
+// from older records created before template cloning was introduced.
+function createdFromTemplate(connection, schemeId) {
+  return first(
+    connection,
+    `SELECT 1 AS found FROM scheme_versions v
+     JOIN scheme_audit_events a ON a.scheme_id=v.scheme_id AND a.scheme_version_id=v.id
+     WHERE v.scheme_id=${ID} AND v.version_number=1 AND a.action='DRAFT_CLONED'
+     LIMIT 1`,
+    [schemeId],
+  ).then(Boolean);
+}
+
 function findInitialVersion(schemeId, connection = pool) {
   return first(
     connection,
@@ -692,6 +705,21 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
     [schemeId, serviceId, actor],
   );
   return findServiceIdentity(schemeId, uuid, connection);
+}
+
+// A new scheme must not inherit live access from published link statuses.
+async function initializeClonedAvailability(connection, schemeId, versionId, actor) {
+  const [rows] = await connection.execute(
+    `SELECT CAST(service_id AS CHAR) AS serviceId FROM scheme_services
+     WHERE scheme_version_id = ${ID} ORDER BY service_id`,
+    [versionId],
+  );
+  for (const { serviceId } of rows) {
+    await ensureServiceIdentity(connection, schemeId, serviceId, actor);
+    if (!(await setLiveAvailability(connection, schemeId, serviceId, 0, "0", actor)))
+      throw new Error("Unable to initialize cloned service availability");
+  }
+  return rows.length;
 }
 
 function findLiveAvailability(connection, schemeId, serviceId, lock = false) {
@@ -958,6 +986,7 @@ export default {
   insertDraft,
   findSchemeCreation,
   findInitialVersion,
+  createdFromTemplate,
   initializeServices,
   findMasterService,
   prepareSilver1Catalogue,
@@ -980,6 +1009,7 @@ export default {
   listEligibleServices,
   findServiceIdentity,
   ensureServiceIdentity,
+  initializeClonedAvailability,
   findLiveAvailability,
   initializePayinAvailability,
   setLiveAvailability,

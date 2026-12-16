@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Plus, Search } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import ConfirmModal from "../../../components/feedback/ConfirmModal";
 import {
@@ -50,6 +50,7 @@ function SchemeSearch({ search, params, setParams }) {
 
 export default function SchemeListPage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const {
     params,
     setParams,
@@ -152,11 +153,10 @@ export default function SchemeListPage() {
           onClose={closeCreate}
           onCreated={(created) => {
             closeCreate();
-            toast.success(
-              created.status === 0
-                ? "Inactive scheme created."
-                : "Scheme creation confirmed.",
-            );
+            toast.success("Scheme created from Default Scheme pricing.");
+            navigate(`/admin/schemes/${created.id}/services`, {
+              state: { fromList: location.search },
+            });
           }}
         />
       )}

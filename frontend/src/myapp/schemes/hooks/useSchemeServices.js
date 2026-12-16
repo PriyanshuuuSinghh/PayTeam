@@ -12,7 +12,7 @@ import { useSchemeRead } from "./useSchemeRead.js";
 
 export function useSchemeServices(schemeId, offset) {
   const [pendingStatus, setPendingStatus] = useState(null);
-  const [statusError, setStatusError] = useState("");
+  const [statusError, setStatusError] = useState(null);
   const services = useSchemeRead(["services", schemeId, offset], (signal) =>
     getSchemeServices(schemeId, { limit: SCHEME_PAGE_SIZE, offset }, signal),
   );
@@ -21,7 +21,7 @@ export function useSchemeServices(schemeId, offset) {
     if (pendingStatus || item.statusRevision == null) return;
     const next = Number(item.liveStatus) === 1 ? 0 : 1;
     setPendingStatus(item.uuid);
-    setStatusError("");
+    setStatusError(null);
     try {
       const result = await setServiceAvailability(schemeId, item.uuid, {
         status: next,
@@ -32,7 +32,7 @@ export function useSchemeServices(schemeId, offset) {
         throw new Error("Status update could not be confirmed.");
       toast.success(`${item.name} ${next ? "activated" : "deactivated"}.`);
     } catch (failure) {
-      setStatusError(schemeManagerError(failure));
+      setStatusError({ uuid: item.uuid, message: schemeManagerError(failure) });
     } finally {
       setPendingStatus(null);
     }

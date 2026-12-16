@@ -321,3 +321,25 @@ test("reviewed Silver 1 publication activates only a verified provider with comp
     false,
   );
 });
+
+
+test("explicit activation includes the candidate published scheme and rejects a missing candidate", async () => {
+  const { connection, writes } = fixture({ endpoint: "nixa-silver-1", enabled: 0 });
+  const execute = connection.execute.bind(connection);
+  let checked = false;
+  connection.execute = async (sql, args) => {
+    if (sql.includes("FROM schemes s JOIN scheme_versions")) {
+      checked = true;
+      assert.match(sql, /OR \(s\.id = \? AND v\.id = \?\)/);
+      assert.deepEqual(args.slice(-2), ["999", "999"]);
+    }
+    return execute(sql, args);
+  };
+  const result = await transitionPayinOperators(connection, "SILVER_PG_1", {
+    apply: true,
+    candidate: { schemeId: "999", versionId: "999" },
+  });
+  assert.equal(checked, true);
+  assert.ok(result.blockers.some((message) => message.includes("requested scheme")));
+  assert.equal(writes.length, 0);
+});

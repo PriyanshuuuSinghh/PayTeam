@@ -68,6 +68,10 @@ export default function CreateSchemeModal({
         )}
         {!discarding && (
           <form className="grid gap-4" noValidate onSubmit={submit}>
+            <p className="scheme-manager__muted text-sm">
+              Services and published prices are copied from the Default Scheme.
+              The new scheme and its services start inactive.
+            </p>
             <div className="scheme-field">
               <label htmlFor={`${id}-name`}>Scheme name</label>
               <input

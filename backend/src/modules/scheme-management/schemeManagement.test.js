@@ -1240,3 +1240,97 @@ test("a pay-in identity missing its migration-035 availability row can be toggle
   );
   assert.equal(update.mock.callCount(), 1);
 });
+
+
+test("new scheme copies the current published default and initializes disabled service identities", async (t) => {
+  const db = { execute: async () => [[{ id: "7" }]] };
+  const draft = { id: "30", versionNumber: 1, status: "draft" };
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "insertScheme", async () => ({ id: "8", status: 0, name: "Custom" }));
+  t.mock.method(model, "findScheme", async (id) => ({ id, status: 1 }));
+  t.mock.method(model, "findLatestVersion", async (id, status) => {
+    assert.deepEqual([id, status], ["7", "published"]);
+    return { id: "20" };
+  });
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "published", addMoney: 0 }]);
+  t.mock.method(model, "hasLinkedServices", async () => true);
+  t.mock.method(model, "insertDraft", async () => draft);
+  const services = t.mock.method(model, "initializeServices", async () => {});
+  const prices = t.mock.method(pricingModel, "clonePricing", async () => {});
+  t.mock.method(model, "cloneAddMoneyConfigurations", async () => {});
+  const availability = t.mock.method(model, "initializeClonedAvailability", async () => 2);
+  t.mock.method(model, "appendAudit", async () => {});
+  const created = await service.createScheme({ name: "Custom" }, "1", "request-123");
+  assert.equal(created.status, 0);
+  assert.equal(created.initialVersion, draft);
+  assert.deepEqual(services.mock.calls[0].arguments, [db, "30", "20"]);
+  assert.deepEqual(prices.mock.calls[0].arguments, [db, "20", "30"]);
+  assert.deepEqual(availability.mock.calls[0].arguments, [db, "8", "30", "1"]);
+});
+
+test("new scheme rejects an unpublished default instead of creating empty pricing", async (t) => {
+  const db = { execute: async () => [[{ id: "7" }]] };
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "insertScheme", async () => ({ id: "8", status: 0 }));
+  t.mock.method(model, "findScheme", async () => ({ id: "7", status: 1 }));
+  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(model, "appendAudit", async () => {});
+  const draft = t.mock.method(model, "insertDraft", () => assert.fail("No source version"));
+  await assert.rejects(service.createScheme({ name: "Custom" }, "1", "request-123"), { code: "SCHEME_TEMPLATE_REQUIRED" });
+  assert.equal(draft.mock.callCount(), 0);
+});
+
+
+test("new custom schemes cannot manually add services or create empty drafts", async (t) => {
+  const db = {};
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "findScheme", async () => ({ id: "8", isDefault: 0 }));
+  t.mock.method(model, "createdFromTemplate", async () => true);
+  const insert = t.mock.method(model, "insertDraft", () => assert.fail("Manual draft forbidden"));
+  const add = t.mock.method(model, "ensureServiceIdentity", () => assert.fail("Manual service forbidden"));
+  await assert.rejects(service.addSchemeService("8", { serviceId: "9" }, "1"), { code: "SCHEME_TEMPLATE_CATALOGUE_LOCKED" });
+  await assert.rejects(service.createDraft("8", "1", {}), { code: "SCHEME_TEMPLATE_CATALOGUE_LOCKED" });
+  assert.equal(insert.mock.callCount(), 0);
+  assert.equal(add.mock.callCount(), 0);
+});
+
+
+test("standard pay-in workspace only exposes the five supported methods and rejects obsolete operator writes", async (t) => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  const draft = { id: "4", versionNumber: 1, status: "draft" };
+  const standard = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
+  const operators = [...standard, "CFG_CREDIT", "CFG_DEBIT", "CFG_BANK"].map((code, index) => ({
+    id: String(index + 1), code, name: code, approved: index >= 5,
+    configurable: true, pricing: null,
+  }));
+  t.mock.method(model, "transaction", async (work) => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "8", isDefault: 1 }));
+  t.mock.method(model, "findVersion", async () => draft);
+  t.mock.method(model, "findServiceIdentity", async () => ({
+    uuid, serviceId: "9", serviceCode: "Diamond 3", catalogueStatus: 1,
+  }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ selected: draft, published: null }));
+  t.mock.method(model, "listLinkedServiceStatuses", async () => [{ versionId: "4", status: 0 }]);
+  t.mock.method(model, "findPaymentGateway", async () => null);
+  t.mock.method(model, "latestSchemeAudit", async () => ({ revision: "1" }));
+  t.mock.method(pricingModel, "listOperators", async () => operators);
+  t.mock.method(pricingModel, "findOperator", async () => ({
+    serviceCode: "Diamond 3", code: "CFG_CREDIT", approved: 1,
+  }));
+  const write = t.mock.method(pricingModel, "savePricing", () => assert.fail("Obsolete price must not be written"));
+  const add = t.mock.method(pricingModel, "ensureConfigurationOperator", () => assert.fail("Obsolete mapping must not be created"));
+  const workspace = await service.getSchemeService("8", uuid);
+  assert.deepEqual(workspace.operators.map((operator) => operator.code), standard);
+  assert.equal(workspace.pendingOperatorTransition, true);
+  const pricing = { charge: { type: "flat", value: "2.00" }, cashback: { type: "disabled" }, instantCharge: null, coinsMultiplier: "0" };
+  await assert.rejects(service.savePricingWorkspace("8", uuid, {
+    revision: workspace.revision, rows: [{ operatorId: "6", ...pricing }],
+  }, "1"), { code: "SCHEME_WORKSPACE_STALE" });
+  await assert.rejects(service.configurePricing("8", "4", "9", "6", pricing, "1"), { code: "SCHEME_OPERATOR_UNSUPPORTED" });
+  await assert.rejects(service.addSchemeServiceOperator("8", uuid, { name: "credit-card" }, "1"), { code: "SCHEME_OPERATOR_UNSUPPORTED" });
+  assert.equal(write.mock.callCount(), 0);
+  assert.equal(add.mock.callCount(), 0);
+  // Historical versions are not rewritten or stripped of their original records.
+  const historical = await service.getSchemeService("8", uuid, "4");
+  assert.deepEqual(historical.operators.map((operator) => operator.code), operators.map((operator) => operator.code));
+});

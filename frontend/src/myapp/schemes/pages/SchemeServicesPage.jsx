@@ -51,7 +51,7 @@ export default function SchemeServicesPage({ schemeId }) {
           { label: "Manage Scheme" },
         ]}
         action={
-          scheme && (
+          scheme?.isDefault === 1 && (
             <button
               ref={addButton}
               type="button"
@@ -59,7 +59,7 @@ export default function SchemeServicesPage({ schemeId }) {
               aria-haspopup="dialog"
               onClick={openAddService}
             >
-              <Plus size={16} /> Add Service
+              <Plus size={16} /> Add Template Service
             </button>
           )
         }
@@ -112,14 +112,9 @@ export default function SchemeServicesPage({ schemeId }) {
           returnFocusRef={statusTrigger}
         />
       )}
-      {statusError && (
-        <p role="alert" className="scheme-feedback scheme-feedback--error">
-          {statusError}
-        </p>
-      )}
       <PageState
         resource={services}
-        empty="No services added. Add an available company service to this scheme."
+        empty="No configured services. Configure the Default Scheme or review this existing scheme with an administrator."
       >
         {({ items, pagination }) => (
           <section className="scheme-manager__surface scheme-manager__surface--services">
@@ -136,7 +131,7 @@ export default function SchemeServicesPage({ schemeId }) {
                     openStatus(event, { versionId: draft.id })
                   }
                 >
-                  Review and Publish Pricing
+                  Save &amp; Publish
                 </button>
               </div>
             )}
@@ -146,6 +141,8 @@ export default function SchemeServicesPage({ schemeId }) {
               navigation={{ servicesOffset: offset, fromList: state?.fromList }}
               pendingStatus={pendingStatus}
               onChangeStatus={changeStatus}
+              schemeActive={scheme?.status === 1}
+              statusError={statusError}
             />
             <Pager pagination={pagination} onChange={setOffset} />
           </section>

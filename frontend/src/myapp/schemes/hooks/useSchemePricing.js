@@ -36,40 +36,28 @@ export function useSchemePricing({
   const pending = useRef(false);
   const operatorPending = useRef(false);
   const focusOperator = useRef(null);
-  const approved = service.operators.filter((operator) => operator.approved);
   const dmt = service.serviceCode === "DMT";
   const standardPayin =
     !historical &&
     STANDARD_PAYIN_GATEWAYS.has(service.integration?.gatewayCode);
-  const legacyActive = standardPayin
-    ? service.operators.filter(
-        (operator) =>
-          operator.approved &&
-          !STANDARD_PAYIN_OPERATORS.includes(operator.code),
-      )
-    : [];
   const operators = historical
-    ? service.operators.filter(
-        (operator) => operator.approved || operator.pricing,
-      )
+    ? service.operators.filter((operator) => operator.approved || operator.pricing)
     : standardPayin
       ? STANDARD_PAYIN_OPERATORS.flatMap((code) =>
           service.operators.filter((operator) => operator.code === code),
         )
-      : service.operators.filter(
-          (operator) => operator.code !== "PG5_CHECKOUT",
-        );
-  const pendingTransition =
-    standardPayin &&
-    (legacyActive.length > 0 ||
-      operators.some((operator) => !operator.approved) ||
-      service.integration?.activationReady === true);
+      : service.operators.filter((operator) => operator.code !== "PG5_CHECKOUT");
+  const pendingTransition = standardPayin && (
+    service.pendingOperatorTransition === true ||
+    operators.length !== STANDARD_PAYIN_OPERATORS.length ||
+    operators.some((operator) => !operator.approved)
+  );
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;
   const versionId = service.version?.id;
   const review = useReadApi({
-    key: ["publication-review", schemeId, versionId],
+    key: ["publication-review", schemeId, versionId, service.revision],
     load: ({ signal }) => getPublicationReview(schemeId, versionId, signal),
     enabled: dialog?.type === "publish" && Boolean(service.version) && !retry,
   });
@@ -110,19 +98,11 @@ export function useSchemePricing({
       const next = previous ?? {
         revision: service.revision,
         rows: {},
-        baselines: {},
       };
-      const baselines = Object.hasOwn(next.baselines, operator.id)
-        ? next.baselines
-        : {
-            ...next.baselines,
-            [operator.id]: JSON.stringify(operator.pricing),
-          };
       const current =
         next.rows[operator.id] ?? newOperatorPricing(operator.pricing);
       return {
         ...next,
-        baselines,
         rows: { ...next.rows, [operator.id]: { ...current, [field]: rule } },
       };
     });
@@ -168,29 +148,12 @@ export function useSchemePricing({
         updateService(result);
       }
       setRetry(null);
-      const savedIds = new Set(request.body.rows?.map((row) => row.operatorId));
-      setEditing((previous) => {
-        if (!previous || !workspace) return null;
-        const remaining = Object.entries(previous.rows).filter(
-          ([id]) => !savedIds.has(id),
-        );
-        if (!remaining.length) return null;
-        const unchanged = remaining.every(([id]) => {
-          const operator = result.operators.find((item) => item.id === id);
-          return (
-            operator?.configurable &&
-            JSON.stringify(operator.pricing) === previous.baselines[id]
-          );
-        });
-        return {
-          revision: unchanged ? result.revision : previous.revision,
-          rows: Object.fromEntries(remaining),
-          baselines: Object.fromEntries(
-            remaining.map(([id]) => [id, previous.baselines[id]]),
-          ),
-        };
-      });
-      setDialog(null);
+      setEditing(null);
+      setDialog(
+        workspace && result.version?.status === "draft"
+          ? { type: "publish" }
+          : null,
+      );
       if (!workspace) await reloadService();
       if (getSessionTag() === credential) {
         toast.success(workspace ? "Changes saved." : "Publication confirmed.");
@@ -221,10 +184,8 @@ export function useSchemePricing({
     }
   }
 
-  function save({ status, operatorId } = {}) {
-    const rows = Object.entries(editing?.rows ?? {}).filter(
-      ([id]) => !operatorId || id === operatorId,
-    );
+  function save() {
+    const rows = Object.entries(editing?.rows ?? {});
     if (
       rows.some(
         ([, config]) => !config.charge.type || !config.instantCharge.type,
@@ -253,7 +214,6 @@ export function useSchemePricing({
           operatorId: id,
           ...operatorPricingPayload(config),
         })),
-        ...(status === undefined ? {} : { status }),
       },
     });
   }
@@ -274,28 +234,7 @@ export function useSchemePricing({
       );
   }
 
-  const enabled = service.status === 1;
   const preparing = service.integration?.pricingPreparationAllowed === true;
-  const requiredOperators =
-    service.integration?.gatewayCode === "SILVER_PG_1" && preparing
-      ? STANDARD_PAYIN_OPERATORS.map((code) =>
-          operators.find((operator) => operator.code === code),
-        )
-      : approved;
-  const activationBlockers = !enabled
-    ? [
-        service.catalogueStatus !== 1 &&
-          "The master catalogue service is inactive.",
-        service.integration?.status !== "configured" &&
-          !preparing &&
-          "The gateway configuration is unavailable.",
-        (!requiredOperators.length ||
-          requiredOperators.some((operator) => !operator?.pricing)) &&
-          "Save pricing for every required operator before enabling this service.",
-      ].filter(Boolean)
-    : [];
-  if (separate)
-    activationBlockers.push("Add Money availability is managed separately.");
   const disabled = busy || Boolean(retry);
 
   function openPublication() {
@@ -317,15 +256,12 @@ export function useSchemePricing({
 
   return {
     operators,
-    editing,
     editable,
     dmt,
     standardPayin,
     pendingTransition,
     preparing,
     dirty,
-    enabled,
-    activationBlockers,
     dialog,
     setDialog,
     disabled,

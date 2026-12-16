@@ -148,14 +148,11 @@ export default function OperatorPricingTable({
   operators,
   dmt,
   editable,
-  standardPayin,
   disabled,
-  editing,
   chargeFor,
   instantChargeFor,
   coinsMultiplierFor,
   change,
-  save,
   onAdvanced,
 }) {
   return (
@@ -186,7 +183,6 @@ export default function OperatorPricingTable({
                 </details>
               </th>
             )}
-            <th scope="col">Action</th>
           </tr>
         </thead>
         <tbody>
@@ -204,9 +200,9 @@ export default function OperatorPricingTable({
                       {operator.pricingBasis}
                     </small>
                   )}
-                  {!operator.approved && !standardPayin && (
+                  {!operator.approved && (
                     <small className="scheme-manager__muted block">
-                      Unavailable to customers
+                      Not yet approved for checkout
                     </small>
                   )}
                 </th>
@@ -239,21 +235,6 @@ export default function OperatorPricingTable({
                     }
                   />
                 )}
-                <td>
-                  {editable && (
-                    <button
-                      type="button"
-                      className="scheme-button scheme-button--primary"
-                      aria-label={`Submit ${operator.name}`}
-                      disabled={
-                        !canEdit || disabled || !editing?.rows[operator.id]
-                      }
-                      onClick={() => save({ operatorId: operator.id })}
-                    >
-                      Submit
-                    </button>
-                  )}
-                </td>
               </tr>
             );
           })}
