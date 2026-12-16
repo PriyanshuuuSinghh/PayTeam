@@ -147,6 +147,7 @@ const COINS_HELP =
 export default function OperatorPricingTable({
   operators,
   dmt,
+  showOperatorStatus = true,
   editable,
   disabled,
   chargeFor,
@@ -200,7 +201,7 @@ export default function OperatorPricingTable({
                       {operator.pricingBasis}
                     </small>
                   )}
-                  {!operator.approved && (
+                  {showOperatorStatus && !operator.approved && (
                     <small className="scheme-manager__muted block">
                       Not yet approved for checkout
                     </small>

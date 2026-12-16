@@ -34,8 +34,6 @@ export function useSchemePricing({
   const [busy, setBusy] = useState(false);
   const [credential] = useState(() => getSessionTag());
   const pending = useRef(false);
-  const operatorPending = useRef(false);
-  const focusOperator = useRef(null);
   const dmt = service.serviceCode === "DMT";
   const standardPayin =
     !historical &&
@@ -64,20 +62,12 @@ export function useSchemePricing({
   const blocker = useBlocker(
     () =>
       getSessionTag() === credential &&
-      (dirty || pending.current || operatorPending.current),
+      (dirty || pending.current),
   );
-  useEffect(() => {
-    if (dialog || !focusOperator.current) return;
-    const row = document.getElementById(`operator-${focusOperator.current}`);
-    if (!row) return;
-    focusOperator.current = null;
-    row.scrollIntoView({ block: "nearest", inline: "nearest" });
-    row.querySelector("select:enabled")?.focus();
-  }, [dialog, service.operators]);
   useEffect(() => {
     if (
       blocker.state === "blocked" &&
-      (pending.current || operatorPending.current)
+      pending.current
     )
       blocker.reset();
   }, [blocker]);
@@ -223,22 +213,6 @@ export function useSchemePricing({
     });
   }
 
-  async function operatorAdded(result) {
-    if (getSessionTag() !== credential) return;
-    await reloadService();
-    if (getSessionTag() !== credential) return;
-    focusOperator.current = result.operatorId;
-    setDialog(null);
-    if (getSessionTag() === credential)
-      toast.success(
-        result.approved
-          ? "Payment method approved. Save its pricing and publish the scheme."
-          : result.added
-            ? `Operator linked for configuration (${result.operatorCode ?? "unapproved"}). Customer availability requires gateway approval.`
-            : "Operator is already linked to this service.",
-      );
-  }
-
   const preparing = service.integration?.pricingPreparationAllowed === true;
   const disabled = busy || Boolean(retry);
 
@@ -285,10 +259,6 @@ export function useSchemePricing({
     coinsMultiplierFor,
     save,
     reloadConfiguration,
-    operatorAdded,
     setAdvancedDirty,
-    setOperatorPending: (value) => {
-      operatorPending.current = value;
-    },
   };
 }
