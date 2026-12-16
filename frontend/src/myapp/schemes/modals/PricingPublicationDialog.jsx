@@ -1,5 +1,5 @@
 import FormDialog from "../../../components/workspace/FormDialog";
-import { VersionChanges } from "../components/SchemePublicationChanges";
+import SchemePublicationChanges from "../components/SchemePublicationChanges";
 import { schemeManagerError } from "../utils/schemeErrors.js";
 export default function PricingPublicationDialog({
   review,
@@ -33,49 +33,7 @@ export default function PricingPublicationDialog({
             )}
           </div>
         )}
-        {review.data && (
-          <>
-            <VersionChanges review={review.data} />
-            {review.data.gatewayActivation && (
-              <p className="scheme-manager__muted text-sm">
-                Publishing activates Silver 1 in the configured environment when
-                all affected schemes are ready. Unverified payments cannot
-                credit wallets.
-              </p>
-            )}
-            {review.data.operatorTransition && (
-              <p className="scheme-manager__muted text-sm">
-                The five standard methods will replace previous methods
-                automatically when provider configuration and all affected
-                published schemes are ready. Until then, current checkout
-                methods are preserved.
-              </p>
-            )}
-            {review.data.cashbackTransitions?.length > 0 && (
-              <ul className="list-disc pl-5 text-sm">
-                {review.data.cashbackTransitions.map((row) => (
-                  <li key={`${row.serviceId}:${row.operatorId}`}>
-                    {row.serviceName} / {row.operatorName} (
-                    {row.versions
-                      .map((version) =>
-                        version === "draft" ? "saved changes" : version,
-                      )
-                      .join(", ")}
-                    )
-                  </li>
-                ))}
-              </ul>
-            )}
-            {review.data.blocker && (
-              <p
-                role="alert"
-                className="scheme-feedback scheme-feedback--error"
-              >
-                {review.data.blocker}
-              </p>
-            )}
-          </>
-        )}
+        {review.data && <SchemePublicationChanges review={review.data} />}
         {errorNotice}
         <div className="scheme-form__actions">
           <button

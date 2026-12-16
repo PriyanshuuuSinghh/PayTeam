@@ -163,7 +163,6 @@ function buildPg5Calculation(
     configuration = parsePricing({
       charge: row.charge,
       cashback: row.cashback,
-      commission: row.commission,
       instantCharge: row.instantCharge,
       coinsMultiplier: row.coinsMultiplier,
     });
@@ -416,7 +415,6 @@ function createPayinRepository(
         configuration = parsePricing({
           charge: row.charge,
           cashback: row.cashback,
-          ...(deferred ? { commission: row.commission } : {}),
           instantCharge: row.instantCharge,
           coinsMultiplier: row.coinsMultiplier,
         });
@@ -424,10 +422,7 @@ function createPayinRepository(
         if (!(error instanceof ApiError)) throw error;
         throw pricingChanged();
       }
-      if (
-        configuration.cashback?.type !== "disabled" ||
-        (deferred && configuration.commission.type !== "disabled")
-      )
+      if (configuration.cashback?.type !== "disabled")
         throw pricingChanged();
       if (ratesOnly) {
         methods.push({
@@ -647,7 +642,6 @@ function createPayinRepository(
           rules = parsePricing({
             charge: row.charge,
             cashback: row.cashback,
-            commission: row.commission,
             instantCharge: row.instantCharge,
             coinsMultiplier: row.coinsMultiplier,
           });
@@ -655,10 +649,7 @@ function createPayinRepository(
           if (!(error instanceof ApiError)) throw error;
           return [];
         }
-        if (
-          rules.cashback.type !== "disabled" ||
-          rules.commission.type !== "disabled"
-        )
+        if (rules.cashback.type !== "disabled")
           return [];
         methods.push({
           operator: { id: row.operatorId, code, name: row.operatorName },

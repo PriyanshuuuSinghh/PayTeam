@@ -488,6 +488,19 @@ function findSchemeCreation(code, connection = pool) {
   );
 }
 
+// The initial immutable audit event distinguishes the new template workflow
+// from older records created before template cloning was introduced.
+function createdFromTemplate(connection, schemeId) {
+  return first(
+    connection,
+    `SELECT 1 AS found FROM scheme_versions v
+     JOIN scheme_audit_events a ON a.scheme_id=v.scheme_id AND a.scheme_version_id=v.id
+     WHERE v.scheme_id=${ID} AND v.version_number=1 AND a.action='DRAFT_CLONED'
+     LIMIT 1`,
+    [schemeId],
+  ).then(Boolean);
+}
+
 function findInitialVersion(schemeId, connection = pool) {
   return first(
     connection,
@@ -592,7 +605,7 @@ const IDENTITY_FROM = `FROM scheme_service_identities AS identity_row
 
 // Use the executable gateway registry for current Scheme Manager lists. Historical
 // version and audit reads deliberately retain all stored records.
-function registeredPayinFilter() {
+function registeredServiceFilter() {
   const profiles = gatewayCodes.map(getPayinGateway);
   const clauses = profiles.map(
     () =>
@@ -608,8 +621,39 @@ function registeredPayinFilter() {
   };
 }
 
+// Only import registered catalogue services with published baseline prices.
+// Existing identities and historical links are never overwritten.
+async function listMissingTemplateServices(connection, schemeId, sourceVersionId) {
+  const registered = registeredServiceFilter();
+  const [rows] = await connection.execute(
+    `SELECT CAST(service.id AS CHAR) AS serviceId, service.code AS serviceCode,
+      service.name
+    FROM scheme_services template_link
+    JOIN services service ON service.id=template_link.service_id
+    WHERE template_link.scheme_version_id=${ID} AND service.status=1
+      AND ${registered.sql}
+      AND EXISTS (
+        SELECT 1 FROM scheme_operator_pricing price
+        WHERE price.scheme_version_id=template_link.scheme_version_id
+          AND price.service_id=template_link.service_id
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM scheme_service_identities existing
+        WHERE existing.scheme_id=${ID} AND existing.service_id=template_link.service_id
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM scheme_services existing
+        JOIN scheme_versions version ON version.id=existing.scheme_version_id
+        WHERE version.scheme_id=${ID} AND existing.service_id=template_link.service_id
+      )
+    ORDER BY service.display_order, service.id`,
+    [sourceVersionId, ...registered.params, schemeId, schemeId],
+  );
+  return rows;
+}
+
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
-  const registered = registeredPayinFilter();
+  const registered = registeredServiceFilter();
   return list(
     `${IDENTITY_FIELDS}, CASE WHEN service.code = 'DMT' THEN live.status ELSE COALESCE(${effectiveServiceStatusSql("service", "published", "live")}, 0) END AS liveStatus, CASE WHEN service.code = 'DMT' THEN CAST(live.revision AS CHAR) ELSE COALESCE(CAST(live.revision AS CHAR), '0') END AS statusRevision,
     ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
@@ -625,7 +669,7 @@ function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
 }
 
 function listEligibleServices(schemeId, { catalogue, search, ...pagination }) {
-  const registered = registeredPayinFilter();
+  const registered = registeredServiceFilter();
   const filters = [
     registered.sql,
     ...(catalogue ? [] : ["service.status = 1", "identity_row.uuid IS NULL"]),
@@ -692,6 +736,21 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
     [schemeId, serviceId, actor],
   );
   return findServiceIdentity(schemeId, uuid, connection);
+}
+
+// A new scheme must not inherit live access from published link statuses.
+async function initializeClonedAvailability(connection, schemeId, versionId, actor) {
+  const [rows] = await connection.execute(
+    `SELECT CAST(service_id AS CHAR) AS serviceId FROM scheme_services
+     WHERE scheme_version_id = ${ID} ORDER BY service_id`,
+    [versionId],
+  );
+  for (const { serviceId } of rows) {
+    await ensureServiceIdentity(connection, schemeId, serviceId, actor);
+    if (!(await setLiveAvailability(connection, schemeId, serviceId, 0, "0", actor)))
+      throw new Error("Unable to initialize cloned service availability");
+  }
+  return rows.length;
 }
 
 function findLiveAvailability(connection, schemeId, serviceId, lock = false) {
@@ -958,6 +1017,7 @@ export default {
   insertDraft,
   findSchemeCreation,
   findInitialVersion,
+  createdFromTemplate,
   initializeServices,
   findMasterService,
   prepareSilver1Catalogue,
@@ -977,9 +1037,11 @@ export default {
   listAssignedCustomers,
   listAuditEvents,
   listServiceIdentities,
+  listMissingTemplateServices,
   listEligibleServices,
   findServiceIdentity,
   ensureServiceIdentity,
+  initializeClonedAvailability,
   findLiveAvailability,
   initializePayinAvailability,
   setLiveAvailability,

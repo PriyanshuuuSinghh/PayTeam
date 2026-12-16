@@ -10,7 +10,6 @@ import {
 } from "../../../config/auth.js";
 import { errorHandler } from "../../../middlewares/error.middleware.js";
 import { createPaymentRouter } from "./payment.routes.js";
-import { createSchemeRouter } from "../../schemes/scheme.routes.js";
 import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 
 const ENV_KEYS = ["JWT_SECRET", "JWT_EXPIRES_IN"];
@@ -43,6 +42,15 @@ test("the application leaves payout routes unmounted even with PG5 routes enable
       headers,
     });
     assert.equal(response.status, 404);
+    // The old reference scheme router is deliberately absent from the app.
+    for (const [method, path] of [
+      ["GET", "/api/schemes"],
+      ["POST", "/api/schemes"],
+      ["GET", "/api/schemes/me"],
+    ]) {
+      const legacy = await fetch(base + path, { method, headers });
+      assert.equal(legacy.status, 404);
+    }
   } finally {
     if (server)
       await new Promise((resolve, reject) =>
@@ -56,7 +64,7 @@ test("the application leaves payout routes unmounted even with PG5 routes enable
 });
 
 async function withApi(
-  { schemeRepository, paymentRepository, billProvider },
+  { paymentRepository, billProvider },
   run,
 ) {
   const oldEnv = Object.fromEntries(
@@ -72,7 +80,6 @@ async function withApi(
 
   const app = express();
   app.use(express.json());
-  app.use("/api/schemes", createSchemeRouter({ repository: schemeRepository }));
   app.use(
     "/api/payments",
     createPaymentRouter({
@@ -110,113 +117,6 @@ async function withApi(
 function bearer(token) {
   return { Authorization: `Bearer ${token}` };
 }
-
-test("scheme routes reject unauthenticated and non-admin writes and scope list/config projections", async () => {
-  const calls = [];
-  const repository = {
-    async listAvailableSchemesForUser(userId) {
-      calls.push(["list-user", userId]);
-      return [{ id: 4, name: "Assigned Scheme", privateRate: "secret" }];
-    },
-    async listAllSchemes() {
-      calls.push(["list-all"]);
-      return [{ id: 4, name: "Assigned Scheme" }];
-    },
-    async findSafeConfigurationForUser(args) {
-      calls.push(["safe-config", args]);
-      return {
-        schemeId: 4,
-        serviceCharge: { type: "flat", value: "1.00" },
-        instantCharge: null,
-        commissions: [{ hierarchyLevel: 1, type: "flat", value: "88.00" }],
-        otherRate: "secret",
-      };
-    },
-    async createScheme() {
-      calls.push(["create"]);
-      return { id: 5, name: "New" };
-    },
-  };
-  await withApi({ schemeRepository: repository }, async ({ base, token }) => {
-    const noAuth = await fetch(`${base}/api/schemes`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "New" }),
-    });
-    assert.equal(noAuth.status, 401);
-    const denied = await fetch(`${base}/api/schemes`, {
-      method: "POST",
-      headers: { ...bearer(token(52)), "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "New" }),
-    });
-    assert.equal(denied.status, 403);
-    const deniedAssignment = await fetch(`${base}/api/schemes/4/users/99`, {
-      method: "PUT",
-      headers: bearer(token(52)),
-    });
-    assert.equal(deniedAssignment.status, 403);
-    assert.equal(calls.length, 0);
-
-    const list = await fetch(`${base}/api/schemes`, {
-      headers: bearer(token(52)),
-    });
-    assert.equal(list.status, 200);
-    const listJson = await list.json();
-    assert.deepEqual(calls[0], ["list-user", 52]);
-    assert.equal("privateRate" in listJson.data[0], false);
-
-    const config = await fetch(
-      `${base}/api/schemes/me/services/Diamond%204/operators/UPI`,
-      { headers: bearer(token(52)) },
-    );
-    assert.equal(config.status, 200);
-    const configJson = await config.json();
-    assert.equal("commissions" in configJson.data, false);
-    assert.equal("otherRate" in configJson.data, false);
-    assert.deepEqual(
-      calls.find(([kind]) => kind === "safe-config"),
-      [
-        "safe-config",
-        { userId: 52, serviceCode: "Diamond 4", operator: "UPI" },
-      ],
-    );
-  });
-});
-
-test("scheme admin list and unavailable persistence are protected at the HTTP boundary", async () => {
-  await withApi(
-    {
-      schemeRepository: {
-        async listAvailableSchemesForUser() {
-          throw Object.assign(new Error("unavailable"), {
-            statusCode: 503,
-            code: "PAYMENT_CAPABILITY_UNAVAILABLE",
-          });
-        },
-        async listAllSchemes() {
-          throw Object.assign(new Error("unavailable"), {
-            statusCode: 503,
-            code: "PAYMENT_CAPABILITY_UNAVAILABLE",
-          });
-        },
-      },
-    },
-    async ({ base, token }) => {
-      const deniedAdminList = await fetch(`${base}/api/schemes/admin`, {
-        headers: bearer(token(52)),
-      });
-      assert.equal(deniedAdminList.status, 403);
-      const allowedAdminList = await fetch(`${base}/api/schemes/admin`, {
-        headers: bearer(token(1)),
-      });
-      assert.equal(allowedAdminList.status, 503);
-      const userList = await fetch(`${base}/api/schemes`, {
-        headers: bearer(token(52)),
-      });
-      assert.equal(userList.status, 503);
-    },
-  );
-});
 
 test("unmounted payout router refuses new payouts and supports stored replays, while bill creation stays enabled", async () => {
   const enquiries = new Map();

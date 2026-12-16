@@ -1,6 +1,7 @@
 import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
 import {
   getPayinGateway,
+  gatewayCodes,
   gatewayReady,
   payinPolicyEnv,
 } from "../payments/payinGateways.js";
@@ -10,18 +11,19 @@ import {
 } from "../payments/shared/checkoutPolicy.js";
 import { parseActivePricing } from "./schemePricing.validator.js";
 import ApiError from "../../utils/ApiError.js";
+import model from "./schemeManagement.model.js";
 import {
   pricingPreparationAllowed,
   silver1ActivationReady,
 } from "./serviceIntegration.js";
 
 // Caller owns the transaction. Recheck every affected published scheme before
-// changing the global service mappings. Only an explicitly reviewed admin
-// publication may activate a fully verified, newly provisioned Silver 1.
+// changing global service mappings. Gateway activation requires a separate
+// explicit availability action and confirmed provider configuration.
 export async function transitionPayinOperators(
   connection,
   code,
-  { apply = false, activateSilver1 = false } = {},
+  { apply = false, activateSilver1 = false, candidate = null } = {},
 ) {
   const profile = getPayinGateway(code);
   if (!profile) throw new ApiError(400, "Unsupported pay-in gateway");
@@ -51,10 +53,12 @@ export async function transitionPayinOperators(
     );
   }
   const [versions] = await connection.execute(
-    "SELECT CAST(s.id AS CHAR) AS schemeId, s.name AS schemeName, CAST(v.id AS CHAR) AS versionId FROM schemes s JOIN scheme_versions v ON v.scheme_id = s.id AND v.status = 'published' AND v.published_at IS NOT NULL AND v.published_by IS NOT NULL JOIN scheme_services ss ON ss.scheme_version_id = v.id AND ss.service_id = ? LEFT JOIN scheme_service_availability live ON live.scheme_id=s.id AND live.service_id=ss.service_id WHERE s.status = 1 AND (ss.status = 1 OR (live.revision > 0 AND live.status = 1)) ORDER BY s.id FOR UPDATE",
-    [service.id],
+    "SELECT CAST(s.id AS CHAR) AS schemeId, s.name AS schemeName, CAST(v.id AS CHAR) AS versionId FROM schemes s JOIN scheme_versions v ON v.scheme_id = s.id AND v.status = 'published' AND v.published_at IS NOT NULL AND v.published_by IS NOT NULL JOIN scheme_services ss ON ss.scheme_version_id = v.id AND ss.service_id = ? LEFT JOIN scheme_service_availability live ON live.scheme_id=s.id AND live.service_id=ss.service_id WHERE s.status = 1 AND (ss.status = 1 OR (live.revision > 0 AND live.status = 1)" + (candidate ? " OR (s.id = ? AND v.id = ?)" : "") + ") ORDER BY s.id FOR UPDATE",
+    [service.id, ...(candidate ? [candidate.schemeId, candidate.versionId] : [])],
   );
   const blockers = [];
+  if (candidate && !versions.some((row) => row.schemeId === String(candidate.schemeId) && row.versionId === String(candidate.versionId)))
+    blockers.push("The requested scheme has no eligible published pricing for this service");
   if (!versions.length)
     blockers.push(
       "No active scheme has this service enabled in a published version",
@@ -75,7 +79,8 @@ export async function transitionPayinOperators(
       try {
         if (row) {
           const { operatorId, ...rules } = row;
-          const pricing = parseActivePricing(rules);
+          // Old commission data has no effect on checkout calculations.
+          const pricing = parseActivePricing({ ...rules, commission: { type: "disabled" } });
           valid = pricing.cashback.type === "disabled";
         }
       } catch {
@@ -177,13 +182,7 @@ export async function transitionPayinOperators(
 // The standard catalogue is independent of provider runtime configuration.
 export function standardPayinGroups(rows) {
   const groups = [];
-  for (const code of [
-    "SILVER_PG_1",
-    "SILVER_PG_2",
-    "SILVER_PG_3",
-    "SILVER_PG_5",
-    "PREMIUM_PG_3",
-  ]) {
+  for (const code of gatewayCodes) {
     const profile = getPayinGateway(code);
     const all = rows.filter((row) => row.serviceCode === profile.service);
     const standard = PAYIN_OPERATOR_CODES.map((operatorCode) =>
@@ -204,4 +203,24 @@ export function standardPayinGroups(rows) {
     });
   }
   return groups;
+}
+
+// Preserve a single audit path for publication and explicit activation.
+export async function recordOperatorTransition(connection, result, serviceId, actor) {
+  if (!result.changed && !result.activated) return;
+  for (const version of result.versions) {
+    await model.appendAudit(connection, {
+      schemeId: version.schemeId,
+      versionId: version.versionId,
+      actor,
+      action: "SERVICE_OPERATOR_APPROVED",
+      before: { serviceId, mappings: result.plan.map((row) => ({ operator: row.operator, status: row.current })) },
+      after: {
+        serviceId,
+        mappings: result.plan.map((row) => ({ operator: row.operator, status: row.target })),
+        preparationOnly: result.preparation,
+        gatewayActivated: result.activated,
+      },
+    });
+  }
 }
