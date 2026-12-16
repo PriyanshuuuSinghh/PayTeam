@@ -1,5 +1,4 @@
-import { lazy, useRef } from "react";
-import { Plus } from "lucide-react";
+import { lazy } from "react";
 import { Link, useLocation } from "react-router-dom";
 import ConfirmModal from "../../../components/feedback/ConfirmModal";
 import AdminPageBoundary from "../../admin/AdminPageBoundary";
@@ -8,7 +7,6 @@ import { useSchemePricing } from "../hooks/useSchemePricing.js";
 import PricingPublicationDialog from "../modals/PricingPublicationDialog";
 
 const AdvancedPricing = lazy(() => import("../components/SchemePricingEditor"));
-const AddOperator = lazy(() => import("../modals/AddSchemeOperatorModal"));
 
 export default function ServicePricingWorkspace({
   service,
@@ -18,7 +16,6 @@ export default function ServicePricingWorkspace({
 }) {
   const location = useLocation();
   const schemeId = service.scheme.id;
-  const addButton = useRef(null);
   const {
     operators,
     editable,
@@ -45,9 +42,7 @@ export default function ServicePricingWorkspace({
     coinsMultiplierFor,
     save,
     reloadConfiguration,
-    operatorAdded,
     setAdvancedDirty,
-    setOperatorPending,
   } = useSchemePricing({ service, historical, reloadService, updateService });
   const advanced =
     dialog?.type === "advanced"
@@ -86,21 +81,9 @@ export default function ServicePricingWorkspace({
         <h1 className="text-2xl font-semibold">
           {service.scheme.name} ({schemeId}) / {service.name}
         </h1>
-        {editable && service.scheme.isDefault === 1 && !standardPayin && !dmt && (
-          <button
-            ref={addButton}
-            type="button"
-            className="scheme-button scheme-button--primary"
-            aria-haspopup="dialog"
-            disabled={dirty || disabled || service.catalogueStatus !== 1}
-            onClick={() => setDialog({ type: "operator" })}
-          >
-            <Plus size={16} aria-hidden="true" /> Add Operator
-          </button>
-        )}
       </header>
       {!dialog && errorNotice}
-      {preparing && (
+      {preparing && !pendingTransition && (
         <p className="scheme-manager__muted text-sm" role="status">
           {service.integration?.activationReady
             ? "Publish pricing first, then enable Silver 1 from Manage Scheme. Unverified payment methods remain pending."
@@ -109,14 +92,15 @@ export default function ServicePricingWorkspace({
       )}
       {pendingTransition && (
         <p className="scheme-manager__muted text-sm" role="status">
-          {service.version?.status === "published"
-            ? "Prices are published. Confirmed provider mappings are still required before all five methods can be used for checkout."
-            : "Save and publish all five operator prices. Publication applies the new mappings automatically when the provider configuration is ready."}
+          {service.version?.status === "published" ? "Prices published." : "Configure and publish pricing."}{" "}
+          Checkout setup pending for {service.pendingOperatorCodes?.join(", ") || "legacy payment methods"}.
+          Pricing can be published independently. Checkout requires verified provider setup.
         </p>
       )}
       <OperatorPricingTable
         operators={operators}
         dmt={dmt}
+        showOperatorStatus={!standardPayin}
         editable={editable}
         disabled={disabled}
         chargeFor={chargeFor}
@@ -146,7 +130,7 @@ export default function ServicePricingWorkspace({
             <button
               className="scheme-button scheme-button--primary"
               type="button"
-              disabled={disabled || (!dirty && service.version?.status !== "draft" && !pendingTransition)}
+              disabled={disabled || (!dirty && service.version?.status !== "draft")}
               onClick={() => dirty ? save() : openPublication()}
             >
               Save &amp; Publish
@@ -169,18 +153,6 @@ export default function ServicePricingWorkspace({
               setAdvancedDirty(false);
               setDialog(null);
             }}
-          />
-        </AdminPageBoundary>
-      )}
-      {dialog?.type === "operator" && (
-        <AdminPageBoundary>
-          <AddOperator
-            schemeId={schemeId}
-            uuid={service.uuid}
-            onPendingChange={setOperatorPending}
-            close={() => setDialog(null)}
-            onAdded={operatorAdded}
-            returnFocusRef={addButton}
           />
         </AdminPageBoundary>
       )}

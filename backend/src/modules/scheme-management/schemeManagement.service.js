@@ -1,19 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import ApiError from "../../utils/ApiError.js";
 import model from "./schemeManagement.model.js";
-import pricingModel, { CONFIGURATION_OPERATOR_PREFIX } from "./schemePricing.model.js";
+import pricingModel from "./schemePricing.model.js";
 import { requireDefaultScheme, resolveCustomerScheme } from "./schemeResolution.js";
 import { parseId, parsePagination, parseSchemeListQuery, parseServiceOptions, parseCreate, parseUpdate, validateEmptyAction, parseAssignment } from "./schemeManagement.validator.js";
-import { isConfirmedPg5Operator } from "../payments/shared/checkoutPolicy.js";
 import { hasRegisteredIntegration, serviceIntegration, verifiedGatewayCode } from "./serviceIntegration.js";
-import { getPayinGateway, payinPolicyEnv } from "../payments/payinGateways.js";
 import { DMT } from "./transferPricing.js";
-import { hasStandardPayinOperators } from "../schemes/serviceCatalogue.js";
-import { database, write, requireScheme, requireVersion, requireIdentity, getCurrentVersions, readServiceIntegration, requireManualCatalogueAccess } from "./schemeManagementContext.js";
+import { database, write, requireScheme, requireVersion, getCurrentVersions, readServiceIntegration, requireManualCatalogueAccess } from "./schemeManagementContext.js";
 import { addDraft, ensureWorkingDraft, linkInactive, getSchemeService, savePricingWorkspace, prepareServiceDraft, configureService, listPricingOperators, configurePricing } from "./schemePricing.service.js";
 import { setServiceAvailability } from "./schemeAvailability.service.js";
 import { publishVersion, getPublicationReview } from "./schemePublication.service.js";
-import { getAddMoneyConfiguration, setAddMoneyConfiguration, calculateAddMoney } from "./schemeAddMoney.service.js";
+import { getAddMoneyConfiguration } from "./schemeAddMoney.service.js";
 
 function listSchemes(query) {
   const pagination = parseSchemeListQuery(query);
@@ -336,7 +333,7 @@ function createDraft(rawId, actor, body, rawSourceVersionId) {
   validateEmptyAction(body);
   return write(async (connection) => {
     const scheme = await requireScheme(schemeId, connection, true);
-    await requireManualCatalogueAccess(connection, scheme);
+    requireManualCatalogueAccess(scheme);
     if (sourceVersionId)
       await requireVersion(schemeId, sourceVersionId, connection, true);
     return addDraft(connection, schemeId, actor, sourceVersionId);
@@ -369,11 +366,56 @@ function listServiceIdentities(rawId, query) {
   });
 }
 
+// Preview and import share the same eligibility rules. Lock the default
+// selection, template and target in that order for a consistent import.
+function synchronizeServices(rawId, body, actor = null) {
+  const schemeId = parseId(rawId, "scheme");
+  validateEmptyAction(body);
+  return write(async (connection) => {
+    const defaultId = await requireDefaultScheme(connection);
+    if (schemeId === defaultId) {
+      await requireScheme(schemeId, connection, true);
+      return { services: [], draftId: null };
+    }
+    const template = await requireScheme(defaultId, connection, true);
+    await requireScheme(schemeId, connection, true);
+    const source = await model.findLatestVersion(defaultId, "published", connection);
+    if (template.status !== 1 || !source)
+      throw new ApiError(409, "Publish the active Default Scheme first.", [], "SCHEME_TEMPLATE_REQUIRED");
+
+    const { draft, published } = await getCurrentVersions(schemeId, connection);
+    const sourceDomains = await model.listPublicationDomains(connection, defaultId, source.id);
+    const targetDomains = await model.listPublicationDomains(
+      connection, schemeId, draft?.id ?? published?.id ?? null,
+    );
+    if (
+      sourceDomains.length !== 1 ||
+      sourceDomains.some((row) => row.addMoney) ||
+      targetDomains.filter((row) => row.status === "published").length > 1 ||
+      targetDomains.some((row) => row.addMoney)
+    )
+      throw new ApiError(409, "Resolve legacy or ambiguous scheme pricing before syncing services.", [], "SCHEME_TEMPLATE_UNSUPPORTED");
+
+    const services = await model.listMissingTemplateServices(connection, schemeId, source.id);
+    if (actor === null || !services.length)
+      return { services, draftId: draft?.id ?? null };
+
+    const version = await ensureWorkingDraft(connection, schemeId, actor);
+    for (const { serviceId } of services) {
+      const identity = await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
+      await linkInactive(connection, schemeId, identity, version, actor, "SCHEME_SERVICE_SYNCED");
+      await pricingModel.clonePricing(connection, source.id, version.id, serviceId);
+    }
+    return { services, draftId: version.id };
+  });
+}
+
 function listEligibleServices(rawId, query) {
   const schemeId = parseId(rawId, "scheme");
   const options = parseServiceOptions(query);
   return database(async () => {
-    await requireScheme(schemeId);
+    const scheme = await requireScheme(schemeId);
+    requireManualCatalogueAccess(scheme);
     const page = await model.listEligibleServices(schemeId, options);
     if (!options.catalogue) return page;
     const codes = [
@@ -429,7 +471,7 @@ function addSchemeService(rawId, body, actor) {
   const serviceId = parseId(body.serviceId, "service");
   return write(async (connection) => {
     const scheme = await requireScheme(schemeId, connection, true);
-    await requireManualCatalogueAccess(connection, scheme);
+    requireManualCatalogueAccess(scheme);
     const existing = await model.findServiceIdentity(
       schemeId,
       serviceId,
@@ -499,105 +541,7 @@ function addSchemeService(rawId, body, actor) {
   });
 }
 
-function addSchemeServiceOperator(rawId, uuid, body, actor) {
-  const schemeId = parseId(rawId, "scheme");
-  const name =
-    typeof body?.name === "string" &&
-    Object.keys(body).length === 1 &&
-    body.name.length <= 256
-      ? body.name.normalize("NFKC").replace(/\s+/gu, " ").trim()
-      : "";
-  if (!name || [...name].length > 64 || /\p{C}/u.test(name)) {
-    throw new ApiError(400, "Enter an operator name with 1 to 64 characters.");
-  }
-  return write(async (connection) => {
-    const scheme = await requireScheme(schemeId, connection, true);
-    await requireManualCatalogueAccess(connection, scheme);
-    const identity = await requireIdentity(schemeId, uuid, connection);
-    if (identity.serviceCode === "ADD_MONEY")
-      throw new ApiError(409, "Add Money uses separate configuration.");
-    if (identity.serviceCode === DMT)
-      throw new ApiError(409, "DMT uses the four existing operators.");
-    if (hasStandardPayinOperators(identity.serviceCode))
-      throw new ApiError(409, "This gateway uses only UPI, Visa, RuPay, Mastercard and Corporate.", [], "SCHEME_OPERATOR_UNSUPPORTED");
-    // The master service row serializes catalogue changes across schemes sharing the service.
-    const master = await model.findMasterService(
-      connection,
-      identity.serviceId,
-      true,
-    );
-    if (master?.status !== 1)
-      throw new ApiError(409, "The master catalogue service is inactive.");
-    const [existing, ambiguous] = await pricingModel.findOperatorsByName(
-      connection,
-      name,
-    );
-    if (ambiguous)
-      throw new ApiError(409, "Multiple catalogue operators have this name.");
-    const operator =
-      existing ??
-      (await pricingModel.ensureConfigurationOperator(connection, name));
-    if (!operator)
-      throw new ApiError(
-        409,
-        "This name conflicts with another catalogue operator.",
-      );
-    const profile = getPayinGateway(verifiedGatewayCode(identity.serviceCode));
-    const confirmed = Boolean(
-      profile &&
-      profile.service === identity.serviceCode &&
-      isConfirmedPg5Operator(operator.code, payinPolicyEnv(profile.code)),
-    );
-    if (
-      operator.status !== 1 &&
-      !operator.code.startsWith(CONFIGURATION_OPERATOR_PREFIX)
-    ) {
-      throw new ApiError(
-        409,
-        "This operator is inactive in the master catalogue.",
-      );
-    }
-    const linked = await pricingModel.addInactiveMapping(
-      connection,
-      identity.serviceId,
-      operator.id,
-    );
-    const approved = confirmed
-      ? await pricingModel.approvePg5Mapping(
-          connection,
-          identity.serviceId,
-          operator.id,
-        )
-      : false;
-    if (approved === null)
-      throw new ApiError(409, "This operator is not a payment method.");
-    const added = linked || approved;
-    if (added)
-      await model.appendAudit(connection, {
-        schemeId,
-        actor,
-        action: confirmed
-          ? "SERVICE_OPERATOR_APPROVED"
-          : "SERVICE_OPERATOR_LINKED",
-        after: {
-          serviceId: identity.serviceId,
-          operatorId: operator.id,
-          status: confirmed ? 1 : 0,
-        },
-      });
-    return {
-      uuid: identity.uuid,
-      serviceId: identity.serviceId,
-      operatorId: operator.id,
-      operatorCode: operator.code,
-      added,
-      approved: confirmed,
-    };
-  });
-}
-
 export {
-  addSchemeServiceOperator,
   getPublicationReview,
   savePricingWorkspace,
   listSchemes,
@@ -610,9 +554,7 @@ export {
   listServices,
   configureService,
   getAddMoneyConfiguration,
-  setAddMoneyConfiguration,
   publishVersion,
-  calculateAddMoney,
   setSchemeStatus,
   replaceDefault,
   getCustomerResolution,
@@ -622,6 +564,7 @@ export {
   listAssignedCustomers,
   listAuditEvents,
   listServiceIdentities,
+  synchronizeServices,
   setServiceAvailability,
   listEligibleServices,
   addSchemeService,

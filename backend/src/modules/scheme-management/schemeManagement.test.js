@@ -203,105 +203,6 @@ test("scheme creation validates the idempotency key before acquiring a connectio
   assert.equal(transaction.mock.callCount(), 0);
 });
 
-test("Add Money configuration saves against a draft version and writes its before/after scheme audit event", async (t) => {
-  const originalConfig = {
-    enabled: true,
-    effectiveFrom: "2026-11-01T00:00:00.000Z",
-    effectiveTo: null,
-    currency: "INR",
-    roundingMode: "HALF_UP",
-    gatewaySelection: "PRIORITY",
-    gateways: [{ code: "PREMIUM_PG_3", eligible: true, priority: 1 }],
-    rules: [],
-  };
-  const audit = [];
-  t.mock.method(model, "transaction", async (work) => work({}));
-  t.mock.method(model, "findVersion", async () => ({
-    id: "4",
-    schemeId: "5",
-    status: "draft",
-  }));
-  t.mock.method(model, "findMasterServiceByCode", async () => ({
-    id: "10",
-    status: 1,
-  }));
-  t.mock.method(model, "findPaymentGateway", async () => ({
-    code: "PREMIUM_PG_3",
-  }));
-  t.mock.method(model, "findSchemeServiceByCode", async () => ({ status: 1 }));
-  t.mock.method(model, "findAddMoneyConfiguration", async () => null);
-  t.mock.method(model, "saveAddMoneyConfiguration", async () => ({
-    id: "21",
-    schemeVersionId: "4",
-    serviceCode: "ADD_MONEY",
-    revision: 1,
-    enabled: 1,
-    effectiveFrom: new Date(originalConfig.effectiveFrom),
-    effectiveTo: null,
-    currency: "INR",
-    roundingMode: "HALF_UP",
-    gatewaySelection: "PRIORITY",
-    gateways: [
-      {
-        code: "PREMIUM_PG_3",
-        eligible: 1,
-        priority: 1,
-        classification: "PREMIUM",
-        providerEnabled: 0,
-        callbackAuthConfirmed: 0,
-        endpoint: "premium-pg-3",
-      },
-    ],
-    rules: [],
-  }));
-  t.mock.method(model, "appendAudit", async (_connection, event) =>
-    audit.push(event),
-  );
-  const saved = await service.setAddMoneyConfiguration(
-    "5",
-    "4",
-    "ADD_MONEY",
-    originalConfig,
-    "1",
-  );
-  assert.equal(saved.revision, 1);
-  assert.equal(saved.gateways[0].operationallyAvailable, false);
-  assert.equal(audit[0].schemeId, "5");
-  assert.equal(audit[0].versionId, "4");
-  assert.equal(audit[0].actor, "1");
-  assert.equal(audit[0].action, "ADD_MONEY_CONFIGURATION_UPDATED");
-  assert.equal(audit[0].before, null);
-  assert.equal(audit[0].after.rules.length, 0);
-});
-
-test("Add Money pricing cannot mutate a published scheme version", async (t) => {
-  t.mock.method(model, "transaction", async (work) => work({}));
-  t.mock.method(model, "findVersion", async () => ({
-    id: "4",
-    schemeId: "5",
-    status: "published",
-  }));
-  await assert.rejects(
-    service.setAddMoneyConfiguration(
-      "5",
-      "4",
-      "ADD_MONEY",
-      {
-        enabled: false,
-        effectiveFrom: "2026-11-01T00:00:00.000Z",
-        effectiveTo: null,
-        currency: "INR",
-        roundingMode: "HALF_UP",
-        gatewaySelection: "PRIORITY",
-        gateways: [{ code: "PREMIUM_PG_3", eligible: false, priority: 1 }],
-        rules: [],
-      },
-      "1",
-    ),
-    { statusCode: 409, code: "SCHEME_VERSION_IMMUTABLE" },
-  );
-});
-
 test("reviewed B2C publication rejects Add Money drafts without entering the Add Money publish workflow", async (t) => {
   const version = { id: "4", schemeId: "5", status: "draft" };
   t.mock.method(model, "transaction", async (work) => work({}));
@@ -720,8 +621,6 @@ test("scheme admin routes enforce existing authentication and the feature flag",
     ["POST", "/1/versions/1/publish"],
     ["GET", "/1/versions/1/add-money/ADD_MONEY"],
     ["POST", "/1/services/1/pricing-preview"],
-    ["PUT", "/1/versions/1/add-money/ADD_MONEY"],
-    ["POST", "/customers/1/add-money-calculation"],
     ["GET", "/1/versions/1/services"],
     ["PUT", "/1/versions/1/services/1"],
     ["POST", "/1/activate"],
@@ -733,6 +632,8 @@ test("scheme admin routes enforce existing authentication and the feature flag",
     ["GET", "/1/customers"],
     ["GET", "/1/audit"],
     ["GET", "/1/services"],
+    ["GET", "/1/services/sync"],
+    ["POST", "/1/services/sync"],
     ["PUT", "/customers/1/assignment"],
     ["PUT", "/customers/assignments"],
     ["POST", "/pricing/preview"],
@@ -938,7 +839,7 @@ test("inactive Silver 1 is assignable for pricing with database checkout disable
     if (previous === undefined) delete process.env.NIXASOFT_SILVER_PG_1_ENABLED;
     else process.env.NIXASOFT_SILVER_PG_1_ENABLED = previous;
   });
-  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  const scheme = t.mock.method(model, "findScheme", async () => ({ id: "5", isDefault: 1 }));
   t.mock.method(model, "listEligibleServices", async () => ({
     items: [
       {
@@ -967,6 +868,8 @@ test("inactive Silver 1 is assignable for pricing with database checkout disable
       .canAssign,
     false,
   );
+  scheme.mock.mockImplementation(async () => ({ id: "5", isDefault: 0 }));
+  await assert.rejects(service.listEligibleServices("5", { view: "catalogue" }), { code: "SCHEME_TEMPLATE_CATALOGUE_LOCKED" });
 });
 
 test("every registered pay-in service can be disabled immediately without publishing a pricing version", async (t) => {
@@ -1281,11 +1184,11 @@ test("new scheme rejects an unpublished default instead of creating empty pricin
 });
 
 
-test("new custom schemes cannot manually add services or create empty drafts", async (t) => {
+test("all custom schemes must sync services rather than manually adding them or creating empty drafts", async (t) => {
   const db = {};
   t.mock.method(model, "transaction", async (work) => work(db));
   t.mock.method(model, "findScheme", async () => ({ id: "8", isDefault: 0 }));
-  t.mock.method(model, "createdFromTemplate", async () => true);
+  t.mock.method(model, "createdFromTemplate", () => assert.fail("Catalogue access must not depend on scheme history"));
   const insert = t.mock.method(model, "insertDraft", () => assert.fail("Manual draft forbidden"));
   const add = t.mock.method(model, "ensureServiceIdentity", () => assert.fail("Manual service forbidden"));
   await assert.rejects(service.addSchemeService("8", { serviceId: "9" }, "1"), { code: "SCHEME_TEMPLATE_CATALOGUE_LOCKED" });
@@ -1318,19 +1221,206 @@ test("standard pay-in workspace only exposes the five supported methods and reje
     serviceCode: "Diamond 3", code: "CFG_CREDIT", approved: 1,
   }));
   const write = t.mock.method(pricingModel, "savePricing", () => assert.fail("Obsolete price must not be written"));
-  const add = t.mock.method(pricingModel, "ensureConfigurationOperator", () => assert.fail("Obsolete mapping must not be created"));
   const workspace = await service.getSchemeService("8", uuid);
   assert.deepEqual(workspace.operators.map((operator) => operator.code), standard);
+  assert.equal(workspace.standardPayin, true);
+  assert.deepEqual(workspace.pendingOperatorCodes, standard);
   assert.equal(workspace.pendingOperatorTransition, true);
   const pricing = { charge: { type: "flat", value: "2.00" }, cashback: { type: "disabled" }, instantCharge: null, coinsMultiplier: "0" };
   await assert.rejects(service.savePricingWorkspace("8", uuid, {
     revision: workspace.revision, rows: [{ operatorId: "6", ...pricing }],
   }, "1"), { code: "SCHEME_WORKSPACE_STALE" });
   await assert.rejects(service.configurePricing("8", "4", "9", "6", pricing, "1"), { code: "SCHEME_OPERATOR_UNSUPPORTED" });
-  await assert.rejects(service.addSchemeServiceOperator("8", uuid, { name: "credit-card" }, "1"), { code: "SCHEME_OPERATOR_UNSUPPORTED" });
   assert.equal(write.mock.callCount(), 0);
-  assert.equal(add.mock.callCount(), 0);
   // Historical versions are not rewritten or stripped of their original records.
   const historical = await service.getSchemeService("8", uuid, "4");
   assert.deepEqual(historical.operators.map((operator) => operator.code), operators.map((operator) => operator.code));
+});
+
+
+test("scheme sync copies only missing services into an existing draft without activating them", async (t) => {
+  const db = { execute: async () => [[{ id: "1" }]] };
+  const draft = { id: "12", versionNumber: 2, status: "draft" };
+  const published = { id: "11", versionNumber: 1, status: "published" };
+  const source = { id: "20", status: "published" };
+  const serviceRow = { serviceId: "9", serviceCode: "DMT", name: "DMT" };
+  const imported = [];
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "findScheme", async (id) => ({ id, status: 1 }));
+  t.mock.method(model, "findLatestVersion", async () => source);
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ selected: draft, published }));
+  t.mock.method(model, "listPublicationDomains", async (_db, id) =>
+    id === "1" ? [{ status: "published", addMoney: 0 }] :
+      [{ status: "published", addMoney: 0 }, { status: "draft", addMoney: 0 }],
+  );
+  t.mock.method(model, "listMissingTemplateServices", async (_db, id, version) => {
+    assert.deepEqual([id, version], ["8", "20"]);
+    return imported.length ? [] : [serviceRow];
+  });
+  t.mock.method(model, "insertDraft", () => assert.fail("Reuse existing draft"));
+  t.mock.method(model, "ensureServiceIdentity", async (_db, id, serviceId) => {
+    assert.deepEqual([id, serviceId], ["8", "9"]);
+    return { serviceId, uuid: "new-identity" };
+  });
+  t.mock.method(model, "findLinkedService", async () => null);
+  t.mock.method(model, "saveLinkedService", async (_db, id, serviceId, status, exists) => {
+    assert.deepEqual([id, serviceId, status, exists], ["12", "9", 0, false]);
+  });
+  t.mock.method(model, "appendAudit", async (_db, event) => {
+    assert.equal(event.action, "SCHEME_SERVICE_SYNCED");
+  });
+  t.mock.method(model, "setLiveAvailability", () => assert.fail("Never activate imported services"));
+  t.mock.method(pricingModel, "clonePricing", async (_db, from, to, serviceId) => {
+    assert.deepEqual([from, to, serviceId], ["20", "12", "9"]);
+    imported.push(serviceId);
+  });
+  assert.deepEqual(await service.synchronizeServices("8", {}), { services: [serviceRow], draftId: "12" });
+  assert.deepEqual(imported, []);
+  assert.deepEqual(await service.synchronizeServices("8", {}, "1"), { services: [serviceRow], draftId: "12" });
+  assert.deepEqual(await service.synchronizeServices("8", {}, "1"), { services: [], draftId: "12" });
+  assert.deepEqual(imported, ["9"]);
+  assert.deepEqual(await service.synchronizeServices("1", {}, "1"), { services: [], draftId: null });
+  assert.throws(() => service.synchronizeServices("8", { status: 1 }, "1"), { statusCode: 400 });
+});
+
+test("sync rejects ambiguous legacy pricing before changing a scheme", async (t) => {
+  const db = { execute: async () => [[{ id: "1" }]] };
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "findScheme", async (id) => ({ id, status: 1 }));
+  t.mock.method(model, "findLatestVersion", async () => ({ id: "20", status: "published" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ selected: null, published: null }));
+  t.mock.method(model, "listPublicationDomains", async (_db, id) =>
+    id === "1" ? [{ status: "published", addMoney: 1 }] : [],
+  );
+  t.mock.method(model, "listMissingTemplateServices", () => assert.fail("No writes or imports"));
+  await assert.rejects(service.synchronizeServices("8", {}, "1"), { code: "SCHEME_TEMPLATE_UNSUPPORTED" });
+});
+
+
+test("sync creates a draft from the target publication before copying missing default prices", async (t) => {
+  const db = { execute: async () => [[{ id: "1" }]] };
+  const published = { id: "11", versionNumber: 1, status: "published" };
+  const draft = { id: "12", versionNumber: 2, status: "draft" };
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "findScheme", async (id) => ({ id, status: 1 }));
+  t.mock.method(model, "findLatestVersion", async () => ({ id: "20", status: "published" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ selected: null, published }));
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "published", addMoney: 0 }]);
+  t.mock.method(model, "listMissingTemplateServices", async () => [{ serviceId: "9", serviceCode: "DMT" }]);
+  t.mock.method(model, "insertDraft", async () => draft);
+  const initialize = t.mock.method(model, "initializeServices", async () => {});
+  const prices = t.mock.method(pricingModel, "clonePricing", async () => {});
+  t.mock.method(model, "cloneAddMoneyConfigurations", async () => {});
+  t.mock.method(model, "appendAudit", async () => {});
+  t.mock.method(model, "ensureServiceIdentity", async () => ({ serviceId: "9", uuid: "new-identity" }));
+  t.mock.method(model, "findLinkedService", async () => null);
+  t.mock.method(model, "saveLinkedService", async () => {});
+  assert.equal((await service.synchronizeServices("8", {}, "1")).draftId, "12");
+  assert.deepEqual(initialize.mock.calls[0].arguments, [db, "12", "11"]);
+  assert.deepEqual(prices.mock.calls.map((call) => call.arguments), [
+    [db, "11", "12"],
+    [db, "20", "12", "9"],
+  ]);
+});
+
+test("template synchronization uses scoped inserts and excludes existing identities and links", async () => {
+  const calls = [];
+  const connection = { execute: async (sql, params) => { calls.push({ sql, params }); return [[]]; } };
+  await model.listMissingTemplateServices(connection, "8", "20");
+  assert.match(calls[0].sql, /service.status=1/);
+  assert.match(calls[0].sql, /scheme_operator_pricing/);
+  assert.match(calls[0].sql, /NOT EXISTS[\s\S]*scheme_service_identities/);
+  assert.match(calls[0].sql, /NOT EXISTS[\s\S]*scheme_versions/);
+  assert.deepEqual(calls[0].params.slice(-2), ["8", "8"]);
+  assert.equal(calls[0].params[0], "20");
+  await pricingModel.clonePricing(connection, "20", "12", "9");
+  assert.match(calls[1].sql, /INSERT INTO scheme_operator_pricing/);
+  assert.match(calls[1].sql, /AND p.service_id =/);
+  assert.doesNotMatch(calls[1].sql, /ON DUPLICATE KEY UPDATE|REPLACE INTO/);
+  assert.deepEqual(calls[1].params, ["12", "20", "9"]);
+});
+
+
+test("publication review accepts obsolete commission on a disabled service and leaves storage unchanged until publication", async (t) => {
+  const draft = { id: "4", schemeId: "5", status: "draft" };
+  const legacy = {
+    serviceId: "9", serviceName: "Silver 5", operatorId: "3",
+    operatorName: "VISA", status: 0, charge: { type: "flat", value: "1.00" },
+    cashback: { type: "disabled" }, commission: { type: "percentage", value: "0.0000" },
+    instantCharge: null, coinsMultiplier: "1.0000",
+  };
+  t.mock.method(model, "transaction", async (work) => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  t.mock.method(model, "findVersion", async () => draft);
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", addMoney: 0 }]);
+  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(model, "hasLinkedServices", async () => true);
+  t.mock.method(model, "latestSchemeAudit", async () => ({ revision: "9" }));
+  t.mock.method(pricingModel, "versionConfiguration", async (_db, id) => id ? [legacy] : []);
+  t.mock.method(pricingModel, "publicationRows", async () => []);
+  const publish = t.mock.method(pricingModel, "publishVersion", () => assert.fail("Review must not write"));
+  const review = await service.getPublicationReview("5", "4");
+  assert.ok(review.token);
+  assert.equal(review.changes[0].changes.find((row) => row.operatorId).to.commission.type, "disabled");
+  assert.equal(legacy.commission.type, "percentage");
+  assert.equal(publish.mock.callCount(), 0);
+});
+
+test("pricing clone and publication clear legacy commission only in the destination draft", async () => {
+  const calls = [];
+  const connection = { execute: async (sql, params) => {
+    calls.push({ sql, params });
+    if (sql.includes("SELECT id FROM scheme_versions")) return [[{ id: "4" }]];
+    return sql.includes("SELECT CAST(id AS CHAR)") ? [[{ id: "3" }]] : [{ affectedRows: 1 }];
+  } };
+  await pricingModel.clonePricing(connection, "20", "4", "9");
+  assert.match(calls[0].sql, /JSON_OBJECT\('type', 'disabled'\)/);
+  assert.deepEqual(calls[0].params, ["4", "20", "9"]);
+  assert.deepEqual(await pricingModel.publishVersion(connection, "5", "4", "1"), ["3"]);
+  assert.match(calls[1].sql, /status = 'draft' FOR UPDATE/);
+  assert.deepEqual(calls[1].params, ["5", "4"]);
+  assert.match(calls[2].sql, /WHERE scheme_version_id =/);
+  assert.deepEqual(calls[2].params, ["4"]);
+});
+
+
+test("manual operator creation is not exposed by the scheme service or pricing model", () => {
+  assert.equal(service.addSchemeServiceOperator, undefined);
+  assert.equal(pricingModel.ensureConfigurationOperator, undefined);
+  assert.equal(pricingModel.approvePg5Mapping, undefined);
+});
+
+
+test("legacy Add Money pricing is read-only", () => {
+  assert.equal(typeof service.getAddMoneyConfiguration, "function");
+  assert.equal(service.setAddMoneyConfiguration, undefined);
+  assert.equal(service.calculateAddMoney, undefined);
+});
+
+
+test("publishing valid standard pricing does not change shared checkout mappings", async (t) => {
+  const draft = { id: "4", schemeId: "5", status: "draft" };
+  const published = { ...draft, status: "published" };
+  const connection = { execute: () => assert.fail("Publication must not perform gateway setup") };
+  const disabled = { type: "disabled" };
+  const rows = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"].map((operatorCode) => ({
+    serviceId: "6", serviceCode: "Diamond 3", serviceName: "Silver 2", operatorCode,
+    approved: operatorCode === "UPI" ? 1 : 0,
+    charge: { type: "percentage", value: "1.5000" },
+    cashback: disabled, commission: disabled, instantCharge: null, coinsMultiplier: "1.0000",
+  }));
+  t.mock.method(model, "transaction", async (work) => work(connection));
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  const version = t.mock.method(model, "findVersion", async () => draft);
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", operatorPricing: 1, addMoney: 0 }]);
+  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(pricingModel, "versionConfiguration", async () => []);
+  t.mock.method(pricingModel, "publicationRows", async () => rows);
+  t.mock.method(model, "appendAudit", async () => {});
+  t.mock.method(pricingModel, "publishVersion", async () => {
+    version.mock.mockImplementation(async () => published);
+    return [];
+  });
+  assert.deepEqual(await service.publishVersion("5", "4", "1"), published);
+  await assert.rejects(service.publishVersion("5", "4", "1"), { statusCode: 409 });
 });

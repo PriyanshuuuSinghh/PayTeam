@@ -98,6 +98,16 @@ test("Scheme Manager requests preserve paths, precision, cancellation and write 
       config: { signal },
     },
   );
+  await check(() => api.getMissingSchemeServices(id, signal), {
+    method: "GET",
+    url: schemePath + "/services/sync",
+    config: { signal },
+  });
+  await check(() => api.syncSchemeServices(id), {
+    method: "POST",
+    url: schemePath + "/services/sync",
+    body: {},
+  });
   await check(() => api.getSchemeService(id, uuid, "99", signal), {
     method: "GET",
     url: resourcePath + "?version=99",

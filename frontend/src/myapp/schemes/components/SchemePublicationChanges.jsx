@@ -58,11 +58,15 @@ export default function SchemePublicationChanges({ review }) {
           </p>
         )
       )}
+      {review.version?.status === "draft" && (
+        <p className="scheme-manager__muted text-sm">
+          Only supported pricing rules are published. Obsolete pricing metadata is cleared from the new version; historical versions remain unchanged.
+        </p>
+      )}
       {review.operatorTransition && (
         <p className="scheme-manager__muted text-sm">
-          The five standard methods will replace previous methods automatically
-          when provider configuration and all affected published schemes are
-          ready. Until then, current checkout methods are preserved.
+          Checkout mappings are managed separately from pricing. Publishing
+          does not activate new methods or replace existing checkout mappings.
         </p>
       )}
       {review.cashbackTransitions?.length > 0 && (

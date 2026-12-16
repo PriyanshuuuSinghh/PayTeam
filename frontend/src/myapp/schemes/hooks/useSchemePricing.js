@@ -9,10 +9,6 @@ import {
   savePricingDraft,
 } from "../schemeApi.js";
 import {
-  STANDARD_PAYIN_GATEWAYS,
-  STANDARD_PAYIN_OPERATORS,
-} from "../schemeConfig.js";
-import {
   newOperatorPricing,
   operatorPricingPayload,
   validCoinsMultiplier,
@@ -34,24 +30,13 @@ export function useSchemePricing({
   const [busy, setBusy] = useState(false);
   const [credential] = useState(() => getSessionTag());
   const pending = useRef(false);
-  const operatorPending = useRef(false);
-  const focusOperator = useRef(null);
   const dmt = service.serviceCode === "DMT";
-  const standardPayin =
-    !historical &&
-    STANDARD_PAYIN_GATEWAYS.has(service.integration?.gatewayCode);
+  // The backend catalogue owns the operator list and checkout readiness.
+  const standardPayin = !historical && service.standardPayin === true;
   const operators = historical
     ? service.operators.filter((operator) => operator.approved || operator.pricing)
-    : standardPayin
-      ? STANDARD_PAYIN_OPERATORS.flatMap((code) =>
-          service.operators.filter((operator) => operator.code === code),
-        )
-      : service.operators.filter((operator) => operator.code !== "PG5_CHECKOUT");
-  const pendingTransition = standardPayin && (
-    service.pendingOperatorTransition === true ||
-    operators.length !== STANDARD_PAYIN_OPERATORS.length ||
-    operators.some((operator) => !operator.approved)
-  );
+    : service.operators.filter((operator) => operator.code !== "PG5_CHECKOUT");
+  const pendingTransition = standardPayin && service.pendingOperatorTransition === true;
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;
@@ -64,22 +49,10 @@ export function useSchemePricing({
   const blocker = useBlocker(
     () =>
       getSessionTag() === credential &&
-      (dirty || pending.current || operatorPending.current),
+      (dirty || pending.current),
   );
   useEffect(() => {
-    if (dialog || !focusOperator.current) return;
-    const row = document.getElementById(`operator-${focusOperator.current}`);
-    if (!row) return;
-    focusOperator.current = null;
-    row.scrollIntoView({ block: "nearest", inline: "nearest" });
-    row.querySelector("select:enabled")?.focus();
-  }, [dialog, service.operators]);
-  useEffect(() => {
-    if (
-      blocker.state === "blocked" &&
-      (pending.current || operatorPending.current)
-    )
-      blocker.reset();
+    if (blocker.state === "blocked" && pending.current) blocker.reset();
   }, [blocker]);
   useEffect(() => {
     if (!dirty && !busy) return;
@@ -157,10 +130,6 @@ export function useSchemePricing({
       if (!workspace) await reloadService();
       if (getSessionTag() === credential) {
         toast.success(workspace ? "Changes saved." : "Publication confirmed.");
-        if (!workspace && result.operatorWarnings?.length)
-          toast.info(
-            "Prices are published. Existing checkout methods are preserved until the provider is ready.",
-          );
       }
     } catch (failure) {
       const status = failure.response?.status;
@@ -218,22 +187,6 @@ export function useSchemePricing({
     });
   }
 
-  async function operatorAdded(result) {
-    if (getSessionTag() !== credential) return;
-    await reloadService();
-    if (getSessionTag() !== credential) return;
-    focusOperator.current = result.operatorId;
-    setDialog(null);
-    if (getSessionTag() === credential)
-      toast.success(
-        result.approved
-          ? "Payment method approved. Save its pricing and publish the scheme."
-          : result.added
-            ? `Operator linked for configuration (${result.operatorCode ?? "unapproved"}). Customer availability requires gateway approval.`
-            : "Operator is already linked to this service.",
-      );
-  }
-
   const preparing = service.integration?.pricingPreparationAllowed === true;
   const disabled = busy || Boolean(retry);
 
@@ -280,10 +233,6 @@ export function useSchemePricing({
     coinsMultiplierFor,
     save,
     reloadConfiguration,
-    operatorAdded,
     setAdvancedDirty,
-    setOperatorPending: (value) => {
-      operatorPending.current = value;
-    },
   };
 }

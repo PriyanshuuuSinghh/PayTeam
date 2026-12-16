@@ -5,7 +5,7 @@ import { parseId, validateEmptyAction } from "./schemeManagement.validator.js";
 import { parsePricing, parseActivePricing } from "./schemePricing.validator.js";
 import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
 import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payinGateways.js";
-import { transitionPayinOperators, standardPayinGroups, recordOperatorTransition } from "./payinOperatorTransition.js";
+import { standardPayinGroups } from "./payinOperatorTransition.js";
 import { comparePricingVersions, hasMonetaryCashback, revisionFor, validRevision } from "./pricingWorkspace.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
 import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
@@ -31,36 +31,6 @@ function publishVersion(rawId, rawVersionId, actor, body) {
         ))
       )
         return version;
-      if (version.status === "published" && reviewed) {
-        const domains = await model.listPublicationDomains(
-          connection,
-          schemeId,
-          versionId,
-        );
-        const review = await readPublicationReview(
-          connection,
-          schemeId,
-          version,
-          domains,
-        );
-        if (!review.token || review.token !== body.reviewToken)
-          throw new ApiError(
-            409,
-            review.blocker ?? "Review the latest published configuration.",
-            "SCHEME_REVIEW_STALE",
-          );
-        const rows = await validatePricingPublication(
-          connection,
-          schemeId,
-          versionId,
-        );
-        const operatorWarnings = await synchronizePublishedOperators(
-          connection,
-          rows,
-          actor,
-  );
-        return { ...version, operatorWarnings };
-      }
       throw new ApiError(409, "Only a draft scheme version can be published");
     }
     const domains = await model.listPublicationDomains(
@@ -159,8 +129,12 @@ function publishVersion(rawId, rawVersionId, actor, body) {
   });
 }
 
+// Commission has no effect on PayTeam pricing. Review the exact rules that
+// will be published, leaving historical records intact.
+const currentPricing = (row) => ({ ...row, commission: { type: "disabled" } });
+
 async function validatePricingPublication(connection, schemeId, versionId) {
-  const rows = await pricingModel.publicationRows(connection, versionId);
+  const rows = (await pricingModel.publicationRows(connection, versionId)).map(currentPricing);
   validateTransferPublication(rows);
   // Pricing can be published while all services are OFF. Availability is
   // independent, and activation always rechecks the required published prices.
@@ -173,8 +147,15 @@ async function validatePricingPublication(connection, schemeId, versionId) {
         .filter((row) => row.operatorId && row.charge != null);
       if (!configured.length)
         throw new ApiError(409, "Configure service pricing before publishing.");
-      for (const { charge, cashback, commission, instantCharge, coinsMultiplier } of configured)
-        parseActivePricing({ charge, cashback, commission, instantCharge, coinsMultiplier });
+      for (const row of configured) {
+        const { charge, cashback, commission, instantCharge, coinsMultiplier } = currentPricing(row);
+        try {
+          parseActivePricing({ charge, cashback, commission, instantCharge, coinsMultiplier });
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          throw new ApiError(409, `Configure valid pricing for ${row.serviceName} / ${row.operatorName}: ${error.message}`);
+        }
+      }
     }
   }
   const unconfigured = new Map(
@@ -339,7 +320,10 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     connection,
     previous?.id,
   );
-  const after = await pricingModel.versionConfiguration(connection, version.id);
+  const storedAfter = await pricingModel.versionConfiguration(connection, version.id);
+  const after = version.status === "draft" && !addMoneyWithTransfers
+    ? storedAfter.map(currentPricing)
+    : storedAfter;
   const changes = comparePricingVersions(before, after);
   const context = { version, previous, changes };
   const cashbackTransitions = legacyCashbackRows(before, after);
@@ -379,7 +363,7 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     return { ...context, blocker: error.message };
   }
   const pendingGroups = publicationTransitions(approvedRows);
-  if (version.status === "published" && !pendingGroups.length) {
+  if (version.status === "published") {
     return {
       ...context,
       blocker: "This pricing version is already published.",
@@ -395,6 +379,7 @@ async function readPublicationReview(connection, schemeId, version, domains) {
       version.id,
       previous?.id ?? null,
       before,
+      storedAfter,
       after,
       approvedRows,
       audit.revision,
@@ -453,22 +438,6 @@ function publicationTransitions(rows) {
   return standardPayinGroups(rows).filter((group) => group.pending);
 }
 
-async function synchronizePublishedOperators(connection, rows, actor) {
-  const warnings = [];
-  for (const group of publicationTransitions(rows)) {
-    const result = await transitionPayinOperators(connection, group.code, { apply: true });
-    if (result.blockers.length) {
-      warnings.push({
-        gatewayCode: group.code,
-        message: "Prices published. Existing payment methods remain active until the provider and all affected schemes are ready.",
-      });
-      continue;
-    }
-    await recordOperatorTransition(connection, result, group.serviceId, actor);
-  }
-  return warnings;
-}
-
 async function publishPricing(
   connection,
   schemeId,
@@ -498,11 +467,7 @@ async function publishPricing(
       );
     }
   }
-  const rows = await validatePricingPublication(
-    connection,
-    schemeId,
-    versionId,
-  );
+  await validatePricingPublication(connection, schemeId, versionId);
   const retiredVersionIds = await pricingModel.publishVersion(
     connection,
     schemeId,
@@ -521,15 +486,8 @@ async function publishPricing(
       ...(reviewToken ? { reviewToken } : {}),
     },
   });
-  const operatorWarnings = await synchronizePublishedOperators(
-    connection,
-    rows,
-    actor,
-  );
-  const published = await requireVersion(schemeId, versionId, connection);
-  return operatorWarnings.length
-    ? { ...published, operatorWarnings }
-    : published;
+  // Gateway mappings are shared across schemes and are not pricing edits.
+  return requireVersion(schemeId, versionId, connection);
 }
 
 export { publishVersion, getPublicationReview };

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import FormDialog from "../../../components/workspace/FormDialog";
@@ -14,7 +14,7 @@ const loadAddSchemeServiceModal = () => import("../modals/AddSchemeServiceModal"
 export default function SchemeServicesPage({ schemeId }) {
   const { state } = useLocation();
   const { offset, setOffset } = useSchemePageOffset();
-  const { services, pendingStatus, statusError, changeStatus } =
+  const { services, pendingStatus, statusError, changeStatus, missing, syncing, syncServices } =
     useSchemeServices(schemeId, offset);
   const [adding, setAdding] = useState(false);
   const [AddSchemeServiceModal, setModal] = useState(null);
@@ -24,6 +24,7 @@ export default function SchemeServicesPage({ schemeId }) {
   const statusTrigger = useRef(null);
   const scheme = services?.data?.scheme;
   const draft = services.data?.draft;
+  const newServices = missing.data?.services ?? [];
   function openStatus(event, dialog) {
     statusTrigger.current = event.currentTarget;
     setStatusDialog(dialog);
@@ -64,6 +65,35 @@ export default function SchemeServicesPage({ schemeId }) {
           )
         }
       />
+      {scheme?.isDefault === 0 && (newServices.length > 0 || missing.error) && (
+        <div className="scheme-manager__surface flex flex-wrap items-center justify-between gap-3 p-3">
+          {missing.error ? (
+            <>
+              <p role="alert" className="text-sm">{missing.error}</p>
+              <button type="button" className="scheme-button scheme-button--secondary" onClick={missing.refresh}>
+                Retry
+              </button>
+            </>
+          ) : (
+            <>
+              <div>
+                <strong>{newServices.length} new service(s) available</strong>
+                <p className="scheme-manager__muted text-sm">
+                  {newServices.map((service) => service.name).join(", ")} · Imported disabled with Default Scheme pricing.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="scheme-button scheme-button--primary"
+                disabled={syncing || missing.fetching}
+                onClick={syncServices}
+              >
+                <RefreshCw size={16} /> {syncing ? "Syncing…" : "Sync new services"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {adding &&
         (AddSchemeServiceModal ? (
           <AddSchemeServiceModal

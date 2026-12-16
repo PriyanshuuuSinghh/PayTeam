@@ -343,3 +343,25 @@ test("explicit activation includes the candidate published scheme and rejects a 
   assert.ok(result.blockers.some((message) => message.includes("requested scheme")));
   assert.equal(writes.length, 0);
 });
+
+
+test("legacy commission values do not prevent an otherwise valid operator transition", async (t) => {
+  const old = process.env.NIXASOFT_PREMIUM_PG3_ENABLED;
+  process.env.NIXASOFT_PREMIUM_PG3_ENABLED = "false";
+  t.after(() => {
+    if (old === undefined) delete process.env.NIXASOFT_PREMIUM_PG3_ENABLED;
+    else process.env.NIXASOFT_PREMIUM_PG3_ENABLED = old;
+  });
+  const { connection, writes } = fixture({ endpoint: "premium-pg-3", enabled: 0 });
+  const execute = connection.execute.bind(connection);
+  connection.execute = async (sql, args) => {
+    const result = await execute(sql, args);
+    if (sql.includes("FROM scheme_operator_pricing"))
+      return [result[0].map((row) => ({ ...row, commission: { type: "percentage", value: "2.00" } }))];
+    return result;
+  };
+  const result = await transitionPayinOperators(connection, "PREMIUM_PG_3", { apply: true });
+  assert.deepEqual(result.blockers, []);
+  assert.equal(result.changed, true);
+  assert.equal(writes.length, 6);
+});

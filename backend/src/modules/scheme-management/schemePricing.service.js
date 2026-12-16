@@ -123,9 +123,13 @@ async function pricingWorkspace(
         operators.filter((operator) => operator.code === code),
       )
     : [];
+  const pendingOperatorCodes = standardPayin
+    ? PAYIN_OPERATOR_CODES.filter((code) =>
+        !standardOperators.some((operator) => operator.code === code && operator.approved),
+      )
+    : [];
   const pendingOperatorTransition = standardPayin && (
-    standardOperators.length !== PAYIN_OPERATOR_CODES.length ||
-    standardOperators.some((operator) => !operator.approved) ||
+    pendingOperatorCodes.length > 0 ||
     operators.some((operator) => operator.approved && !PAYIN_OPERATOR_CODES.includes(operator.code))
   );
   const visibleOperators =
@@ -155,6 +159,8 @@ async function pricingWorkspace(
     status,
     publishedStatus: statusFor(published?.id),
     operators: visibleOperators,
+    standardPayin,
+    pendingOperatorCodes,
     pendingOperatorTransition,
     revision,
   };
@@ -186,8 +192,7 @@ function savePricingWorkspace(rawId, uuid, body, actor) {
     const identity = await requireIdentity(schemeId, uuid, connection);
     if (identity.serviceCode === "ADD_MONEY")
       throw new ApiError(409, "Add Money uses separate configuration.");
-    if (input.status !== undefined && scheme.isDefault !== 1 &&
-        await model.createdFromTemplate(connection, schemeId))
+    if (input.status !== undefined && Number(scheme.isDefault) !== 1)
       throw new ApiError(409, "Use the service availability toggle instead of changing publication status.", [], "SCHEME_USE_LIVE_AVAILABILITY");
     const current = await pricingWorkspace(connection, scheme, identity);
     const operators = new Map(
@@ -363,8 +368,8 @@ function configureService(rawId, rawVersionId, rawServiceId, body, actor) {
       connection,
     );
     if (current?.status === status) return current;
-    if (!current) await requireManualCatalogueAccess(
-      connection, await requireScheme(schemeId, connection),
+    if (!current) requireManualCatalogueAccess(
+      await requireScheme(schemeId, connection),
     );
     if (
       status === 1 &&
