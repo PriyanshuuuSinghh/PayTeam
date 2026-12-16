@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPayinCallbackThrottle } from "./payinCallback.routes.js";
+import express from "express";
+import { once } from "node:events";
+import { errorHandler } from "../../../middlewares/error.middleware.js";
+import { createPayinCallbackRouter, createPayinCallbackThrottle } from "./payinCallback.routes.js";
 import { parsePayinCallback, callbackOperator, recordPayinCallback, verifiedPg1StatusOperator } from "./payinCallback.js";
 const body={product_name:"nixasilver1",status:"SUCCESS",requestId:"synthetic-request",orderId:"synthetic-order",amount:"1001.00",
   charges:"3.00",settlement_amount:"998.00",utr:"synthetic-utr",payment_mode:"CARD",network:"VISA",subtype:"consumer",
@@ -89,4 +92,41 @@ test("shared receipt routes documented products, normalizes instrument aliases a
     await assert.rejects(recordPayinCallback({}, parsePayinCallback({ ...body, product_name })), { statusCode: 400 });
   assert.equal(callbackOperator(parsePayinCallback({ ...body, payment_mode: "debit_card" }), subtypes), "VISA");
   assert.equal(callbackOperator(parsePayinCallback({ ...body, payment_mode: "net_banking" }), subtypes), null);
+});
+
+test("HTTP callback receipt is gated, matches products and never writes a wallet", async () => {
+  const writes = [];
+  const env = { PAYTEAM_PAYIN_CALLBACKS_ENABLED: "false" };
+  const db = { async execute(sql, args) {
+    if (sql.startsWith("SELECT")) return [[{ id: "1", provider_order_id: body.orderId, payable: "100100" }]];
+    assert.match(sql, /^INSERT INTO payment_callback_events/);
+    writes.push(args);
+    return [{ affectedRows: 1 }];
+  }};
+  const app = express();
+  app.use(express.json({ limit: "16kb" }));
+  app.use("/api/payments/callbacks", createPayinCallbackRouter({ db, env, throttle: async () => {} }));
+  app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const send = (path, payload) => fetch(`http://127.0.0.1:${server.address().port}/api/payments/callbacks/${path}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    assert.equal((await send("nixasoft", body)).status, 503);
+    assert.equal(writes.length, 0);
+    env.PAYTEAM_PAYIN_CALLBACKS_ENABLED = "true";
+    for (const product_name of ["nixasilver1", "nixasilver3", "nixasilver5"]) {
+      const response = await send("nixasoft", { ...body, product_name });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { success: true });
+    }
+    assert.equal(writes.length, 3);
+    assert.equal((await send("nixasoft", { ...body, orderId: "wrong-order" })).status, 409);
+    assert.equal((await send("silver-1", { ...body, product_name: "nixasilver3" })).status, 400);
+    assert.equal(writes.length, 3);
+    assert.equal((await send("silver-1", { ...body, product_name: undefined })).status, 200);
+  } finally {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
 });

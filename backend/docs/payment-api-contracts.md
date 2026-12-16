@@ -1,3 +1,20 @@
+# Current Add Money integration — unified Silver 1, 3 and 5 guide
+
+This section supersedes the historical payment design below for these three pay-in integrations. Silver 2 and Premium 3 are not covered by the November unified guide and retain their existing contracts; Silver 4 is not enabled.
+
+- Silver 1 sends `redirectUrl`, `surl`, and `furl` to the configured invoice return URL. Browser return is never payment evidence.
+- Silver 3 accepts either `payment_link` or `payment_url`, including the documented response without echoed amount. Contradictory link fields or amounts are rejected. The stored amount still must match Check Status.
+- Silver 5 initiation requires `NIXASOFT_SILVER_PG_5_BASIC_AUTH` (the full assigned Basic authorization header value) in addition to the existing API token. Check Status retains its separately documented apiToken contract. A returned upstream gateway order ID is saved in the existing gateway_order_id column. No credentials from example documentation should be used.
+- Shared callback receiver: `POST /api/payments/callbacks/nixasoft`. Default disabled; `PAYTEAM_PAYIN_CALLBACKS_ENABLED=true` enables receipt only. Register the public HTTPS URL with Nixasoft for the documented products. The prior `/api/payments/callbacks/silver-1` URL remains compatible.
+- The receiver accepts JSON, matches product_name, request ID, provider order ID and amount, sanitizes fields, normalizes card instrument aliases and deduplicates events. An accepted or duplicate receipt returns HTTP 200. Unknown products or mismatches are rejected. The existing Redis aggregate limit applies.
+- Authentication is not specified in enough detail in the guide: it requires signature/IP validation but does not supply the signature algorithm, headers, signing secret or verified IPs. Until this is confirmed, receipts are stored with authentication_verified=0; the operator hint is diagnostic only. No callback or browser redirect can authorize pricing, success, or wallet credit. Existing Check Status and settlement safeguards remain in force.
+- A missing card subtype is unresolved; do not classify it as consumer. The existing verified status mapping/pricing policy remains unchanged. Callback-based settlement needs an authenticated evidence contract and reconciliation tests before production.
+- Run `npm test` from backend. Targeted provider/callback tests use synthetic responses, never actual payment or hosted database writes.
+
+---
+
+Historical design (reference only; endpoints and policies below may be obsolete):
+
 # AquaPay payment reference contracts
 
 > This documentation and the related source are retained as reference material only. PayTeam does not register these routes or include these SQL files in its default Phase 0 migration plan. Financial services need approved B2C eligibility, compliance, provider, and product contracts before activation.
