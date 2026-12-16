@@ -29,10 +29,6 @@ router.put(
   "/:schemeId/services/:uuid/availability",
   controller.setServiceAvailability,
 );
-router.post(
-  "/:schemeId/services/:uuid/operators",
-  controller.addSchemeServiceOperator,
-);
 router.post("/:schemeId/services/:uuid/draft", controller.prepareServiceDraft);
 router.put(
   "/:schemeId/services/:uuid/pricing-draft",

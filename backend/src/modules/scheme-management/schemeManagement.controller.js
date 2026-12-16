@@ -59,14 +59,6 @@ const getSchemeService = respond((req) =>
     req.query.version,
   ),
 );
-const addSchemeServiceOperator = respond((req) =>
-  service.addSchemeServiceOperator(
-    req.params.schemeId,
-    req.params.uuid,
-    req.body,
-    req.user.id,
-  ),
-);
 const prepareServiceDraft = respond((req) =>
   service.prepareServiceDraft(
     req.params.schemeId,
@@ -190,7 +182,6 @@ const calculateAddMoney = respond((req) =>
 );
 
 export {
-  addSchemeServiceOperator,
   savePricingWorkspace,
   getPublicationReview,
   listSchemes,

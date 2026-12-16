@@ -1320,7 +1320,6 @@ test("standard pay-in workspace only exposes the five supported methods and reje
     serviceCode: "Diamond 3", code: "CFG_CREDIT", approved: 1,
   }));
   const write = t.mock.method(pricingModel, "savePricing", () => assert.fail("Obsolete price must not be written"));
-  const add = t.mock.method(pricingModel, "ensureConfigurationOperator", () => assert.fail("Obsolete mapping must not be created"));
   const workspace = await service.getSchemeService("8", uuid);
   assert.deepEqual(workspace.operators.map((operator) => operator.code), standard);
   assert.equal(workspace.pendingOperatorTransition, true);
@@ -1329,9 +1328,7 @@ test("standard pay-in workspace only exposes the five supported methods and reje
     revision: workspace.revision, rows: [{ operatorId: "6", ...pricing }],
   }, "1"), { code: "SCHEME_WORKSPACE_STALE" });
   await assert.rejects(service.configurePricing("8", "4", "9", "6", pricing, "1"), { code: "SCHEME_OPERATOR_UNSUPPORTED" });
-  await assert.rejects(service.addSchemeServiceOperator("8", uuid, { name: "credit-card" }, "1"), { code: "SCHEME_OPERATOR_UNSUPPORTED" });
   assert.equal(write.mock.callCount(), 0);
-  assert.equal(add.mock.callCount(), 0);
   // Historical versions are not rewritten or stripped of their original records.
   const historical = await service.getSchemeService("8", uuid, "4");
   assert.deepEqual(historical.operators.map((operator) => operator.code), operators.map((operator) => operator.code));
@@ -1481,4 +1478,11 @@ test("pricing clone and publication clear legacy commission only in the destinat
   assert.deepEqual(calls[1].params, ["5", "4"]);
   assert.match(calls[2].sql, /WHERE scheme_version_id =/);
   assert.deepEqual(calls[2].params, ["4"]);
+});
+
+
+test("manual operator creation is not exposed by the scheme service or pricing model", () => {
+  assert.equal(service.addSchemeServiceOperator, undefined);
+  assert.equal(pricingModel.ensureConfigurationOperator, undefined);
+  assert.equal(pricingModel.approvePg5Mapping, undefined);
 });

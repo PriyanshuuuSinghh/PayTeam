@@ -15,10 +15,8 @@ const JOIN_OPERATORS = `
 `;
 const APPROVED =
   "(service.status = 1 AND mapping.status = 1 AND op.status = 1)";
-// CFG_ codes belong to configuration-only payment method records created from this workspace.
-const CONFIGURATION_OPERATOR_PREFIX = "CFG_";
-const CONFIGURABLE = `(service.status = 1 AND (op.status = 1 OR
-  (mapping.status = 0 AND LEFT(op.code, ${CONFIGURATION_OPERATOR_PREFIX.length}) = '${CONFIGURATION_OPERATOR_PREFIX}')))`;
+// Staged catalogue entries can be priced, but inactive master operators are read-only.
+const CONFIGURABLE = "(service.status = 1 AND op.status = 1)";
 
 async function listOperators(
   versionId,
@@ -73,36 +71,6 @@ async function listOperators(
             },
     }),
   );
-}
-
-async function findOperatorsByName(connection, name) {
-  const [rows] = await connection.execute(
-    `SELECT CAST(id AS CHAR) AS id, code, status FROM operators
-    WHERE TRIM(REGEXP_REPLACE(name, '[[:space:]]+', ' ')) = ? LIMIT 2`,
-    [name],
-  );
-  return rows;
-}
-
-async function ensureConfigurationOperator(connection, name) {
-  // Derive the unique code using the same collation as operators.name so concurrent variants
-  // in different services resolve to the same catalogue identity.
-  const [[{ code }]] = await connection.execute(
-    `SELECT CONCAT(?, LEFT(SHA2(
-    WEIGHT_STRING(CAST(? AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_0900_ai_ci), 256), 28)) AS code`,
-    [CONFIGURATION_OPERATOR_PREFIX, name],
-  );
-  await connection.execute(
-    `INSERT INTO operators (code, name, operator_type, status)
-    VALUES (?, ?, 'PAYMENT_METHOD', 0) ON DUPLICATE KEY UPDATE id = id`,
-    [code, name],
-  );
-  const [[operator]] = await connection.execute(
-    `SELECT CAST(id AS CHAR) AS id, code, status FROM operators
-    WHERE code = ? AND name = ? FOR UPDATE`,
-    [code, name],
-  );
-  return operator;
 }
 
 async function addInactiveMapping(connection, serviceId, operatorId) {
@@ -173,32 +141,6 @@ async function prepareStandardPayinMappings(connection, serviceId) {
       added.push(code);
   }
   return added;
-}
-
-// Called only for Silver 5 operators explicitly mapped to a confirmed provider method.
-async function approvePg5Mapping(connection, serviceId, operatorId) {
-  const [[operator]] = await connection.execute(
-    `SELECT operator_type, status FROM operators WHERE id = ${ID} FOR UPDATE`,
-    [operatorId],
-  );
-  if (
-    !operator ||
-    !["PAYMENT_METHOD", "CARD_NETWORK", "TRANSFER_CHANNEL"].includes(
-      operator.operator_type,
-    )
-  )
-    return null;
-  if (operator.status !== 1)
-    await connection.execute(
-      `UPDATE operators SET status = 1 WHERE id = ${ID}`,
-      [operatorId],
-    );
-  const [updated] = await connection.execute(
-    `UPDATE service_operators SET status = 1
-    WHERE service_id = ${ID} AND operator_id = ${ID} AND status = 0`,
-    [serviceId, operatorId],
-  );
-  return updated.affectedRows === 1 || operator.status !== 1;
 }
 
 async function findOperator(connection, versionId, serviceId, operatorId) {
@@ -341,14 +283,9 @@ async function publishVersion(connection, schemeId, versionId, actor) {
   return previous.map(({ id }) => id);
 }
 
-export { CONFIGURATION_OPERATOR_PREFIX };
 export default {
   listOperators,
-  findOperatorsByName,
-  ensureConfigurationOperator,
-  addInactiveMapping,
   prepareStandardPayinMappings,
-  approvePg5Mapping,
   findOperator,
   savePricing,
   clonePricing,

@@ -1700,153 +1700,20 @@ test(
       },
     );
 
-    await t.test(
-      "creates and links operators atomically, reuses their identity, and saves inactive pricing without limits",
-      async (operatorTest) => {
-        const name = "Catalogue Operator " + suffix;
-        const serviceIds = [];
-        for (const label of ["Shared", "Separate"]) {
-          const [fixtureService] = await connection.execute(
-            "INSERT INTO services (code, name, status) VALUES (?, ?, 1)",
-            [
-              `OP_${label}_${suffix}`,
-              `Operator Catalogue Test ${label} ${suffix}`,
-            ],
-          );
-          serviceIds.push(String(fixtureService.insertId));
-        }
-        const [serviceId, secondServiceId] = serviceIds;
-        const workspaces = await Promise.all(
-          ["Alpha", "Beta", "Gamma"].map(async (label, index) => {
-            const { id } = await request("", 201, {
-              method: "POST",
-              body: { name: `Operator ${label} ${suffix}` },
-            });
-            const uuid = randomUUID();
-            await connection.execute(
-              "INSERT INTO scheme_service_identities (uuid, scheme_id, service_id, created_by) VALUES (?, ?, ?, ?)",
-              [uuid, id, index < 2 ? serviceId : secondServiceId, actor],
-            );
-            return `/${id}/services/${uuid}`;
-          }),
-        );
-        const [route] = workspaces;
-        const add = (path, body, expected, subject) =>
-          request(path + "/operators", expected, {
-            method: "POST",
-            body,
-            subject,
-          });
-        await add(route, { name }, 401, null);
-        await add(route, { name }, 403, customer);
-        await add(route, { name: " " }, 400);
-        await add(route, { name, operatorType: "PAYMENT_METHOD" }, 400);
-        await add(route, { name: "x".repeat(65) }, 400);
-        const original = model.appendAudit;
-        const audit = operatorTest.mock.method(
-          model,
-          "appendAudit",
-          async (db, event) => {
-            if (event.action === "SERVICE_OPERATOR_LINKED")
-              throw new Error("Isolated operator audit failure");
-            return original(db, event);
-          },
-        );
-        try {
-          await add(route, { name }, 503);
-          assert.deepEqual((await request(route, 200)).operators, []);
-          assert.equal(
-            (
-              await connection.execute(
-                "SELECT id FROM operators WHERE name = ?",
-                [name],
-              )
-            )[0].length,
-            0,
-          );
-        } finally {
-          audit.mock.restore();
-        }
-        const results = await Promise.all(
-          workspaces.map((path, index) =>
-            add(
-              path,
-              {
-                name:
-                  index === 2
-                    ? name.replace("Operator", "Opérator")
-                    : " " + name.toLowerCase().replaceAll(" ", "  "),
-              },
-              200,
-            ),
-          ),
-        );
-        const { operatorId } = results[0];
-        assert.ok(results.every((result) => result.operatorId === operatorId));
-        assert.equal(results.filter((result) => result.added).length, 2);
-        assert.equal((await add(route, { name }, 200)).added, false);
-        const workspace = await request(route, 200);
-        const added = workspace.operators.find(
-          (operator) => operator.id === operatorId,
-        );
-        assert.deepEqual(
-          [added.approved, added.configurable, added.pricing],
-          [false, true, null],
-        );
-        const row = {
-          operatorId,
-          charge: { type: "flat", value: "0" },
-          commission: { type: "disabled" },
-          instantCharge: null,
-          coinsMultiplier: "1.25",
-        };
-        await request(route + "/pricing-draft", 200, {
-          method: "PUT",
-          body: { revision: workspace.revision, rows: [row] },
-        });
-        const refreshed = await request(route, 200);
-        assert.deepEqual(
-          refreshed.operators.find((operator) => operator.id === operatorId)
-            .pricing.charge,
-          { type: "flat", value: "0.00" },
-        );
-        assert.deepEqual(
-          refreshed.operators.find((operator) => operator.id === operatorId)
-            .pricing.commission,
-          { type: "disabled" },
-        );
-        assert.equal(
-          refreshed.operators.find((operator) => operator.id === operatorId)
-            .pricing.instantCharge,
-          null,
-        );
-        assert.equal(
-          refreshed.operators.find((operator) => operator.id === operatorId)
-            .pricing.coinsMultiplier,
-          "1.2500",
-        );
-        assert.equal(
-          (await request(workspaces[1], 200)).operators.find(
-            (operator) => operator.id === operatorId,
-          ).pricing,
-          null,
-        );
-        const [[mapping]] = await connection.execute(
-          "SELECT status FROM service_operators WHERE service_id = ? AND operator_id = ?",
-          [serviceId, operatorId],
-        );
-        assert.equal(mapping.status, 0);
-        const [[operator]] = await connection.execute(
-          "SELECT status FROM operators WHERE id = ?",
-          [operatorId],
-        );
-        assert.equal(operator.status, 0);
-        const reused = await add(route, { name: "Mastercard" }, 200);
-        const [[mastercard]] = await connection.execute(
-          "SELECT CAST(id AS CHAR) AS id FROM operators WHERE code = 'MASTERCARD'",
-        );
-        assert.equal(reused.operatorId, mastercard.id);
-      },
-    );
+    await t.test("manual operator creation is no longer available", async () => {
+      const name = "Retired Operator " + suffix;
+      const { id } = await request("", 201, {
+        method: "POST",
+        body: { name: `Operator ${suffix}` },
+      });
+      const route = `/${id}/services/${randomUUID()}/operators`;
+      await request(route, 401, { method: "POST", body: { name }, subject: null });
+      await request(route, 403, { method: "POST", body: { name }, subject: customer });
+      await request(route, 404, { method: "POST", body: { name } });
+      const [operators] = await connection.execute(
+        "SELECT id FROM operators WHERE name = ?", [name],
+      );
+      assert.equal(operators.length, 0);
+    });
   },
 );
