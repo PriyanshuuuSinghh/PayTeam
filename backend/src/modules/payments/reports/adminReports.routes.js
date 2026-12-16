@@ -3,7 +3,7 @@ import pool from "../../../config/db.js";
 import { requireActiveAdmin } from "../../../middlewares/auth.middleware.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
-import { gatewayCodes } from "../payinGateways.js";
+import { gatewayCodes } from "../payin/payinGateways.js";
 import { createAdminReportsReader } from "./customerReports.js";
 
 const router = Router();

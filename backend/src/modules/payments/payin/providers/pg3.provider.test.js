@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createSilverPg3Provider, NixaPayinError } from "./pg3.provider.js";
-import { createSilverPg5Provider } from "../pg5/pg5.provider.js";
+import { createSilverPg5Provider } from "./pg5.provider.js";
 
 // Synthetic fixtures only; no external network or actual customer data.
 const env = Object.freeze({

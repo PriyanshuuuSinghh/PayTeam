@@ -4,7 +4,7 @@ import {
   createValidation,
   makeProviderError,
   STATUSES,
-} from "../shared/nixaPayin.client.js";
+} from "../nixaPayin.client.js";
 
 class SilverPg5Error extends Error {
   constructor(code, details = {}) {

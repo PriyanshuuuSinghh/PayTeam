@@ -1,5 +1,5 @@
 // Silver 2 provider contract (NIXA endpoint nixa-silver-3).
-import { createNixaPayinProvider } from "../shared/nixaPayin.client.js";
+import { createNixaPayinProvider } from "../nixaPayin.client.js";
 
 class NixaPayinError extends Error {
   constructor(code, details = {}) {

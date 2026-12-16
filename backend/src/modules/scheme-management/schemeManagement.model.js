@@ -1,7 +1,7 @@
 import { effectiveServiceStatusSql } from "./serviceAvailability.js";
 import { randomUUID } from "node:crypto";
 import pool from "../../config/db.js";
-import { gatewayCodes, getPayinGateway } from "../payments/payinGateways.js";
+import { gatewayCodes, getPayinGateway } from "../payments/payin/payinGateways.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
 const SCHEME_FIELDS = `

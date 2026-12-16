@@ -550,7 +550,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   });
 
   await t.test("PG5 instant and both T+1 paths keep their timing and credit amount, with no automatic grant", async () => {
-    const { createPayinRepository } = await import("../../shared/payin.repository.js");
+    const { createPayinRepository } = await import("../../payin/payin.repository.js");
     const pg5 = createPayinRepository(db);
     const userId = "9";
     const owner = await newWallet(userId);
@@ -592,7 +592,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     assert.equal(await pg5.releaseProviderT1({ requestId: providerT1.requestId }), false);
     assert.equal(await balance(userId), "200.00");
     await db.execute("UPDATE payment_transactions SET completed_at = UTC_TIMESTAMP(3) - INTERVAL 25 HOUR WHERE request_id = ?", [providerT1.requestId]);
-    const { pg5WorkerDiagnostic } = await import("../../shared/pg5Diagnostics.js");
+    const { pg5WorkerDiagnostic } = await import("../../payin/pg5Diagnostics.js");
     const readRelease = async () => {
       const [[row]] = await db.execute(`SELECT p.provider_response ->> '$.settlementStatus' AS status,
         (SELECT COUNT(*) FROM wallet_ledger_entries l WHERE l.payment_id = p.id) AS postings
@@ -634,7 +634,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   });
 
   await t.test("PG5 credits contend with payout release and leave room to restore held funds at the storage ceiling", async () => {
-    const { createPayinRepository } = await import("../../shared/payin.repository.js");
+    const { createPayinRepository } = await import("../../payin/payin.repository.js");
     const pg5 = createPayinRepository(db);
     async function topUp(requestId, paise, userId = "2") {
       await db.execute(`INSERT INTO payment_transactions (request_id, idempotency_key, idempotency_payload_hash, user_id,

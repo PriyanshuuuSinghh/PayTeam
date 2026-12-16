@@ -1,4 +1,4 @@
-import { getPayinGateway, gatewayReady } from "../payments/payinGateways.js";
+import { getPayinGateway, gatewayReady } from "../payments/payin/payinGateways.js";
 function paymentGatewayOperationallyAvailable(gateway, env = process.env) {
   const profile = getPayinGateway(gateway?.code ?? gateway?.gatewayCode);
   return Boolean(

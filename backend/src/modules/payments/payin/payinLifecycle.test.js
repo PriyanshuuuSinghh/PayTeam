@@ -2,14 +2,14 @@ import { pg5WorkerDiagnostic } from "./pg5Diagnostics.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
-import { createSilverPg5Provider } from "../pg5/pg5.provider.js";
-import { createSilverPg1Provider } from "../pg1/pg1.provider.js";
-import { createSilverPg2Provider } from "../pg2/pg2.provider.js";
-import { createSilverPg3Provider } from "../nixaPayin.provider.js";
+import { createSilverPg5Provider } from "./providers/pg5.provider.js";
+import { createSilverPg1Provider } from "./providers/pg1.provider.js";
+import { createSilverPg2Provider } from "./providers/pg2.provider.js";
+import { createSilverPg3Provider } from "./providers/pg3.provider.js";
 import { createPayinRepository, buildPg5Calculation } from "./payin.repository.js";
 import { createPayinLifecycle } from "./payinLifecycle.service.js";
-import { createPayinService } from "../payin.service.js";
-import { getPayinGateway } from "../payinGateways.js";
+import { createPayinService } from "./payin.service.js";
+import { getPayinGateway } from "./payinGateways.js";
 import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 
 const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",

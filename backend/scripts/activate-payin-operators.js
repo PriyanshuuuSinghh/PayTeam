@@ -1,6 +1,6 @@
 // Transactional cutover of one pay-in service. Dry-run by default.
 import pool from "../src/config/db.js";
-import { getPayinGateway } from "../src/modules/payments/payinGateways.js";
+import { getPayinGateway } from "../src/modules/payments/payin/payinGateways.js";
 import { transitionPayinOperators } from "../src/modules/scheme-management/payinOperatorTransition.js";
 
 let connection;

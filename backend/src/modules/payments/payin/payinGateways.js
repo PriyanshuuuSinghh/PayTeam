@@ -1,15 +1,15 @@
-import { parsePaise } from "./money.js";
+import { parsePaise } from "../money.js";
 // Server-owned registry. Only implemented, verified API profiles belong here.
-import { createSilverPg1Provider } from "./pg1/pg1.provider.js";
-import { createSilverPg5Provider } from "./pg5/pg5.provider.js";
-import { createSilverPg2Provider } from "./pg2/pg2.provider.js";
-import { createSilverPg3Provider } from "./pg3/pg3.provider.js";
-import { createPremiumPg3Provider } from "./premium-pg3/premiumPg3.provider.js";
+import { createSilverPg1Provider } from "./providers/pg1.provider.js";
+import { createSilverPg5Provider } from "./providers/pg5.provider.js";
+import { createSilverPg2Provider } from "./providers/pg2.provider.js";
+import { createSilverPg3Provider } from "./providers/pg3.provider.js";
+import { createPremiumPg3Provider } from "./providers/premiumPg3.provider.js";
 import {
   readGatewayCheckoutPolicy,
   assertMappedMethods,
-} from "./shared/checkoutPolicy.js";
-import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
+} from "./checkoutPolicy.js";
+import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
 const definitions = Object.freeze({
   SILVER_PG_1: Object.freeze({
     code: "SILVER_PG_1",

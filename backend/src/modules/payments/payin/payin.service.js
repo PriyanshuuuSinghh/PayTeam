@@ -1,10 +1,10 @@
-import ApiError from "../../utils/ApiError.js";
+import ApiError from "../../../utils/ApiError.js";
 import { isDeepStrictEqual } from "node:util";
 import { gatewayCodes, getPayinGateway, gatewayReady, withPayinMinimum } from "./payinGateways.js";
-import { createPayinRepository, paymentProjectionFields } from "./shared/payin.repository.js";
-import { createPayinLifecycle, projectPayment } from "./shared/payinLifecycle.service.js";
-import { createCustomerActivityReader } from "./shared/customerActivity.js";
-import { createPayinSettlementWorker } from "./shared/settlementWorker.js";
+import { createPayinRepository, paymentProjectionFields } from "./payin.repository.js";
+import { createPayinLifecycle, projectPayment } from "./payinLifecycle.service.js";
+import { createCustomerActivityReader } from "../shared/customerActivity.js";
+import { createPayinSettlementWorker } from "./settlementWorker.js";
 
 // API and worker contexts in this process share only in-flight verification promises.
 const verificationByDatabase = new WeakMap();

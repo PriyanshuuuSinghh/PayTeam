@@ -39,7 +39,7 @@ import {
   getPayinGateway,
   gatewayCodes,
   payinPolicyEnv,
-} from "../payinGateways.js";
+} from "./payinGateways.js";
 import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
 import { verifiedPg1StatusOperator } from "./payinCallback.js";
 

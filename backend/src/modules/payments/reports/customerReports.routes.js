@@ -3,7 +3,7 @@ import pool from "../../../config/db.js";
 import { requireAuth } from "../../../middlewares/auth.middleware.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
-import { gatewayCodes } from "../payinGateways.js";
+import { gatewayCodes } from "../payin/payinGateways.js";
 import { createCustomerReportsReader } from "./customerReports.js";
 
 export function createCustomerReportsRouter({

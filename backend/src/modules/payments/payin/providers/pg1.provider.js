@@ -1,5 +1,5 @@
 // Silver 1: observed successful NIXA initiation uses redirectUrl and payment_link.
-import { createNixaPayinProvider } from "../shared/nixaPayin.client.js";
+import { createNixaPayinProvider } from "../nixaPayin.client.js";
 class SilverPg1Error extends Error {
   constructor(code, details = {}) {
     super(code);

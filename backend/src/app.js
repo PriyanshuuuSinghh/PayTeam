@@ -10,13 +10,13 @@ import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
-import { createPayinRouter } from "./modules/payments/shared/payin.routes.js";
+import { createPayinRouter } from "./modules/payments/payin/payin.routes.js";
 import { createPayoutReceiptRouter } from "./modules/payments/operations/payment.routes.js";
-import { createPayinCallbackRouter } from "./modules/payments/shared/payinCallback.routes.js";
+import { createPayinCallbackRouter } from "./modules/payments/payin/payinCallback.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
 import { createTransactionHistoryRouter } from "./modules/payments/shared/transactionHistory.routes.js";
-import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
+import { payinRoutesEnabled } from "./modules/payments/payin/payinGateways.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";

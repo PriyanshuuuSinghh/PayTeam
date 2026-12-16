@@ -6,11 +6,11 @@ import { requireAuth } from "../../../middlewares/auth.middleware.js";
 import ApiError from "../../../utils/ApiError.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
-import { createPayinService } from "../payin.service.js";
+import { createPayinService } from "./payin.service.js";
 import { safeProviderDiagnostic } from "./nixaPayin.client.js";
-import { getPayinGateway, gatewayCodes } from "../payinGateways.js";
-import { createCustomerDashboardReader } from "./customerDashboard.js";
-import { SETTLEMENT_TYPES } from "../shared/checkoutPolicy.js";
+import { getPayinGateway, gatewayCodes } from "./payinGateways.js";
+import { createCustomerDashboardReader } from "../shared/customerDashboard.js";
+import { SETTLEMENT_TYPES } from "./checkoutPolicy.js";
 
 // Shared Redis, not an in-memory limiter: multiple app instances must observe
 // the same per-customer cooldown. Limits are provisional development defaults.

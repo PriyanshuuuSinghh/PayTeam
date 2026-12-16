@@ -1,5 +1,5 @@
 // NIXA Silver 2: initiation contract observed on nixa-silver-2.
-import { createNixaPayinProvider } from "../shared/nixaPayin.client.js";
+import { createNixaPayinProvider } from "../nixaPayin.client.js";
 
 class SilverPg2Error extends Error {
   constructor(code, details = {}) {

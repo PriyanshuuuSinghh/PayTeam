@@ -1,6 +1,6 @@
 // NIXA Premium PG3 / Cashfree. Initiation-only contract from supplied documentation.
-import { createNixaPayinProvider } from "../shared/nixaPayin.client.js";
-import { premiumDevelopmentCheckout } from "../shared/checkoutPolicy.js";
+import { createNixaPayinProvider } from "../nixaPayin.client.js";
+import { premiumDevelopmentCheckout } from "../checkoutPolicy.js";
 
 class PremiumPg3Error extends Error {
   constructor(code, details = {}) {

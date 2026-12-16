@@ -20,7 +20,7 @@ import {
   assertStandardMethods,
 } from "./checkoutPolicy.js";
 
-import { getPayinGateway, payinPolicyEnv } from "../payinGateways.js";
+import { getPayinGateway, payinPolicyEnv } from "./payinGateways.js";
 import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 const unavailable = () =>
   new ApiError(
