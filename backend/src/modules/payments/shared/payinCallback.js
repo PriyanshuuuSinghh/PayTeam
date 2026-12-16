@@ -1,26 +1,41 @@
 import { createHash } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
-import { createValidation, STATUSES } from "../shared/nixaPayin.client.js";
+import { createValidation, STATUSES } from "./nixaPayin.client.js";
 
 const invalid = () =>
-  new ApiError(400, "Invalid payment callback", [], "PG1_INVALID_CALLBACK");
+  new ApiError(400, "Invalid payment callback", [], "PAYIN_INVALID_CALLBACK");
 const v = createValidation(invalid);
 const networks = new Set(["VISA", "MASTERCARD", "RUPAY"]);
 const subtypes = new Set(["consumer", "business", "commercial"]);
+const products = Object.freeze({
+  nixasilver1: "SILVER_PG_1",
+  nixasilver3: "SILVER_PG_3",
+  nixasilver5: "SILVER_PG_5",
+});
+const modes = new Map([
+  ["UPI", "UPI"], ["CARD", "CARD"],
+  ["credit_card", "CARD"], ["debit_card", "CARD"],
+  ["NETBANKING", "NETBANKING"], ["net_banking", "NETBANKING"],
+]);
+export function normalizeInstrumentMode(value) {
+  if (value == null || value === "") return null;
+  return modes.get(value) ?? "UNKNOWN";
+}
 export function callbackOperator(body, corporateSubtypes) {
+  const mode = normalizeInstrumentMode(body.paymentMode);
   if (
-    body.paymentMode === "UPI" &&
+    mode === "UPI" &&
     body.network === null &&
     body.subtype === null
   )
     return "UPI";
-  if (body.paymentMode !== "CARD" || !networks.has(body.network)) return null;
+  if (mode !== "CARD" || !networks.has(body.network)) return null;
   if (body.subtype === "consumer") return body.network;
   if (corporateSubtypes.includes(body.subtype)) return "CORPORATE";
   // Optional subtype is not proof of a consumer card; never guess.
   return null;
 }
-export function parsePg1Callback(input) {
+export function parsePayinCallback(input) {
   const body = v.record(input, "INVALID_CALLBACK");
   if (!STATUSES.has(body.status)) throw invalid();
   const reference = v.requestReference(body.requestId);
@@ -50,22 +65,24 @@ export function parsePg1Callback(input) {
     charges,
     settlementAmount,
     utr: v.optionalText(body.utr),
-    paymentMode: enumValue(
-      body.payment_mode,
-      new Set(["UPI", "CARD", "NETBANKING"]),
-    ),
+    paymentMode: normalizeInstrumentMode(body.payment_mode),
+    productName: enumValue(body.product_name, new Set(Object.keys(products))),
     network: enumValue(body.network, networks),
     subtype: enumValue(body.subtype, subtypes),
   };
 }
-export async function recordPg1Callback(db, payload) {
+export async function recordPayinCallback(db, payload, legacySilver1 = false) {
+  const gateway = legacySilver1 && payload.productName === null
+    ? "SILVER_PG_1"
+    : Object.hasOwn(products, payload.productName) ? products[payload.productName] : null;
+  if (!gateway || (legacySilver1 && gateway !== "SILVER_PG_1")) throw invalid();
   // Unauthenticated notification only. Match the stored order, never a user ID
   // supplied by the callback. The append-only unique fingerprint deduplicates.
   const [rows] = await db.execute(
     `SELECT CAST(id AS CHAR) AS id, provider_order_id,
     CAST(payable_amount_paise AS CHAR) AS payable FROM payment_transactions
-    WHERE gateway_code='SILVER_PG_1' AND request_id=? LIMIT 2`,
-    [payload.requestId],
+    WHERE gateway_code=? AND request_id=? LIMIT 2`,
+    [gateway, payload.requestId],
   );
   const row = rows.length === 1 ? rows[0] : null;
   const amountPaise = BigInt(payload.amount.replace(".", "")).toString();
@@ -78,7 +95,7 @@ export async function recordPg1Callback(db, payload) {
       409,
       "Callback does not match a stored order",
       [],
-      "PG1_CALLBACK_UNMATCHED",
+      "PAYIN_CALLBACK_UNMATCHED",
     );
   }
   // At most one untrusted notification per order/status. Never use its contents to settle.
@@ -89,13 +106,18 @@ export async function recordPg1Callback(db, payload) {
     await db.execute(
       `INSERT INTO payment_callback_events
       (payment_id,gateway_code,event_fingerprint,authentication_verified,processing_status,provider_request_id,provider_order_id,payload)
-      VALUES (?,'SILVER_PG_1',?,0,'RECEIVED',?,?,?)`,
+      VALUES (?,?,?,0,'RECEIVED',?,?,?)`,
       [
         row.id,
+        gateway,
         fingerprint,
         payload.requestId,
         payload.orderId,
-        JSON.stringify(payload),
+        JSON.stringify({
+          ...payload,
+          // Diagnostic only; untrusted card details cannot select charges.
+          operatorHint: callbackOperator(payload, ["business", "commercial"]),
+        }),
       ],
     );
   } catch (error) {
@@ -122,7 +144,9 @@ export function verifiedPg1StatusOperator(evidence, snapshot) {
   )
     return null;
   const mode = evidence.paymentMode;
-  const fields = evidence.methodDetails;
+  const fields = evidence.methodDetails
+    ? { ...evidence.methodDetails, paymentMode: normalizeInstrumentMode(evidence.methodDetails.paymentMode) }
+    : null;
   // A verified UPI mode is sufficient. For cards require network AND subtype
   // from the trusted lookup itself, not from an unsigned callback.
   if (

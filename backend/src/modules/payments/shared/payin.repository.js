@@ -41,7 +41,7 @@ import {
   payinPolicyEnv,
 } from "../payinGateways.js";
 import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
-import { verifiedPg1StatusOperator } from "../pg1/pg1.callback.js";
+import { verifiedPg1StatusOperator } from "./payinCallback.js";
 
 const GATEWAY = "SILVER_PG_5";
 const PROVIDER_SETTLEMENT_POLICY = "PG5_PROVIDER_SETTLED_V1";
