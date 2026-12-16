@@ -99,7 +99,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   Object.assign(process.env, {
     DB_HOST: options.host, DB_PORT: String(options.port), DB_NAME: schema,
     DB_USER: options.user, DB_PASSWORD: password, DB_SSL_CA: caPath,
-    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-fixture-token",
+    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-fixture-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "PG5_FIXTURE_ONLY",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/return",
   });

@@ -7,7 +7,7 @@ import {
 
 const env = Object.freeze({
   NIXASOFT_SILVER_PG_5_ENABLED: "true",
-  NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-test-token",
+  NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-test-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
   NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.example/return",
   NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.example",
   NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "synthetic-silver5-service",
@@ -72,6 +72,7 @@ test("accepts exactly the documented four-field initiation response, never marks
     calls[0].options.headers.apiToken,
     env.NIXASOFT_SILVER_PG_5_API_TOKEN,
   );
+  assert.equal(calls[0].options.headers.Authorization, env.NIXASOFT_SILVER_PG_5_BASIC_AUTH);
   assert.equal(calls[0].options.redirect, "error");
   assert.deepEqual(JSON.parse(calls[0].options.body), {
     beneficiaryName: input.customer.name,
@@ -406,4 +407,15 @@ test("terminal TXF exposes only a classified IP restriction", async () => {
   assert.equal(result.paymentUrl, null);
   assert.equal(result.diagnosticReason, "IP_RESTRICTION");
   assert.equal(Object.hasOwn(result, "message"), false);
+});
+
+test("unified PG5 requires Basic auth for initiation and preserves upstream order ID", async () => {
+  const missing = fake(success, { settings: { ...env, NIXASOFT_SILVER_PG_5_BASIC_AUTH: "" } });
+  await rejects(missing.provider.initiate(input), "PG5_BASIC_AUTH_REQUIRED");
+  assert.equal(missing.calls.length, 0);
+  const created = await fake({ ...success, gateway_order_id: "synthetic-upstream", requestId: order.requestId }).provider.initiate(input);
+  assert.equal(created.gatewayOrderId, "synthetic-upstream");
+  const status = fake(statusResponse, { settings: { ...env, NIXASOFT_SILVER_PG_5_BASIC_AUTH: "" } });
+  assert.equal((await status.provider.checkStatus(order)).status, "SUCCESS");
+  assert.equal(status.calls[0].options.headers.Authorization, undefined);
 });

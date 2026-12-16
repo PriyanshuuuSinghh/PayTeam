@@ -9,7 +9,7 @@ const env = Object.freeze({
   NIXASOFT_SILVER_PG_3_API_TOKEN: "synthetic-pg3-token",
   NIXASOFT_SILVER_PG_3_CHECKOUT_ALLOWED_HOSTS: "checkout.example",
   NIXASOFT_SILVER_PG_5_ENABLED: "true",
-  NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-token",
+  NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
   NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "pg5-checkout.example",
   NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5",
   NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.example/invoice",
@@ -115,7 +115,7 @@ test("Silver PG3 rejects unconfirmed TXF, wrong amount, reference, and checkout 
     [{ amount: "999.99" }, "PG3_AMOUNT_MISMATCH"],
     [{ requestId: "OTHER-ORDER-001" }, "PG3_REFERENCE_MISMATCH"],
     [
-      { payment_link: undefined, payment_url: initiated.payment_link },
+      { payment_link: initiated.payment_link, payment_url: "https://checkout.example/other" },
       "PG3_INVALID_RESPONSE",
     ],
   ]) {
@@ -305,5 +305,12 @@ test("PG3 rejects unsafe HTTP or invalid return URLs before initiation, but exis
     assert.equal(calls.length, 0);
     assert.equal((await provider.checkStatus(order)).status, "PENDING");
     assert.equal(calls.length, 1);
+  }
+});
+
+test("unified PG3 permits omitted echoed amount and documented payment_url", async () => {
+  for (const field of ["payment_link", "payment_url"]) {
+    const { provider } = fake({ statuscode: "TXN", order_id: order.orderId, [field]: initiated.payment_link });
+    assert.deepEqual(await provider.initiate(input), { ...order, status: "PENDING", paymentUrl: initiated.payment_link });
   }
 });

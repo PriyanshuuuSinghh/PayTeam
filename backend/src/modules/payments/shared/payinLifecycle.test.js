@@ -12,7 +12,7 @@ import { createPayinService } from "../payin.service.js";
 import { getPayinGateway } from "../payinGateways.js";
 import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 
-const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token",
+const env = { NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-unit-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
   NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.example", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.example/return",
   NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "synthetic-pg5-service" };
 const productionPolicyEnv = { PAYTEAM_SILVER_PG5_ROUTES_ENABLED:"true", PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED:"true",

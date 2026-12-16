@@ -71,6 +71,8 @@ test("PG1 observed contract uses camelCase redirect and exact host, TXN is pendi
     emailId: "test@example.com",
     amount: "1000.00",
     redirectUrl: env.NIXASOFT_SILVER_PG_1_REDIRECT_URL,
+    surl: env.NIXASOFT_SILVER_PG_1_REDIRECT_URL,
+    furl: env.NIXASOFT_SILVER_PG_1_REDIRECT_URL,
     requestId: order.requestId,
   });
 });
