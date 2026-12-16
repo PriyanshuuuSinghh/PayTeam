@@ -1,6 +1,7 @@
 import { Router } from "express";
 import adminKycRoutes from "./kyc/adminKyc.routes.js";
 import adminReportsRoutes from "../payments/reports/adminReports.routes.js";
+import securityLogsRoutes from "./security-logs/securityLogs.routes.js";
 import catalogueRoutes from "../catalogue/catalogue.routes.js";
 import schemeManagementRoutes from "../scheme-management/schemeManagement.routes.js";
 import { requireActiveAdmin } from "../../middlewares/auth.middleware.js";
@@ -199,6 +200,10 @@ router.get(
 // Admin KYC routes
 router.use("/kyc", adminKycRoutes);
 router.use("/reports", adminReportsRoutes);
+
+router.use(securityLogsRoutes);
+
+
 if (process.env.ADMIN_CATALOGUE_ENABLED === "true") {
   router.use("/catalogue", catalogueRoutes);
 }

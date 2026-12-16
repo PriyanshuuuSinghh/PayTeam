@@ -91,6 +91,29 @@ function validateRegister(req, res, next) {
   return next();
 }
 
+export function isValidRegistrationToken(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_-]{43}$/.test(value);
+}
+
+export function validateRegistrationOtp(req, res, next) {
+  const body = bodyObject(req);
+  if (!isValidRegistrationToken(body.registrationToken) || !isValidOtp(body.otp) ||
+      rejectUnknownKeys(body, ["registrationToken", "otp"])) {
+    return next(new ApiError(400, "A valid registration token and 6-digit OTP are required", "VALIDATION_ERROR"));
+  }
+  req.validatedBody = { registrationToken: body.registrationToken, otp: body.otp };
+  return next();
+}
+
+export function validateResendRegistrationOtp(req, res, next) {
+  const body = bodyObject(req);
+  if (!isValidRegistrationToken(body.registrationToken) || rejectUnknownKeys(body, ["registrationToken"])) {
+    return next(new ApiError(400, "A valid registration token is required", "VALIDATION_ERROR"));
+  }
+  req.validatedBody = { registrationToken: body.registrationToken };
+  return next();
+}
+
 function validateLoginOtp(req, res, next) {
   const body = bodyObject(req);
   if (

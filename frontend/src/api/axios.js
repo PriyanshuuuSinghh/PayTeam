@@ -12,6 +12,8 @@ const publicAuth = new Set([
   "/auth/login/verify-otp",
   "/auth/login/resend-otp",
   "/auth/register",
+  "/auth/register/verify-otp",
+  "/auth/register/resend-otp",
   "/auth/forgot-password",
   "/auth/reset-password",
 ]);
