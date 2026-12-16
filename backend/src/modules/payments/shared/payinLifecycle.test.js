@@ -1,6 +1,8 @@
 import { pg5WorkerDiagnostic } from "./pg5Diagnostics.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import fs from "node:fs";
+import { productionEnv, documentFixture } from "../../kyc/productionKyc.fixture.js";
 import { createHash } from "node:crypto";
 import { createSilverPg5Provider } from "../pg5/pg5.provider.js";
 import { createSilverPg1Provider } from "../pg1/pg1.provider.js";
@@ -39,6 +41,13 @@ function fixture({ activePayoutReservations = [], startingBalance = "10.00", eli
   async function execute(sql, args = []) {
     const normalized = sql.replace(/\s+/g, " ").trim();
     trace.push({ sql: normalized, args });
+    if (normalized.startsWith("SELECT v.verification_type AS kind")) {
+      assert.equal(args[0], state.payment?.user_id ?? owner);
+      return [[
+        { kind: "aadhaar", identityId: "1", timely: 1, authenticated: 1, provider: "idto_digilocker_v1_prod_provider_trust" },
+        { kind: "pan", identityId: "2", timely: 1, provider: "idto_pan_lite_prod" },
+      ]];
+    }
     if (normalized.startsWith("SELECT CAST(w.mainbalance AS CHAR) AS balance")) {
       assert.deepEqual(args.slice(0, 2), [gatewayCode, "PG5_HOSTED_METHODS_V2"]);
       assert.match(normalized, /p.user_id=u.id/);
@@ -191,7 +200,7 @@ function fixture({ activePayoutReservations = [], startingBalance = "10.00", eli
   } });
   const service = createPayinLifecycle({ repository, calculator, provider, requestId: () => requestId,
     env: { ...settings, ...policyEnv }, gatewayCode });
-  return { service, repository, db, network, trace, state: () => state };
+  return { service, repository, provider, db, network, trace, state: () => state };
 }
 
 test("persists an eligible scheme-priced order before calling PG5; TXN remains pending", async () => {
@@ -677,41 +686,116 @@ test("paused Premium never creates or resumes checkout, even with a previously s
   assert.equal((await service.getStatus({userId,requestId})).canResumeCheckout,false);
 });
 
-test("production settlement approval is required before wallet and Coins credit", async () => {
-  const policy = {...productionPolicyEnv};
-  const f = fixture({policyEnv:policy});
-  const quote=await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
-  await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
-  // Simulate moving a persisted pending order into a production process.
-  policy.APP_ENV="production";
-  policy.NODE_ENV="production";
-  await assert.rejects(f.service.refresh({userId,requestId}),{code:"PG5_RECONCILIATION_REQUIRED"});
+async function productionOrder(t, settlementType, elapsedSeconds = 86400) {
+  const previous = process.env;
+  process.env = { ...previous, ...productionEnv, BANK_ACCOUNT_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") };
+  t.after(() => { process.env = previous; });
+  t.mock.method(fs, "readFileSync", path => {
+    assert.equal(path, productionEnv.PAYTEAM_KYC_DISCLOSURES_PATH);
+    return JSON.stringify(documentFixture);
+  });
+  const codes = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
+  const hostedOperators = codes.map((code, i) => ({
+    serviceId: "31", operatorId: String(32 + i), operatorCode: code, operatorName: code,
+  }));
+  const policy = { ...productionPolicyEnv, APP_ENV: "production", NODE_ENV: "production",
+    NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED: "true",
+    PAYTEAM_PG5_PROVIDER_MODE_MAP: JSON.stringify(Object.fromEntries(codes.map(code => [code, code]))) };
+  const f = fixture({ policyEnv: policy, hostedOperators, elapsedSeconds });
+  const order = { userId, amount: "101.00", settlementType };
+  const quote = await f.service.preview(order);
+  await f.service.initiate({ ...order, idempotencyKey, pricingFingerprint: quote.pricingFingerprint });
+  const restart = () => {
+    const repository = createPayinRepository(f.db, { env: policy });
+    return { repository, service: createPayinLifecycle({ repository, provider: f.provider, env: policy }) };
+  };
+  return { ...f, policy, restart };
+}
+
+test("production settlement approval is required before wallet and Coins credit", async t => {
+  const f = await productionOrder(t, "INSTANT");
+  const { policy } = f;
+  policy.NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED="false";
+  await assert.rejects(f.restart().service.refresh({userId,requestId}),{code:"PG5_RECONCILIATION_REQUIRED"});
   assert.equal(f.state().payment.status,"PENDING");
   assert.equal(f.state().ledger.length,0);
   assert.equal(f.state().coins.length,0);
   policy.NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED="true";
-  const result=await f.service.refresh({userId,requestId});
+  const result=await f.restart().service.refresh({userId,requestId});
   assert.equal(result.status,"SUCCESS");
   assert.equal(f.state().ledger.length,1);
   assert.equal(f.state().coins.length,1);
 });
-test("production T+1 release waits for approved settlement contract", async () => {
-  const policy = {...productionPolicyEnv};
-  const f=fixture({policyEnv:policy});
-  const quote=await f.service.preview({userId,amount:"11.00",settlementType:"T_PLUS_1"});
-  await f.service.initiate({userId,amount:"11.00",settlementType:"T_PLUS_1",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
+test("production T+1 release waits for approved settlement contract and survives restart", async t => {
+  const f = await productionOrder(t, "T_PLUS_1");
+  const { policy } = f;
   await f.service.refresh({userId,requestId});
-  policy.APP_ENV="production";
-  policy.NODE_ENV="production";
+  policy.NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED="false";
   await assert.rejects(f.repository.releaseProviderT1({requestId}),{code:"PG5_POLICY_UNAVAILABLE"});
   assert.equal(f.state().ledger.length,0);
   assert.equal(f.state().coins.length,0);
   policy.NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED="true";
-  assert.equal(await f.repository.releaseProviderT1({requestId}),true);
-  assert.equal(await f.repository.releaseProviderT1({requestId}),false);
+  const results = await Promise.all([f.restart(), f.restart()].map(
+    worker => worker.repository.releaseProviderT1({ requestId })));
+  assert.deepEqual(results.sort(), [false, true]);
   assert.equal(f.state().ledger.length,1);
   assert.equal(f.state().coins.length,1);
 });
+
+test("production rejects unsigned or altered orders before status lookup and under lock", async t => {
+  const f = await productionOrder(t, "INSTANT");
+  const original = structuredClone(f.state().payment);
+  for (const mutate of [
+    p => delete p.calculation_snapshot.productionProof,
+    p => p.calculation_snapshot.methods[0].walletCredit = "99.99",
+    p => p.payable_amount_paise = "20000",
+    p => p.user_id = "53",
+  ]) {
+    const p = f.state().payment = structuredClone(original);
+    mutate(p);
+    const { service, repository } = f.restart();
+    await assert.rejects(service.refresh({ userId: p.user_id, requestId }), { code: "PG5_RECOVERY_REVIEW" });
+    await assert.rejects(repository.applyVerifiedStatus(p.user_id, requestId, evidence), { code: "PG5_RECOVERY_REVIEW" });
+  }
+  assert.equal(f.network.length, 1);
+  assert.equal(f.state().ledger.length, 0);
+});
+
+test("restart recovers an uncertain initiation by status only and credits once", async t => {
+  const f = await productionOrder(t, "INSTANT");
+  Object.assign(f.state().payment, { status: "INITIATED", created_at: new Date(Date.now() - 180000),
+    provider_order_id: null, payment_link: null, reconciliation_required: 1 });
+  await Promise.all([f.restart(), f.restart()].map(worker => worker.service.refresh({userId, requestId})));
+  assert.equal(f.state().payment.status, "SUCCESS");
+  assert.equal(f.state().ledger.length, 1);
+  assert.equal(f.state().coins.length, 1);
+  assert.ok(f.network.slice(1).every(call => call.url.endsWith("/check-status")));
+});
+
+for (const elapsed of [86399, 86400]) {
+  test("production T+1 protects deadline and verified release evidence at " + elapsed, async t => {
+    const f = await productionOrder(t, "T_PLUS_1", elapsed);
+    await f.service.refresh({ userId, requestId });
+    const { repository } = f.restart();
+    if (elapsed < 86400) {
+      assert.equal(await repository.releaseProviderT1({ requestId }), false);
+    } else {
+      const original = structuredClone(f.state().payment);
+      for (const mutate of [
+        p => delete p.calculation_snapshot.productionProof,
+        p => delete p.provider_response.releaseProof,
+        p => p.provider_response.settlementAmount = "100.95",
+        p => p.wallet_credit_paise = "9999",
+      ]) {
+        f.state().payment = structuredClone(original);
+        mutate(f.state().payment);
+        await assert.rejects(repository.releaseProviderT1({ requestId }), { code: "PG5_RECOVERY_REVIEW" });
+      }
+    }
+    assert.equal(f.state().ledger.length, 0);
+    assert.equal(f.state().payment.provider_response.settlementStatus, "AWAITING_RELEASE");
+  });
+}
 
 test("Silver 1 shares the five-operator lifecycle with immutable pricing and real provider ID", async()=>{
   const codes=["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"];

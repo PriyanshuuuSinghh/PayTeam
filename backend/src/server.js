@@ -29,19 +29,15 @@ export async function checkStartup(model, db, env = process.env) {
   if (getAppConfig(env).environment !== "production" || (!workers.settlement && !workers.payout))
     return workers;
 
-  // Imported jobs have no trusted origin marker. Never start an automatic
-  // sweep against development evidence or a pre-existing actionable backlog.
-  await model.assertNoDevelopmentUnverifiedRecords();
+  // Pay-ins validate provenance and customer evidence per order during recovery.
   if (workers.settlement) {
-    const [jobs] = await db.execute(
-      `SELECT 1 FROM payment_transactions
-       WHERE status IN ('PENDING','INITIATED')
-          OR (status='SUCCESS' AND JSON_UNQUOTE(JSON_EXTRACT(provider_response,
-             '$.settlementStatus'))='AWAITING_RELEASE') LIMIT 1`,
+    await db.execute(
+      `SELECT status, calculation_snapshot, provider_response, completed_at
+       FROM payment_transactions LIMIT 0`,
     );
-    if (jobs.length) throw new Error("Review existing payment jobs before enabling settlement");
   }
   if (workers.payout) {
+    await model.assertNoDevelopmentUnverifiedRecords();
     const [jobs] = await db.execute(
       `SELECT 1 FROM payout_dispatch_outbox
        WHERE state IN ('READY','LEASED','SUBMITTING') LIMIT 1`,

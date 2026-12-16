@@ -44,7 +44,7 @@ export function createPayinSettlementWorker({
       /* reporting must not stop processing */
     }
   }
-  function deferVerification(id, delay) {
+  function deferJob(id, delay) {
     retries.delete(id);
     if (retries.size >= maxTracked) retries.delete(retries.keys().next().value);
     retries.set(id, { delay, nextAt: now() + delay });
@@ -65,12 +65,14 @@ export function createPayinSettlementWorker({
     for (const row of rows) {
       if (stopped) break;
       cursors[kind] = row.id;
-      const previous = kind === "verify" ? retries.get(row.id) : undefined;
+      const retryKey = kind + ":" + row.id;
+      const previous = retries.get(retryKey);
       if (previous && previous.nextAt > now()) continue;
       try {
-        if (kind === "release")
+        if (kind === "release") {
           await repository.releaseProviderT1({ requestId: row.requestId });
-        else {
+          retries.delete(retryKey);
+        } else {
           const result = await service.refresh({
             userId: row.userId,
             requestId: row.requestId,
@@ -78,8 +80,8 @@ export function createPayinSettlementWorker({
           // An absent provider order is unresolved, not failed. Avoid repeatedly
           // querying it every sweep while allowing manual owner verification.
           if (result?.providerLookup === "NOT_FOUND") {
-            deferVerification(
-              row.id,
+            deferJob(
+              retryKey,
               Math.min(maxDelay, previous ? previous.delay * 2 : retryDelayMs),
             );
           } else if (
@@ -87,15 +89,21 @@ export function createPayinSettlementWorker({
             result.verificationRetryAfterSeconds > 0 &&
             result.verificationRetryAfterSeconds <= 120
           ) {
-            deferVerification(
-              row.id,
+            deferJob(
+              retryKey,
               result.verificationRetryAfterSeconds * 1000,
             );
           } else {
-            retries.delete(row.id);
+            retries.delete(retryKey);
           }
         }
       } catch (error) {
+        if (["PG5_RECOVERY_REVIEW", "FINANCIAL_KYC_REQUIRED"].includes(error?.code)) {
+          // Leave the payment untouched. Identify only the internal row for review.
+          report(kind, error, { stage: "eligibility_review", paymentId: row.id, code: error.code });
+          deferJob(retryKey, maxDelay);
+          continue;
+        }
         if (kind !== "verify") {
           const saved = storedPaymentDiagnostic(error);
           report(kind, error, { stage: saved?.stage ?? "release_transaction" });
@@ -105,7 +113,7 @@ export function createPayinSettlementWorker({
           maxDelay,
           previous ? previous.delay * 2 : retryDelayMs,
         );
-        deferVerification(row.id, delay);
+        deferJob(retryKey, delay);
         const code = errorCode(error);
         const cause =
           typeof error?.verificationCause === "string" &&

@@ -199,6 +199,7 @@ function createPayinLifecycle({
       )
         return false;
       try {
+        repository.requireProductionOrder(row);
         assertStandardMethods(snapshot.methods);
         readGatewayCheckoutPolicy(GATEWAY, env, policyEnv);
       } catch {
@@ -406,6 +407,7 @@ function createPayinLifecycle({
       return view(row);
     if (provider.canVerify?.() === false) return view(row);
     if (getRuntimeEnvironment() === "production") await repository.requireFinancialKyc(userId);
+    if (isProductionPaymentRuntime(env)) repository.requireProductionOrder(row);
     const recovering = row.status === "INITIATED" && !row.provider_order_id;
     if (!recovering && (!row.provider_order_id || row.status !== "PENDING"))
       throw uncertain();

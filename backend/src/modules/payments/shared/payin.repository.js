@@ -1,5 +1,7 @@
 import { effectiveServiceStatusSql } from "../../scheme-management/serviceAvailability.js";
 import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
+import { fingerprintPayinRecovery } from "../../kyc/bank-details/bankAccountEncryption.js";
+import { hashIdempotencyPayload } from "../paymentIdempotency.js";
 import { activePayoutReservationPaise } from "../payout/payoutWallet.js";
 import { pg5Failure } from "./pg5Diagnostics.js";
 import { createHash } from "node:crypto";
@@ -24,6 +26,7 @@ import {
   assertStandardMethods,
   readGatewayCheckoutPolicy,
   assertSilverSettlementContract,
+  isProductionPaymentRuntime,
 } from "./checkoutPolicy.js";
 import {
   availableFunding,
@@ -120,6 +123,24 @@ function coinsArePositive(value) {
 }
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
+// MySQL JSON can reorder keys. Use the same canonical hash as payment idempotency.
+function orderProof(userId, requestId, gateway, calculation) {
+  return fingerprintPayinRecovery(hashIdempotencyPayload([
+    "order", userId, requestId, gateway, calculation,
+  ]));
+}
+
+function releaseProof(row, evidence, credit, coins) {
+  return fingerprintPayinRecovery(hashIdempotencyPayload([
+    "release", storedHostedCalculation(row).productionProof, row.provider_order_id,
+    evidence, credit, decimalCoins(coins),
+  ]));
+}
+
+function reviewRequired() {
+  return new ApiError(409, "Payment requires provenance review", [], "PG5_RECOVERY_REVIEW");
+}
+
 // Translate principal-plus-charge pricing to PG5's gross-inclusive contract.
 // There is no second fee calculator here: parsePricing and calculatePricing are shared.
 function buildPg5Calculation(
@@ -208,6 +229,19 @@ function createPayinRepository(
   if (!gateway) throw unavailable();
   const { code: GATEWAY, service: SERVICE, endpoint } = gateway;
   const policyEnv = payinPolicyEnv(GATEWAY, env);
+  function requireProductionOrder(row) {
+    if (!isProductionPaymentRuntime(env)) return;
+    const snapshot = storedHostedCalculation(row);
+    if (!isProviderSettled(snapshot) || !snapshot.productionProof) throw reviewRequired();
+    const { productionProof, ...calculation } = snapshot;
+    if (
+      row.gateway_code !== GATEWAY || calculation.selectedGateway?.code !== GATEWAY ||
+      row.currency !== "INR" || calculation.totalCustomerPayable !== formatPaise(row.payable_amount_paise) ||
+      calculation.requestedAmount !== formatPaise(row.requested_amount_paise) ||
+      unsigned(row.cashback_paise) !== 0n || unsigned(row.reward_points) !== 0n ||
+      productionProof !== orderProof(row.user_id, row.request_id, GATEWAY, calculation)
+    ) throw reviewRequired();
+  }
   const overviewCodes = overviewAcrossGateways ? gatewayCodes : [GATEWAY];
   const overviewPlaceholders = overviewCodes.map(() => "?").join(", ");
   async function transaction(work) {
@@ -813,7 +847,9 @@ function createPayinRepository(
                     totalTaxes: calculation.totalTaxes,
                   },
             ),
-            JSON.stringify(calculation),
+            JSON.stringify(hosted && isProductionPaymentRuntime(env)
+              ? { ...calculation, productionProof: orderProof(userId, requestId, GATEWAY, calculation) }
+              : calculation),
           ],
         );
         const payment = await requireOwned(userId, requestId, connection);
@@ -921,6 +957,7 @@ function createPayinRepository(
       stage = "verify_payment_lock";
       let row = await requireOwned(userId, requestId, connection, true);
       await requireFinancialKyc(connection, row.user_id);
+      requireProductionOrder(row);
       stage = "verify_evidence";
       if (
         evidence.requestId !== row.request_id ||
@@ -1079,6 +1116,8 @@ function createPayinRepository(
             providerMode: evidence.paymentMode ?? null,
             verifiedAt: new Date().toISOString(),
           };
+          if (settlementStatus === "AWAITING_RELEASE" && isProductionPaymentRuntime(env))
+            storedEvidence.releaseProof = releaseProof(row, storedEvidence, credit.toString(), coins);
           stage = "verify_status_update";
           await connection.execute(
             `UPDATE payment_transactions SET status='SUCCESS', provider_response=?, reconciliation_required=?,
@@ -1287,6 +1326,7 @@ function createPayinRepository(
       if (!row) return false;
       stage = "release_evidence";
       await requireFinancialKyc(connection, row.user_id);
+      requireProductionOrder(row);
       const snapshot = storedHostedCalculation(row);
       const evidence =
         typeof row.provider_response === "string"
@@ -1309,6 +1349,11 @@ function createPayinRepository(
         Number(row.elapsedSeconds) < T1_DELAY_HOURS * 3600
       )
         return false;
+      if (isProductionPaymentRuntime(env)) {
+        const { releaseProof: proof, ...verified } = evidence;
+        if (!proof || proof !== releaseProof(row, verified, row.wallet_credit_paise, row.coins_earned))
+          throw reviewRequired();
+      }
       assertProviderSettlement(
         row,
         evidence,
@@ -1429,6 +1474,7 @@ function createPayinRepository(
     });
   }
   return Object.freeze({
+    requireProductionOrder,
     customerFor,
     readCustomer,
     requireFinancialKyc: userId => requireFinancialKyc(db, userId),

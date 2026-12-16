@@ -24,6 +24,33 @@ test("worker releases due T+1 first, verifies provider orders, isolates per-orde
   const count=calls.length; await sleep(130); assert.equal(calls.length,count);
 });
 
+test("review-only rows do not stop other releases or verifications", async t => {
+  const processed = [], errors = [];
+  const repository = {
+    async listProviderSettlementJobs(kind) {
+      return [{ id: "1", requestId: "private-" + kind }, { id: "2", requestId: "eligible" }];
+    },
+    async releaseProviderT1({ requestId }) {
+      if (requestId !== "eligible") throw Object.assign(Error("private"), { code: "PG5_RECOVERY_REVIEW" });
+      processed.push("release");
+    },
+  };
+  const service = {
+    async refresh({ requestId }) {
+      if (requestId !== "eligible") throw Object.assign(Error("private"), { code: "FINANCIAL_KYC_REQUIRED" });
+      processed.push("verify");
+    },
+  };
+  const worker = createPayinSettlementWorker({ repository, service, onError: (_, detail) => errors.push(detail) });
+  t.after(() => worker.stop());
+  worker.start();
+  await until(() => processed.length === 2);
+  assert.deepEqual(processed, ["release", "verify"]);
+  assert.deepEqual(errors.map(e => e.code), ["PG5_RECOVERY_REVIEW", "FINANCIAL_KYC_REQUIRED"]);
+  assert.ok(errors.every(e => e.paymentId === "1" && e.stage === "eligibility_review"));
+  assert.ok(!JSON.stringify(errors).includes("private"));
+});
+
 test("cursor progresses through a full batch even on unresolved jobs; sweeps do not overlap", async t=>{
   const cursors=[],seen=[]; let active=0,maxActive=0;
   const repository={async listProviderSettlementJobs(kind,afterId){

@@ -21,7 +21,11 @@ function fixture({ evidence = 0, agreements = 0, jobs = false } = {}) {
       if (sql.includes("LIMIT 0")) return [[]];
       if (sql.includes("development_unverified_count")) return [[{ development_unverified_count: evidence }]];
       if (sql.includes("development_agreement_count")) return [[{ development_agreement_count: agreements }]];
-      if (/payment_transactions|payout_dispatch_outbox/.test(sql)) return [jobs ? [{}] : []];
+      if (sql.includes("payment_transactions")) return [jobs ? [
+        { status: "PENDING" }, { status: "INITIATED" },
+        { status: "SUCCESS", provider_response: { settlementStatus: "AWAITING_RELEASE" } },
+      ] : []];
+      if (sql.includes("payout_dispatch_outbox")) return [jobs ? [{}] : []];
       throw new Error("Unexpected query");
     },
   };
@@ -36,18 +40,25 @@ for (const data of [{ evidence: 1 }, { agreements: 1 }]) {
     assert.match(queries[0], /kyc_digilocker_sessions/);
     assert.match(queries[1], /agreement_acceptances/);
     assert.ok(queries.every(sql => sql.includes("LIMIT 0")));
-    for (const env of [payin, payout])
+    assert.deepEqual(await checkStartup(model, db, payin), { ...off, settlement: true });
+    assert.ok(queries.every(sql => sql.includes("LIMIT 0")));
+    for (const env of [payout, { ...payin, ...payout }])
       await assert.rejects(checkStartup(model, db, env), /Production startup blocked/);
   });
 }
 
-test("worker flags are independent and production refuses existing pending work", async () => {
+test("pay-in startup checks schema only with outstanding jobs, payout still refuses pending work", async () => {
   const { model, db } = fixture();
   assert.deepEqual(await checkStartup(model, db, payin), { ...off, settlement: true });
   assert.deepEqual(await checkStartup(model, db, payout), { ...off, payout: true });
   const pending = fixture({ jobs: true });
-  for (const env of [payin, payout, { ...production, PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true" }])
-    await assert.rejects(checkStartup(pending.model, pending.db, env), /Review existing/);
+  assert.deepEqual(await checkStartup(pending.model, pending.db, production), off);
+  assert.ok(!pending.queries.some(sql => sql.includes("payment_transactions")));
+  for (const env of [payin, { ...production, PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true" }])
+    assert.deepEqual(await checkStartup(pending.model, pending.db, env), { ...off, settlement: true });
+  assert.ok(pending.queries.every(sql => sql.includes("LIMIT 0")));
+  assert.ok(pending.queries.some(sql => sql.includes("payment_transactions")));
+  await assert.rejects(checkStartup(pending.model, pending.db, payout), /Review existing/);
   for (const mode of ["development", "test"]) {
     const env = { APP_ENV: mode, NODE_ENV: mode };
     assert.deepEqual(await checkStartup(model, db, env), off);
