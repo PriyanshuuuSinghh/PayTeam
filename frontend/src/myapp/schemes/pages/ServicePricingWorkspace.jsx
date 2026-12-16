@@ -5,7 +5,6 @@ import ConfirmModal from "../../../components/feedback/ConfirmModal";
 import AdminPageBoundary from "../../admin/AdminPageBoundary";
 import OperatorPricingTable from "../components/OperatorPricingTable";
 import { useSchemePricing } from "../hooks/useSchemePricing.js";
-import PricingAvailabilityDialog from "../modals/PricingAvailabilityDialog";
 import PricingPublicationDialog from "../modals/PricingPublicationDialog";
 
 const AdvancedPricing = lazy(() => import("../components/SchemePricingEditor"));
@@ -22,15 +21,12 @@ export default function ServicePricingWorkspace({
   const addButton = useRef(null);
   const {
     operators,
-    editing,
     editable,
     dmt,
     standardPayin,
     pendingTransition,
     preparing,
     dirty,
-    enabled,
-    activationBlockers,
     dialog,
     setDialog,
     disabled,
@@ -90,17 +86,7 @@ export default function ServicePricingWorkspace({
         <h1 className="text-2xl font-semibold">
           {service.scheme.name} ({schemeId}) / {service.name}
         </h1>
-        {editable && !dmt && (
-          <button
-            type="button"
-            className="scheme-button scheme-button--secondary"
-            disabled={dirty || disabled}
-            onClick={() => setDialog({ type: "status" })}
-          >
-            Pricing publication settings
-          </button>
-        )}
-        {editable && !standardPayin && !dmt && (
+        {editable && service.scheme.isDefault === 1 && !standardPayin && !dmt && (
           <button
             ref={addButton}
             type="button"
@@ -134,12 +120,10 @@ export default function ServicePricingWorkspace({
         editable={editable}
         standardPayin={standardPayin}
         disabled={disabled}
-        editing={editing}
         chargeFor={chargeFor}
         instantChargeFor={instantChargeFor}
         coinsMultiplierFor={coinsMultiplierFor}
         change={change}
-        save={save}
         onAdvanced={(operatorId) => setDialog({ type: "advanced", operatorId })}
       />
       <div className="scheme-workspace-toolbar">
@@ -160,29 +144,12 @@ export default function ServicePricingWorkspace({
           )}
           {editable && (
             <button
-              className="scheme-button scheme-button--secondary"
-              type="button"
-              disabled={!dirty || disabled}
-              onClick={() => save()}
-            >
-              Save
-            </button>
-          )}
-          {editable && (
-            <button
               className="scheme-button scheme-button--primary"
               type="button"
-              disabled={
-                dirty ||
-                disabled ||
-                (service.version?.status !== "draft" &&
-                  !(
-                    service.version?.status === "published" && pendingTransition
-                  ))
-              }
-              onClick={openPublication}
+              disabled={disabled || (!dirty && service.version?.status !== "draft" && !pendingTransition)}
+              onClick={() => dirty ? save() : openPublication()}
             >
-              Publish
+              Save &amp; Publish
             </button>
           )}
         </div>
@@ -216,18 +183,6 @@ export default function ServicePricingWorkspace({
             returnFocusRef={addButton}
           />
         </AdminPageBoundary>
-      )}
-      {dialog?.type === "status" && (
-        <PricingAvailabilityDialog
-          enabled={enabled}
-          activationBlockers={activationBlockers}
-          errorNotice={errorNotice}
-          busy={busy}
-          disabled={disabled}
-          requestClose={closeWriteDialog}
-          close={() => setDialog(null)}
-          save={save}
-        />
       )}
       {dialog?.type === "publish" && (
         <PricingPublicationDialog

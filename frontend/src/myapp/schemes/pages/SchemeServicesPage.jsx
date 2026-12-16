@@ -51,7 +51,7 @@ export default function SchemeServicesPage({ schemeId }) {
           { label: "Manage Scheme" },
         ]}
         action={
-          scheme && (
+          scheme?.isDefault === 1 && (
             <button
               ref={addButton}
               type="button"
@@ -119,7 +119,7 @@ export default function SchemeServicesPage({ schemeId }) {
       )}
       <PageState
         resource={services}
-        empty="No services added. Add an available company service to this scheme."
+        empty="No configured services. Configure the Default Scheme or review this existing scheme with an administrator."
       >
         {({ items, pagination }) => (
           <section className="scheme-manager__surface scheme-manager__surface--services">
