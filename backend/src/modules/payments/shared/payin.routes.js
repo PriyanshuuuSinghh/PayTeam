@@ -62,6 +62,7 @@ function createPayinThrottle({
 }
 
 function createPayinRouter({
+  readOnly = false,
   service = createPayinService(pool),
   throttle = createPayinThrottle(),
   dashboardReader = createCustomerDashboardReader({
@@ -113,6 +114,19 @@ function createPayinRouter({
         );
     }),
   );
+  // Persisted, owner-scoped status only. Provider verification is a separate POST.
+  router.get(
+    "/:requestId",
+    asyncHandler(async (req, res) => {
+      const data = await service.getStatus({
+        userId: req.user.id,
+        requestId: req.params.requestId,
+      });
+      res.status(200).json(new ApiResponse(200, data));
+    }),
+  );
+  if (readOnly) return router;
+
   router.get(
     "/add-money/gateways",
     asyncHandler(async (req, res) => {
@@ -231,18 +245,6 @@ function createPayinRouter({
         }
         throw error;
       }
-    }),
-  );
-
-  // Read-only status, safe for ordinary UI polling. Never calls NixaSoft.
-  router.get(
-    "/:requestId",
-    asyncHandler(async (req, res) => {
-      const data = await service.getStatus({
-        userId: req.user.id,
-        requestId: req.params.requestId,
-      });
-      res.status(200).json(new ApiResponse(200, data));
     }),
   );
 

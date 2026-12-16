@@ -20,6 +20,13 @@ let dmtPayoutWorker;
 let developmentPayoutTimer;
 let developmentPayoutWork;
 
+export function financialWorkers(staging, payinEnabled, env = process.env) {
+  return {
+    settlement: !staging && payinEnabled,
+    payout: !staging && env.NIXASOFT_DMT_PAYOUT_ENABLED === "true",
+  };
+}
+
 async function start() {
   try {
     const appConfig = getAppConfig();
@@ -78,12 +85,13 @@ async function start() {
 
     const { payinRoutesEnabled } =
       await import("./modules/payments/payinGateways.js");
-    if (!staging && payinRoutesEnabled()) {
+    const workers = financialWorkers(staging, payinRoutesEnabled());
+    if (workers.settlement) {
       const { createPayinWorker } =
         await import("./modules/payments/payin.service.js");
       settlementWorker = createPayinWorker(pool);
     }
-    if (!staging && process.env.NIXASOFT_DMT_PAYOUT_ENABLED === "true") {
+    if (workers.payout) {
       const { configuredDmtPayoutPolicy } =
         await import("./modules/payments/payout/dmtPayoutPolicy.js");
       const allowedModes =

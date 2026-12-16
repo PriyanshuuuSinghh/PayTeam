@@ -11,6 +11,9 @@ import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
 import { createPayinRouter } from "./modules/payments/shared/payin.routes.js";
+import { payoutReceipt } from "./modules/payments/operations/payment.routes.js";
+import { readInstantFunding } from "./modules/payments/shared/funding.routes.js";
+import { requireActiveAdmin, requireAuth } from "./middlewares/auth.middleware.js";
 import { createPg1CallbackRouter } from "./modules/payments/pg1/pg1.callback.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
@@ -65,7 +68,13 @@ if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
 // The configured endpoint is independent of customer JWT and new checkout.
 app.use("/api/payments/callbacks", createPg1CallbackRouter());
 // Explicit opt-in. Provider initiation has its own separate readiness checks.
-if (payinRoutesEnabled()) {
+if (staging) {
+  // Staging forbids both payment route flags. Expose only persisted reads,
+  // without mounting checkout, funding writes or the product operations router.
+  app.get("/api/admin/payments/silver-pg5/instant-funding", requireActiveAdmin, readInstantFunding);
+  app.get("/api/payments/payouts/:payoutId", requireAuth, payoutReceipt());
+  app.use("/api/payments", createPayinRouter({ readOnly: true }));
+} else if (payinRoutesEnabled()) {
   app.use("/api/payments", createPayinRouter());
 }
 
