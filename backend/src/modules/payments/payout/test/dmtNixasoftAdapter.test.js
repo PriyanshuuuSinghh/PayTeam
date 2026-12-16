@@ -138,3 +138,57 @@ test("production DMT execution needs its own enabled verification token and evid
     /configuration/,
   );
 });
+
+
+test("development diagnostics explain unknown results without exposing provider values", async (t) => {
+  const log = t.mock.method(console, "info", () => {});
+  const env = {
+    APP_ENV: "development",
+    NIXASOFT_DMT_VERIFICATION_ENABLED: "true",
+    NIXASOFT_DMT_VERIFICATION_API_TOKEN: "private-test-token",
+    NIXASOFT_DMT_VERIFICATION_EVIDENCE_TTL_SECONDS: "300",
+  };
+  const responseWithNumericCode = {
+    data: { ...success.data, npci_error_code: 0, failure_reason: "private-provider-text" },
+  };
+  const cases = [
+    [() => new Response("private-provider-text", { status: 403 }), "HTTP_ERROR"],
+    [() => new Response("private-provider-text"), "INVALID_JSON"],
+    [() => Response.json({ data: null }), "MISSING_DATA"],
+    [() => Response.json({ data: { ...success.data, account_ifsc: "OTHER000123" } }), "DESTINATION_MISMATCH"],
+    [() => Response.json(responseWithNumericCode), "INVALID_VERIFICATION_EVIDENCE"],
+  ];
+  for (const [fetchImpl, reason] of cases) {
+    const { adapter } = configuredDmtNixasoftExecution(env, fetchImpl);
+    assert.equal((await adapter.submit(command)).status, "UNKNOWN");
+    const entry = log.mock.calls.at(-1).arguments[1];
+    assert.equal(entry.reason, reason);
+    assert.equal(entry.requestId, command.requestId);
+    assert.equal(typeof entry.elapsedMs, "number");
+  }
+  const entry = log.mock.calls.at(-1).arguments[1];
+  assert.equal(entry.fields.npci_error_code, "number");
+  assert.equal(entry.npciSuccess, false);
+  assert.equal(entry.accountMatches, true);
+  assert.equal(entry.ifscMatches, true);
+  const logged = JSON.stringify(log.mock.calls.map((call) => call.arguments));
+  for (const secret of [
+    env.NIXASOFT_DMT_VERIFICATION_API_TOKEN,
+    command.accountNumber,
+    command.ifscCode,
+    command.destinationFingerprint,
+    "********6789",
+    "Actual Holder",
+    "OTHER000123",
+    "private-provider-text",
+  ]) assert.equal(logged.includes(secret), false);
+  const before = log.mock.callCount();
+  for (const APP_ENV of ["production", "test", undefined]) {
+    const { adapter } = configuredDmtNixasoftExecution(
+      { ...env, APP_ENV },
+      () => Response.json(success),
+    );
+    assert.equal((await adapter.submit(command)).status, "VERIFIED");
+  }
+  assert.equal(log.mock.callCount(), before);
+});
