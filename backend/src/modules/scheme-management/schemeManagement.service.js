@@ -369,6 +369,50 @@ function listServiceIdentities(rawId, query) {
   });
 }
 
+// Preview and import share the same eligibility rules. Lock the default
+// selection, template and target in that order for a consistent import.
+function synchronizeServices(rawId, body, actor = null) {
+  const schemeId = parseId(rawId, "scheme");
+  validateEmptyAction(body);
+  return write(async (connection) => {
+    const defaultId = await requireDefaultScheme(connection);
+    if (schemeId === defaultId) {
+      await requireScheme(schemeId, connection, true);
+      return { services: [], draftId: null };
+    }
+    const template = await requireScheme(defaultId, connection, true);
+    await requireScheme(schemeId, connection, true);
+    const source = await model.findLatestVersion(defaultId, "published", connection);
+    if (template.status !== 1 || !source)
+      throw new ApiError(409, "Publish the active Default Scheme first.", [], "SCHEME_TEMPLATE_REQUIRED");
+
+    const { draft, published } = await getCurrentVersions(schemeId, connection);
+    const sourceDomains = await model.listPublicationDomains(connection, defaultId, source.id);
+    const targetDomains = await model.listPublicationDomains(
+      connection, schemeId, draft?.id ?? published?.id ?? null,
+    );
+    if (
+      sourceDomains.length !== 1 ||
+      sourceDomains.some((row) => row.addMoney) ||
+      targetDomains.filter((row) => row.status === "published").length > 1 ||
+      targetDomains.some((row) => row.addMoney)
+    )
+      throw new ApiError(409, "Resolve legacy or ambiguous scheme pricing before syncing services.", [], "SCHEME_TEMPLATE_UNSUPPORTED");
+
+    const services = await model.listMissingTemplateServices(connection, schemeId, source.id);
+    if (actor === null || !services.length)
+      return { services, draftId: draft?.id ?? null };
+
+    const version = await ensureWorkingDraft(connection, schemeId, actor);
+    for (const { serviceId } of services) {
+      const identity = await model.ensureServiceIdentity(connection, schemeId, serviceId, actor);
+      await linkInactive(connection, schemeId, identity, version, actor, "SCHEME_SERVICE_SYNCED");
+      await pricingModel.clonePricing(connection, source.id, version.id, serviceId);
+    }
+    return { services, draftId: version.id };
+  });
+}
+
 function listEligibleServices(rawId, query) {
   const schemeId = parseId(rawId, "scheme");
   const options = parseServiceOptions(query);
@@ -622,6 +666,7 @@ export {
   listAssignedCustomers,
   listAuditEvents,
   listServiceIdentities,
+  synchronizeServices,
   setServiceAvailability,
   listEligibleServices,
   addSchemeService,

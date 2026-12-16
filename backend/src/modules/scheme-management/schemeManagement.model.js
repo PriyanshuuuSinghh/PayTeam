@@ -621,6 +621,37 @@ function registeredPayinFilter() {
   };
 }
 
+// Only import registered catalogue services with published baseline prices.
+// Existing identities and historical links are never overwritten.
+async function listMissingTemplateServices(connection, schemeId, sourceVersionId) {
+  const registered = registeredPayinFilter();
+  const [rows] = await connection.execute(
+    `SELECT CAST(service.id AS CHAR) AS serviceId, service.code AS serviceCode,
+      service.name
+    FROM scheme_services source
+    JOIN services service ON service.id=source.service_id
+    WHERE source.scheme_version_id=${ID} AND service.status=1
+      AND ${registered.sql}
+      AND EXISTS (
+        SELECT 1 FROM scheme_operator_pricing price
+        WHERE price.scheme_version_id=source.scheme_version_id
+          AND price.service_id=source.service_id
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM scheme_service_identities existing
+        WHERE existing.scheme_id=${ID} AND existing.service_id=source.service_id
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM scheme_services existing
+        JOIN scheme_versions version ON version.id=existing.scheme_version_id
+        WHERE version.scheme_id=${ID} AND existing.service_id=source.service_id
+      )
+    ORDER BY service.display_order, service.id`,
+    [sourceVersionId, ...registered.params, schemeId, schemeId],
+  );
+  return rows;
+}
+
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
   const registered = registeredPayinFilter();
   return list(
@@ -1006,6 +1037,7 @@ export default {
   listAssignedCustomers,
   listAuditEvents,
   listServiceIdentities,
+  listMissingTemplateServices,
   listEligibleServices,
   findServiceIdentity,
   ensureServiceIdentity,

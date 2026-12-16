@@ -1334,3 +1334,62 @@ test("standard pay-in workspace only exposes the five supported methods and reje
   const historical = await service.getSchemeService("8", uuid, "4");
   assert.deepEqual(historical.operators.map((operator) => operator.code), operators.map((operator) => operator.code));
 });
+
+
+test("scheme sync copies only missing services into an existing draft without activating them", async (t) => {
+  const db = { execute: async () => [[{ id: "1" }]] };
+  const draft = { id: "12", versionNumber: 2, status: "draft" };
+  const published = { id: "11", versionNumber: 1, status: "published" };
+  const source = { id: "20", status: "published" };
+  const serviceRow = { serviceId: "9", serviceCode: "DMT", name: "DMT" };
+  const imported = [];
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "findScheme", async (id) => ({ id, status: 1 }));
+  t.mock.method(model, "findLatestVersion", async () => source);
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ selected: draft, published }));
+  t.mock.method(model, "listPublicationDomains", async (_db, id) =>
+    id === "1" ? [{ status: "published", addMoney: 0 }] :
+      [{ status: "published", addMoney: 0 }, { status: "draft", addMoney: 0 }],
+  );
+  t.mock.method(model, "listMissingTemplateServices", async (_db, id, version) => {
+    assert.deepEqual([id, version], ["8", "20"]);
+    return imported.length ? [] : [serviceRow];
+  });
+  t.mock.method(model, "insertDraft", () => assert.fail("Reuse existing draft"));
+  t.mock.method(model, "ensureServiceIdentity", async (_db, id, serviceId) => {
+    assert.deepEqual([id, serviceId], ["8", "9"]);
+    return { serviceId, uuid: "new-identity" };
+  });
+  t.mock.method(model, "findLinkedService", async () => null);
+  t.mock.method(model, "saveLinkedService", async (_db, id, serviceId, status, exists) => {
+    assert.deepEqual([id, serviceId, status, exists], ["12", "9", 0, false]);
+  });
+  t.mock.method(model, "appendAudit", async (_db, event) => {
+    assert.equal(event.action, "SCHEME_SERVICE_SYNCED");
+  });
+  t.mock.method(model, "setLiveAvailability", () => assert.fail("Never activate imported services"));
+  t.mock.method(pricingModel, "clonePricing", async (_db, from, to, serviceId) => {
+    assert.deepEqual([from, to, serviceId], ["20", "12", "9"]);
+    imported.push(serviceId);
+  });
+  assert.deepEqual(await service.synchronizeServices("8", {}), { services: [serviceRow], draftId: "12" });
+  assert.deepEqual(imported, []);
+  assert.deepEqual(await service.synchronizeServices("8", {}, "1"), { services: [serviceRow], draftId: "12" });
+  assert.deepEqual(await service.synchronizeServices("8", {}, "1"), { services: [], draftId: "12" });
+  assert.deepEqual(imported, ["9"]);
+  assert.deepEqual(await service.synchronizeServices("1", {}, "1"), { services: [], draftId: null });
+  assert.throws(() => service.synchronizeServices("8", { status: 1 }, "1"), { statusCode: 400 });
+});
+
+test("sync rejects ambiguous legacy pricing before changing a scheme", async (t) => {
+  const db = { execute: async () => [[{ id: "1" }]] };
+  t.mock.method(model, "transaction", async (work) => work(db));
+  t.mock.method(model, "findScheme", async (id) => ({ id, status: 1 }));
+  t.mock.method(model, "findLatestVersion", async () => ({ id: "20", status: "published" }));
+  t.mock.method(model, "findWorkspaceVersions", async () => ({ selected: null, published: null }));
+  t.mock.method(model, "listPublicationDomains", async (_db, id) =>
+    id === "1" ? [{ status: "published", addMoney: 1 }] : [],
+  );
+  t.mock.method(model, "listMissingTemplateServices", () => assert.fail("No writes or imports"));
+  await assert.rejects(service.synchronizeServices("8", {}, "1"), { code: "SCHEME_TEMPLATE_UNSUPPORTED" });
+});

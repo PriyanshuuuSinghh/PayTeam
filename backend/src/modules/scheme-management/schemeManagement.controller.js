@@ -40,6 +40,12 @@ const setServiceAvailability = respond((req) =>
     req.user.id,
   ),
 );
+const listMissingServices = respond((req) =>
+  service.synchronizeServices(req.params.schemeId, req.query),
+);
+const syncServices = respond((req) =>
+  service.synchronizeServices(req.params.schemeId, req.body, req.user.id),
+);
 const listEligibleServices = respond((req) =>
   service.listEligibleServices(req.params.schemeId, req.query),
 );
@@ -212,6 +218,8 @@ export {
   publishVersion,
   simulatePricing,
   listServiceIdentities,
+  listMissingServices,
+  syncServices,
   setServiceAvailability,
   listEligibleServices,
   addSchemeService,

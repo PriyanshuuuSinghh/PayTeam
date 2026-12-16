@@ -249,7 +249,7 @@ async function savePricing(
   }
 }
 
-async function clonePricing(connection, sourceVersionId, targetVersionId) {
+async function clonePricing(connection, sourceVersionId, targetVersionId, serviceId = null) {
   await connection.execute(
     `
     INSERT INTO scheme_operator_pricing
@@ -257,8 +257,11 @@ async function clonePricing(connection, sourceVersionId, targetVersionId) {
     SELECT ${ID}, p.service_id, p.operator_id, p.charge, p.cashback, p.commission, p.instant_charge, p.coins_multiplier
     FROM scheme_operator_pricing p JOIN services svc ON svc.id = p.service_id
     WHERE p.scheme_version_id = ${ID} AND svc.code <> 'ACCOUNT_VERIFY'
+      ${serviceId === null ? "" : `AND p.service_id = ${ID}`}
   `,
-    [targetVersionId, sourceVersionId],
+    serviceId === null
+      ? [targetVersionId, sourceVersionId]
+      : [targetVersionId, sourceVersionId, serviceId],
   );
 }
 
