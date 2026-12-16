@@ -1439,3 +1439,43 @@ test("template synchronization uses scoped inserts and excludes existing identit
   assert.doesNotMatch(calls[1].sql, /ON DUPLICATE KEY UPDATE|REPLACE INTO/);
   assert.deepEqual(calls[1].params, ["12", "20", "9"]);
 });
+
+
+test("publication review accepts obsolete commission on a disabled service and leaves storage unchanged until publication", async (t) => {
+  const draft = { id: "4", schemeId: "5", status: "draft" };
+  const legacy = {
+    serviceId: "9", serviceName: "Silver 5", operatorId: "3",
+    operatorName: "VISA", status: 0, charge: { type: "flat", value: "1.00" },
+    cashback: { type: "disabled" }, commission: { type: "percentage", value: "0.0000" },
+    instantCharge: null, coinsMultiplier: "1.0000",
+  };
+  t.mock.method(model, "transaction", async (work) => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5" }));
+  t.mock.method(model, "findVersion", async () => draft);
+  t.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", addMoney: 0 }]);
+  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(model, "hasLinkedServices", async () => true);
+  t.mock.method(model, "latestSchemeAudit", async () => ({ revision: "9" }));
+  t.mock.method(pricingModel, "versionConfiguration", async (_db, id) => id ? [legacy] : []);
+  t.mock.method(pricingModel, "publicationRows", async () => []);
+  const publish = t.mock.method(pricingModel, "publishVersion", () => assert.fail("Review must not write"));
+  const review = await service.getPublicationReview("5", "4");
+  assert.ok(review.token);
+  assert.equal(review.changes[0].changes.find((row) => row.operatorId).to.commission.type, "disabled");
+  assert.equal(legacy.commission.type, "percentage");
+  assert.equal(publish.mock.callCount(), 0);
+});
+
+test("pricing clone and publication clear legacy commission only in the destination draft", async () => {
+  const calls = [];
+  const connection = { execute: async (sql, params) => {
+    calls.push({ sql, params });
+    return sql.includes("SELECT CAST(id AS CHAR)") ? [[{ id: "3" }]] : [{ affectedRows: 1 }];
+  } };
+  await pricingModel.clonePricing(connection, "20", "4", "9");
+  assert.match(calls[0].sql, /JSON_OBJECT\('type', 'disabled'\)/);
+  assert.deepEqual(calls[0].params, ["4", "20", "9"]);
+  assert.deepEqual(await pricingModel.publishVersion(connection, "5", "4", "1"), ["3"]);
+  assert.match(calls[1].sql, /v\.status = 'draft'/);
+  assert.deepEqual(calls[1].params, ["5", "4"]);
+});

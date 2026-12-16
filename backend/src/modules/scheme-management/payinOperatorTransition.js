@@ -78,7 +78,8 @@ export async function transitionPayinOperators(
       try {
         if (row) {
           const { operatorId, ...rules } = row;
-          const pricing = parseActivePricing(rules);
+          // Old commission data has no effect on checkout calculations.
+          const pricing = parseActivePricing({ ...rules, commission: { type: "disabled" } });
           valid = pricing.cashback.type === "disabled";
         }
       } catch {

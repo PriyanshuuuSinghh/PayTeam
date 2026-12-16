@@ -254,7 +254,7 @@ async function clonePricing(connection, sourceVersionId, targetVersionId, servic
     `
     INSERT INTO scheme_operator_pricing
       (scheme_version_id, service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier)
-    SELECT ${ID}, p.service_id, p.operator_id, p.charge, p.cashback, p.commission, p.instant_charge, p.coins_multiplier
+    SELECT ${ID}, p.service_id, p.operator_id, p.charge, p.cashback, JSON_OBJECT('type', 'disabled'), p.instant_charge, p.coins_multiplier
     FROM scheme_operator_pricing p JOIN services svc ON svc.id = p.service_id
     WHERE p.scheme_version_id = ${ID} AND svc.code <> 'ACCOUNT_VERIFY'
       ${serviceId === null ? "" : `AND p.service_id = ${ID}`}
@@ -304,6 +304,16 @@ async function versionConfiguration(connection, versionId) {
 }
 
 async function publishVersion(connection, schemeId, versionId, actor) {
+  // Retire the obsolete field only in the draft being published.
+  // Published/retired pricing and payment snapshots are never rewritten.
+  await connection.execute(
+    `UPDATE scheme_operator_pricing p
+     JOIN scheme_versions v ON v.id = p.scheme_version_id
+     SET p.commission = JSON_OBJECT('type', 'disabled')
+     WHERE v.scheme_id = ${ID} AND v.id = ${ID} AND v.status = 'draft'
+       AND NOT (p.commission <=> JSON_OBJECT('type', 'disabled'))`,
+    [schemeId, versionId],
+  );
   const [previous] = await connection.execute(
     `
     SELECT CAST(id AS CHAR) AS id FROM scheme_versions WHERE scheme_id = ${ID} AND status = 'published' FOR UPDATE

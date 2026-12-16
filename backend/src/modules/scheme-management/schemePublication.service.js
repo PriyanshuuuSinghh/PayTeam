@@ -159,8 +159,12 @@ function publishVersion(rawId, rawVersionId, actor, body) {
   });
 }
 
+// Commission has no effect on PayTeam pricing. Review the exact rules that
+// will be published, leaving historical records intact.
+const currentPricing = (row) => ({ ...row, commission: { type: "disabled" } });
+
 async function validatePricingPublication(connection, schemeId, versionId) {
-  const rows = await pricingModel.publicationRows(connection, versionId);
+  const rows = (await pricingModel.publicationRows(connection, versionId)).map(currentPricing);
   validateTransferPublication(rows);
   // Pricing can be published while all services are OFF. Availability is
   // independent, and activation always rechecks the required published prices.
@@ -173,8 +177,15 @@ async function validatePricingPublication(connection, schemeId, versionId) {
         .filter((row) => row.operatorId && row.charge != null);
       if (!configured.length)
         throw new ApiError(409, "Configure service pricing before publishing.");
-      for (const { charge, cashback, commission, instantCharge, coinsMultiplier } of configured)
-        parseActivePricing({ charge, cashback, commission, instantCharge, coinsMultiplier });
+      for (const row of configured) {
+        const { charge, cashback, commission, instantCharge, coinsMultiplier } = currentPricing(row);
+        try {
+          parseActivePricing({ charge, cashback, commission, instantCharge, coinsMultiplier });
+        } catch (error) {
+          if (!(error instanceof ApiError)) throw error;
+          throw new ApiError(409, `Configure valid pricing for ${row.serviceName} / ${row.operatorName}: ${error.message}`);
+        }
+      }
     }
   }
   const unconfigured = new Map(
@@ -339,7 +350,10 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     connection,
     previous?.id,
   );
-  const after = await pricingModel.versionConfiguration(connection, version.id);
+  const storedAfter = await pricingModel.versionConfiguration(connection, version.id);
+  const after = version.status === "draft" && !addMoneyWithTransfers
+    ? storedAfter.map(currentPricing)
+    : storedAfter;
   const changes = comparePricingVersions(before, after);
   const context = { version, previous, changes };
   const cashbackTransitions = legacyCashbackRows(before, after);
@@ -395,6 +409,7 @@ async function readPublicationReview(connection, schemeId, version, domains) {
       version.id,
       previous?.id ?? null,
       before,
+      storedAfter,
       after,
       approvedRows,
       audit.revision,
@@ -460,7 +475,8 @@ async function synchronizePublishedOperators(connection, rows, actor) {
     if (result.blockers.length) {
       warnings.push({
         gatewayCode: group.code,
-        message: "Prices published. Existing payment methods remain active until the provider and all affected schemes are ready.",
+        message: "Prices published. Existing checkout methods are preserved.",
+        blockers: result.blockers,
       });
       continue;
     }
