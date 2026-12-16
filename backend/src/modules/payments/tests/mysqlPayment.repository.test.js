@@ -157,26 +157,6 @@ test("MySQL payment repository passes user and operation scope to durable idempo
   assert.deepEqual(call.values, [52, "ADD_MONEY_DIAMOND_4", "key-00000001"]);
 });
 
-test("effective scheme lookup returns the assigned scheme or the active default", async () => {
-  const calls = [];
-  const repository = createMysqlPaymentRepository({
-    async execute(sql, values) {
-      calls.push({ sql, values });
-      return [[{ id: 7, name: "Default", isDefault: 1 }], []];
-    },
-    async getConnection() {
-      throw new Error("not used");
-    },
-  });
-  assert.deepEqual(await repository.findAssignedScheme(52), {
-    id: 7,
-    name: "Default",
-    isDefault: 1,
-  });
-  assert.match(calls[0].sql, /COALESCE\(sa\.scheme_id/);
-  assert.deepEqual(calls[0].values, [52]);
-});
-
 test("MySQL payment repository fails closed when the database is unreachable", async () => {
   const repository = createMysqlPaymentRepository({
     async execute() {
@@ -212,4 +192,14 @@ test("retired commission and hierarchy posting methods are not exposed", () => {
   ]) {
     assert.equal(Object.hasOwn(repository, name), false);
   }
+});
+
+
+test("obsolete scheme operations are not exposed by the payment repository", () => {
+  const repository = createMysqlPaymentRepository(createFakePool());
+  for (const method of [
+    "listAvailableSchemesForUser", "listAllSchemes", "createScheme",
+    "renameScheme", "setDefaultScheme", "assignScheme", "findAssignedScheme",
+    "findSafeConfigurationForUser", "setApplicableConfiguration",
+  ]) assert.equal(repository[method], undefined);
 });
