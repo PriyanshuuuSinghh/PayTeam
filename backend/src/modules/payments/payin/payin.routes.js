@@ -61,6 +61,33 @@ function createPayinThrottle({
   };
 }
 
+function validatePaymentSelection(body, initiation = false) {
+  const allowed = ["amount", "settlementType", "gatewayCode"];
+  if (initiation) allowed.push("pricingFingerprint");
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    Object.keys(body).some(key => !allowed.includes(key)) ||
+    (body.gatewayCode !== undefined && !getPayinGateway(body.gatewayCode)) ||
+    typeof body.amount !== "string" ||
+    !SETTLEMENT_TYPES.has(body.settlementType) ||
+    (initiation && (
+      typeof body.pricingFingerprint !== "string" ||
+      !/^[a-f0-9]{64}$/.test(body.pricingFingerprint)
+    ))
+  ) {
+    throw new ApiError(
+      400,
+      initiation
+        ? "Amount and accepted pricing preview are required"
+        : "Amount and settlement type are required",
+      [],
+      "PG5_INVALID_REQUEST",
+    );
+  }
+}
+
 function createPayinRouter({
   readOnly = false,
   service = createPayinService(pool),
@@ -145,25 +172,7 @@ function createPayinRouter({
   router.post(
     "/add-money/preview",
     asyncHandler(async (req, res) => {
-      if (
-        !req.body ||
-        typeof req.body !== "object" ||
-        Array.isArray(req.body) ||
-        Object.keys(req.body).some(
-          (key) => !["amount", "settlementType", "gatewayCode"].includes(key),
-        ) ||
-        (req.body.gatewayCode !== undefined &&
-          !getPayinGateway(req.body.gatewayCode)) ||
-        typeof req.body.amount !== "string" ||
-        !SETTLEMENT_TYPES.has(req.body.settlementType)
-      ) {
-        throw new ApiError(
-          400,
-          "Amount and settlement type are required",
-          [],
-          "PG5_INVALID_REQUEST",
-        );
-      }
+      validatePaymentSelection(req.body);
       await throttle(req.user.id, "preview");
       res
         .status(200)
@@ -185,33 +194,7 @@ function createPayinRouter({
   router.post(
     "/add-money",
     asyncHandler(async (req, res) => {
-      if (
-        !req.body ||
-        typeof req.body !== "object" ||
-        Array.isArray(req.body) ||
-        Object.keys(req.body).some(
-          (key) =>
-            ![
-              "amount",
-              "settlementType",
-              "pricingFingerprint",
-              "gatewayCode",
-            ].includes(key),
-        ) ||
-        (req.body.gatewayCode !== undefined &&
-          !getPayinGateway(req.body.gatewayCode)) ||
-        typeof req.body.amount !== "string" ||
-        !SETTLEMENT_TYPES.has(req.body.settlementType) ||
-        typeof req.body.pricingFingerprint !== "string" ||
-        !/^[a-f0-9]{64}$/.test(req.body.pricingFingerprint)
-      ) {
-        throw new ApiError(
-          400,
-          "Amount and accepted pricing preview are required",
-          [],
-          "PG5_INVALID_REQUEST",
-        );
-      }
+      validatePaymentSelection(req.body, true);
       await throttle(req.user.id, "initiate");
       try {
         const data = await service.initiate({

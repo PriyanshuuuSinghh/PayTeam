@@ -30,7 +30,7 @@ const evidence = { status: "SUCCESS", requestId, orderId, amount: "100.00", utr:
 
 // In-memory SQL test double. It checks the repository's SQL parameters, not real
 // InnoDB locking or schema installation. Transactions are serialized for tests.
-function fixture({ activePayoutReservations = [], startingBalance = "10.00", eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, settlementAmount = undefined, statusDetails = {}, statusHttpError = null, gatewayCode = "SILVER_PG_5" } = {}) {
+function fixture({ activePayoutReservations = [], startingBalance = "10.00", eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, operatorRates = {}, settlementAmount = undefined, statusDetails = {}, statusHttpError = null, gatewayCode = "SILVER_PG_5" } = {}) {
   const serviceCode = gatewayCode === "SILVER_PG_1" ? "Silver 1" : gatewayCode === "SILVER_PG_2" ? "Diamond 3" : gatewayCode === "SILVER_PG_3" ? "Silver 2" : "Silver 5";
   const endpoint = gatewayCode === "SILVER_PG_1" ? "nixa-silver-1" : gatewayCode === "SILVER_PG_2" ? "nixa-silver-2" : gatewayCode === "SILVER_PG_3" ? "nixa-silver-3" : "nixa-silver-5";
   let state = { payment: null, balance: startingBalance, ledger: [], points: [], coins: [], events: [], availableFunding, fundingEvents: [] };
@@ -83,7 +83,8 @@ function fixture({ activePayoutReservations = [], startingBalance = "10.00", eli
         return [operators.map(op => ({ ...pricingRow, serviceCode, operatorId: op.operatorId,
           operatorCode: op.operatorCode, instantCharge: { type: "percentage", value: "1" },
           ...(hostedOperators && policyEnv.APP_ENV === "development" ? { approved: 0, commission: { type: "disabled" } } : {}),
-          ...(differingRates && op.operatorId === "33" ? { charge: { type: "flat", value: "7.00" } } : {}) }))];
+          ...(differingRates && op.operatorId === "33" ? { charge: { type: "flat", value: "7.00" } } : {}),
+          ...operatorRates[op.operatorCode] }))];
       }
       if (hostedOperators && trace.some(item => item.sql?.includes("op.code <> 'PG5_CHECKOUT'"))) {
         const op=hostedOperators.find(item=>item.operatorId===args[1]);
@@ -898,4 +899,78 @@ test("pay-in credit leaves wallet capacity to refund active payout reservations"
   assert.equal(replay.payment_url, null);
   assert.equal(replay.reconciliation_required, true);
   assert.equal(f.network.length, 1);
+});
+
+
+// These mode strings deliberately exist only in synthetic test fixtures.
+// No network calls, hosted database writes or real payments are made.
+test("all four Silver gateways settle each of the five distinct operator prices for Instant and T+1", async () => {
+  const codes = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
+  const hostedOperators = codes.map((code, i) => ({
+    serviceId: "31",
+    operatorId: String(32 + i),
+    operatorCode: code,
+    operatorName: code,
+  }));
+  const operatorRates = Object.fromEntries(codes.map((code, i) => [code, {
+    charge: { type: "flat", value: String(i + 1) },
+    instantCharge: { type: "percentage", value: "1" },
+    coinsMultiplier: ((i + 1) / 10).toFixed(4),
+  }]));
+  for (const number of [1, 2, 3, 5]) {
+    const gatewayCode = "SILVER_PG_" + number;
+    const settings = {
+      ...env,
+      ["NIXASOFT_" + gatewayCode + "_ENABLED"]: "true",
+      ["NIXASOFT_" + gatewayCode + "_API_TOKEN"]: "synthetic-token",
+      ["NIXASOFT_" + gatewayCode + "_CHECKOUT_ALLOWED_HOSTS"]: "checkout.example",
+      ...(number === 5 ? {} : { ["NIXASOFT_" + gatewayCode + "_STATUS_SERVICE"]: "synthetic-status" }),
+    };
+    const prefix = "PAYTEAM_PG" + number + "_";
+    const policyEnv = {
+      [prefix + "CHECKOUT_METHODS_CONFIRMED"]: "true",
+      [prefix + "PROVIDER_MODE_MAP"]: JSON.stringify(Object.fromEntries(codes.map(code => ["synthetic-" + code, code]))),
+      [prefix + "MIN_AMOUNT"]: "100",
+      [prefix + "MAX_AMOUNT"]: "5000",
+      [prefix + "T1_MIN_DELAY_HOURS"]: "24",
+    };
+    for (const settlementType of ["INSTANT", "T_PLUS_1"]) {
+      for (const [index, code] of codes.entries()) {
+        const f = fixture({
+          gatewayCode, settings, policyEnv, hostedOperators, operatorRates,
+          paymentMode: "synthetic-" + code,
+          settlementAmount: "1000.00",
+          statusDetails: { charges: "1.00" },
+        });
+        const amount = "1001.00";
+        const quote = await f.service.preview({ userId, amount, settlementType });
+        const selected = quote.methods.find(method => method.operator.code === code);
+        const serviceFeePaise = BigInt(index + 1) * 100n;
+        const instantFeePaise = settlementType === "INSTANT" ? 1001n : 0n;
+        const expectedCreditPaise = 100100n - serviceFeePaise - instantFeePaise;
+        assert.equal(selected.serviceCharge, formatStoredAmount(serviceFeePaise));
+        assert.equal(selected.instantCharge, formatStoredAmount(instantFeePaise));
+        assert.equal(selected.walletCredit, formatStoredAmount(expectedCreditPaise));
+        assert.equal(selected.coinsEarned, (1001 * (index + 1) / 10).toFixed(6));
+        const created = await f.service.initiate({ userId, amount, settlementType, idempotencyKey, pricingFingerprint: quote.pricingFingerprint });
+        assert.equal(created.status, "PENDING");
+        assert.equal(f.state().ledger.length, 0);
+        const paid = await f.service.refresh({ userId, requestId });
+        assert.equal(paid.status, "SUCCESS");
+        assert.equal(paid.paymentMethod, code);
+        assert.equal(paid.walletCredit, selected.walletCredit);
+        assert.equal(paid.coinsEarned, selected.coinsEarned);
+        if (settlementType === "T_PLUS_1") {
+          assert.equal(f.state().ledger.length, 0);
+          assert.equal(f.state().coins.length, 0);
+          assert.equal(await f.repository.releaseProviderT1({ requestId }), true);
+          assert.equal(await f.repository.releaseProviderT1({ requestId }), false);
+        }
+        await f.service.refresh({ userId, requestId });
+        assert.equal(f.state().ledger.length, 1);
+        assert.equal(f.state().coins.length, 1);
+        assert.equal(f.state().balance, formatStoredAmount(1000n + expectedCreditPaise));
+      }
+    }
+  }
 });

@@ -67,7 +67,8 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
       validateOwner(userId);
       // Each offer read validates eligibility under a shared lock. If no
       // gateway is ready, retain the explicit eligibility check.
-      const ready = gatewayCodes.filter(code => gatewayReady(code, withPayinMinimum(env)));
+      const effectiveEnv = withPayinMinimum(env);
+      const ready = gatewayCodes.filter(code => gatewayReady(code, effectiveEnv));
       if (!ready.length) await context().repository.customerFor(userId);
       const readOffer = async code => {
         const selected = context(code);
