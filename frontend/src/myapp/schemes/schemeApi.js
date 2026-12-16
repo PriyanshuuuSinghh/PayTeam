@@ -96,6 +96,14 @@ export function getSchemeServices(schemeId, options, signal) {
   return read(`${servicesPath(schemeId)}?${pageQuery(options)}`, signal);
 }
 
+export function getMissingSchemeServices(schemeId, signal) {
+  return read(`${servicesPath(schemeId)}/sync`, signal);
+}
+
+export function syncSchemeServices(schemeId) {
+  return write("POST", `${servicesPath(schemeId)}/sync`, {});
+}
+
 export function getSchemeServiceOptions(schemeId, filters, signal) {
   return read(
     `${schemePath(schemeId)}/service-options?${serviceOptionsQuery(filters)}`,
