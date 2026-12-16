@@ -128,11 +128,12 @@ export default function ServicePricingWorkspace({
       />
       <div className="scheme-workspace-toolbar">
         <div className="scheme-header-actions ml-auto">
-          {dirty && (
-            <span className="scheme-manager__muted text-sm" role="status">
-              Unsaved changes
-            </span>
-          )}
+          <span className="scheme-manager__muted text-sm" role="status">
+            {dirty ? "Unsaved changes" : service.version?.status === "draft"
+              ? "Saved draft — not yet published"
+              : service.version?.status === "published"
+                ? "Published pricing version" : "Not configured"}
+          </span>
           {historical && (
             <Link
               className="scheme-button scheme-button--secondary"

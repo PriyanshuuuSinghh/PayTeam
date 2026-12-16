@@ -54,7 +54,7 @@ export function useSchemePricing({
     : standardPayin
       ? STANDARD_PAYIN_OPERATORS.flatMap((code) =>
           service.operators.filter((operator) => operator.code === code),
-        )
+        ).concat(legacyActive.filter((operator) => operator.code !== "PG5_CHECKOUT"))
       : service.operators.filter(
           (operator) => operator.code !== "PG5_CHECKOUT",
         );
@@ -68,7 +68,7 @@ export function useSchemePricing({
   const editable = !historical && !separate;
   const versionId = service.version?.id;
   const review = useReadApi({
-    key: ["publication-review", schemeId, versionId],
+    key: ["publication-review", schemeId, versionId, service.revision],
     load: ({ signal }) => getPublicationReview(schemeId, versionId, signal),
     enabled: dialog?.type === "publish" && Boolean(service.version) && !retry,
   });
@@ -160,7 +160,11 @@ export function useSchemePricing({
       }
       setRetry(null);
       setEditing(null);
-      setDialog(workspace && result.version?.status === "draft" ? { type: "publish" } : null);
+      setDialog(
+        workspace && result.version?.status === "draft"
+          ? { type: "publish" }
+          : null,
+      );
       if (!workspace) await reloadService();
       if (getSessionTag() === credential) {
         toast.success(workspace ? "Changes saved." : "Publication confirmed.");
@@ -263,7 +267,6 @@ export function useSchemePricing({
 
   return {
     operators,
-    editing,
     editable,
     dmt,
     standardPayin,
