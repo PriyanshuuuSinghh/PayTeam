@@ -20,7 +20,7 @@ import {
   recordT1Funding,
   validateFundingReference,
 } from "./funding.js";
-import { getPayinGateway, gatewayCodes } from "./payinGateways.js";
+import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "./payinGateways.js";
 import { verifiedPg1StatusOperator } from "./payinCallback.js";
 
 const isProviderSettled = (snapshot) =>
