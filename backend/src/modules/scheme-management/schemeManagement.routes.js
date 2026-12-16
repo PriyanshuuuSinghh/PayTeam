@@ -66,13 +66,4 @@ router.get(
   "/:schemeId/versions/:versionId/add-money/:serviceCode",
   controller.getAddMoneyConfiguration,
 );
-router.put(
-  "/:schemeId/versions/:versionId/add-money/:serviceCode",
-  controller.setAddMoneyConfiguration,
-);
-router.post(
-  "/customers/:userId/add-money-calculation",
-  controller.calculateAddMoney,
-);
-
 export default router;

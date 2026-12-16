@@ -168,19 +168,6 @@ const getAddMoneyConfiguration = respond((req) =>
     req.params.serviceCode,
   ),
 );
-const setAddMoneyConfiguration = respond((req) =>
-  service.setAddMoneyConfiguration(
-    req.params.schemeId,
-    req.params.versionId,
-    req.params.serviceCode,
-    req.body,
-    req.user.id,
-  ),
-);
-const calculateAddMoney = respond((req) =>
-  service.calculateAddMoney(req.params.userId, req.body),
-);
-
 export {
   savePricingWorkspace,
   getPublicationReview,
@@ -217,6 +204,4 @@ export {
   getSchemeService,
   prepareServiceDraft,
   getAddMoneyConfiguration,
-  setAddMoneyConfiguration,
-  calculateAddMoney,
 };

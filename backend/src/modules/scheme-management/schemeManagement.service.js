@@ -10,7 +10,7 @@ import { database, write, requireScheme, requireVersion, getCurrentVersions, rea
 import { addDraft, ensureWorkingDraft, linkInactive, getSchemeService, savePricingWorkspace, prepareServiceDraft, configureService, listPricingOperators, configurePricing } from "./schemePricing.service.js";
 import { setServiceAvailability } from "./schemeAvailability.service.js";
 import { publishVersion, getPublicationReview } from "./schemePublication.service.js";
-import { getAddMoneyConfiguration, setAddMoneyConfiguration, calculateAddMoney } from "./schemeAddMoney.service.js";
+import { getAddMoneyConfiguration } from "./schemeAddMoney.service.js";
 
 function listSchemes(query) {
   const pagination = parseSchemeListQuery(query);
@@ -553,9 +553,7 @@ export {
   listServices,
   configureService,
   getAddMoneyConfiguration,
-  setAddMoneyConfiguration,
   publishVersion,
-  calculateAddMoney,
   setSchemeStatus,
   replaceDefault,
   getCustomerResolution,
