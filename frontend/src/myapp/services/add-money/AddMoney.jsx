@@ -319,7 +319,6 @@ function PaymentWorkspace({ owner, customer }) {
           "PG5_AMOUNT_LIMIT",
           "PG5_METHOD_PRICING_INCOMPLETE",
           "PG5_UNIFORM_PRICING_MISMATCH",
-          "PG5_INSTANT_FUNDING_UNAVAILABLE",
           "PG5_UNAVAILABLE",
         ].includes(failure?.response?.data?.code);
         if (reloadRates) setQuote(null);
@@ -402,7 +401,6 @@ function PaymentWorkspace({ owner, customer }) {
             "PG5_AMOUNT_LIMIT",
             "PG5_METHOD_PRICING_INCOMPLETE",
             "PG5_UNIFORM_PRICING_MISMATCH",
-            "PG5_INSTANT_FUNDING_UNAVAILABLE",
             "PG5_RATE_LIMITED",
           ].includes(failure?.response?.data?.code)
         ) {

@@ -3,24 +3,17 @@ import { activePayoutReservationPaise } from "../payout/payoutWallet.js";
 import { pg5Failure } from "./pg5Diagnostics.js";
 import { createHash } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
-import { parsePaise, unsigned, formatPaise } from "../money.js";
+import { unsigned, formatPaise } from "../money.js";
 import { reconciliationRequired as unavailable } from "../payment.errors.js";
 import { createPayinPricing, pricingChanged, PROVIDER_SETTLEMENT_POLICY, T1_DELAY_HOURS } from "./payinPricing.js";
 import {
   HOSTED_POLICY,
-  LEGACY_HOSTED_POLICY,
   isProductionPaymentRuntime,
   storedHostedCalculation,
   readCheckoutPolicy,
   resolveVerifiedMethod,
   assertSilverSettlementContract,
 } from "./checkoutPolicy.js";
-import {
-  availableFunding,
-  finishInstant,
-  recordT1Funding,
-  validateFundingReference,
-} from "./funding.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "./payinGateways.js";
 import { verifiedPg1StatusOperator } from "./payinCallback.js";
 
@@ -354,18 +347,10 @@ function createPayinRepository(
         throw mismatch();
       const next = evidence.status;
       const hosted = storedHostedCalculation(row);
-      if (
-        next === "FAILED" &&
-        hosted?.policy === HOSTED_POLICY &&
-        BigInt(hosted.reservedPaise) > 0n
-      ) {
-        await finishInstant(
-          connection,
-          row.id,
-          BigInt(hosted.reservedPaise),
-          0n,
-        );
-      }
+      // Retired prefunding snapshots are historical only. Never finish a
+      // reservation or convert an old order into the new settlement policy.
+      if (hosted && (!isProviderSettled(hosted) || hosted.reservedPaise !== "0"))
+        throw mismatch();
       await connection.execute(
         `UPDATE payment_transactions SET status = ?, provider_request_id = ?, provider_order_id = ?,
         payment_link = ?, provider_response = ?, reconciliation_required = 0,
@@ -479,6 +464,8 @@ function createPayinRepository(
             ? JSON.parse(row.provider_response)
             : row.provider_response;
         if (previous?.status === "SUCCESS") return row;
+        if (!isProviderSettled(hosted) || hosted.reservedPaise !== "0")
+          throw mismatch();
         if (next === "SUCCESS") {
           let confirmedPolicy = null;
           if (hosted.deferredMethodVerification === true) {
@@ -501,70 +488,34 @@ function createPayinRepository(
             operator,
             confirmedPolicy,
           );
-          const providerSettled = isProviderSettled(hosted);
-          // A SUCCESS response alone must still match the immutable pricing and cover the net credit.
-          // Invalid or incomplete evidence leaves a new order pending for reconciliation/retry.
-          if (
-            providerSettled &&
-            (!method ||
-              hosted.reservedPaise !== "0" ||
-              !["INSTANT", "T_PLUS_1"].includes(hosted.settlementType))
-          )
+          // Only verified provider-settlement orders may post money. Never
+          // spend from a merchant reserve or rewrite a historical snapshot.
+          if (!method || !["INSTANT", "T_PLUS_1"].includes(hosted.settlementType))
             throw mismatch();
-          let settlementStatus = "HELD",
-            reason = "UNMAPPED_PROVIDER_METHOD";
-          let credit = 0n,
-            coins = "0.000000",
-            appliedPricing = null;
-          if (method) {
-            credit = decimalPaise(method.walletCredit);
-            coins = decimalCoins(method.coinsEarned);
-            if (
-              credit <= 0n ||
-              credit + decimalPaise(method.totalCharges) !==
-                unsigned(row.payable_amount_paise)
-            )
-              throw mismatch();
-            if (providerSettled)
-              assertProviderSettlement(row, evidence, credit);
-            appliedPricing = {
-              operator: method.operator,
-              serviceCharge: method.serviceCharge,
-              instantCharge: method.instantCharge,
-              totalCharges: method.totalCharges,
-              walletCredit: method.walletCredit,
-              coinsEarned: coins,
-            };
-            if (hosted.settlementType === "INSTANT") {
-              if (!providerSettled)
-                await finishInstant(
-                  connection,
-                  row.id,
-                  BigInt(hosted.reservedPaise),
-                  credit,
-                );
-              stage = "wallet_posting";
-              await creditWallet(
-                connection,
-                {
-                  ...row,
-                  wallet_credit_paise: credit.toString(),
-                  coins_earned: coins,
-                },
-                evidence,
-              );
-              settlementStatus = "SETTLED";
-              reason = "INSTANT_WALLET_CREDITED";
-            } else if (providerSettled) {
-              settlementStatus = "AWAITING_RELEASE";
-              reason = "T1_PROVIDER_SETTLED";
-            } else {
-              settlementStatus = "AWAITING_FUNDS";
-              reason = "T1_AWAITING_CONFIRMED_FUNDS";
-            }
-          } else if (hosted.policy === LEGACY_HOSTED_POLICY) {
-            reason = "LEGACY_SETTLEMENT_REVIEW";
+          const credit = decimalPaise(method.walletCredit);
+          const coins = decimalCoins(method.coinsEarned);
+          if (credit <= 0n || credit + decimalPaise(method.totalCharges) !== unsigned(row.payable_amount_paise))
+            throw mismatch();
+          assertProviderSettlement(row, evidence, credit);
+          const appliedPricing = {
+            operator: method.operator,
+            serviceCharge: method.serviceCharge,
+            instantCharge: method.instantCharge,
+            totalCharges: method.totalCharges,
+            walletCredit: method.walletCredit,
+            coinsEarned: coins,
+          };
+          const instant = hosted.settlementType === "INSTANT";
+          if (instant) {
+            stage = "wallet_posting";
+            await creditWallet(connection, {
+              ...row,
+              wallet_credit_paise: credit.toString(),
+              coins_earned: coins,
+            }, evidence);
           }
+          const settlementStatus = instant ? "SETTLED" : "AWAITING_RELEASE";
+          const reason = instant ? "INSTANT_WALLET_CREDITED" : "T1_PROVIDER_SETTLED";
           const storedEvidence = {
             ...safeEvidence,
             settlementStatus,
@@ -580,7 +531,7 @@ function createPayinRepository(
             payment_link=NULL WHERE id=CAST(CAST(? AS CHAR) AS UNSIGNED)`,
             [
               JSON.stringify(storedEvidence),
-              settlementStatus === "HELD" ? 1 : 0,
+              0,
               credit.toString(),
               coins,
               evidence.utr ?? null,
@@ -599,20 +550,11 @@ function createPayinRepository(
           );
           return requireOwned(userId, requestId, connection);
         }
-        if (
-          next === "FAILED" &&
-          hosted.policy === HOSTED_POLICY &&
-          BigInt(hosted.reservedPaise) > 0n
-        ) {
-          await finishInstant(
-            connection,
-            row.id,
-            BigInt(hosted.reservedPaise),
-            0n,
-          );
-        }
       }
       if (next === "SUCCESS") {
+        // The old non-hosted calculator is development-only. Historical
+        // production successes without a provider settlement policy need review.
+        if (isProductionPaymentRuntime(env)) throw mismatch();
         stage = "wallet_posting";
         await creditWallet(connection, row, evidence);
       }
@@ -717,11 +659,6 @@ function createPayinRepository(
     if (updated.affectedRows !== 1) throw unavailable();
   }
 
-  // Historical balance only. New orders never reserve or deposit merchant funds.
-  async function getInstantFunding() {
-    if (GATEWAY !== "SILVER_PG_5") throw unavailable();
-    return { available: formatPaise(await availableFunding(db)) };
-  }
   function assertProviderSettlement(row, evidence, credit) {
     assertSilverSettlementContract(GATEWAY, env);
     if (
@@ -837,91 +774,6 @@ function createPayinRepository(
     });
   }
 
-  async function releaseT1({ actorId, requestId, amount, reference }) {
-    if (GATEWAY !== "SILVER_PG_5") throw unavailable();
-    if (
-      typeof requestId !== "string" ||
-      !/^[A-Za-z0-9._:-]{8,64}$/.test(requestId)
-    )
-      throw new ApiError(400, "Invalid payment reference");
-    const received = parsePaise(amount);
-    validateFundingReference(reference);
-    return transaction(async (connection) => {
-      const [[row]] = await connection.execute(
-        `SELECT ${fields}, TIMESTAMPDIFF(SECOND, completed_at, UTC_TIMESTAMP(3)) AS elapsedSeconds
-        FROM payment_transactions WHERE request_id=? AND gateway_code=? FOR UPDATE`,
-        [requestId, GATEWAY],
-      );
-      if (!row) throw new ApiError(404, "Payment not found");
-      await requireFinancialKyc(connection, row.user_id);
-      const snapshot = storedHostedCalculation(row);
-      const evidence =
-        typeof row.provider_response === "string"
-          ? JSON.parse(row.provider_response)
-          : row.provider_response;
-      if (
-        isProviderSettled(snapshot) ||
-        snapshot?.policy !== HOSTED_POLICY ||
-        snapshot.settlementType !== "T_PLUS_1" ||
-        row.status !== "SUCCESS" ||
-        evidence?.source !== "check-status" ||
-        evidence?.status !== "SUCCESS"
-      )
-        throw mismatch();
-      if (evidence.settlementStatus === "SETTLED") {
-        if (
-          evidence.fundingReference !== reference ||
-          evidence.fundingAmount !== formatPaise(received)
-        )
-          throw mismatch();
-        return { requestId, settlementStatus: "SETTLED", replayed: true };
-      }
-      if (
-        evidence.settlementStatus !== "AWAITING_FUNDS" ||
-        Number(row.reconciliation_required) !== 0 ||
-        !Number.isInteger(snapshot.t1MinimumDelayHours) ||
-        row.elapsedSeconds == null ||
-        Number(row.elapsedSeconds) < snapshot.t1MinimumDelayHours * 3600
-      ) {
-        throw new ApiError(
-          409,
-          "T+1 release is not eligible yet",
-          [],
-          "PG5_SETTLEMENT_NOT_ELIGIBLE",
-        );
-      }
-      if (
-        received < unsigned(row.wallet_credit_paise) ||
-        received > unsigned(row.payable_amount_paise)
-      )
-        throw mismatch();
-      // Admin must independently confirm actual cleared funds and next applicable settlement day.
-      // An estimated settlement_amount from check-status is not proof of received money.
-      await recordT1Funding(connection, row.id, actorId, received, reference);
-      await creditWallet(connection, row, { utr: row.utr });
-      const settled = {
-        ...evidence,
-        settlementStatus: "SETTLED",
-        reason: "T1_WALLET_CREDITED",
-        fundingReference: reference,
-        fundingAmount: formatPaise(received),
-        settledAt: new Date().toISOString(),
-      };
-      await connection.execute(
-        `UPDATE payment_transactions SET provider_response=? WHERE id=CAST(CAST(? AS CHAR) AS UNSIGNED)`,
-        [JSON.stringify(settled), row.id],
-      );
-      await stateEvent(
-        connection,
-        row.id,
-        "SUCCESS",
-        "SUCCESS",
-        "T1_WALLET_CREDITED",
-        { actorId, fundingReference: reference, amount: formatPaise(received) },
-      );
-      return { requestId, settlementStatus: "SETTLED", replayed: false };
-    });
-  }
   return Object.freeze({
     customerFor,
     readCustomer,
@@ -936,8 +788,6 @@ function createPayinRepository(
     saveInitiation,
     markUncertain,
     applyVerifiedStatus,
-    getInstantFunding,
-    releaseT1,
     listProviderSettlementJobs,
     releaseProviderT1,
   });

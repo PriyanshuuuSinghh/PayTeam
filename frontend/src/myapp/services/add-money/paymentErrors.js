@@ -4,8 +4,6 @@ export function paymentErrorMessage(error) {
     return "Payment configuration is temporarily unavailable.";
   if (code === "PG5_AMOUNT_LIMIT")
     return "Choose an amount within the permitted transaction limits.";
-  if (code === "PG5_INSTANT_FUNDING_UNAVAILABLE")
-    return "Instant loading is currently unavailable. Choose T+1 instead.";
   if (
     code === "PG5_METHOD_PRICING_INCOMPLETE" ||
     code === "PG5_UNIFORM_PRICING_MISMATCH"

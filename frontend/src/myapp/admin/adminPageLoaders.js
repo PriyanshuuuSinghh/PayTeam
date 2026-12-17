@@ -9,8 +9,6 @@ export const loadAdminDirectory = () =>
   import("../../pages/dashboard/AdminDashboardPage");
 export const loadAdminOverview = () => import("./components/AdminOverviewPage");
 export const loadAdminAnalytics = () => import("./components/Analytics");
-export const loadAdminWallet = () =>
-  import("./components/AdminWalletManagement");
 export const loadDmtPayoutReconciliation = () =>
   import("./components/DmtPayoutReconciliationPage");
 
@@ -26,11 +24,9 @@ export function preloadAdminPage(path) {
             ? loadAdminOverview
             : path === "/admin/analytics"
               ? loadAdminAnalytics
-              : path === "/admin/wallet"
-                ? loadAdminWallet
-                : path === "/admin/reconciliation"
-                  ? loadDmtPayoutReconciliation
-                  : null;
+              : path === "/admin/reconciliation"
+                ? loadDmtPayoutReconciliation
+                : null;
   // React.lazy still handles errors on actual navigation.
   load?.().catch(() => {});
 }

@@ -11,7 +11,7 @@ This directory contains the complete customer pay-in flow. HTTP paths, scheme pr
 5. `payin.repository.js` persists payments, revalidates accepted pricing under a lock, and posts wallet/coin ledger entries atomically.
 6. `providers/` contains the five small provider adapters. `nixaPayin.client.js` is their common transport and response validator.
 7. `payinCallback.routes.js` and `payinCallback.js` receive the documented Silver 1/3/5 callback, correlate the order, and record sanitized, deduplicated notifications.
-8. `settlementWorker.js` checks outstanding payments and releases eligible T+1 transactions. `funding.js` and `funding.routes.js` preserve historical settlement workflows.
+8. `settlementWorker.js` checks outstanding payments and releases eligible T+1 transactions. Historical prefunding is retired; only the original stored records remain for finance reconciliation.
 
 `checkoutPolicy.js` validates provider mapping and settlement configuration. `pg5Diagnostics.js` preserves existing sanitized error diagnostics and codes.
 
@@ -31,9 +31,9 @@ From the backend directory run `npm test`. Provider/callback/lifecycle tests use
 
 New production orders require a settlement type and the current hosted pricing snapshot. The old single-operator Silver 5 order creation path is blocked in production; historical verification remains available. Unconfirmed Premium 3 development checkout has been removed, and provider initiation uses the same readiness checks as gateway selection.
 
-Do not remove legacy funding code or admin access until the production database has been inspected for old unsettled payments, open funding reservations and any remaining balance. Do not drop or rewrite the append-only funding tables. A zero result for new-payment use alone does not establish that historical transactions are reconciled. Review any remaining balance and historical exceptions with the company before retirement.
+The retired funding code, balance API and manual release API have been removed. Historical funding tables, migration checksums, payment snapshots and recorded credits remain unchanged. The six reviewed historical transactions (four missing provider orders, one pending, one successful awaiting funds with a shortfall) must not be converted automatically to provider settlement. Legacy hosted snapshots are blocked from checkout and financial posting; pending ones can be flagged for reconciliation on explicit verification. Restore a reviewed historical reconciliation workflow if necessary; do not fabricate cleared funds or change customer entitlement. Production backlog safeguards remain in force.
 
-New production checkouts reject the obsolete uniform pricing configuration, even if every price is identical. Existing uniform snapshots remain eligible for their original reconciliation rules; they cannot be resumed as new production checkout links. Each gateway must have its approved five-operator mapping or the independently verified Silver 1 status-based policy. The 24-hour T+1 delay is now a common constant; existing explicit delay configuration is accepted only when equal to 24. No guessed provider mode values are added. The environment example includes the previously missing Silver 5 policy settings and approval flags for Silver 2/3.
+New production checkouts reject the obsolete uniform pricing configuration, even if every price is identical. Existing provider-settled uniform snapshots retain their original verification rules; retired prefunding snapshots are held for manual review. They cannot be resumed as new production checkout links. Each gateway must have its approved five-operator mapping or the independently verified Silver 1 status-based policy. The 24-hour T+1 delay is now a common constant; existing explicit delay configuration is accepted only when equal to 24. No guessed provider mode values are added. The environment example includes the previously missing Silver 5 policy settings and approval flags for Silver 2/3.
 
 ## Background work
 
@@ -46,3 +46,8 @@ The provider has not supplied a verified callback authentication contract. Both 
 ## Production startup preflight
 
 Before connecting to the database, startup checks production Pay-in flags and reuses independent gateway readiness for every explicitly enabled Silver gateway when payment routes are enabled. Missing credentials, invalid mapping/limits, or missing settlement approval block startup with a gateway-specific message containing no secret values. Disabled and paused gateways do not require checkout configuration. Unsigned callback receipt must be off in production; the Silver 1 trusted-status pricing flag remains distinct. Both shared and historical route flags must be false to keep Pay-in writes/worker off. The existing startup checks for unresolved imported payment jobs and development-unverified evidence are unchanged. The existing DMT verification fee-waiver guard is also invoked before startup connections. This is configuration validation, not provider acceptance testing; actual hosted settings and outstanding financial jobs must be reviewed before deployment.
+
+
+## Settlement flow
+
+Authenticated provider verification must identify the original order, actual operator and sufficient settlement proceeds. Only confirmed provider-settlement orders can credit the wallet: Instant after verified evidence, T+1 after that evidence and the 24-hour hold. No company prefunding balance, deposits, reservations or manual funding release exists in the active Pay-in flow. Provider-reported settlement amount and an approval flag alone do not establish actual bank clearance; enable live settlement only once the provider's settlement-finality contract has been confirmed. Historical orders and unrelated payout wallet reservations are preserved.

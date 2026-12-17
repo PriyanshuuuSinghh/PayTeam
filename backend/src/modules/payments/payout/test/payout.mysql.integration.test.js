@@ -549,7 +549,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     }
   });
 
-  await t.test("PG5 instant and both T+1 paths keep their timing and credit amount, with no automatic grant", async () => {
+  await t.test("PG5 provider settlement keeps timing and credit amount; retired funding is held", async () => {
     const { createPayinRepository } = await import("../../payin/payin.repository.js");
     const pg5 = createPayinRepository(db);
     const userId = "9";
@@ -620,16 +620,9 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     assert.deepEqual(await readRelease(), { status: "SETTLED", postings: "1" });
 
     const financeT1 = await hostedPayment("d1-finance-t1", "T_PLUS_1", false);
-    await pg5.applyVerifiedStatus(userId, financeT1.requestId, financeT1);
-    await db.query(`INSERT INTO users (id, name, email, mobile, role_id, scheme_id, password_hash)
-      VALUES (11, 'Fixture Finance Admin', 'fixture-finance@example.test', '+919999900011', 1, NULL, 'fixture-auth-hash')`);
-    const release = { actorId: "11", requestId: financeT1.requestId, amount: "100.00", reference: "fixture-bank-clearing" };
-    await assert.rejects(pg5.releaseT1(release), { code: "PG5_SETTLEMENT_NOT_ELIGIBLE" });
+    await assert.rejects(pg5.applyVerifiedStatus(userId, financeT1.requestId, financeT1), { code: "PG5_EVIDENCE_MISMATCH" });
+    assert.equal(await pg5.releaseProviderT1({requestId:financeT1.requestId}), false);
     assert.equal(await balance(userId), "300.00");
-    await db.execute("UPDATE payment_transactions SET completed_at = UTC_TIMESTAMP(3) - INTERVAL 25 HOUR WHERE request_id = ?", [financeT1.requestId]);
-    assert.equal((await pg5.releaseT1(release)).replayed, false);
-    assert.equal((await pg5.releaseT1(release)).replayed, true);
-    assert.equal(await balance(userId), "400.00");
     assert.equal(await eligibilityTotal(userId), "10000");
   });
 

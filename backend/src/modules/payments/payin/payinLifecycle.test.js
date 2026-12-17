@@ -459,8 +459,6 @@ test("T+1 releases automatically only after 24 hours; concurrent release posts w
     await f.service.initiate({userId,amount:"11.00",settlementType:"T_PLUS_1",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
     await f.service.refresh({userId,requestId});
     assert.equal((await f.service.overview({userId})).settlementBalance,"3.00");
-    const input={actorId:"1",requestId,amount:"3.00",reference:"BANK-CONFIRMED-001"};
-    await assert.rejects(f.repository.releaseT1(input),{code:"PG5_EVIDENCE_MISMATCH"});
     const results=await Promise.all([f.repository.releaseProviderT1({requestId}),f.repository.releaseProviderT1({requestId})]);
     if(elapsedSeconds<86400) {
       assert.deepEqual(results,[false,false]); assert.equal(f.state().ledger.length,0); continue;
@@ -488,60 +486,49 @@ test("worker queries only marked pending orders or due provider-confirmed T+1 ro
   assert.deepEqual(await f.repository.listProviderSettlementJobs("release"),[]);
 });
 
-test("pre-change instant reserves still finish correctly for historic successful or failed orders",async()=>{
-  for(const status of ["SUCCESS","FAILED"]){
-    const f=fixture({status}); const quote=await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
-    await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
-    const state=f.state(); delete state.payment.calculation_snapshot.fundingPolicy; state.payment.calculation_snapshot.reservedPaise="289";
-    state.availableFunding="99711"; state.fundingEvents.push(["SILVER_PG_5","1","RESERVE","289",createHash("sha256").update("reserve:1").digest("hex"),null,null]);
-    const result=await f.service.refresh({userId,requestId});
-    assert.equal(result.status,status);
-    assert.equal(f.state().balance,status==="SUCCESS"?"12.89":"10.00");
-    assert.equal(f.state().availableFunding,status==="SUCCESS"?"99711":"100000");
-    assert.equal(f.state().fundingEvents.filter(event=>event[2]==="FINISH").length,1);
-    await f.service.refresh({userId,requestId}); assert.equal(f.state().fundingEvents.filter(event=>event[2]==="FINISH").length,1);
+test("retired funding snapshots remain historical, never post or release money", async () => {
+  for (const settlementType of ["INSTANT", "T_PLUS_1"]) {
+    for (const status of ["SUCCESS", "FAILED", "PENDING"]) {
+      const f = fixture({status});
+      const quote = await f.service.preview({userId,amount:"11.00",settlementType});
+      const input = {userId,amount:"11.00",settlementType,idempotencyKey,pricingFingerprint:quote.pricingFingerprint};
+      await f.service.initiate(input);
+      const state = f.state();
+      delete state.payment.calculation_snapshot.fundingPolicy;
+      if (settlementType === "INSTANT") state.payment.calculation_snapshot.reservedPaise = "289";
+      assert.equal((await f.service.initiate(input)).payment_url, null);
+      await assert.rejects(f.service.refresh({userId,requestId}),{code:"PG5_RECONCILIATION_REQUIRED"});
+      assert.equal(f.state().payment.status,"PENDING");
+      assert.equal(f.state().payment.reconciliation_required,1);
+      assert.equal(f.state().balance,"10.00");
+      assert.equal(f.state().ledger.length,0);
+      assert.equal(f.state().coins.length,0);
+      assert.equal(await f.repository.releaseProviderT1({requestId}),false);
+      assert.ok(!f.trace.some(({sql}) => /pg5_instant_funding|pg5_funding_events/.test(sql)));
+    }
   }
 });
 
-test("legacy T+1 stays on its manual cleared-funds path",async()=>{
-  const f=fixture(); const quote=await f.service.preview({userId,amount:"11.00",settlementType:"T_PLUS_1"});
+test("existing historical successful T+1 remains readable but cannot be released automatically", async () => {
+  const f = fixture();
+  const quote = await f.service.preview({userId,amount:"11.00",settlementType:"T_PLUS_1"});
   await f.service.initiate({userId,amount:"11.00",settlementType:"T_PLUS_1",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
-  delete f.state().payment.calculation_snapshot.fundingPolicy; // Simulate a pre-change persisted order.
   await f.service.refresh({userId,requestId});
+  delete f.state().payment.calculation_snapshot.fundingPolicy;
+  f.state().payment.provider_response.settlementStatus = "AWAITING_FUNDS";
   assert.equal((await f.service.getStatus({userId,requestId})).settlementStatus,"AWAITING_FUNDS");
   assert.equal(await f.repository.releaseProviderT1({requestId}),false);
-  const input={actorId:"1",requestId,amount:"3.00",reference:"BANK-CONFIRMED-001"};
-  await assert.rejects(f.repository.releaseT1({...input,amount:"2.99"}),{code:"PG5_EVIDENCE_MISMATCH"});
-  assert.equal((await f.repository.releaseT1(input)).settlementStatus,"SETTLED");
-  assert.equal((await f.repository.releaseT1(input)).replayed,true);
-  assert.equal(f.state().ledger.length,1); assert.equal(f.state().coins.length,1);
-});
-
-test("legacy T+1 cannot reuse an already recorded funding reference",async()=>{
-  const f=fixture({availableFunding:"10000"});
-  const reference="BANK-DEPOSIT-001";
-  // Existing historical record, not a new funding deposit.
-  f.state().fundingEvents.push(["SILVER_PG_5",null,"DEPOSIT","10000",createHash("sha256").update(`external:${reference}`).digest("hex"),reference,"1"]);
-  const quote=await f.service.preview({userId,amount:"11.00",settlementType:"T_PLUS_1"});
-  await f.service.initiate({userId,amount:"11.00",settlementType:"T_PLUS_1",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
-  delete f.state().payment.calculation_snapshot.fundingPolicy;
-  await f.service.refresh({userId,requestId});
-  await assert.rejects(f.repository.releaseT1({actorId:"1",requestId,amount:"3.00",reference}),{code:"PG5_FUNDING_REFERENCE_REUSED"});
-  assert.equal(f.state().balance,"10.00");
   assert.equal(f.state().ledger.length,0);
-  assert.deepEqual(await f.repository.getInstantFunding(), {available:"100.00"});
+  assert.equal(f.state().balance,"10.00");
 });
 
-test("legacy funding balance is untouched by new provider-settled orders",async()=>{
+test("provider-settled orders do not access retired funding tables",async()=>{
   const f=fixture({availableFunding:"10000"});
   const quote=await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
   await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
-  assert.deepEqual(await f.repository.getInstantFunding(), {available:"100.00"});
-  assert.equal(f.state().balance,"10.00");
-  const settled=await f.service.refresh({userId,requestId});
-  assert.equal(settled.settlementStatus,"SETTLED");
+  assert.equal((await f.service.refresh({userId,requestId})).settlementStatus,"SETTLED");
   assert.equal(f.state().balance,"12.89");
-  assert.deepEqual(await f.repository.getInstantFunding(), {available:"100.00"});
+  assert.ok(!f.trace.some(({sql}) => /pg5_instant_funding|pg5_funding_events/.test(sql)));
 });
 
 const uniformPolicyEnv={...productionPolicyEnv,PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED:"false",PAYTEAM_PG5_PROVIDER_MODE_MAP:"{}",PAYTEAM_PG5_UNIFORM_OPERATOR_CODES:"CREDIT_CARD,DEBIT_CARD"};

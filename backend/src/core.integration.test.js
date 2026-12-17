@@ -140,8 +140,8 @@ test("hosted Express routes retain authentication, ownership and validation", as
   await request(200, "/payments/transactions?offset=20", "2");
   assert.deepEqual(queries.at(-1).args, ["2", "2", "2", 21, 20]);
   await request(400, "/payments/transactions?offset=-1", "2");
-  await request(200, "/admin/payments/silver-pg5/instant-funding", "1");
-  await request(403, "/admin/payments/silver-pg5/instant-funding", "2");
+  await request(404, "/admin/payments/silver-pg5/instant-funding", "1");
+  await request(404, "/admin/payments/silver-pg5/instant-funding", "2");
   await request(200, "/payments/dashboard/overview", "2");
   await request(200, "/payments/add-money/overview", "2");
   const invoice = await request(200, "/payments/" + reference, "2");
