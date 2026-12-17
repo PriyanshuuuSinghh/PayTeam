@@ -17,7 +17,7 @@ This directory contains the complete customer pay-in flow. HTTP paths, scheme pr
 
 ## Test without spending money
 
-From the backend directory run `npm test`. Provider/callback/lifecycle tests use synthetic responses. The lifecycle fixture is a SQL double, not a real MySQL acceptance test. `npm run test:pg5-mysql` remains the opt-in isolated MySQL test; follow its existing safety requirements.
+From the backend directory run `npm test`. Provider/callback/lifecycle tests use synthetic responses. The lifecycle fixture is a SQL double, not a real MySQL acceptance test. `npm run test:pg5-mysql` runs the opt-in disposable MySQL 8.4 fixture with both local fixture flags. CI provides a dedicated loopback service with synthetic credentials. The fixture does not read `.env`, connect to Aiven, or call a real payment provider; it uses a fresh random schema and applies the current migration list. Do not point this test at an application database.
 
 ## Release gates
 
