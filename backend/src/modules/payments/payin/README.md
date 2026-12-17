@@ -26,3 +26,9 @@ From the backend directory run `npm test`. Provider/callback/lifecycle tests use
 - Silver 5 needs its assigned Basic Auth value for initiation, stored server-side. No sample credentials.
 - Missing subtype, unknown mode or insufficient verified settlement must not authorize incorrect credit.
 - Synthetic tests do not confirm live provider mode values, successful checkout or actual fund settlement. Preserve old payment snapshots and legacy settlement policies until their outstanding transactions are reconciled.
+
+## Legacy retirement
+
+New production orders require a settlement type and the current hosted pricing snapshot. The old single-operator Silver 5 order creation path is blocked in production; historical verification remains available. Unconfirmed Premium 3 development checkout has been removed, and provider initiation uses the same readiness checks as gateway selection.
+
+Do not remove legacy funding code or admin access until the production database has been inspected for old unsettled payments, open funding reservations and any remaining balance. Do not drop or rewrite the append-only funding tables. A zero result for new-payment use alone does not establish that historical transactions are reconciled. Review any remaining balance and historical exceptions with the company before retirement.

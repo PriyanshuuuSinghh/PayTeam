@@ -318,16 +318,7 @@ function createNixaPayinProvider(
     return record(body, "INVALID_RESPONSE");
   }
 
-  function assertReady() {
-    if (env[profile.enabledKey] !== "true") fail("DISABLED");
-    config(true);
-    configuredReturnUrl();
-    if (!(env[profile.hostsKey] || "").split(",").some((host) => host.trim()))
-      fail("CHECKOUT_HOST_REQUIRED");
-    expectedStatusService();
-  }
-
-  function validateCheckoutUrl(value) {
+  function checkoutHosts() {
     const hosts = new Set(
       (env[profile.hostsKey] || "")
         .split(",")
@@ -335,6 +326,22 @@ function createNixaPayinProvider(
         .filter(Boolean),
     );
     if (!hosts.size) fail("CHECKOUT_HOST_REQUIRED");
+    return hosts;
+  }
+  function checkoutSettings() {
+    if (env[profile.enabledKey] !== "true") fail("DISABLED");
+    const settings = config(true);
+    const returnUrl = configuredReturnUrl();
+    checkoutHosts();
+    expectedStatusService();
+    return { settings, returnUrl };
+  }
+  function assertReady() {
+    checkoutSettings();
+  }
+
+  function validateCheckoutUrl(value) {
+    const hosts = checkoutHosts();
     const checkout = httpsUrl(
       text(value, 4096, "INVALID_RESPONSE"),
       "INVALID_CHECKOUT_URL",
@@ -344,16 +351,7 @@ function createNixaPayinProvider(
     return checkout.toString();
   }
   async function initiate({ customer, amount, requestId } = {}) {
-    if (env[profile.enabledKey] !== "true") fail("DISABLED");
-    const settings = config(true);
-    const returnUrl = configuredReturnUrl();
-    const hosts = new Set(
-      (env[profile.hostsKey] || "")
-        .split(",")
-        .map((host) => host.trim().toLowerCase())
-        .filter(Boolean),
-    );
-    if (!hosts.size) fail("CHECKOUT_HOST_REQUIRED");
+    const { settings, returnUrl } = checkoutSettings();
     record(customer, "INVALID_CUSTOMER");
     const beneficiaryName = text(customer.name, 100, "INVALID_CUSTOMER");
     const storedMobile = text(customer.mobile, 32, "INVALID_CUSTOMER");

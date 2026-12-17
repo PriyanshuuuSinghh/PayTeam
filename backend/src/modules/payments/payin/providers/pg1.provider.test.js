@@ -109,7 +109,7 @@ test("PG1 rejects wrong amount, reference, host, unknown TXF and wrong status se
     { code: "PG1_STATUS_SERVICE_MISMATCH" },
   );
 });
-test("PG1 readiness requires its own token, allowlist and independently confirmed status service", () => {
+test("PG1 readiness and direct initiation both require verification configuration", async () => {
   for (const key of [
     "NIXASOFT_SILVER_PG_1_API_TOKEN",
     "NIXASOFT_SILVER_PG_1_CHECKOUT_ALLOWED_HOSTS",
@@ -118,6 +118,7 @@ test("PG1 readiness requires its own token, allowlist and independently confirme
   ]) {
     const { provider, calls } = fake(initiated, { ...env, [key]: "" });
     assert.throws(() => provider.assertReady());
+    await assert.rejects(provider.initiate(input));
     assert.equal(calls.length, 0);
   }
 });
