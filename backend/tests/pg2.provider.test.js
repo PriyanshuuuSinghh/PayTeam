@@ -75,7 +75,7 @@ test("PG2 cannot borrow PG3 or PG5 credentials and requires explicit status serv
     ...env,
     NIXASOFT_SILVER_PG_2_API_TOKEN: "",
     NIXASOFT_SILVER_PG_3_API_TOKEN: "synthetic-pg3-token",
-    NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+    NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-token",
   });
   assert.throws(() => provider.assertReady(), {
     code: "PG2_CONFIGURATION_REQUIRED",

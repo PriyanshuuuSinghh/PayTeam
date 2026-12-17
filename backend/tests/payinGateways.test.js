@@ -11,7 +11,7 @@ const env = {
   PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true",
   NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice",
   NIXASOFT_SILVER_PG_5_ENABLED: "true",
-  NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+  NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-token",
   NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
   NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5",
   PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED: "true",
@@ -310,7 +310,6 @@ test("production preflight permits disabled checkout and rejects invalid enabled
   assert.doesNotThrow(() => assertProductionPayinConfiguration(ready));
   for (const patch of [
     { NIXASOFT_SILVER_PG_5_API_TOKEN: "" },
-    { NIXASOFT_SILVER_PG_5_BASIC_AUTH: "" },
     { NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "" },
     { NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED: "false" },
     { PAYTEAM_PG5_PROVIDER_MODE_MAP: '{"synthetic-UPI":"UPI"}' },
@@ -319,7 +318,7 @@ test("production preflight permits disabled checkout and rejects invalid enabled
   ]) {
     assert.throws(() => assertProductionPayinConfiguration({ ...ready, ...patch }), /SILVER_PG_5 is enabled but its production checkout configuration/);
   }
-  assert.doesNotThrow(() => assertProductionPayinConfiguration({ ...ready, NIXASOFT_SILVER_PG_5_ENABLED: "false", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "" }));
+  assert.doesNotThrow(() => assertProductionPayinConfiguration({ ...ready, NIXASOFT_SILVER_PG_5_ENABLED: "false" }));
   assert.throws(() => assertProductionPayinConfiguration({ ...ready, NIXASOFT_SILVER_PG_2_ENABLED: "true" }), /SILVER_PG_2 is enabled/);
   assert.doesNotThrow(() => assertProductionPayinConfiguration({ ...ready, NIXASOFT_PREMIUM_PG3_ENABLED: "true" }));
   assert.doesNotThrow(() => assertProductionPayinConfiguration({ ...ready, APP_ENV: "development", NODE_ENV: "development", PAYTEAM_PAYIN_CALLBACKS_ENABLED: "true" }));

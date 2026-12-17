@@ -87,7 +87,7 @@ test("five standard rates are disclosed only when every rule applies to actual c
 
 test("incomplete non-uniform offers do not query impossible standard displays", async () => {
   const enabled = { ...env, PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true",
-    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-test-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-test-token",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice",
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5", PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED: "true",
     PAYTEAM_PG5_MIN_AMOUNT: "100", PAYTEAM_PG5_MAX_AMOUNT: "5000", PAYTEAM_PG5_T1_MIN_DELAY_HOURS: "24",
@@ -113,7 +113,7 @@ test("incomplete non-uniform offers do not query impossible standard displays", 
 
 test("gateway selection independently honours scheme permission and technical configuration", async () => {
   const enabled = { ...env, PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true",
-    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-test-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-test-token",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice",
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5", PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED: "true",
     PAYTEAM_PG5_MIN_AMOUNT: "100", PAYTEAM_PG5_MAX_AMOUNT: "5000", PAYTEAM_PG5_T1_MIN_DELAY_HOURS: "24",

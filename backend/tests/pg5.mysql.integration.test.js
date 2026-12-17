@@ -85,7 +85,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED: "true", PAYTEAM_PG5_UNIFORM_OPERATOR_CODES: "",
     PAYTEAM_PG5_PROVIDER_MODE_MAP: JSON.stringify(Object.fromEntries(["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"].map(code => ["fixture-" + code, code]))),
     PAYTEAM_PG5_MIN_AMOUNT: "100", PAYTEAM_PG5_MAX_AMOUNT: "5000", PAYTEAM_PG5_T1_MIN_DELAY_HOURS: "24",
-    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-fixture-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-fixture-token",
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "PG5_FIXTURE_ONLY",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/return",
   });

@@ -9,7 +9,7 @@ const env = Object.freeze({
   NIXASOFT_SILVER_PG_3_API_TOKEN: "synthetic-pg3-token",
   NIXASOFT_SILVER_PG_3_CHECKOUT_ALLOWED_HOSTS: "checkout.example",
   NIXASOFT_SILVER_PG_5_ENABLED: "true",
-  NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+  NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-pg5-token",
   NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "pg5-checkout.example",
   NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5",
   NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.example/invoice",
