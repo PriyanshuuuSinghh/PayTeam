@@ -63,23 +63,16 @@ async function seedWallets(db) {
   await db.query("INSERT INTO user_wallets (user_id, mainbalance) VALUES (2, 100), (3, 5), (4, 25)");
 }
 
-test("payout persistence on disposable MySQL with checked-in migrations", {
-  skip: !executable || !fixtureRoot ? "set PAYOUT_TEST_MYSQLD and PAYOUT_TEST_FIXTURE_ROOT" : false,
-  timeout: 180_000,
-}, async t => {
-  await import("../src/modules/auth/setupEnv.js");
+const ciFixture = process.env.GITHUB_ACTIONS === "true" &&
+  process.env.PAYTEAM_PAYOUT_DISPOSABLE_MYSQL === "1";
+
+async function startLocalMysql() {
   const dataDir = await mkdtemp(join(fixtureRoot, "payout-mysql-"));
-  const linuxOptions = process.platform === "linux"
-    ? [`--secure-file-priv=${dataDir}`, `--socket=${join(dataDir, "mysql.sock")}`, `--pid-file=${join(dataDir, "mysql.pid")}`]
-    : [];
   const initialized = spawnSync(executable, [
-    "--no-defaults", ...linuxOptions, "--initialize-insecure", "--innodb-buffer-pool-size=32M",
+    "--no-defaults", "--initialize-insecure", "--innodb-buffer-pool-size=32M",
     `--datadir=${dataDir}`, `--log-error=${join(dataDir, "init.log")}`,
   ], { windowsHide: true, encoding: "utf8", timeout: 30_000 });
-  const diagnostic = async name => (await readFile(join(dataDir, name), "utf8").catch(() => ""))
-    .split("\n").filter(line => line.includes("[ERROR]")).join("\n");
-  if (initialized.status !== 0)
-    assert.fail(initialized.error?.message || await diagnostic("init.log") || initialized.stderr);
+  assert.equal(initialized.status, 0, initialized.error?.message || `See ${join(dataDir, "init.log")}`);
 
   const reservation = createServer().listen(0, "127.0.0.1");
   await once(reservation, "listening");
@@ -87,13 +80,23 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   await new Promise(resolve => reservation.close(resolve));
   const daemon = spawn(executable, [
     "--no-defaults", `--datadir=${dataDir}`, `--port=${port}`, "--bind-address=127.0.0.1",
-    ...linuxOptions,
     "--mysqlx=OFF", "--innodb-buffer-pool-size=32M", "--default-time-zone=+00:00", "--sql-require-primary-key=ON",
     `--log-error=${join(dataDir, "mysql.log")}`,
   ], { windowsHide: true, stdio: "ignore" });
 
+  return { port, daemon, password: "" };
+}
+
+test("payout persistence on disposable MySQL with checked-in migrations", {
+  skip: !ciFixture && (!executable || !fixtureRoot) ? "set PAYOUT_TEST_MYSQLD and PAYOUT_TEST_FIXTURE_ROOT" : false,
+  timeout: 180_000,
+}, async t => {
+  await import("../src/modules/auth/setupEnv.js");
+  const { port, daemon, password } = ciFixture
+    ? { port: 3319, password: "payteam-disposable-payout-only" }
+    : await startLocalMysql();
   const options = {
-    host: "127.0.0.1", port, user: "root", timezone: "Z", supportBigNumbers: true, bigNumberStrings: true,
+    host: "127.0.0.1", port, password, user: "root", timezone: "Z", supportBigNumbers: true, bigNumberStrings: true,
   };
   let setup, db;
   t.after(async () => {
@@ -101,20 +104,20 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       await db?.end();
       await setup?.end();
     } finally {
-      if (daemon.exitCode === null && daemon.signalCode === null) daemon.kill();
+      if (daemon && daemon.exitCode === null && daemon.signalCode === null) daemon.kill();
     }
   });
   for (let attempt = 0; !setup && attempt < 80; attempt += 1) {
     setup = await mysql.createConnection(options).catch(() => null);
     if (!setup) await delay(200);
   }
-  if (!setup) assert.fail(await diagnostic("mysql.log") || "Disposable MySQL did not start");
+  assert.ok(setup, "Disposable payout MySQL did not start");
   const [[{ version }]] = await setup.query("SELECT VERSION() AS version");
   t.diagnostic(`Oracle MySQL ${version}`);
   await setup.query("CREATE DATABASE payteam_kyc");
   Object.assign(process.env, {
     DB_HOST: options.host, DB_PORT: String(port), DB_NAME: "payteam_kyc", DB_USER: options.user,
-    DB_PASSWORD: "", DB_SSL_CA: "",
+    DB_PASSWORD: password, DB_SSL_CA: "",
   });
   const migrated = spawnSync(process.execPath, ["database/migrate.js"], {
     cwd: backend, env: process.env, windowsHide: true, encoding: "utf8", timeout: 30_000,

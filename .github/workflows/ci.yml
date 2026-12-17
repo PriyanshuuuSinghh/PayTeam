@@ -60,13 +60,6 @@ jobs:
       - name: Run test suite
         run: npm test
 
-      - name: Exercise funded payouts with disposable MySQL
-        run: |
-          export PAYOUT_TEST_MYSQLD="$(command -v mysqld)"
-          test -x "$PAYOUT_TEST_MYSQLD"
-          export PAYOUT_TEST_FIXTURE_ROOT="$RUNNER_TEMP"
-          node --test tests/payout.mysql.integration.test.js
-
   frontend:
     name: Frontend tests and build
     runs-on: ubuntu-latest
@@ -87,7 +80,7 @@ jobs:
         run: npm run lint
 
   payin-mysql:
-    name: Pay-in isolated MySQL 8.4
+    name: Pay-in and payout isolated MySQL 8.4
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -120,3 +113,13 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run test:pg5-mysql
+      - name: Exercise funded payouts with a separate disposable MySQL instance
+        env:
+          PAYTEAM_PAYOUT_DISPOSABLE_MYSQL: "1"
+        run: |
+          docker run -d --name payout-fixture -p 127.0.0.1:3319:3306 \
+            -e MYSQL_ROOT_PASSWORD=payteam-disposable-payout-only -e MYSQL_ROOT_HOST=% \
+            mysql:8.4 --sql-require-primary-key=ON --default-time-zone=+00:00
+          trap 'docker rm -fv payout-fixture' EXIT
+          timeout 90 bash -c 'until docker exec payout-fixture mysqladmin ping -h 127.0.0.1 --silent; do sleep 2; done'
+          node --test tests/payout.mysql.integration.test.js
