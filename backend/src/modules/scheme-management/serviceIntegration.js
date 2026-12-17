@@ -1,19 +1,14 @@
 import { DMT } from "./transferPricing.js";
-import { getServiceDefinition } from "../schemes/serviceCatalogue.js";
+import { verifiedGatewayCode } from "./serviceRegistry.js";
 import {
   getPayinGateway,
   independentGatewayReady,
 } from "../payments/payin/payinGateways.js";
-import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
+import { inspayConfigured } from "../payments/credit-card-bill-2/inspay.client.js";
+import { readBbpsPaymentPolicy } from "../payments/credit-card-bill-2/bbpsPaymentPolicy.js";
+import { gatewayBlocker } from "./paymentGatewayAvailability.js";
 
 const ADD_MONEY = "ADD_MONEY";
-// Only catalogue mappings backed by the actual executable provider registry.
-function verifiedGatewayCode(serviceCode) {
-  const code = getServiceDefinition(serviceCode)?.gateway;
-  const profile = getPayinGateway(code);
-  return profile?.service === serviceCode ? profile.code : null;
-}
-
 // Database checkout disablement is sufficient for Silver 1 pricing preparation.
 // The environment switch controls provider transport, not admin configuration.
 function pricingPreparationAllowed(
@@ -43,7 +38,32 @@ function silver1ActivationReady(gatewayEnabled, env = process.env) {
 }
 
 function serviceIntegration(serviceCode, gateway, env = process.env) {
-  if (serviceCode === DMT || serviceCode === "BBPS") return { gatewayCode: null, status: "pricing_only" };
+  if (serviceCode === "BBPS") {
+    const fetchStatus =
+      env.BBPS_READ_ENABLED !== "true"
+        ? "disabled"
+        : !inspayConfigured(env)
+          ? "provider_configuration"
+          : !/^[a-fA-F0-9]{64}$/.test(env.BBPS_FETCH_BINDING_SECRET ?? "")
+            ? "binding_secret"
+            : "configured";
+    let paymentConfigured = false;
+    if (fetchStatus === "configured") {
+      try {
+        readBbpsPaymentPolicy(env);
+        paymentConfigured = true;
+      } catch {
+        // Bill lookup may be configured independently of live payments.
+      }
+    }
+    return {
+      gatewayCode: null,
+      status: "pricing_only",
+      fetchStatus,
+      paymentConfigured,
+    };
+  }
+  if (serviceCode === DMT) return { gatewayCode: null, status: "pricing_only" };
   if (serviceCode === ADD_MONEY)
     return { gatewayCode: null, status: "managed_separately" };
   const gatewayCode = verifiedGatewayCode(serviceCode);
@@ -55,15 +75,11 @@ function serviceIntegration(serviceCode, gateway, env = process.env) {
   ) {
     return { gatewayCode, status: "unregistered" };
   }
-  const timeout = Number(env.NIXASOFT_TIMEOUT_MS || 15000);
-  const configured =
-    Number.isInteger(timeout) &&
-    timeout >= 1000 &&
-    timeout <= 60000 &&
-    paymentGatewayOperationallyAvailable(gateway, env);
+  const reason = gatewayBlocker(gateway, env);
   return {
     gatewayCode,
-    status: configured ? "configured" : "unavailable",
+    status: reason ? "unavailable" : "configured",
+    ...(reason ? { reason } : {}),
     ...(pricingPreparationAllowed(gatewayCode, gateway.enabled, env)
       ? { pricingPreparationAllowed: true }
       : {}),

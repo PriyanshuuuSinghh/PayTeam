@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import pool from "../../config/db.js";
-import { gatewayCodes, getPayinGateway } from "../payments/payin/payinGateways.js";
+import { directServices, payinProfiles } from "./serviceRegistry.js";
 
 const ID = "CAST(CAST(? AS CHAR) AS UNSIGNED)";
 const SCHEME_FIELDS = `
@@ -607,18 +607,18 @@ const IDENTITY_FROM = `FROM scheme_service_identities AS identity_row
 // Use the executable gateway registry for current Scheme Manager lists. Historical
 // version and audit reads deliberately retain all stored records.
 function registeredServiceFilter() {
-  const profiles = gatewayCodes.map(getPayinGateway);
+  const profiles = payinProfiles;
   const clauses = profiles.map(
     () =>
       "(service.code = ? AND EXISTS (SELECT 1 FROM payment_gateway_configs AS gateway WHERE gateway.gateway_code = ? AND gateway.endpoint_suffix = ?))",
   );
   return {
-    sql: "(service.code IN ('DMT','BBPS') OR " + clauses.join(" OR ") + ")",
-    params: profiles.flatMap((profile) => [
+    sql: `(service.code IN (${directServices.map(() => "?").join(",")}) OR ${clauses.join(" OR ")})`,
+    params: [...directServices, ...profiles.flatMap((profile) => [
       profile.service,
       profile.code,
       profile.endpoint,
-    ]),
+    ])],
   };
 }
 
@@ -739,19 +739,22 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
   return findServiceIdentity(schemeId, uuid, connection);
 }
 
-// New schemes inherit pricing, but begin with independent service permissions ON.
-// Published pricing and provider readiness still gate real transactions.
-async function initializeClonedAvailability(connection, schemeId, versionId, actor) {
+// Copy the template permission once. Later edits are independent.
+async function initializeClonedAvailability(connection, schemeId, versionId, actor, defaultId) {
+  const registered = registeredServiceFilter();
   const [rows] = await connection.execute(
-    `SELECT CAST(link.service_id AS CHAR) AS serviceId, service.code AS serviceCode
+    `SELECT CAST(link.service_id AS CHAR) AS serviceId,
+       CASE WHEN service.status = 0 OR NOT ${registered.sql} THEN 0
+         WHEN service.code IN ('DMT','BBPS') OR live.revision > 0 THEN COALESCE(live.status, 0)
+         ELSE link.status END AS permission
      FROM scheme_services link JOIN services service ON service.id=link.service_id
+     LEFT JOIN scheme_service_availability live ON live.scheme_id=${ID} AND live.service_id=link.service_id
      WHERE link.scheme_version_id = ${ID} ORDER BY link.service_id`,
-    [versionId],
+    [...registered.params, defaultId, versionId],
   );
-  for (const { serviceId, serviceCode } of rows) {
+  for (const { serviceId, permission } of rows) {
     await ensureServiceIdentity(connection, schemeId, serviceId, actor);
-    const supported = ["DMT", "BBPS"].includes(serviceCode) || gatewayCodes.some(code => getPayinGateway(code).service === serviceCode);
-    if (!(await setLiveAvailability(connection, schemeId, serviceId, supported ? 1 : 0, "0", actor)))
+    if (!(await setLiveAvailability(connection, schemeId, serviceId, permission, "0", actor)))
       throw new Error("Unable to initialize cloned service availability");
   }
   return rows.length;

@@ -103,29 +103,32 @@ function payinRoutesEnabled(env = process.env) {
     env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true"
   );
 }
-function readyPolicy(code, env) {
+// Safe admin diagnostics. Never return the policy, credentials or provider errors.
+function checkoutReadiness(code, env = process.env) {
   const gateway = getPayinGateway(code);
-  if (!gateway || gateway.checkoutPaused || !payinRoutesEnabled(env))
-    return null;
+  if (!gateway) return { reason: "unknown_gateway" };
+  if (gateway.checkoutPaused) return { reason: "checkout_paused" };
+  if (!payinRoutesEnabled(env)) return { reason: "routes_disabled" };
+  let policy;
   try {
-    const policy = readGatewayCheckoutPolicy(
-      code,
-      env,
-      payinPolicyEnv(code, env),
-    );
-    if (policy.t1MinimumDelayHours !== 24) return null;
-    gateway.provider({ env }).assertReady();
-    return policy;
+    policy = readGatewayCheckoutPolicy(code, env, payinPolicyEnv(code, env));
+    if (policy.t1MinimumDelayHours !== 24) return { reason: "settlement_delay" };
   } catch {
-    return null;
+    return { reason: "checkout_policy" };
+  }
+  try {
+    gateway.provider({ env }).assertReady();
+    return { policy };
+  } catch {
+    return { reason: "provider_configuration" };
   }
 }
 function gatewayReady(code, env = process.env) {
-  return readyPolicy(code, env) !== null;
+  return Boolean(checkoutReadiness(code, env).policy);
 }
 // Independent pricing may only use the five real, explicitly confirmed methods.
 function independentGatewayReady(code, env = process.env) {
-  const policy = readyPolicy(code, env);
+  const { policy } = checkoutReadiness(code, env);
   if (!policy) return false;
   try {
     if (policy.uniformOperatorCodes || policy.deferredMethodVerification)
@@ -174,5 +177,6 @@ export {
   payinPolicyEnv,
   payinRoutesEnabled,
   gatewayReady,
+  checkoutReadiness,
   independentGatewayReady,
 };

@@ -984,7 +984,7 @@ test("a pay-in identity missing its migration-035 availability row can be toggle
 });
 
 
-test("new scheme copies the current published default and initializes enabled service identities", async (t) => {
+test("new scheme copies the current published default and inherits its service permissions", async (t) => {
   const db = { execute: async () => [[{ id: "7" }]] };
   const draft = { id: "30", versionNumber: 1, status: "draft" };
   t.mock.method(model, "transaction", async (work) => work(db));
@@ -1007,7 +1007,7 @@ test("new scheme copies the current published default and initializes enabled se
   assert.equal(created.initialVersion, draft);
   assert.deepEqual(services.mock.calls[0].arguments, [db, "30", "20"]);
   assert.deepEqual(prices.mock.calls[0].arguments, [db, "20", "30"]);
-  assert.deepEqual(availability.mock.calls[0].arguments, [db, "8", "30", "1"]);
+  assert.deepEqual(availability.mock.calls[0].arguments, [db, "8", "30", "1", "7"]);
 });
 
 test("new scheme rejects an unpublished default instead of creating empty pricing", async (t) => {

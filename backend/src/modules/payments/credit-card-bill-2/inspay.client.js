@@ -131,19 +131,28 @@ export function normalizeOrderStatus(response, expectedOrderId, expectedAmountPa
   }
 }
 
-export function createInspayClient({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  function configuration() {
-    const username = env.INSPAY_USERNAME?.trim();
-    const token = env.INSPAY_TOKEN?.trim();
-    const timeout = Number(env.INSPAY_TIMEOUT_MS ?? 15000);
-    if (!username || !token || !Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) {
-      throw new ApiError(503, "Inspay is not configured", [], "INSPAY_NOT_CONFIGURED");
-    }
-    return { username, token, timeout };
+function configuration(env) {
+  const username = env.INSPAY_USERNAME?.trim();
+  const token = env.INSPAY_TOKEN?.trim();
+  const timeout = Number(env.INSPAY_TIMEOUT_MS ?? 15000);
+  if (!username || !token || !Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) {
+    throw new ApiError(503, "Inspay is not configured", [], "INSPAY_NOT_CONFIGURED");
   }
+  return { username, token, timeout };
+}
 
+export function inspayConfigured(env) {
+  try {
+    configuration(env);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function createInspayClient({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   async function post(path, payload = {}) {
-    const { username, token, timeout } = configuration();
+    const { username, token, timeout } = configuration(env);
     try {
       const response = await fetchImpl(BASE_URL + path, {
         method: "POST",

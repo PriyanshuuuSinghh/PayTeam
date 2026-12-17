@@ -1,3 +1,4 @@
+import { serviceAvailabilityLabel } from "../utils/serviceCatalogueOptions.js";
 import { Link } from "react-router-dom";
 import SchemeStatusToggle from "./SchemeStatusToggle";
 
@@ -24,12 +25,7 @@ export default function SchemeServiceTable({
         <tbody>
           {items.map((item) => {
             const path = `/admin/schemes/${schemeId}/services/${item.uuid}`;
-            const availability = !schemeActive ? "Scheme inactive"
-              : item.catalogueStatus !== 1 ? "Catalogue inactive"
-              : item.publishedStatus == null ? "Pricing not published"
-              : item.integration?.gatewayCode
-                ? item.integration.status === "configured" ? "Gateway configured" : "Gateway unavailable"
-                : "Published pricing";
+            const availability = serviceAvailabilityLabel(item, schemeActive);
             const pricingState = item.publishedStatus == null
               ? item.draftStatus == null ? "Not configured" : "Draft — not published"
               : item.draftStatus == null ? "Published version" : "Published · draft available";

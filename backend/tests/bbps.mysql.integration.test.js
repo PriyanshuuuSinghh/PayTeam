@@ -116,6 +116,38 @@ test(
       database: "payteam_kyc",
       connectionLimit: 6,
     });
+    const { registerServices } =
+      await import("../src/modules/scheme-management/serviceRegistry.js");
+    const registryDb = await db.getConnection();
+    try {
+      await registryDb.execute(
+        "UPDATE services SET status=0 WHERE code='BBPS'",
+      );
+      await registerServices(registryDb);
+      const [[bbps]] = await registryDb.execute(
+        "SELECT status FROM services WHERE code='BBPS'",
+      );
+      assert.equal(bbps.status, 0);
+      await registryDb.execute(
+        "UPDATE services SET status=1 WHERE code='BBPS'",
+      );
+      await registryDb.execute(
+        "UPDATE payment_gateway_configs SET endpoint_suffix=NULL WHERE gateway_code='SILVER_PG_5'",
+      );
+      await assert.rejects(
+        registerServices(registryDb),
+        /endpoint mismatch for SILVER_PG_5/,
+      );
+      const [[gateway]] = await registryDb.execute(
+        "SELECT endpoint_suffix FROM payment_gateway_configs WHERE gateway_code='SILVER_PG_5'",
+      );
+      assert.equal(gateway.endpoint_suffix, null);
+      await registryDb.execute(
+        "UPDATE payment_gateway_configs SET endpoint_suffix='nixa-silver-5' WHERE gateway_code='SILVER_PG_5'",
+      );
+    } finally {
+      registryDb.release();
+    }
     defaultPool = (await import("../src/config/db.js")).default;
     const { createBbpsOrdersRepository } =
       await import("../src/modules/payments/credit-card-bill-2/bbpsOrders.repository.js");
@@ -146,6 +178,23 @@ test(
     await db.execute(
       "INSERT INTO scheme_versions (id,scheme_id,version_number,created_by) VALUES (101,1,1,101)",
     );
+    const model = (
+      await import("../src/modules/scheme-management/schemeManagement.model.js")
+    ).default;
+    await db.execute(
+      "INSERT INTO schemes (id, code, name, status) VALUES (202,'REGISTRY_TEST','Registry test',1)",
+    );
+    await db.execute(
+      "INSERT INTO scheme_versions (id,scheme_id,version_number,created_by) VALUES (202,202,1,101)",
+    );
+    await db.execute(
+      "INSERT INTO scheme_services (scheme_version_id,service_id,status) SELECT 202,id,1 FROM services WHERE code='BBPS'",
+    );
+    await model.initializeClonedAvailability(db, "202", "202", "101", "1");
+    const [[permission]] = await db.execute(
+      "SELECT status FROM scheme_service_availability WHERE scheme_id=202",
+    );
+    assert.equal(permission.status, 0);
     const [[svc]] = await db.execute(
       "SELECT s.id AS serviceId,o.id AS operatorId FROM services s CROSS JOIN operators o WHERE s.code='BBPS' AND o.code='CREDIT_CARD'",
     );
@@ -173,6 +222,24 @@ test(
     );
     await db.execute(
       "UPDATE scheme_versions SET status='published',published_by=101,published_at=UTC_TIMESTAMP() WHERE id=101",
+    );
+    await db.execute(
+      "INSERT INTO schemes (id, code, name, status) VALUES (203,'REGISTRY_ON','Registry on',1)",
+    );
+    await db.execute(
+      "INSERT INTO scheme_versions (id,scheme_id,version_number,created_by) VALUES (203,203,1,101)",
+    );
+    await db.execute(
+      "INSERT INTO scheme_services (scheme_version_id,service_id,status) VALUES (203,?,1)",
+      [svc.serviceId],
+    );
+    await model.initializeClonedAvailability(db, "203", "203", "101", "1");
+    const [copies] = await db.execute(
+      "SELECT status FROM scheme_service_availability WHERE scheme_id IN (202,203) ORDER BY scheme_id",
+    );
+    assert.deepEqual(
+      copies.map((row) => row.status),
+      [0, 1],
     );
     const data = new Map();
     const redis = {
