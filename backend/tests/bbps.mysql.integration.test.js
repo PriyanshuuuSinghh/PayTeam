@@ -287,7 +287,8 @@ test(
       BBPS_STATUS_ENABLED: "true",
       BBPS_FETCH_BINDING_SECRET: "a".repeat(64),
     };
-    let sends = 0,
+    let checks = 0,
+      sends = 0,
       providerBalance = 1001180n,
       status = { status: "UNKNOWN" };
     const client = {
@@ -309,6 +310,7 @@ test(
         throw new Error("simulated lost response");
       },
       async getOrderStatus() {
+        checks++;
         return status;
       },
     };
@@ -416,9 +418,24 @@ test(
       "UPDATE bbps_orders SET next_status_at=UTC_TIMESTAMP(3) WHERE request_id=?",
       [order.orderId],
     );
-    const settled = await pay.readOrder("102", order.orderId, {
-      refresh: true,
-    });
+    // Notifications must match the principal exactly, even if the wallet
+    // debit (including scheme charges) or a one-paise difference is supplied.
+    assert.equal(checks, 1);
+    await pay.reconcileReference(order.orderId, 1010000n);
+    await pay.reconcileReference(order.orderId, 999999n);
+    await pay.reconcileReference(randomUUID(), 1000000n);
+    assert.equal(checks, 1);
+
+    // Race two notifications and the owner's refresh for the same claim.
+    const first = pay.reconcileReference(order.orderId, 1000000n);
+    await Promise.all([
+      first,
+      pay.reconcileReference(order.orderId, 1000000n),
+      pay.readOrder("102", order.orderId, { refresh: true }),
+    ]);
+    await pay.reconcileReference(order.orderId, 1000000n);
+    assert.equal(checks, 2);
+    const settled = await pay.readOrder("102", order.orderId);
     assert.equal(settled.status, "SUCCESS");
     assert.equal(settled.coinsCredited, "5000.000000");
     await pay.readOrder("102", order.orderId, { refresh: true });

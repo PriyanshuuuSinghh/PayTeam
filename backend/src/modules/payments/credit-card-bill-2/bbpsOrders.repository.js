@@ -272,12 +272,13 @@ export function createBbpsOrdersRepository({
     });
   }
 
-  async function claimStatus(orderId) {
+  async function claimStatus(orderId, amountPaise) {
     // Current read + atomic due claim. No re-submission or refund on timeout.
     const [changed] = await db.execute(
       `UPDATE bbps_orders SET next_status_at=UTC_TIMESTAMP(3)+INTERVAL 90 SECOND
-        WHERE request_id=? AND status='PENDING' AND next_status_at<=UTC_TIMESTAMP(3)`,
-      [orderId],
+        WHERE request_id=? AND bill_paise=CAST(? AS UNSIGNED)
+          AND status='PENDING' AND next_status_at<=UTC_TIMESTAMP(3)`,
+      [orderId, amountPaise.toString()],
     );
     return changed.affectedRows === 1;
   }

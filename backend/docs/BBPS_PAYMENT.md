@@ -14,7 +14,7 @@ The supplied Order Status response can confirm success when the matching order I
 4. In one MySQL transaction, lock the BBPS service row, revalidate authorization and the published quote, lock the wallet, create the order, post the full customer debit and append a source-linked wallet ledger entry. The existing payout-eligibility debit trigger remains active. Insufficient funds, changed scheme pricing, duplicate references, expiry or any failed write prevents dispatch.
 5. Only the transaction creator can submit the documented Inspay bill-pay request after commit. Concurrent or repeated requests recover the existing order by customer/idempotency key or enquiry. The database also makes each provider fetch reference unique and blocks another pending order for the same owner-bound card. Do not rotate the binding secret while pending orders exist.
 6. Treat pay responses as non-final; use the Order Status API, with the generated PayTeam order ID. Confirmed success records the provider references and appends at most one Coins credit in a single transaction. If the process crashes or a request times out, the durable order remains PENDING, and bill-pay is never sent again.
-7. A bounded backend worker reads up to 10 due orders each sweep and atomically claims a status check for 90 seconds. It is disabled by default. Explicit order status calls share the same due-claim protection. No callback or frontend polling is introduced.
+7. A bounded backend worker reads up to 10 due orders each sweep and atomically claims a status check for 90 seconds. It is disabled by default. Customer refreshes and Inspay notifications share that claim. No frontend polling is needed.
 
 Example with ₹10,000 bill and a 1% customer scheme charge:
 - Customer debit: ₹10,100.00 (₹10,000 principal + ₹100 scheme charge).
@@ -33,16 +33,26 @@ All use the current authenticated user and existing financial KYC restrictions, 
 
 Reports use the separate bbps_orders table, not payment_transactions or payouts. All Reports shows the actual wallet delta from the ledger, while the BBPS report displays the bill principal and reconciliation status. Dashboard successful spending uses the full posted debit, and Coins are read from the existing Coins ledger. No offline-credit-card reporting functionality was added.
 
+## Inspay GET callback
+
+Register `/api/payments/callbacks/inspay` on the public HTTPS backend for an authorized development test. The endpoint sits outside customer JWT routes. Disable query-string recording at the reverse proxy, tunnel, access logs and tracing service before testing. The URL can contain mobile numbers and bank references.
+
+- In an explicitly configured development or test runtime, set `BBPS_CALLBACK_ENABLED=true` and `BBPS_STATUS_ENABLED=true`. Use the existing Inspay credentials, Redis and migrated local MySQL. Restart the backend. Status checks can reconcile existing pending orders even if new payments are disabled. Keep `BBPS_PAYMENT_ENABLED=false`.
+- The parser requires a single `orderid`, `status` (Success or Failure), ten-digit `mobile` and positive INR `amount`. It accepts optional `opid`, `utr` and the example's `dr_amount`. Only the order ID and exact bill amount in paise reach the database. The mobile and references are discarded. The callback never supplies settlement evidence.
+- Either notification can claim a due, pending order only if the bill principal matches. A duplicate during the 90-second window leaves the worker schedule intact. After the database check, valid notifications receive HTTP 200 with plain text `OK` even for unknown, mismatched or completed orders. This acknowledges receipt only. Malformed requests receive 400, excess requests 429, and unavailable receipt infrastructure or disabled callbacks 503. The provisional Redis allowance is 600 per minute, separate from pay-in.
+- After acknowledgement, PayTeam checks Inspay Order Status using its own credentials. Only a verified success can complete the order and award Coins. If interrupted, the worker can check again after the claim expires. Without verified success, the debit stays pending for reconciliation. Never resubmit bill-pay or authorize a refund from the query.
+- Production receipt remains blocked pending confirmation of provider authentication, safe ingress and logging, the required acknowledgement body and retry behavior. Obtain an authoritative terminal failure example and fee treatment before implementing refunds. No callback migration is needed.
+
 ## Migration and testing
 
 New migrations 048–050 create the order table and extend the existing wallet and Coins ledgers with explicit BBPS ownership and one-source constraints. Previous migrations and append-only protections are unchanged. DDL is split into independently applied statements to reduce partial-migration risk.
 
-The feature branch does not contain other integration branch migrations 044–046. **Do not deploy these migrations to the shared hosted database on this branch.** Review integration migration order before applying 047–050 to a shared database. If 047 was already applied there while earlier integration migrations are missing, stop and review the recorded migration history; do not rewrite migration files or force the runner.
+The feature branch includes 044 and 045. Check migration 046 against the integration branch before rollout. **Do not deploy these migrations to the shared hosted database on this branch.** Review integration migration order before applying 047–050 to a shared database. If 047 was already applied there while earlier integration migrations are missing, stop and review the recorded migration history; do not rewrite migration files or force the runner.
 
 From backend/:
 
 ```powershell
-node --import ./src/modules/auth/setupEnv.js --test tests/bbpsFoundation.test.js tests/bbpsRead.test.js tests/bbpsRoutes.test.js tests/bbpsPayment.test.js
+node --import ./src/modules/auth/setupEnv.js --test tests/bbpsFoundation.test.js tests/bbpsRead.test.js tests/bbpsRoutes.test.js tests/bbpsPayment.test.js tests/bbpsCallback.test.js tests/payinCallback.test.js
 npm test
 ```
 

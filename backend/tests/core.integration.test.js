@@ -178,6 +178,7 @@ test("hosted Express routes retain authentication, ownership and validation", as
     await request(404, path, path.startsWith("/admin/") ? "1" : "2", "POST", {});
   }
   await request(404, "/payments/add-money/gateways", "2");
+  await request(503, "/payments/callbacks/inspay");
   await request(503, "/payments/callbacks/silver-1", null, "POST", {});
   await request(503, "/admin/dmt-funded-payouts/9/reconcile", "1", "POST", {});
   await request(503, "/admin/kyc/9/approve", "1", "PATCH", {});

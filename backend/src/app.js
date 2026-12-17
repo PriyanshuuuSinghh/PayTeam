@@ -13,6 +13,7 @@ import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.rou
 import { createPayinRouter } from "./modules/payments/payin/payin.routes.js";
 import { createPayoutReceiptRouter } from "./modules/payments/operations/payment.routes.js";
 import { createPayinCallbackRouter } from "./modules/payments/payin/payinCallback.routes.js";
+import { createBbpsCallbackRouter } from "./modules/payments/credit-card-bill-2/bbpsCallback.routes.js";
 import { createBbpsRouter } from "./modules/payments/credit-card-bill-2/bbps.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
@@ -59,6 +60,7 @@ if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
 // Callback receipt is an untrusted notification, never proof of payment.
+app.use("/api/payments/callbacks", createBbpsCallbackRouter());
 app.use("/api/payments/callbacks", createPayinCallbackRouter());
 app.use("/api/payments", createPayoutReceiptRouter());
 // Persisted customer reads are independent of checkout and provider readiness.

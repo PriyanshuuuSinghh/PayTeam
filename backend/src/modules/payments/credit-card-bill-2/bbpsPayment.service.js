@@ -40,23 +40,30 @@ export function createBbpsPaymentService({
   requestId = randomUUID,
   readPolicy = readBbpsPaymentPolicy,
 }) {
-  async function reconcile(row) {
-    if (row.status !== "PENDING" || env.BBPS_STATUS_ENABLED !== "true")
-      return row;
-    if (!(await repository.claimStatus(row.request_id))) return row;
+  // All triggers share one atomic, amount-bound claim. Acknowledge a notification
+  // after the DB check, before provider I/O, regardless of whether a row matched.
+  async function reconcileReference(orderId, amountPaise, acknowledge) {
+    if (env.BBPS_STATUS_ENABLED !== "true") return acknowledge?.();
+    const claimed = await repository.claimStatus(orderId, amountPaise);
+    acknowledge?.();
+    if (!claimed) return;
     try {
       const outcome = await client.getOrderStatus({
-        orderid: row.request_id,
-        amountPaise: BigInt(row.bill_paise),
+        orderid: orderId,
+        amountPaise,
       });
-      // The adapter returns SUCCESS only on a matching amount, order and
-      // provider references. Missing/Failure/Pending/timeout all stay pending.
       if (outcome.status === "SUCCESS")
-        return await repository.settleSuccess(row.request_id, outcome);
+        return await repository.settleSuccess(orderId, outcome);
     } catch {
-      // The durable debit is held. Never retry bill_pay or refund uncertain funds.
+      // The worker can reclaim the pending order. Never retry bill_pay or refund.
     }
-    return row;
+  }
+
+  async function reconcile(row) {
+    if (row.status !== "PENDING") return row;
+    return (
+      (await reconcileReference(row.request_id, BigInt(row.bill_paise))) ?? row
+    );
   }
 
   async function pay(userId, body, idempotencyKey) {
@@ -200,5 +207,5 @@ export function createBbpsPaymentService({
     return projectBbpsOrder(await repository.getOrder(userId, orderId));
   }
 
-  return Object.freeze({ pay, readOrder, reconcile });
+  return Object.freeze({ pay, readOrder, reconcile, reconcileReference });
 }
