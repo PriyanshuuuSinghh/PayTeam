@@ -14,6 +14,8 @@ async function assessEvidence(db, { userId, caseId }, policy) {
   const financial = userId !== undefined;
   const versions = policy.agreementVersions;
   const cutoff = financial ? "k.reviewed_at" : "CURRENT_TIMESTAMP";
+  // DigiLocker stores milliseconds. Compare against the current instant and
+  // the last representable second of the approval (reviewed_at is DATETIME).
   // Keep every evidence read inside the locking query. A non-locking subquery
   // can establish a stale snapshot before concurrent quote confirmations serialize.
   const [rows] = await db.execute(
@@ -37,7 +39,9 @@ async function assessEvidence(db, { userId, caseId }, policy) {
      LEFT JOIN kyc_verifications v ON v.case_id=k.id AND v.status='verified' AND v.failure_code IS NULL
      LEFT JOIN kyc_digilocker_sessions s ON s.user_id=u.id AND s.case_id=k.id AND s.verification_id=v.id
        AND s.verification_type='aadhaar'
-       AND s.status='verified' AND s.failure_code IS NULL AND s.consumed_at <= s.verified_at AND s.verified_at <= ${cutoff}
+       AND s.status='verified' AND s.failure_code IS NULL AND s.consumed_at <= s.verified_at
+       AND s.verified_at <= CURRENT_TIMESTAMP(3)
+       ${financial ? "AND s.verified_at < TIMESTAMPADD(SECOND, 1, k.reviewed_at)" : ""}
        AND LENGTH(s.authorization_code_hash)=64 AND LENGTH(s.code_verifier_hash)=64
        AND s.provider_init_status='success' AND s.provider_init_code='1000'
      LEFT JOIN kyc_identity_data i ON i.case_id=k.id AND i.user_id=u.id

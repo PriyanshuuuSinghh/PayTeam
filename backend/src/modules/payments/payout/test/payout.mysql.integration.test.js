@@ -121,8 +121,133 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   await seedWallets(db);
   await db.query("UPDATE user_wallets SET mainbalance = 0");
   await db.query("INSERT INTO scheme_versions (id, scheme_id, version_number, created_by) VALUES (1, 1, 1, 2)");
+  const { PAYIN_OPERATOR_CODES } = await import("../../../schemes/serviceCatalogue.js");
+  await db.query("UPDATE payment_gateway_configs SET enabled=1 WHERE gateway_code='SILVER_PG_1'");
+  await db.query("UPDATE services SET status=1 WHERE code='Silver 1'");
+  await db.query("INSERT INTO operators (code,name,operator_type,status) VALUES ('CORPORATE','Corporate','CARD_NETWORK',1) ON DUPLICATE KEY UPDATE status=1");
+  await db.query("INSERT INTO scheme_services (scheme_version_id,service_id,status) SELECT 1,id,1 FROM services WHERE code='Silver 1'");
+  await db.query(`INSERT INTO service_operators (service_id,operator_id,status)
+    SELECT s.id,o.id,1 FROM services s CROSS JOIN operators o WHERE s.code='Silver 1' AND o.code IN (?)
+    ON DUPLICATE KEY UPDATE status=1`, [PAYIN_OPERATOR_CODES]);
+  await db.query(`INSERT INTO scheme_operator_pricing (scheme_version_id,service_id,operator_id,charge,cashback,instant_charge)
+    SELECT 1,s.id,o.id,'{"type":"flat","value":"2.00"}','{"type":"disabled"}','{"type":"flat","value":"1.00"}'
+    FROM services s CROSS JOIN operators o WHERE s.code='Silver 1' AND o.code IN (?)`, [PAYIN_OPERATOR_CODES]);
   const payoutPolicy = await fixturePayoutPolicy(db);
-  for (const id of ["2", "3", "4"]) await approveFixtureKyc(db, id, 11);
+  for (const id of ["3", "4"]) await approveFixtureKyc(db, id, 11);
+  await t.test("reviewed onboarding writes evidence accepted after an administrator approves it", async context => {
+    const { loadReviewedKycFixture, productionEnv, documentFixture } = await import("../../../kyc/productionKyc.fixture.js");
+    loadReviewedKycFixture();
+    const settings = { ...productionEnv, APP_ENV: "development", NODE_ENV: "development",
+      KYC_IDENTITY_ENCRYPTION_ACTIVE_KEY_VERSION: "1", KYC_IDENTITY_DEV_ENCRYPTION_KEY_V1: Buffer.alloc(32, 13).toString("base64") };
+    const previous = { ...process.env };
+    Object.assign(process.env, settings);
+    context.after(() => {
+      for (const key of Object.keys(settings)) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    });
+    const { default: pool } = await import("../../../../config/db.js");
+    context.mock.method(pool, "getConnection", () => db.getConnection());
+    const { initKycCaseForUser } = await import("../../../users/user.model.js");
+    const { completeStep1 } = await import("../../../kyc/basic-details/basicDetails.model.js");
+    const { createDigilockerModel } = await import("../../../kyc/document-verification/digilocker/digilocker.model.js");
+    const { createDigilockerStateStore } = await import("../../../kyc/document-verification/digilocker/digilockerStateStore.js");
+    const { persistVerifiedIdentity } = await import("../../../kyc/document-verification/aadhaar/aadhaar.model.js");
+    const { createPanModel } = await import("../../../kyc/document-verification/pan/pan.model.js");
+    const bank = await import("../../../kyc/bank-details/bankDetails.model.js");
+    const { completeStep5 } = await import("../../../kyc/media/media.model.js");
+    const { acceptAgreement } = await import("../../../kyc/agreement/agreement.service.js");
+    const { submitKycApplication } = await import("../../../kyc/submission/submission.service.js");
+    const { approveKycApplication } = await import("../../../admin/kyc/adminKyc.service.js");
+    const { requireFinancialKyc } = await import("../../../kyc/financialEligibility.js");
+    const userId = "2";
+    const caseId = await initKycCaseForUser({ userId, actorId: userId }, db);
+    // Synthetic verified inputs at the OTP, IDTO, bank and media boundaries.
+    await completeStep1(db, caseId);
+    const digi = createDigilockerModel({ dbPool: db });
+    const sessions = createDigilockerStateStore({ dbPool: db });
+    const auth = sessions.prepareAuthorizationState();
+    await digi.createPendingVerification(userId, "aadhaar", auth);
+    await sessions.saveInitiationResponse(auth.sessionId, { status: "success", code: "1000" });
+    const attempt = await sessions.consumeAuthorizationState(auth.state, { code: "test-code", codeVerifier: "a".repeat(43) });
+    assert.ok(attempt);
+    const verifiedName = "Wallet owner";
+    await digi.completeVerification({ ...attempt, verifiedName, aadhaarTrustMode: productionEnv.PAYTEAM_AADHAAR_TRUST_MODE,
+      maskedIdentifier: "XXXXXXXX1234", persistIdentity: (connection, identity) => persistVerifiedIdentity(connection, {
+        ...identity, aadhaarMaskedIdentifier: "XXXXXXXX1234", dateOfBirth: "1990-01-01", address: [{ vtc: "Test", state: "Test" }],
+      }) });
+    const pan = createPanModel({ dbPool: db });
+    const pending = await pan.createPendingVerification(userId, { aadhaarVerifiedName: verifiedName });
+    await pan.completeVerification({ ...pending, aadhaarVerifiedName: verifiedName, verifiedName,
+      panNumber: "ABCDE1234F", maskedIdentifier: "XXXXX1234F" });
+    await bank.insertBankAccount(db, caseId, { accountHolderName: verifiedName, bankName: "Fixture Bank",
+      ifscCode: "TEST0000123", encryptedAccountNumber: "fixture", accountNumberLast4: "1234", providerReference: "fixture-bank" });
+    await bank.completeStep4(db, caseId);
+    await completeStep5(db, caseId);
+    const { code, version } = documentFixture.agreement;
+    await acceptAgreement(userId, { accepted: true, agreementCode: code, agreementVersion: version });
+    await submitKycApplication(userId);
+    await assert.rejects(requireFinancialKyc(db, userId), { code: "FINANCIAL_KYC_REQUIRED" });
+    await approveKycApplication(String(caseId), "11");
+    assert.equal((await requireFinancialKyc(db, userId)).kycId, String(caseId));
+  });
+  await t.test("Silver PG1 initiates both settlement modes through NixaSoft once per checkout", async context => {
+    process.env.BANK_ACCOUNT_ENCRYPTION_KEY = Buffer.alloc(32, 21).toString("base64");
+    context.after(() => { delete process.env.BANK_ACCOUNT_ENCRYPTION_KEY; });
+    const { createPayinService } = await import("../../payin.service.js");
+    const env = {
+      APP_ENV: "production", NODE_ENV: "production", PAYTEAM_PAYIN_ROUTES_ENABLED: "true",
+      NIXASOFT_SILVER_PG_1_ENABLED: "true", NIXASOFT_SILVER_PG_1_API_TOKEN: "synthetic-pg1-token",
+      NIXASOFT_SILVER_PG_1_CHECKOUT_ALLOWED_HOSTS: "checkout.example.test",
+      NIXASOFT_SILVER_PG_1_REDIRECT_URL: "https://merchant.example.test/user/payments/invoice",
+      NIXASOFT_SILVER_PG_1_STATUS_SERVICE: "fixture-status",
+      NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED: "true",
+      PAYTEAM_PG1_CALLBACK_PRICING: "true", PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED: "true",
+      PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED: "true", PAYTEAM_PG1_CORPORATE_SUBTYPES: "business,commercial",
+      PAYTEAM_PG1_PROVIDER_MODE_MAP: "{}", PAYTEAM_PG1_MIN_AMOUNT: "100", PAYTEAM_PG1_MAX_AMOUNT: "5000",
+      PAYTEAM_PG1_T1_MIN_DELAY_HOURS: "24",
+    };
+    const gatewayCode = "SILVER_PG_1";
+    const sent = [];
+    context.mock.method(globalThis, "fetch", async (url, options) => {
+      const body = JSON.parse(options.body);
+      const [[row]] = await db.execute("SELECT status FROM payment_transactions WHERE request_id=?", [body.requestId]);
+      sent.push({ url, options, body, status: row?.status });
+      return Response.json({ statuscode: "TXN", order_id: "fixture-order-" + sent.length, amount: body.amount,
+        payment_link: "https://checkout.example.test/pay/" + sent.length });
+    });
+    const service = createPayinService(db, { env });
+    const userId = "2";
+    const gateways = await service.listGateways({ userId });
+    assert.deepEqual(gateways.map(item => item.gatewayCode), [gatewayCode]);
+    for (const settlementType of ["INSTANT", "T_PLUS_1"]) {
+      const input = { userId, gatewayCode, settlementType, amount: "1001.00" };
+      const quote = await service.preview(input);
+      assert.equal(quote.methods.length, PAYIN_OPERATOR_CODES.length);
+      const request = { ...input, pricingFingerprint: quote.pricingFingerprint, idempotencyKey: "fixture-pg1-" + settlementType };
+      const payment = await service.initiate(request);
+      assert.equal(payment.status, "PENDING");
+      assert.equal(payment.payment_url, "https://checkout.example.test/pay/" + sent.length);
+      const { url, options, body, status } = sent.at(-1);
+      assert.equal(status, "INITIATED");
+      assert.equal(url, "https://api.nixasoft.in/api/service/payin/nixa-silver-1");
+      assert.equal(options.method, "POST");
+      assert.equal(options.headers.apiToken, env.NIXASOFT_SILVER_PG_1_API_TOKEN);
+      assert.deepEqual(body, { beneficiaryName: "Wallet owner", mobileNumber: "9999999992",
+        emailId: "owner@example.test", amount: input.amount, redirectUrl: env.NIXASOFT_SILVER_PG_1_REDIRECT_URL,
+        requestId: payment.request_id });
+      const [[row]] = await db.execute(`SELECT status,provider_order_id,payment_link,calculation_snapshot
+        FROM payment_transactions WHERE user_id=? AND gateway_code=? AND request_id=?`, [userId,gatewayCode,payment.request_id]);
+      assert.equal(row.status, "PENDING");
+      assert.equal(row.provider_order_id, payment.providerOrderId);
+      assert.equal(row.payment_link, payment.payment_url);
+      assert.equal(row.calculation_snapshot.settlementType, settlementType);
+      assert.equal((await service.initiate(request)).request_id, payment.request_id);
+    }
+    assert.equal(sent.length, 2);
+    assert.notEqual(sent[0].body.requestId, sent[1].body.requestId);
+  });
   const repo = createMysqlPaymentRepository(db, { payoutPolicy, verifyPayoutClearingEvidence: async ({ proofReference }) => fixtureProofs.get(proofReference) });
   await t.test("audited approval authorizes both services and a later revocation blocks both", async () => {
     const { createPayinRepository } = await import("../../shared/payin.repository.js");
@@ -1696,38 +1821,66 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         } finally {
           await db.execute("UPDATE kyc_digilocker_sessions SET code_verifier_hash=SHA2(UUID(),256) WHERE user_id=23");
         }
-        const finalQuote = await payoutRepo.issuePayoutQuote({ userId: "23", beneficiaryId: first.bank.id, principalPaise: "10000" });
+        const { configuredDmtPayoutProvider } = await import("../dmtPayoutExecution.js");
+        const sent = [];
+        const provider = configuredDmtPayoutProvider({
+          NIXASOFT_DMT_PAYOUT_ENABLED: "true", NIXASOFT_DMT_PAYOUT_API_TOKEN: "synthetic-payout-token",
+        }, async (url, options) => {
+          const body = JSON.parse(options.body);
+          const [[payout]] = await db.execute("SELECT id FROM payouts WHERE request_id=?", [body.requestId]);
+          sent.push({ url, options, body, state: await funding(payout.id) });
+          return Response.json({ statuscode: "TXP", data: { requestId: body.requestId, amount: body.amount,
+            accountNumber: body.accountNumber, ifscCode: body.ifscCode, apiTxnId: "NEXAFIXTURE1" } });
+        });
+        const { createDmtCustomerController } = await import("../dmtCustomer.controller.js");
+        const controller = createDmtCustomerController({
+          repository: payoutRepo, catalogue: () => [], payoutProvider: provider,
+          payoutRepositoryForMode: () => payoutRepo, policyForMode: () => executionPolicy,
+        });
+        const transfer = { recipientId: first.quote.recipientId, beneficiaryId: first.bank.id, amount: "100.00", mode: "IMPS" };
+        const preview = await controller.previewPayout({ body: transfer }, "23");
+        const finalQuote = await controller.issuePayoutQuote({ body: {
+          ...transfer, id: preview.id, fingerprint: preview.fingerprint,
+        } }, "23");
         assert.equal(finalQuote.feePaise, "1600");
         assert.equal(finalQuote.totalDebitPaise, "10000");
         assert.equal(finalQuote.principalPaise, "8400");
         const contact = { mobileNumber: ownNumber("24").slice(3), emailId: "recipient@example.test",
           latitude: "22.30715900", longitude: "73.18122100" };
-        const paid = await payoutRepo.confirmPayoutQuote({ ...confirmation(finalQuote, "23", "fixture-dmt-execute"), dispatchDetails: contact });
-        assert.equal(paid.created, true);
+        const pay = () => controller.payPayout({ get: () => "fixture-dmt-execute", body: {
+          quoteId: finalQuote.id, fingerprint: finalQuote.fingerprint, mode: transfer.mode, recipientNumber: contact.mobileNumber,
+          emailId: contact.emailId, latitude: contact.latitude, longitude: contact.longitude,
+        } }, "23");
+        const receipt = await pay();
+        assert.equal(receipt.status, "PENDING");
+        assert.equal(receipt.providerReference, "NEXAFIXTURE1");
+        assert.equal(receipt.amount, "84.00");
+        assert.equal(receipt.totalDebit, "100.00");
+        assert.deepEqual(await pay(), receipt);
         const [[requestClaim]] = await db.execute(`SELECT funding_mode AS fundingMode, quote_id AS quoteId FROM dmt_payout_request_claims
           WHERE user_id=23 AND idempotency_key='fixture-dmt-execute'`);
         assert.deepEqual(requestClaim, { fundingMode: "WALLET", quoteId: finalQuote.id });
         await assert.rejects(db.execute(`INSERT INTO dmt_payout_request_claims
           (user_id,idempotency_key,quote_id,funding_mode) VALUES (23,'fixture-dmt-execute',?,'DEVELOPMENT_TEST')`,
         [finalQuote.id]), { code: "ER_DUP_ENTRY" });
-        const replay = await payoutRepo.confirmPayoutQuote({ ...confirmation(finalQuote, "23", "fixture-dmt-execute"), dispatchDetails: contact });
-        assert.equal(replay.created, false);
-        const claim = await payoutRepo.claimPayoutDispatch(paid.transaction.request_id);
-        const command = await payoutRepo.getDmtPayoutCommand(paid.transaction.request_id);
-        assert.equal(command.mobileNumber, contact.mobileNumber);
-        assert.equal(command.accountNumber, "000009999901");
-        assert.equal(command.beneficiaryName, "Verified Recipient");
-        assert.equal(command.amount, "84.00");
-        assert.equal((await payoutRepo.beginPayoutSubmission(paid.transaction.request_id, claim.leaseToken)).submissionKey.length, 64);
-        await payoutRepo.markDmtPayoutPending(paid.transaction.request_id, claim.leaseToken, "NEXAFIXTURE1");
-        await assert.rejects(payoutRepo.applyVerifiedPayoutOutcome(paid.transaction.request_id, {
+        assert.equal(sent.length, 1);
+        const [{ url, options, body, state }] = sent;
+        assert.equal(url, "https://api.nixasoft.in/api/v2/service/payout");
+        assert.equal(options.method, "POST");
+        assert.equal(options.headers.apiToken, "synthetic-payout-token");
+        assert.equal(state.dispatch, "SUBMITTING");
+        assert.ok(state.debit_entry_id);
+        assert.equal(state.submission_key.length, 64);
+        assert.deepEqual(body, { ...contact, amount: "84.00", transferMode: "IMPS", requestId: receipt.request_id,
+          accountNumber: "000009999901", beneficiaryName: "Verified Recipient", bankName: "Synthetic Bank", ifscCode: "TEST0000123" });
+        await assert.rejects(payoutRepo.applyVerifiedPayoutOutcome(receipt.request_id, {
           status: "FAILED", evidenceReference: "fixture-other", providerReference: "OTHER",
         }), { code: "PAYOUT_OUTCOME_CONFLICT" });
-        assert.equal((await payoutRepo.findPayoutForUser({ userId: "23", payoutId: paid.transaction.id })).status, "PENDING");
-        await assert.rejects(payoutRepo.reconcileDmtPayout({ adminId: "2", requestId: paid.transaction.request_id,
+        assert.equal((await payoutRepo.findPayoutForUser({ userId: "23", payoutId: receipt.payoutId })).status, "PENDING");
+        await assert.rejects(payoutRepo.reconcileDmtPayout({ adminId: "2", requestId: receipt.request_id,
           amount: "85.00", status: "FAILED", evidenceReference: "dashboard-wrong-amount" }), { code: "PAYOUT_OUTCOME_CONFLICT" });
-        assert.equal((await payoutRepo.findPayoutForUser({ userId: "23", payoutId: paid.transaction.id })).status, "PENDING");
-        const failedResult = { adminId: "2", requestId: paid.transaction.request_id, amount: "84.00",
+        assert.equal((await payoutRepo.findPayoutForUser({ userId: "23", payoutId: receipt.payoutId })).status, "PENDING");
+        const failedResult = { adminId: "2", requestId: receipt.request_id, amount: "84.00",
           status: "FAILED", evidenceReference: "dashboard-failure-23" };
         const adminRepo = createMysqlPaymentRepository(db);
         const [failed, replayed] = await Promise.all([
@@ -1737,14 +1890,14 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         assert.equal(replayed.status, "FAILED");
         await assert.rejects(payoutRepo.reconcileDmtPayout({ ...failedResult, status: "SUCCESS", utr: "UTR123456" }),
           { code: "PAYOUT_OUTCOME_CONFLICT" });
-        const failedReceipt = await payoutRepo.findPayoutForUser({ userId: "23", payoutId: paid.transaction.id });
+        const failedReceipt = await payoutRepo.findPayoutForUser({ userId: "23", payoutId: receipt.payoutId });
         assert.equal(failedReceipt.status, "FAILED");
         assert.equal(failedReceipt.provider_reference, "NEXAFIXTURE1");
         const [[audit]] = await db.execute(`SELECT CAST(admin_user_id AS CHAR) AS actor,status,evidence_reference AS reference
-          FROM dmt_payout_admin_reconciliations WHERE payout_id=?`, [paid.transaction.id]);
+          FROM dmt_payout_admin_reconciliations WHERE payout_id=?`, [receipt.payoutId]);
         assert.deepEqual(audit, { actor: "2", status: "FAILED", reference: "dashboard-failure-23" });
         assert.equal(await balance("23"), "492.00");
-        assert.equal((await ledger("23")).filter(row => row.payout_id === paid.transaction.id && row.entry_type === "CREDIT").length, 1);
+        assert.equal((await ledger("23")).filter(row => row.payout_id === receipt.payoutId && row.entry_type === "CREDIT").length, 1);
         const nextQuote = await payoutRepo.issuePayoutQuote({ userId: "23", beneficiaryId: first.bank.id, principalPaise: "10000" });
         const successPayout = await payoutRepo.confirmPayoutQuote({ ...confirmation(nextQuote, "23", "fixture-dmt-success"), dispatchDetails: contact });
         const nextLease = await payoutRepo.claimPayoutDispatch(successPayout.transaction.request_id);
@@ -1937,7 +2090,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   await t.test("reviewed provider aliases preserve approval but generic sessions and test terms do not", async () => {
     const { requireFinancialKyc } = await import("../../../kyc/financialEligibility.js");
     const [[owner]] = await db.query("SELECT CAST(id AS CHAR) id FROM kyc_cases WHERE user_id=2");
-    await db.execute("UPDATE kyc_digilocker_sessions SET provider='idto_digilocker_v1_reviewed_provider_trust' WHERE case_id=?", [owner.id]);
+    await db.execute("UPDATE kyc_digilocker_sessions SET provider='idto_digilocker_v1_prod_provider_trust' WHERE case_id=?", [owner.id]);
     await requireFinancialKyc(db, "2");
     await db.execute("UPDATE agreement_acceptances SET agreement_code='PAYTEAM_DEVELOPMENT_KYC_ACKNOWLEDGEMENT' WHERE case_id=?", [owner.id]);
     await assert.rejects(requireFinancialKyc(db, "2"), { code: "FINANCIAL_KYC_REQUIRED", errors: [{ reason: "AGREEMENT_REQUIRED" }] });

@@ -55,7 +55,9 @@ test("production eligibility uses only the owner's reviewed evidence and agreeme
     INSERT INTO agreement_acceptances VALUES
       (11,'PAYTEAM_CUSTOMER_AGREEMENT','v1',2),(22,'PAYTEAM_CUSTOMER_AGREEMENT','v1',2);
   `);
-  const db = { execute: (query, args) => [sql.prepare(query.replace(/ FOR SHARE$/, "")).all(...args)] };
+  const db = { execute: (query, args) => [sql.prepare(query.replace(/ FOR SHARE$/, "")
+    .replace("CURRENT_TIMESTAMP(3)", "CURRENT_TIMESTAMP")
+    .replace("TIMESTAMPADD(SECOND, 1, k.reviewed_at)", "(k.reviewed_at + 1)")).all(...args)] };
   // The stored approval works with onboarding disabled, including on a production runtime.
   const env = process.env;
   try {

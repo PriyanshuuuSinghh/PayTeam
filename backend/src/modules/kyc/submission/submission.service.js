@@ -225,6 +225,8 @@ async function submitKycApplication(userId, { notes } = {}) {
 
     if (requiresReviewedKyc()) await requireReviewEvidence(connection, kycCase.id);
     const submittedAt = new Date();
+    // Match the whole-second precision of reviewed_at, even for an immediate review.
+    submittedAt.setMilliseconds(0);
 
     // 1. Update KYC Case to 'submitted'
     await submissionModel.submitKycCase(connection, kycCase.id, submittedAt);

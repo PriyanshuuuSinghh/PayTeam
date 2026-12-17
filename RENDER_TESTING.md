@@ -86,9 +86,40 @@ fields, independent of IDTO response fields.
 
 After approval, `PAYTEAM_LIVE_KYC_ENABLED=true` activates the journey on
 restart. Invalid production settings stop startup. Keep financial flags off.
-Submission and approval require the current agreement. Financial checks fail
-closed without the active production policy. Existing development and legacy
-records retain their provenance and require separate review and re-verification.
+New approvals require the current customer agreement and full onboarding
+configuration. Existing Add Money and DMT customers are checked against their
+latest audited approval, completed steps, owner-bound verification records,
+verified bank and customer agreement accepted by review time. The schema
+has no independent approval expiry date. A subsequent status change blocks access.
+
+When configured, `PAYTEAM_KYC_DISCLOSURES_PATH` also restricts existing approvals
+to the reviewed Aadhaar trust mode and current or explicitly approved prior
+agreement versions, even with onboarding disabled. Keep that file mounted
+where these restrictions apply. An unreadable or invalid configured policy
+returns HTTP 503 `FINANCIAL_KYC_CONFIG_INVALID` or fails live onboarding startup.
+Without a configured document, only reviewed verification provenance and an
+audited, versioned customer agreement qualify. Development acknowledgements
+and unverifiable records remain ineligible. Preserve the original records.
+
+## Existing KYC approvals
+
+The existing schema keeps one KYC case per customer. The rejected-case
+restart keeps verified identity steps intact. It cannot replace evidence
+on an approved case. Escalate missing evidence or consent to support.
+Never detach the case from its owner or edit prior approvals.
+
+Earlier `idto_digilocker_v1_provider_trust` results were recorded against
+generic DigiLocker sessions. Those rows do not establish the reviewed callback
+and consent checks. Historical `idto_pan_lite` and `idto_pan_detailed_v2`
+also lack a reviewed tenant marker. A development acknowledgement cannot
+substitute for customer terms. Keep these records for audit.
+
+An approved owner can read published rates and masked
+saved banks. New payments, verification requests and payouts still require
+financial authorization. Existing pay-in status checks continue. A blocked
+instant credit remains pending for reconciliation. A confirmed T+1 obligation
+waits for the holding period and authorized release. Workers periodically
+retry holds without reissuing checkout.
 
 ## Hosted core with imported history
 
@@ -99,8 +130,7 @@ PRICING_PREVIEWS_ENABLED for the catalogue, schemes and customer previews.
 Registration requires a valid default scheme. Configure OTP and recovery
 delivery for authorized test users.
 
-Leave PAYTEAM_PG1_CALLBACK_PRICING, NIXASOFT_DMT_VERIFICATION_ENABLED,
-DMT_DEV_UNFUNDED_PAYOUT_ENABLED, DMT_DEV_VERIFICATION_FEE_WAIVER and
+Leave PAYTEAM_PG1_CALLBACK_PRICING, NIXASOFT_DMT_VERIFICATION_ENABLED and
 IDTO_SKIP_XML_SIGNATURE_VERIFICATION false. Keep the individual gateway
 flags and both payment route flags off. See render.env.example.
 
@@ -110,15 +140,89 @@ customer, reviewed approval, verified identity evidence and a customer
 agreement. Development providers and test acknowledgements disqualify the
 affected customer. Viewing receipts does not require payment execution.
 
-Worker activation is a separate deployment decision. On production startup,
-enabling either worker still requires a database free of development evidence
-and acknowledgements. Pending payment or dispatch work also blocks startup
-of the corresponding enabled service, including on restarts. Existing jobs
-lack a trusted import marker. Do not enable workers until provenance and
-recovery have been reviewed. Never edit ledger or verification history to
-clear the checks.
+Worker activation is a separate deployment decision. Production startup
+checks the schema for each enabled worker. Review pending work and its
+provenance before activation. Preserve existing ledger and verification history.
 
 After deployment check health, sign-in, session restore, scheme and report
 access, receipt ownership and disabled financial actions with test accounts.
 Roll back using the previous build and its saved environment configuration.
 No data migration is part of this change.
+
+## Authorized initiation trial
+
+The following settings apply only after independent tenant, contract and
+network approval. The core-only settings above keep execution off. Enabling
+pay-in routes or payouts also starts the corresponding recovery worker.
+
+### Local configuration
+
+- Keep `APP_ENV=development`, `NODE_ENV=development` and the isolated local
+  deployment's database, Redis namespace and key versions. Use the reviewed
+  KYC document described above, even locally. For a new applicant, configure
+  `PAYTEAM_LIVE_KYC_ENABLED=true`, `IDTO_CLIENT_ID`, `IDTO_API_KEY`, a registered
+  HTTPS callback and the approved trust mode. Issuer-signature mode also
+  requires `IDTO_AADHAAR_XML_TRUSTED_CERT_PATH`. Keep signature bypass off.
+- Use private storage with `CLOUDFLARE_R2_ENDPOINT`, `CLOUDFLARE_R2_BUCKET_NAME`,
+  `CLOUDFLARE_R2_ACCESS_KEY_ID`, `CLOUDFLARE_R2_SECRET_ACCESS_KEY` and reviewed
+  `CLOUDFLARE_R2_KYC_APPROVED=true`. Leave `CLOUDFLARE_R2_PUBLIC_URL` empty.
+- Configure `KYC_OTP_SECRET`, `MOBIROUTE_API_URL`, `MOBIROUTE_USERNAME`,
+  `MOBIROUTE_PASSWORD`, `MOBIROUTE_TYPE`, `MOBIROUTE_SENDER_ID`,
+  `MOBIROUTE_ENTITY_ID`, `MOBIROUTE_KYC_TEMPLATE_ID` and
+  `MOBIROUTE_KYC_OTP_TEMPLATE`. Preserve `BANK_ACCOUNT_ENCRYPTION_KEY` and
+  the active identity and provider-session encryption keys.
+
+### Render configuration
+
+Use the same reviewed KYC and SMS settings with the Render tenant, private
+secret file path, HTTPS origins and production keys. Keep `APP_ENV=production`,
+`NODE_ENV=production` and the existing secure database and Redis configuration.
+Match `KYC_IDENTITY_ENCRYPTION_ACTIVE_KEY_VERSION` and
+`KYC_PROVIDER_SESSION_ENCRYPTION_ACTIVE_KEY_VERSION` to the corresponding
+`KYC_IDENTITY_PROD_ENCRYPTION_KEY_V<n>` and
+`KYC_PROVIDER_SESSION_PROD_ENCRYPTION_KEY_V<n>`. Preserve older key versions.
+Local development uses the corresponding `DEV` names.
+
+### Provider settings for either deployment
+
+- Silver PG1 uses `PAYTEAM_PAYIN_ROUTES_ENABLED=true` (the existing
+  `PAYTEAM_SILVER_PG5_ROUTES_ENABLED=true` also enables these routes),
+  `NIXASOFT_SILVER_PG_1_ENABLED=true`, `NIXASOFT_SILVER_PG_1_API_TOKEN`,
+  `NIXASOFT_SILVER_PG_1_CHECKOUT_ALLOWED_HOSTS`, `NIXASOFT_SILVER_PG_1_STATUS_SERVICE`
+  and `NIXASOFT_SILVER_PG_1_REDIRECT_URL`. Render needs an HTTPS return URL.
+  Use the approved `PAYTEAM_PG1_MIN_AMOUNT` and `PAYTEAM_PG1_MAX_AMOUNT`,
+  and `PAYTEAM_PG1_T1_MIN_DELAY_HOURS=24`.
+- For the existing PG1 callback pricing profile use `PAYTEAM_PG1_CALLBACK_PRICING=true`,
+  `PAYTEAM_PG1_PROVIDER_MODE_MAP={}` and empty `PAYTEAM_PG1_UNIFORM_OPERATOR_CODES`.
+  Production requires `PAYTEAM_PG1_CORPORATE_SUBTYPES=business,commercial`
+  and actual approval before setting `NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED`,
+  `PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED` and `PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED`
+  to true. Keep Premium PG3 paused.
+- Bank verification uses `NIXASOFT_DMT_VERIFICATION_ENABLED=true`,
+  `NIXASOFT_DMT_VERIFICATION_API_TOKEN` and the approved
+  `NIXASOFT_DMT_VERIFICATION_EVIDENCE_TTL_SECONDS`. For funded transfers use
+  `NIXASOFT_DMT_PAYOUT_ENABLED=true`, `NIXASOFT_DMT_PAYOUT_API_TOKEN`,
+  `DMT_PAYOUT_POLICY_REVISION` and `DMT_PAYOUT_ALLOWED_MODES` limited to the
+  tenant-approved subset of IMPS, NEFT and RTGS. Confirm outbound HTTPS
+  access to `api.nixasoft.in` and any provider-side access requirements.
+
+### Manual steps
+
+1. Use a fresh authorized customer with a wallet and an active assigned
+   scheme. Complete OTP, DigiLocker, PAN, bank and media checks. Accept the
+   current terms, submit and obtain independent admin approval.
+2. Verify the Silver 1 catalogue, database gateway switch and published
+   UPI, Visa, RuPay, Mastercard and Corporate rates. In Add Money choose
+   Silver 1, select Instant or T+1 and enter an approved amount within the
+   limits that is not a multiple of ten rupees. Review fees and pay once.
+   Confirm a single pending order and the allowlisted checkout destination.
+   Use the saved reference for status checks if the response is uncertain.
+3. For DMT, verify published slabs and verification fees. Select the recipient
+   and verified bank or complete and accept bank verification. Confirm both
+   the wallet balance and verified withdrawable amount cover the full debit.
+   A wallet credit alone does not establish eligibility. New grants require
+   independent clearing proof linked to the MAIN credit and approved policy.
+   No runtime verifier is connected. Stop here if verified funds are absent.
+4. Select an approved mode, review the quote and net transfer, confirm once,
+   and check the receipt and reservation. Retain the request ID for any
+   pending or uncertain response. Never resubmit to resolve uncertainty.
