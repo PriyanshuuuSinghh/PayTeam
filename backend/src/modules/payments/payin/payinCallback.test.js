@@ -47,6 +47,15 @@ test("unsigned callback cannot authorize a method; only trusted status details c
   assert.equal(verifiedPg1StatusOperator({...full,methodDetails:{...full.methodDetails,subtype:null}},snapshot),null);
   assert.equal(verifiedPg1StatusOperator({...full,settlementAmount:"997.00"},snapshot),null);
   assert.equal(verifiedPg1StatusOperator({...evidence,paymentMode:"UPI"},snapshot),"UPI");
+  for (const mode of ["CARD", "credit_card", "debit_card", "CREDIT_CARD", "DEBIT_CARD", "VISA"]) {
+    assert.equal(verifiedPg1StatusOperator({...full,paymentMode:mode},snapshot),"VISA");
+    assert.equal(verifiedPg1StatusOperator({...full,paymentMode:mode,methodDetails:{paymentMode:"UPI",network:null,subtype:null}},snapshot),null);
+  }
+  for (const mode of ["NETBANKING", "net_banking", "unrecognized", "UPI"])
+    assert.equal(verifiedPg1StatusOperator({...full,paymentMode:mode},snapshot),null);
+  for (const charges of ["NaN", "-3", "3.001", "Infinity"])
+    assert.equal(verifiedPg1StatusOperator({...full,charges},snapshot),null);
+  assert.equal(verifiedPg1StatusOperator({...full,amount:undefined},snapshot),null);
 });
 
  test("callback receipt limiter bounds shared work and fails closed", async () => {
@@ -96,6 +105,7 @@ test("shared receipt routes documented products, normalizes instrument aliases a
 
 test("HTTP callback receipt is gated, matches products and never writes a wallet", async () => {
   const writes = [];
+  let throttles = 0;
   const env = { PAYTEAM_PAYIN_CALLBACKS_ENABLED: "false" };
   const db = { async execute(sql, args) {
     if (sql.startsWith("SELECT")) return [[{ id: "1", provider_order_id: body.orderId, payable: "100100" }]];
@@ -105,7 +115,7 @@ test("HTTP callback receipt is gated, matches products and never writes a wallet
   }};
   const app = express();
   app.use(express.json({ limit: "16kb" }));
-  app.use("/api/payments/callbacks", createPayinCallbackRouter({ db, env, throttle: async () => {} }));
+  app.use("/api/payments/callbacks", createPayinCallbackRouter({ db, env, throttle: async () => { throttles++; } }));
   app.use(errorHandler);
   const server = app.listen(0, "127.0.0.1");
   try {
@@ -126,6 +136,17 @@ test("HTTP callback receipt is gated, matches products and never writes a wallet
     assert.equal((await send("silver-1", { ...body, product_name: "nixasilver3" })).status, 400);
     assert.equal(writes.length, 3);
     assert.equal((await send("silver-1", { ...body, product_name: undefined })).status, 200);
+    const previousThrottles = throttles;
+    const previousWrites = writes.length;
+    env.PAYTEAM_PG1_CALLBACK_PRICING = "true";
+    for (const key of ["APP_ENV", "NODE_ENV"]) {
+      env[key] = "production";
+      for (const path of ["nixasoft", "silver-1"])
+        assert.equal((await send(path, body)).status, 503);
+      delete env[key];
+    }
+    assert.equal(throttles, previousThrottles);
+    assert.equal(writes.length, previousWrites);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
