@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  CreditCard,
   Copy,
   Download,
   FileText,
@@ -106,6 +107,8 @@ function Row({ row, includeWallet, copyReference }) {
         <span className="ptg-table-service">
           {row.kind === "pg" ? (
             <Wallet aria-hidden="true" />
+          ) : row.kind === "bbps" ? (
+            <CreditCard aria-hidden="true" />
           ) : (
             <ArrowUpRight aria-hidden="true" />
           )}
@@ -113,9 +116,13 @@ function Row({ row, includeWallet, copyReference }) {
         </span>
       </td>
       <td>
-        <Link to={invoice} className="ptr-invoice">
-          {row.kind === "pg" ? "Wallet top-up" : "Payout transfer"}
-        </Link>
+        {row.kind === "bbps" ? (
+          <strong>Credit card bill payment</strong>
+        ) : (
+          <Link to={invoice} className="ptr-invoice">
+            {row.kind === "pg" ? "Wallet top-up" : "Payout transfer"}
+          </Link>
+        )}
         <small>
           {transactionDetail(row)}
           {row.paymentMethod ? " · " + row.paymentMethod : ""}
@@ -307,8 +314,8 @@ export default function CustomerReportsPage({ report = "all" }) {
       </div>
       {includeWallet && (
         <p className="ptr-coverage">
-          Coverage: Payment Gateway and Payout records. BBPS and offline
-          credit-card reporting are not connected yet.
+          Coverage: Payment Gateway, Payout and BBPS records. Offline
+          credit-card reporting is not connected yet.
         </p>
       )}
       <section
@@ -439,6 +446,7 @@ export default function CustomerReportsPage({ report = "all" }) {
                       <option value="all">All connected services</option>
                       <option value="pg">Payment Gateway</option>
                       <option value="payout">Payout</option>
+                      <option value="bbps">BBPS</option>
                     </select>
                   </label>
                 )}

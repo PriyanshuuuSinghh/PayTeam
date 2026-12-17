@@ -6,6 +6,7 @@ import {
   reportCsv,
   reportStatus,
   walletDisplay,
+  transactionDetail,
 } from "../src/myapp/reports/reportFormatting.js";
 import { customerReportPages } from "../src/myapp/reports/reportPages.js";
 test("five report routes use unique paths", () => {
@@ -67,4 +68,10 @@ test("Wallet column appears in All Reports CSV only, amounts remain numeric", ()
   assert.match(all, /,-96\.53$/);
   assert.doesNotMatch(specific, /Posted wallet change|-96\.53/);
   assert.match(all, /"'=1\+1"/);
+});
+
+test("credit card BBPS reports show Inspay, never payout or pay-in details", () => {
+  const row = { kind: "bbps", status: "PENDING", rawStatus: "PENDING", needsReconciliation: true };
+  assert.equal(transactionDetail(row), "Inspay");
+  assert.equal(reportStatus(row), "Pending review");
 });

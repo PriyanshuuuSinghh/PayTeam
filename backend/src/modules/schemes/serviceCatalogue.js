@@ -49,7 +49,7 @@ const SERVICE_CATALOGUE = Object.freeze([
   { id: "Diamond 2", provider: null },
   { id: "Silver 4", provider: "Nixa Silver 4", gateway: "SILVER_PG_4" },
   { id: "MTB", provider: null },
-  { id: "BBPS", provider: null },
+  { id: "BBPS", provider: "Inspay", operators: ["CREDIT_CARD"] },
   { id: "BBPSI", provider: null },
   { id: "NIXAPREMlUM2", provider: null },
   {

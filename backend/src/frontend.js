@@ -8,7 +8,7 @@ import { backendRoot } from "./config/env.js";
 const shellPolicy = helmet.contentSecurityPolicy({
   directives: {
     scriptSrc: ["'self'", "'wasm-unsafe-eval'"], // Local MediaPipe detector
-    imgSrc: ["'self'", "data:", "blob:"], // Captured selfie
+    imgSrc: ["'self'", "data:", "blob:", "https://inspay.in/uploads/brands/"], // Selfie and BBPS issuer logos
     mediaSrc: ["'self'", "blob:"], // Recorded video preview
   },
 });

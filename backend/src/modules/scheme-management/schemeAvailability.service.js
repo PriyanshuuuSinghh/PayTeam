@@ -3,12 +3,11 @@ import model from "./schemeManagement.model.js";
 import pricingModel from "./schemePricing.model.js";
 import { parsePricing } from "./schemePricing.validator.js";
 import { parseId } from "./schemeManagement.validator.js";
-import { effectivePayinStatus } from "./serviceAvailability.js";
+import { payinServicePermission } from "./serviceAvailability.js";
 import { verifiedGatewayCode } from "./serviceIntegration.js";
-import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
-import { transitionPayinOperators, recordOperatorTransition } from "./payinOperatorTransition.js";
 import { getPayinGateway, independentGatewayReady, payinPolicyEnv } from "../payments/payin/payinGateways.js";
 import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/payin/checkoutPolicy.js";
+import { BBPS_SERVICE_CODE, requireBbpsPricing } from "../payments/credit-card-bill-2/bbpsPricing.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
 import { write, requireScheme, requireIdentity, readServiceIntegration } from "./schemeManagementContext.js";
 
@@ -30,10 +29,10 @@ function setServiceAvailability(rawId, uuid, body, actor) {
     );
   }
   return write(async (connection) => {
-    const scheme = await requireScheme(schemeId, connection, true);
+    await requireScheme(schemeId, connection, true);
     const identity = await requireIdentity(schemeId, uuid, connection);
     const payin = Boolean(verifiedGatewayCode(identity.serviceCode));
-    if (!payin && identity.serviceCode !== DMT) {
+    if (!payin && ![DMT, BBPS_SERVICE_CODE].includes(identity.serviceCode)) {
       throw new ApiError(
         409,
         "This service has no supported availability control.",
@@ -60,10 +59,9 @@ function setServiceAvailability(rawId, uuid, body, actor) {
         "SCHEME_STATUS_STALE",
       );
     }
-    // DMT deactivation stays independent of published pricing. Pay-in reads
-    // the current publication to resolve the initial legacy status.
+    // Only untouched pay-in migration seeds need the published legacy flag.
     const published =
-      payin || body.status === 1
+      payin && String(current?.revision ?? "0") === "0"
         ? (await model.findWorkspaceVersions(schemeId, null, connection))
             .published
         : null;
@@ -75,7 +73,7 @@ function setServiceAvailability(rawId, uuid, body, actor) {
         )
       : null;
     const previousStatus = payin
-      ? effectivePayinStatus(linked, current)
+      ? payinServicePermission(linked, current)
       : Number(current.status);
     if (previousStatus === body.status) {
       throw new ApiError(
@@ -85,34 +83,8 @@ function setServiceAvailability(rawId, uuid, body, actor) {
         "SCHEME_STATUS_STALE",
       );
     }
-    if (body.status === 1) {
-      if (scheme.status !== 1)
-        throw new ApiError(
-          409,
-          "Activate the scheme first.",
-          [],
-          "SCHEME_INACTIVE",
-        );
-      if (!published || !linked) {
-        throw new ApiError(
-          409,
-          "Publish service pricing before enabling it.",
-          [],
-          "SCHEME_PRICING_REQUIRED",
-        );
-      }
-      if (payin && identity.catalogueStatus === 1) {
-        await prepareLiveMappings(connection, schemeId, identity, published.id, actor);
-      }
-      await validateServiceEnable(
-        connection,
-        published.id,
-        identity.serviceId,
-        identity.serviceCode,
-        identity.catalogueStatus,
-        { live: true },
-      );
-    }
+    // This switch records business permission only. Published pricing,
+    // catalogue approval and the gateway configuration are checked at checkout.
     if (!current)
       await model.initializePayinAvailability(
         connection,
@@ -153,36 +125,18 @@ function setServiceAvailability(rawId, uuid, body, actor) {
   });
 }
 
-async function prepareLiveMappings(connection, schemeId, identity, versionId, actor) {
-  const integration = await readServiceIntegration(identity.serviceCode, connection);
-  const code = integration.gatewayCode;
-  const activateSilver1 = integration.activationReady === true;
-  if (!activateSilver1 && (!["SILVER_PG_1", "SILVER_PG_2"].includes(code) || !independentGatewayReady(code))) return;
-  const operators = await pricingModel.listOperators(versionId, identity.serviceId, { connection, catalogueOnly: true });
-  const pending = PAYIN_OPERATOR_CODES.some((code) => !operators.some((operator) => operator.code === code && operator.approved)) ||
-    operators.some((operator) => operator.approved && !PAYIN_OPERATOR_CODES.includes(operator.code));
-  if (!activateSilver1 && !pending) return;
-  const result = await transitionPayinOperators(connection, code, {
-    apply: true,
-    activateSilver1,
-    candidate: { schemeId, versionId },
-  });
-  if (result.blockers.length) throw new ApiError(409, result.blockers.slice(0, 3).join("; "), [], "SCHEME_OPERATOR_MAPPING_PENDING");
-  await recordOperatorTransition(connection, result, identity.serviceId, actor);
-}
-
 async function validateServiceEnable(
   connection,
   versionId,
   serviceId,
   code,
   catalogueStatus,
-  { live = false } = {},
 ) {
   if (catalogueStatus !== 1)
     throw new ApiError(409, "Master service is inactive");
-  if (code === DMT) {
-    requireDmtPricing(
+  if ([DMT, BBPS_SERVICE_CODE].includes(code)) {
+    const requirePricing = code === DMT ? requireDmtPricing : requireBbpsPricing;
+    requirePricing(
       await pricingModel.listOperators(versionId, serviceId, {
         connection,
         catalogueOnly: true,
@@ -193,7 +147,7 @@ async function validateServiceEnable(
   const integration = await readServiceIntegration(code, connection);
   if (
     integration.status !== "configured" &&
-    (live || !integration.pricingPreparationAllowed)
+    !integration.pricingPreparationAllowed
   ) {
     throw new ApiError(
       409,
@@ -222,14 +176,11 @@ async function validateServiceEnable(
     throw new ApiError(
       409,
       missing.length
-        ? `Configure ${live ? "published " : ""}pricing for ${code}: ${missing.join(", ")}.`
+        ? `Configure pricing for ${code}: ${missing.join(", ")}.`
         : `${code} has no approved operator mappings.`,
       [],
       "SCHEME_PRICING_REQUIRED",
     );
-  }
-  if (live && independent && approved.some((operator) => !operator.approved)) {
-    throw new ApiError(409, "Payment operator mappings are not ready.", [], "SCHEME_OPERATOR_MAPPING_PENDING");
   }
   const profile = getPayinGateway(verifiedGatewayCode(code));
   if (

@@ -120,7 +120,7 @@ test(
     ]);
     assert.deepEqual([first.status, concurrent.status], [201, 201]);
     assert.equal(first.data.name, name);
-    assert.equal(first.data.status, 0);
+    assert.equal(first.data.status, 1);
     assert.equal(first.data.initialVersion.status, "draft");
     assert.match(first.data.code, /^LEGACY-C[A-F0-9]{32}$/);
     assert.equal(first.data.id, concurrent.data.id);
@@ -134,7 +134,7 @@ test(
     );
     assert.deepEqual(
       audit.map((event) => event.action),
-      ["SCHEME_CREATED", "DRAFT_CREATED"],
+      ["SCHEME_CREATED", "DRAFT_CLONED"],
     );
     const [[versions]] = await connection.execute(
       "SELECT COUNT(*) AS total FROM scheme_versions WHERE scheme_id = ?",

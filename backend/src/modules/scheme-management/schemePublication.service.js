@@ -7,6 +7,7 @@ import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/payi
 import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payin/payinGateways.js";
 import { standardPayinGroups } from "./payinOperatorTransition.js";
 import { comparePricingVersions, hasMonetaryCashback, revisionFor, validRevision } from "./pricingWorkspace.js";
+import { BBPS_SERVICE_CODE, requireBbpsPricing } from "../payments/credit-card-bill-2/bbpsPricing.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
 import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
 import { write, requireScheme, requireVersion, readServiceIntegration } from "./schemeManagementContext.js";
@@ -160,7 +161,7 @@ async function validatePricingPublication(connection, schemeId, versionId) {
   }
   const unconfigured = new Map(
     rows
-      .filter((row) => row.serviceCode !== DMT)
+      .filter((row) => ![DMT, BBPS_SERVICE_CODE].includes(row.serviceCode))
       .map(({ serviceId, serviceName }) => [serviceId, serviceName]),
   );
   const standardGroups = standardPayinGroups(rows);
@@ -169,7 +170,7 @@ async function validatePricingPublication(connection, schemeId, versionId) {
   const standardServiceIds = new Set(standardGroups.map((group) => group.serviceId));
   for (const serviceId of standardServiceIds) unconfigured.delete(serviceId);
   for (const row of rows) {
-    if (row.approved !== 1 || row.serviceCode === DMT) continue;
+    if (row.approved !== 1 || [DMT, BBPS_SERVICE_CODE].includes(row.serviceCode)) continue;
     if (standardServiceIds.has(row.serviceId) &&
         !PAYIN_OPERATOR_CODES.includes(row.operatorCode) && row.charge == null) continue;
     unconfigured.delete(row.serviceId);
@@ -255,6 +256,14 @@ async function validatePricingPublication(connection, schemeId, versionId) {
 }
 
 function validateTransferPublication(rows) {
+  const bbps = rows.filter((row) => row.serviceCode === BBPS_SERVICE_CODE);
+  if (bbps.length)
+    requireBbpsPricing(bbps.map((row) => ({
+      code: row.operatorCode,
+      approved: Number(row.approved) === 1,
+      pricing: { charge: row.charge, cashback: row.cashback, commission: row.commission,
+        instantCharge: row.instantCharge, coinsMultiplier: row.coinsMultiplier },
+    })));
   const dmt = rows.filter((row) => row.serviceCode === DMT);
   if (dmt.length)
     requireDmtPricing(

@@ -86,7 +86,7 @@ export default function ServicePricingWorkspace({
       {preparing && !pendingTransition && (
         <p className="scheme-manager__muted text-sm" role="status">
           {service.integration?.activationReady
-            ? "Publish pricing first, then enable Silver 1 from Manage Scheme. Unverified payment methods remain pending."
+            ? "Publish pricing first. Gateway activation is a separate provider configuration step; scheme permission does not activate checkout."
             : "Pricing preparation only. This gateway is disabled for customer payments until provider verification is complete."}
         </p>
       )}
@@ -100,6 +100,7 @@ export default function ServicePricingWorkspace({
       <OperatorPricingTable
         operators={operators}
         dmt={dmt}
+        bbps={service.serviceCode === "BBPS"}
         showOperatorStatus={!standardPayin}
         editable={editable}
         disabled={disabled}

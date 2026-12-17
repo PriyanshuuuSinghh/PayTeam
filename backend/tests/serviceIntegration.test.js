@@ -32,7 +32,6 @@ test("only explicit, verified catalogue gateway mappings are accepted", () => {
   for (const service of [
     "Platinum 2",
     "Premium 6",
-    "BBPS",
     "PREMIUM_PG_3",
     "Silver 4",
     "Premium 5",
@@ -42,6 +41,8 @@ test("only explicit, verified catalogue gateway mappings are accepted", () => {
       gatewayCode: null,
     });
   }
+  assert.deepEqual(serviceIntegration("BBPS", gateway, configured), { status: "pricing_only", gatewayCode: null, fetchStatus: "disabled", paymentConfigured: false });
+  assert.equal(verifiedGatewayCode("BBPS"), null);
   assert.deepEqual(serviceIntegration("ADD_MONEY", gateway, configured), {
     status: "managed_separately",
     gatewayCode: null,
@@ -105,7 +106,7 @@ test("Silver PG 5 and PG 3 require their own explicit runtime configuration", ()
   const silver = { ...gateway, code: "SILVER_PG_5", endpoint: "nixa-silver-5" };
   const env = {
     NIXASOFT_SILVER_PG_5_ENABLED: "true",
-    NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+    NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
     NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice",
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5",
@@ -124,6 +125,10 @@ test("Silver PG 5 and PG 3 require their own explicit runtime configuration", ()
     serviceIntegration("Silver 5", silver, {}).status,
     "unavailable",
   );
+  assert.equal(serviceIntegration("Silver 5", { ...silver, enabled: 0 }, env).reason, "gateway_disabled");
+  assert.equal(serviceIntegration("Silver 5", silver, {}).reason, "routes_disabled");
+  assert.equal(serviceIntegration("Silver 5", silver, { ...env, NIXASOFT_SILVER_PG_5_API_TOKEN: "" }).reason, "provider_configuration");
+  assert.equal(serviceIntegration("Silver 5", silver, { ...env, PAYTEAM_PG5_MAX_AMOUNT: "50" }).reason, "checkout_policy");
   const pg3 = { ...silver, code: "SILVER_PG_3", endpoint: "nixa-silver-3" };
   assert.equal(serviceIntegration("Silver 2", pg3, env).status, "unavailable");
   const pg3env = {
@@ -178,6 +183,7 @@ test("Premium 3 pricing preparation requires its registered gateway and explicit
   assert.deepEqual(serviceIntegration("Diamond 4", disabled, env), {
     gatewayCode: "PREMIUM_PG_3",
     status: "unavailable",
+    reason: "gateway_disabled",
     pricingPreparationAllowed: true,
   });
   for (const integration of [
@@ -218,4 +224,15 @@ test("Silver 1 pricing preparation depends on database checkout disablement, not
       true,
     );
   }
+});
+
+test("BBPS fetch configuration does not imply payment readiness or reveal secrets", () => {
+  const env = { BBPS_READ_ENABLED: "true", INSPAY_USERNAME: "fixture", INSPAY_TOKEN: "private" };
+  assert.equal(serviceIntegration("BBPS", null, env).fetchStatus, "binding_secret");
+  env.BBPS_FETCH_BINDING_SECRET = "a".repeat(64);
+  assert.deepEqual(serviceIntegration("BBPS", null, env), {
+    gatewayCode: null, status: "pricing_only", fetchStatus: "configured", paymentConfigured: false,
+  });
+  env.INSPAY_TIMEOUT_MS = "0";
+  assert.equal(serviceIntegration("BBPS", null, env).fetchStatus, "provider_configuration");
 });

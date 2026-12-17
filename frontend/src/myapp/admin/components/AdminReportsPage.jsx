@@ -329,7 +329,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
                 <option value="all">All methods</option>
                 <option>UPI</option>
                 <option>Bank Transfer</option>
-                <option disabled>BBPS</option>
+                <option>Main Wallet</option>
                 <option disabled>Credit Card (Offline)</option>
               </select>
             </label>

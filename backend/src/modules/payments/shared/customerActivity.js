@@ -39,7 +39,7 @@ export function createCustomerActivityReader({
       );
     } else {
       [rows] = await db.execute(
-        `SELECT CAST(id AS CHAR) AS id, entry_type AS entryType, CAST(amount AS CHAR) AS amount, CAST(balance_before AS CHAR) AS balanceBefore, CAST(balance_after AS CHAR) AS balanceAfter, CASE WHEN payment_id IS NOT NULL THEN 'payin' WHEN payout_id IS NOT NULL THEN 'payout' WHEN verification_attempt_id IS NOT NULL THEN 'verification' ELSE 'other' END AS source, created_at AS createdAt FROM wallet_ledger_entries WHERE ${ownerSql}${tail}`,
+        `SELECT CAST(id AS CHAR) AS id, entry_type AS entryType, CAST(amount AS CHAR) AS amount, CAST(balance_before AS CHAR) AS balanceBefore, CAST(balance_after AS CHAR) AS balanceAfter, CASE WHEN payment_id IS NOT NULL THEN 'payin' WHEN payout_id IS NOT NULL THEN 'payout' WHEN verification_attempt_id IS NOT NULL THEN 'verification' WHEN bbps_order_id IS NOT NULL THEN 'bbps' ELSE 'other' END AS source, created_at AS createdAt FROM wallet_ledger_entries WHERE ${ownerSql}${tail}`,
         args,
       );
     }

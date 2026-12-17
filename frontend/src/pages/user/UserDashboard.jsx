@@ -270,7 +270,7 @@ export function DashboardContent({
                 type="button"
                 onClick={() => openAction("service", name)}
                 className="ptg-service"
-                aria-label={`${name} — currently unavailable`}
+                aria-label={name === "BBPS" ? "BBPS credit card bills" : `${name} — currently unavailable`}
               >
                 <Icon aria-hidden="true" style={{ color: serviceColors[color] }} />
                 <span>{name}</span>
@@ -427,6 +427,7 @@ export default function UserDashboard() {
     setAction(extra ? { kind: "service", name } : null);
   }, [location.pathname, location.hash]);
   const openAction = (kind, name) => {
+    if (kind === "service" && name === "BBPS") return navigate("/user/payments/bbps");
     if (kind === "addMoney" && status === "approved") return navigate("/user/payments/add-money");
     if (kind === "transactions" && status === "approved")
       return navigate("/user/payments/transactions");
@@ -485,7 +486,7 @@ export default function UserDashboard() {
                   >
                     <Icon style={{ color: serviceColors[color] }} />
                     <span>{name}</span>
-                    <small>Unavailable</small>
+                    <small>{name === "BBPS" ? "Credit card bills" : "Unavailable"}</small>
                   </button>
                 ))}
               </div>

@@ -62,7 +62,7 @@ test("hosted Express routes retain authentication, ownership and validation", as
     }
     if (sql.includes("AS settlementPaise")) return [[{ balance: "5.00", settlementPaise: "0" }]];
     if (sql.includes("AS transactionCount")) return [[{ transactionCount: "0", cashback: "0", coinsCredited: "0" }]];
-    if (sql.includes("AS payoutSpend")) return [[{ payoutSpend: "0", verificationSpend: "0" }]];
+    if (sql.includes("AS payoutSpend")) return [[{ payoutSpend: "0", verificationSpend: "0", bbpsSpend: "0" }]];
     if (sql.includes("AS availablePaise")) return [[{ availablePaise: "500" }]];
     return [[]];
   });
@@ -135,11 +135,12 @@ test("hosted Express routes retain authentication, ownership and validation", as
   const report = "/reports/all?from=2026-01-01&to=2026-01-02&page=2";
   await request(200, "/admin" + report, "1");
   await request(200, "/customer" + report, "4");
-  assert.equal(queries.at(-1).args.filter(value => value === "4").length, 2);
+  assert.equal(queries.at(-1).args.filter(value => value === "4").length, 3);
   assert.deepEqual(queries.at(-1).args.slice(-2), [10, 10]);
   await request(200, "/payments/transactions?offset=20", "2");
   assert.deepEqual(queries.at(-1).args, ["2", "2", "2", 21, 20]);
   await request(400, "/payments/transactions?offset=-1", "2");
+  await request(503, "/payments/callbacks/inspay");
   await request(404, "/admin/payments/silver-pg5/instant-funding", "1");
   await request(404, "/admin/payments/silver-pg5/instant-funding", "2");
   await request(200, "/payments/dashboard/overview", "2");

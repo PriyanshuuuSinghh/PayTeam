@@ -11,6 +11,7 @@ function PricingFields({
   disabled,
   advanced,
   fixed = false,
+  allowSlab = true,
 }) {
   // Previously saved caps still affect the server calculation. Show them only
   // when present; this UI cleanup must not silently change existing rates.
@@ -44,7 +45,7 @@ function PricingFields({
           {!fixed && (
             <>
               <option value="percentage">Percentage</option>
-              <option value="slab">Slab</option>
+              {allowSlab && <option value="slab">Slab</option>}
             </>
           )}
         </select>
@@ -147,6 +148,7 @@ const COINS_HELP =
 export default function OperatorPricingTable({
   operators,
   dmt,
+  bbps = false,
   showOperatorStatus = true,
   editable,
   disabled,
@@ -169,8 +171,10 @@ export default function OperatorPricingTable({
             <th scope="col">Operator</th>
             <th scope="col">Service Charge Type</th>
             <th scope="col">Service Charge</th>
-            <th scope="col">Instant Charge Type</th>
-            <th scope="col">Instant Charge</th>
+            {!bbps && <>
+              <th scope="col">Instant Charge Type</th>
+              <th scope="col">Instant Charge</th>
+            </>}
             {!dmt && (
               <th scope="col">
                 Coins{" "}
@@ -211,11 +215,12 @@ export default function OperatorPricingTable({
                   operator={operator.name}
                   rule={charge}
                   fixed={dmt}
+                  allowSlab={!bbps}
                   setRule={(rule) => change(operator, "charge", rule)}
                   disabled={!canEdit || disabled}
                   advanced={() => onAdvanced(operator.id)}
                 />
-                {operator.code === "DMT_ACCOUNT_VERIFY" ? (
+                {!bbps && (operator.code === "DMT_ACCOUNT_VERIFY" ? (
                   <td colSpan={2}>Not applicable</td>
                 ) : (
                   <InstantChargeFields
@@ -225,7 +230,7 @@ export default function OperatorPricingTable({
                     setRule={(rule) => change(operator, "instantCharge", rule)}
                     disabled={!canEdit || disabled}
                   />
-                )}
+                ))}
                 {!dmt && (
                   <CoinsField
                     operator={operator.name}

@@ -154,7 +154,7 @@ test(
       const inherited = await pricingModel.versionConfiguration(connection, created.initialVersion.id);
       assert.equal(inherited.length, 5);
       assert.equal(inherited.find((row) => row.serviceId === existing.serviceId).charge.value, "2.00");
-      assert.equal((await model.findLiveAvailability(connection, created.id, missing[0].serviceId)).status, 0);
+      assert.equal((await model.findLiveAvailability(connection, created.id, missing[0].serviceId)).status, 1);
     } finally {
       await connection.rollback();
     }

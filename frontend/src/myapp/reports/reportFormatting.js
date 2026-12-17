@@ -39,7 +39,7 @@ export function reportDate(value) {
     : ["—", ""];
 }
 export const transactionDetail = (row) =>
-  row.kind === "pg" ? gatewayName(row.gateway) : "Bank transfer";
+  row.kind === "pg" ? gatewayName(row.gateway) : row.kind === "bbps" ? "Inspay" : "Bank transfer";
 export function reportStatus(row) {
   if (row.status === "SUCCESS") return "Successful";
   if (row.rawStatus === "REVERSED") return "Reversed";

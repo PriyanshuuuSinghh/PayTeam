@@ -21,7 +21,7 @@ export function mapDashboardOverview(data) {
     !/^\d+$/.test(String(data.transactionCount)) ||
     !/^\d+(?:\.\d{1,6})?$/.test(String(data.coinsCredited)) ||
     !Array.isArray(data.categories) ||
-    data.categories.length !== 2 ||
+    ![2, 3].includes(data.categories.length) ||
     !Array.isArray(data.trend) ||
     data.trend.length !== 7 ||
     !Array.isArray(data.transactions)
@@ -30,6 +30,8 @@ export function mapDashboardOverview(data) {
   const count = BigInt(data.transactionCount);
   if (count > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Unsupported transaction count");
   const categories = data.categories.map(chartAmount);
+  // Temporary backward compatibility with the existing production dashboard.
+  if (categories.length === 2) categories.push(0);
   const trend = data.trend.map((row) => ({
     label: dayFormat.format(new Date(row.day + "T00:00:00Z")),
     amount: chartAmount(row.amount),

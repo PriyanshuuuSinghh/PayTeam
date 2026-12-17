@@ -47,7 +47,7 @@ test("serve browser routes and files without swallowing API errors", async (t) =
     const response = await request(url);
     const policy = response.headers.get("content-security-policy").split(";");
     assert.ok(policy.includes("script-src 'self' 'wasm-unsafe-eval'"));
-    assert.ok(policy.includes("img-src 'self' data: blob:"));
+    assert.ok(policy.includes("img-src 'self' data: blob: https://inspay.in/uploads/brands/"));
     assert.ok(policy.includes("media-src 'self' blob:"));
     for (const directive of defaults.split(";")) {
       if (!/^(script-src|img-src) /.test(directive))

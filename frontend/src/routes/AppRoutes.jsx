@@ -45,6 +45,7 @@ const CustomerReportsPage = lazy(
   () => import("../myapp/reports/CustomerReportsPage"),
 );
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
+const BbpsPage = lazy(() => import("../myapp/services/bbps/BbpsPage"));
 const AddMoney = lazy(() => import("../myapp/services/add-money/AddMoney"));
 const CustomerFinancePage = lazy(
   () => import("../myapp/wallet/CustomerFinancePage"),
@@ -229,6 +230,14 @@ export function AppRoutes() {
             element={
               <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
                 <PaymentRoute />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/payments/bbps"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <BbpsPage />
               </Suspense>
             }
           />

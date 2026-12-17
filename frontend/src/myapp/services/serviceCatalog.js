@@ -1,5 +1,4 @@
 import {
-  CreditCard,
   Droplet,
   Layers3,
   Radio,
@@ -18,6 +17,5 @@ export const services = [
   { name: "Water", icon: Droplet, color: "aqua" },
   { name: "Broadband", icon: Wifi, color: "aqua" },
   { name: "Wallet", icon: Wallet, color: "green" },
-  { name: "Credit card bills", icon: CreditCard, color: "violet" },
   { name: "FASTag", icon: Radio, color: "amber" },
 ];

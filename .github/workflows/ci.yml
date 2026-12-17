@@ -80,7 +80,7 @@ jobs:
         run: npm run lint
 
   payin-mysql:
-    name: Pay-in and payout isolated MySQL 8.4
+    name: Pay-in, payout and BBPS isolated MySQL 8.4
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -123,3 +123,13 @@ jobs:
           trap 'docker rm -fv payout-fixture' EXIT
           timeout 90 bash -c 'until docker exec payout-fixture mysqladmin ping -h 127.0.0.1 --silent; do sleep 2; done'
           node --test tests/payout.mysql.integration.test.js
+      - name: Exercise BBPS bill fetch, simulated payments and reports with a separate disposable MySQL instance
+        env:
+          PAYTEAM_BBPS_DISPOSABLE_MYSQL: "1"
+        run: |
+          docker run -d --name bbps-fixture -p 127.0.0.1:3320:3306 \
+            -e MYSQL_ROOT_PASSWORD=payteam-disposable-bbps-only -e MYSQL_ROOT_HOST=% \
+            mysql:8.4 --sql-require-primary-key=ON --default-time-zone=+00:00
+          trap 'docker rm -fv bbps-fixture' EXIT
+          timeout 90 bash -c 'until docker exec bbps-fixture mysqladmin ping -h 127.0.0.1 --silent; do sleep 2; done'
+          node --test tests/bbps.mysql.integration.test.js

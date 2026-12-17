@@ -9,13 +9,14 @@ if (integrationRequested) {
 
 // Remove inherited service credentials, URLs, and configuration. Tests that
 // exercise a provider explicitly configure synthetic values and mock its I/O.
-const isolatedPrefixes = /^(?:DB_|REDIS_|IDTO_|CLOUDFLARE_R2_|AUTH_RECOVERY_|MOBIROUTE_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_|NIXASOFT_|PAYTEAM_SILVER_PG5_)/i;
+const isolatedPrefixes = /^(?:DB_|REDIS_|IDTO_|CLOUDFLARE_R2_|AUTH_RECOVERY_|MOBIROUTE_|JWT_|BCRYPT_|PAYTEAM_KYC_|PAYTEAM_AADHAAR_|NIXASOFT_|PAYTEAM_SILVER_PG5_|INSPAY_|BBPS_)/i;
 for (const key of Object.keys(process.env)) {
   if (isolatedPrefixes.test(key) || key === "PUBLIC_BACKEND_URL") delete process.env[key];
 }
 
 Object.assign(process.env, {
   APP_ENV: "test",
+  BBPS_READ_ENABLED: "false",
   PAYTEAM_PAYIN_ROUTES_ENABLED: "false",
   PAYTEAM_PG1_CALLBACK_PRICING: "false",
   DMT_DEV_VERIFICATION_FEE_WAIVER: "false",
