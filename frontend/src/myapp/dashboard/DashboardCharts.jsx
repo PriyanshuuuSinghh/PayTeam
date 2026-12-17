@@ -4,6 +4,7 @@ import { History } from "lucide-react";
 const spendingCategories = [
   { label: "Payouts", color: "#0668f5" },
   { label: "Bank verification", color: "#22c8ef" },
+  { label: "Credit card bills", color: "#6d54d7" },
 ];
 const money = new Intl.NumberFormat("en-IN", {
   style: "currency",

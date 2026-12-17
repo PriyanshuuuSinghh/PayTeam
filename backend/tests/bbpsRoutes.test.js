@@ -12,7 +12,7 @@ import { resolveBbpsPricing } from "../src/modules/payments/credit-card-bill-2/b
 import model from "../src/modules/scheme-management/schemeManagement.model.js";
 import pricingModel from "../src/modules/scheme-management/schemePricing.model.js";
 
-test("BBPS HTTP reads are authenticated, KYC-gated and no-store; no payment route exists", async (t) => {
+test("BBPS HTTP reads are authenticated, KYC-gated and no-store; payment routes pass owner and idempotency key", async (t) => {
   t.mock.method(authService, "getCurrentUser", async (id) => ({
     role_id: id === "1" ? 1 : 2,
     kyc: { status: id === "3" ? "pending" : "approved" },
@@ -23,6 +23,16 @@ test("BBPS HTTP reads are authenticated, KYC-gated and no-store; no payment rout
   app.use(
     "/api/bbps",
     createBbpsRouter({
+      paymentService: {
+        async pay(id, body, key) {
+          calls.push(["pay", id, body, key]);
+          return { status: "PENDING" };
+        },
+        async readOrder(id, orderId, options) {
+          calls.push(["order", id, orderId, options]);
+          return { status: "PENDING" };
+        },
+      },
       service: {
         async listOperators(id) {
           calls.push(["list", id]);
@@ -41,7 +51,7 @@ test("BBPS HTTP reads are authenticated, KYC-gated and no-store; no payment rout
   await once(server, "listening");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const root = `http://127.0.0.1:${server.address().port}/api/bbps`;
-  function request(path, id, body) {
+  function request(path, id, body, key) {
     const token =
       id &&
       jwt.sign({ sub: id, ver: 0 }, getAuthConfig().secret, {
@@ -52,6 +62,7 @@ test("BBPS HTTP reads are authenticated, KYC-gated and no-store; no payment rout
     return fetch(root + path, {
       method: body === undefined ? "GET" : "POST",
       headers: {
+        ...(key ? { "Idempotency-Key": key } : {}),
         ...(token ? { Authorization: "Bearer " + token } : {}),
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
@@ -70,10 +81,17 @@ test("BBPS HTTP reads are authenticated, KYC-gated and no-store; no payment rout
   const bill = await request("/bill-fetch", "2", body);
   assert.equal(bill.status, 200);
   assert.equal((await bill.json()).data.paymentAvailable, false);
-  assert.equal((await request("/bill-pay", "2", {})).status, 404);
+  assert.equal((await request("/bill-pay", "3", {})).status, 403);
+  assert.equal((await request("/bill-pay", "2", {}, "test-key-1")).status, 200);
+  assert.equal((await request("/orders/test", "1")).status, 403);
+  assert.equal((await request("/orders/test", "2")).status, 200);
+  assert.equal((await request("/orders/test/status", "2", {})).status, 200);
   assert.deepEqual(calls, [
     ["list", "2"],
     ["fetch", "2", body],
+    ["pay", "2", {}, "test-key-1"],
+    ["order", "2", "test", undefined],
+    ["order", "2", "test", { refresh: true }],
   ]);
 });
 

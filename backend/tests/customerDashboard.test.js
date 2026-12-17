@@ -28,9 +28,10 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
           ],
         ];
       if (sql.includes("AS payoutSpend"))
-        return [[{ payoutSpend: "96.53", verificationSpend: "0.47" }]];
+        return [[{ payoutSpend: "96.53", verificationSpend: "0.47", bbpsSpend: "11.80" }]];
       if (sql.includes("AS activity"))
         return [[{ day_key: "2026-12-08", amountPaise: "12500" }]];
+      if (sql.includes("FROM bbps_orders") && sql.includes("LIMIT 3")) return [[{id:"8",requestId:"bbps-ref",amountPaise:"1000",status:"SUCCESS",createdAt:"2026-12-08T10:00:00Z"}]];
       return [
         [
           {
@@ -83,27 +84,30 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
   const data = await read({ userId });
   assert.equal(data.settlementBalance, "96.53");
   assert.equal(data.transactionCount, "125");
-  assert.equal(data.monthSpent, "97.00");
+  assert.equal(data.monthSpent, "108.80");
   assert.equal(data.savings, "1.25");
   assert.equal(data.coinsCredited, "2.123456");
-  assert.deepEqual(data.categories, ["96.53", "0.47"]);
+  assert.deepEqual(data.categories, ["96.53", "0.47", "11.80"]);
   assert.equal(data.trend.length, 7);
   assert.equal(data.trend[0].amount, "0.00");
   assert.equal(data.trend.at(-1).amount, "125.00");
   assert.deepEqual(
     data.transactions.map((x) => x.kind),
-    ["payout", "payout", "payin"],
+    ["bbps", "payout", "payout"],
   );
   assert.deepEqual(
-    data.transactions.slice(0, 2).map((x) => [x.source, x.amount, x.status]),
+    data.transactions.slice(1, 3).map((x) => [x.source, x.amount, x.status]),
     [
       ["DMT_DEVELOPMENT", "120.00", "PENDING"],
       ["DMT_WALLET", "100.00", "SUCCESS"],
     ],
   );
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   assert.ok(calls.every((x) => x.args[0] === userId));
   assert.match(calls[0].sql, /COUNT\(\*\) FROM dmt_dev_unfunded_payouts/);
+  assert.match(calls[0].sql, /LEFT JOIN bbps_orders b ON b.id=c.bbps_order_id/);
+  assert.equal(calls[0].args.length, (calls[0].sql.match(/\?/g)||[]).length);
+  assert.equal(calls[2].args.length, (calls[2].sql.match(/\?/g)||[]).length);
   assert.match(calls[1].sql, /r.state='CONSUMED'/);
   assert.match(calls[2].sql, /reconciliation_required=0/);
   assert.doesNotMatch(calls[1].sql + calls[2].sql, /dmt_dev_unfunded_payouts/);

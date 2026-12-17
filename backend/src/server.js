@@ -18,6 +18,7 @@ let pool;
 let redisConnection;
 let settlementWorker;
 let dmtPayoutWorker;
+let bbpsStatusWorker;
 let developmentPayoutTimer;
 let developmentPayoutWork;
 
@@ -173,9 +174,15 @@ async function start() {
         };
       }
     }
+    if (process.env.BBPS_STATUS_ENABLED === "true") {
+      const { createBbpsStatusWorker } =
+        await import("./modules/payments/credit-card-bill-2/bbpsStatusWorker.js");
+      bbpsStatusWorker = createBbpsStatusWorker({ db: pool });
+    }
     const server = app.listen(port, () => {
       settlementWorker?.start();
       dmtPayoutWorker?.start();
+      bbpsStatusWorker?.start();
       developmentPayoutTimer?.start();
       console.log(
         `${appConfig.name} API listening on port ${port}; database connection verified`,
@@ -185,6 +192,7 @@ async function start() {
     server.once("close", () => {
       void settlementWorker?.stop();
       void dmtPayoutWorker?.stop();
+      void bbpsStatusWorker?.stop();
       void developmentPayoutTimer?.stop();
     });
     return server;
@@ -210,11 +218,13 @@ function installGracefulShutdown(server) {
     );
     const stoppedWorker = settlementWorker?.stop();
     const stoppedDmtWorker = dmtPayoutWorker?.stop();
+    const stoppedBbpsWorker = bbpsStatusWorker?.stop();
     const stoppedDevPayoutWorker = developmentPayoutTimer?.stop();
     server.close(async (serverError) => {
       await Promise.allSettled([
         stoppedWorker,
         stoppedDmtWorker,
+        stoppedBbpsWorker,
         stoppedDevPayoutWorker,
       ]);
       const results = await Promise.allSettled([

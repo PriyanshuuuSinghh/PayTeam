@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
 import { quoteCreditCardBill } from "./bbpsPricing.js";
 import { formatPaise } from "../money.js";
+import { bbpsPaymentAvailable } from "./bbpsPaymentPolicy.js";
 
 const FETCH_TTL_SECONDS = 300;
 const FETCH_COOLDOWN_SECONDS = 15;
@@ -47,6 +48,12 @@ function validateFetchInput(body) {
     );
   }
   return { mobile: body.mobile, card: body.card, opcode: body.opcode };
+}
+
+export function bindBbpsCard(secret, userId, { opcode, mobile, card }) {
+  return createHmac("sha256", Buffer.from(secret, "hex"))
+    .update(JSON.stringify([String(userId), opcode, mobile, card]))
+    .digest("hex");
 }
 
 export function createBbpsService({
@@ -102,6 +109,7 @@ export function createBbpsService({
       );
     await catalogue.requireOperator(input.opcode);
     const enquiryId = requestId();
+    const fetchedAt = now();
     const bill = await client.fetchBill({ ...input, orderid: enquiryId });
     // The provider amount, not the browser, drives the quote. Zero balance
     // has no payable amount. No minimum/partial payment policy is inferred.
@@ -111,18 +119,8 @@ export function createBbpsService({
         : quoteCreditCardBill(bill.billAmount, configuration.pricing);
     const expiresAt = new Date(now() + FETCH_TTL_SECONDS * 1000).toISOString();
     if (quote) {
-      const binding = createHmac("sha256", Buffer.from(secret, "hex"))
-        .update(
-          JSON.stringify([
-            String(userId),
-            input.opcode,
-            input.mobile,
-            input.card,
-          ]),
-        )
-        .digest("hex");
-      // Keep provider references exclusively on the server. A future payment
-      // route must recheck scheme, price, funding, ownership and binding.
+      const binding = bindBbpsCard(secret, userId, input);
+      // The provider reference remains server-side and is consumed once durably.
       const snapshot = {
         ownerId: String(userId),
         opcode: input.opcode,
@@ -132,6 +130,7 @@ export function createBbpsService({
         versionId: configuration.versionId,
         operatorId: configuration.operatorId,
         quote,
+        fetchedAt,
         expiresAt,
       };
       try {
@@ -166,7 +165,10 @@ export function createBbpsService({
             coinsEarned: quote.coinsEarned,
           }
         : null,
-      paymentAvailable: false,
+      paymentAvailable: Boolean(
+        quote && bbpsPaymentAvailable(env, quote.billPaise),
+      ),
+      panRequired: Boolean(quote && BigInt(quote.billPaise) >= 5000000n),
     };
   }
 

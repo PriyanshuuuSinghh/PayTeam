@@ -38,7 +38,7 @@ test("zero balances remain real values, full count not recent length, and invoic
   assert.equal(value.balance, "0.00");
   assert.equal(value.settlementBalance, "96.53");
   assert.equal(value.transactionCount, 25);
-  assert.deepEqual(value.categories, [0, 0]);
+  assert.deepEqual(value.categories, [0, 0, 0]);
   assert.equal(value.trend.length, 7);
   assert.equal(value.transactions[0].invoiceUrl, "/user/payments/invoice?requestId=ABC-12345");
   assert.equal(value.transactions[1].invoiceUrl, "/user/payments/dmt/invoice?payoutId=7");
@@ -106,4 +106,15 @@ test("navigation reuses fresh data, refreshes stale or failed data, and avoids o
   assert.equal(shouldRefreshOverview(from, to, { ...current, fetching: true, failed: true }, now), false);
   assert.equal(shouldRefreshOverview(from, from, { ...current, failed: true }, now), false);
   assert.equal(shouldRefreshOverview("/user/payments/invoice", to, { ...current, failed: true }, now), false);
+});
+
+test("BBPS activity and spending are displayed separately from DMT payouts", () => {
+  const data=overview();
+  data.categories=["0.00","0.00","10100.00"];
+  data.transactions.push({kind:"bbps",id:"7",requestId:"BBPS-TEST",amount:"10000.00",status:"SUCCESS",createdAt:"2026-12-08T01:00:00Z"});
+  const result=mapDashboardOverview(data);
+  assert.deepEqual(result.categories,[0,0,10100]);
+  assert.equal(result.transactions[2].service,"Credit card bill payment");
+  assert.equal(result.transactions[2].invoiceUrl,"/user/reports/bbps");
+  assert.equal(new Set(result.transactions.map(row=>row.id)).size,3);
 });

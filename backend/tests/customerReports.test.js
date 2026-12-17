@@ -23,11 +23,11 @@ test("blocks noncustomers and unapproved users before reading records",async()=>
   const {reader,calls}=fixture([],false);await assert.rejects(reader({userId,report:"all",query}),{statusCode:403});
   assert.equal(calls.length,1); assert.match(calls[0].sql,/r.slug='US'/);assert.match(calls[0].sql,/k.status='approved'/);assert.deepEqual(calls[0].args,[userId]);
 });
-test("All Reports combines both owner-scoped sources and includes only posted ledger delta",async()=>{
+test("All Reports combines three owner-scoped sources and includes only posted ledger delta",async()=>{
   const {reader,calls}=fixture();const data=await reader({userId,report:"all",query});
   assert.deepEqual(data.stats,{total:2,successful:1,pending:1,failed:0,value:"2000.01"});
   assert.equal(data.rows[0].walletDelta,"96.53");assert.equal(data.rows[0].amount,"1000.00");
-  const {sql,args}=calls[1];assert.match(sql,/FROM payment_transactions p WHERE p.user_id=CAST\(\? AS UNSIGNED\)/);assert.match(sql,/FROM payouts p WHERE p.user_id=CAST\(\? AS UNSIGNED\)/);assert.match(sql,/l.user_id=r.user_id/);assert.match(sql,/SUM\(l.balance_after-l.balance_before\)/);assert.deepEqual(args,[userId,...gatewayCodes,"2026-11-30 18:30:00","2026-12-10 18:30:00",userId,"2026-11-30 18:30:00","2026-12-10 18:30:00",10,0]);
+  const {sql,args}=calls[1];assert.match(sql,/FROM payment_transactions p WHERE p.user_id=CAST\(\? AS UNSIGNED\)/);assert.match(sql,/FROM payouts p WHERE p.user_id=CAST\(\? AS UNSIGNED\)/);assert.match(sql,/FROM bbps_orders p WHERE p.user_id=CAST\(\? AS UNSIGNED\)/);assert.match(sql,/l.bbps_order_id=r.id/);assert.match(sql,/l.user_id=r.user_id/);assert.match(sql,/SUM\(l.balance_after-l.balance_before\)/);assert.deepEqual(args,[userId,...gatewayCodes,"2026-11-30 18:30:00","2026-12-10 18:30:00",userId,"2026-11-30 18:30:00","2026-12-10 18:30:00",userId,"2026-11-30 18:30:00","2026-12-10 18:30:00",10,0]);
 });
 test("PG report excludes payout and wallet projection",async()=>{
   const {reader,calls}=fixture();const data=await reader({userId,report:"pg",query});
@@ -37,8 +37,8 @@ test("Payout report uses only payout data, no wallet projection",async()=>{
   const {reader,calls}=fixture([{...summary,...pg,kind:"payout",service:"Payout"}]);const data=await reader({userId,report:"payout",query});
   assert.equal(data.rows[0].kind,"payout");assert.equal(Object.hasOwn(data.rows[0],"walletDelta"),false);assert.doesNotMatch(calls[1].sql,/FROM payment_transactions|FROM wallet_ledger_entries/);
 });
-test("BBPS and offline sources explicitly unavailable, not zero summaries",async()=>{
-  for(const report of ["bbps","offline"]){const {reader,calls}=fixture();const data=await reader({userId,report,query});assert.equal(data.available,false);assert.equal(data.stats,null);assert.deepEqual(data.rows,[]);assert.equal(calls.length,1);}
+test("offline source explicitly unavailable, not zero summaries",async()=>{
+  for(const report of ["offline"]){const {reader,calls}=fixture();const data=await reader({userId,report,query});assert.equal(data.available,false);assert.equal(data.stats,null);assert.deepEqual(data.rows,[]);assert.equal(calls.length,1);}
 });
 test("filters and search are parameterized; offset is bounded and correctly calculated",async()=>{
   const {reader,calls}=fixture();await reader({userId,report:"all",query:{...query,kind:"pg",status:"SUCCESS",q:"%_' OR 1=1",page:"3",pageSize:"25"}});
@@ -85,4 +85,22 @@ test("admin trend counts all statuses and fills empty IST days", async () => {
     { date: "2026-12-02", total: 6, successful: 3, pending: 2, failed: 1 },
     { date: "2026-12-03", total: 0, successful: 0, pending: 0, failed: 0 },
   ]);
+});
+
+test("BBPS reports use the distinct owner-scoped order source, not payout records",async()=>{
+  const {reader,calls}=fixture([{...summary,...pg,kind:"bbps",service:"Credit Card Bill Payment",gateway:"Inspay",status:"PENDING",rawStatus:"PENDING",needsReconciliation:1}]);
+  const data=await reader({userId,report:"bbps",query});
+  assert.equal(data.available,true);
+  assert.deepEqual(data.coverage,["bbps"]);
+  assert.equal(data.rows[0].needsReconciliation,true);
+  assert.doesNotMatch(calls[1].sql,/FROM payouts|FROM payment_transactions/);
+  assert.match(calls[1].sql,/FROM bbps_orders p WHERE p.user_id=CAST\(\? AS UNSIGNED\)/);
+  assert.deepEqual(calls[1].args,[userId,"2026-11-30 18:30:00","2026-12-10 18:30:00",10,0]);
+});
+test("All Reports BBPS filter excludes PG and payout records",async()=>{
+  const {reader,calls}=fixture();
+  const data=await reader({userId,report:"all",query:{...query,kind:"bbps"}});
+  assert.deepEqual(data.coverage,["bbps"]);
+  assert.doesNotMatch(calls[1].sql,/FROM payouts|FROM payment_transactions/);
+  assert.match(calls[1].sql,/l.bbps_order_id=r.id/);
 });

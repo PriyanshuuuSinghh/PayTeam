@@ -10,8 +10,10 @@ import { createInspayOperatorCatalogue } from "./inspayOperators.js";
 import { assertBbpsCustomer, createBbpsService } from "./bbps.service.js";
 import { resolveBbpsPricing } from "./bbps.repository.js";
 import ApiError from "../../../utils/ApiError.js";
+import { createBbpsOrdersRepository } from "./bbpsOrders.repository.js";
+import { createBbpsPaymentService } from "./bbpsPayment.service.js";
 
-export function createBbpsRouter({ service } = {}) {
+export function createBbpsRouter({ service, paymentService } = {}) {
   const router = Router();
   function getService() {
     if (!service) {
@@ -38,6 +40,25 @@ export function createBbpsRouter({ service } = {}) {
       });
     }
     return service;
+  }
+
+  function getPaymentService() {
+    if (!paymentService) {
+      const { keyPrefix } = getRedisConfig();
+      const client = createInspayClient();
+      paymentService = createBbpsPaymentService({
+        repository: createBbpsOrdersRepository(),
+        client,
+        catalogue: createInspayOperatorCatalogue({
+          client,
+          getRedisClient,
+          keyPrefix,
+        }),
+        getRedisClient,
+        keyPrefix,
+      });
+    }
+    return paymentService;
   }
 
   router.use((_req, res, next) => {
@@ -69,6 +90,45 @@ export function createBbpsRouter({ service } = {}) {
         new ApiResponse(
           200,
           await getService().fetchBill(req.user.id, req.body),
+        ),
+      );
+    }),
+  );
+  router.post(
+    "/bill-pay",
+    asyncHandler(async (req, res) => {
+      res.json(
+        new ApiResponse(
+          200,
+          await getPaymentService().pay(
+            req.user.id,
+            req.body,
+            req.get("Idempotency-Key"),
+          ),
+        ),
+      );
+    }),
+  );
+  router.get(
+    "/orders/:orderId",
+    asyncHandler(async (req, res) => {
+      res.json(
+        new ApiResponse(
+          200,
+          await getPaymentService().readOrder(req.user.id, req.params.orderId),
+        ),
+      );
+    }),
+  );
+  router.post(
+    "/orders/:orderId/status",
+    asyncHandler(async (req, res) => {
+      res.json(
+        new ApiResponse(
+          200,
+          await getPaymentService().readOrder(req.user.id, req.params.orderId, {
+            refresh: true,
+          }),
         ),
       );
     }),

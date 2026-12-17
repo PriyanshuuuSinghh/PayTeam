@@ -7,6 +7,7 @@ const PATHS = Object.freeze({
   balance: "/v3/recharge/balance",
   fetch: "/v4/credit_card/bill_fetch",
   status: "/v3/recharge/status",
+  pay: "/v4/credit_card/bill_pay",
 });
 const CREDIT_CARD_CATEGORY = "Credit Card";
 const PROVIDER_FEE_PAISE = 1180n;
@@ -182,6 +183,11 @@ export function createInspayClient({ env = process.env, fetchImpl = globalThis.f
         billAmount: formatPaise(moneyPaise(body.billAmount)),
         minimum_due: formatPaise(moneyPaise(body.minimum_due)),
       };
+    },
+    // The durable financial service is the only caller. Neither a pay response
+    // nor a transport exception proves the final outcome. Verify by order ID.
+    async submitBillPayment(input) {
+      await post(PATHS.pay, buildBillPaymentRequest(input));
     },
     async getOrderStatus({ orderid, amountPaise }) {
       if (typeof orderid !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(orderid) ||
