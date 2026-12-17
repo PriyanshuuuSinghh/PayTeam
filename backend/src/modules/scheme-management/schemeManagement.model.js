@@ -1,4 +1,3 @@
-import { effectiveServiceStatusSql } from "./serviceAvailability.js";
 import { randomUUID } from "node:crypto";
 import pool from "../../config/db.js";
 import { gatewayCodes, getPayinGateway } from "../payments/payin/payinGateways.js";
@@ -69,7 +68,9 @@ function listSchemes({ search, status, ...pagination }) {
 function listAssignmentOptions(pagination) {
   return list(
     SCHEME_FIELDS,
-    "FROM schemes WHERE status = 1",
+    `FROM schemes WHERE status = 1 AND (EXISTS (SELECT 1 FROM scheme_versions v WHERE v.scheme_id=schemes.id AND v.status='published')
+      OR NOT EXISTS (SELECT 1 FROM scheme_versions v JOIN scheme_audit_events a ON a.scheme_version_id=v.id AND a.scheme_id=v.scheme_id
+        WHERE v.scheme_id=schemes.id AND v.version_number=1 AND a.action='DRAFT_CLONED'))`,
     [],
     "schemes.id ASC",
     pagination,
@@ -522,7 +523,7 @@ function findVersion(schemeId, versionId, connection = pool, lock = false) {
 async function insertScheme(connection, { code, name, description }, actor) {
   await connection.execute(
     `INSERT INTO schemes (code, name, description, status, created_by, updated_by)
-    VALUES (?, ?, ?, 0, ${ID}, ${ID})`,
+    VALUES (?, ?, ?, 1, ${ID}, ${ID})`,
     [code, name, description, actor, actor],
   );
   const { id } = await first(
@@ -655,7 +656,7 @@ async function listMissingTemplateServices(connection, schemeId, sourceVersionId
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
   const registered = registeredServiceFilter();
   return list(
-    `${IDENTITY_FIELDS}, CASE WHEN service.code = 'DMT' THEN live.status ELSE COALESCE(${effectiveServiceStatusSql("service", "published", "live")}, 0) END AS liveStatus, CASE WHEN service.code = 'DMT' THEN CAST(live.revision AS CHAR) ELSE COALESCE(CAST(live.revision AS CHAR), '0') END AS statusRevision,
+    `${IDENTITY_FIELDS}, CASE WHEN service.code = 'DMT' OR live.revision > 0 THEN COALESCE(live.status, 0) ELSE COALESCE(published.status, 0) END AS liveStatus, CASE WHEN service.code = 'DMT' THEN CAST(live.revision AS CHAR) ELSE COALESCE(CAST(live.revision AS CHAR), '0') END AS statusRevision,
     ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
     `${IDENTITY_FROM}
     LEFT JOIN scheme_service_availability AS live ON live.scheme_id=identity_row.scheme_id AND live.service_id=identity_row.service_id
@@ -738,16 +739,19 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
   return findServiceIdentity(schemeId, uuid, connection);
 }
 
-// A new scheme must not inherit live access from published link statuses.
+// New schemes inherit pricing, but begin with independent service permissions ON.
+// Published pricing and provider readiness still gate real transactions.
 async function initializeClonedAvailability(connection, schemeId, versionId, actor) {
   const [rows] = await connection.execute(
-    `SELECT CAST(service_id AS CHAR) AS serviceId FROM scheme_services
-     WHERE scheme_version_id = ${ID} ORDER BY service_id`,
+    `SELECT CAST(link.service_id AS CHAR) AS serviceId, service.code AS serviceCode
+     FROM scheme_services link JOIN services service ON service.id=link.service_id
+     WHERE link.scheme_version_id = ${ID} ORDER BY link.service_id`,
     [versionId],
   );
-  for (const { serviceId } of rows) {
+  for (const { serviceId, serviceCode } of rows) {
     await ensureServiceIdentity(connection, schemeId, serviceId, actor);
-    if (!(await setLiveAvailability(connection, schemeId, serviceId, 0, "0", actor)))
+    const supported = serviceCode === "DMT" || gatewayCodes.some(code => getPayinGateway(code).service === serviceCode);
+    if (!(await setLiveAvailability(connection, schemeId, serviceId, supported ? 1 : 0, "0", actor)))
       throw new Error("Unable to initialize cloned service availability");
   }
   return rows.length;

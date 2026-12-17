@@ -68,11 +68,3 @@ desktop.ini
 *.postman_environment.json
 AquaPay.postman_collection.json
 *.postman_collection.json
-
-# Test suites and test files
-backend/tests/
-backend/tests/*
-!backend/src/modules/kyc/document-verification/**/tests/
-!backend/src/modules/kyc/document-verification/**/tests/**
-backend/apiEndpoints.test.js
-backend/userCreation.test.js

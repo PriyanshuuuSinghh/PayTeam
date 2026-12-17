@@ -218,6 +218,12 @@ function setSchemeStatus(rawId, actor, body, status) {
   });
 }
 
+async function requirePublishedTemplate(connection, schemeId) {
+  if (await model.createdFromTemplate(connection, schemeId) &&
+      !(await model.findLatestVersion(schemeId, "published", connection)))
+    throw new ApiError(409, "Publish this scheme's pricing before assigning or making it the default.", [], "SCHEME_PRICING_REQUIRED");
+}
+
 function replaceDefault(rawId, actor, body) {
   const id = parseId(rawId, "scheme");
   validateEmptyAction(body);
@@ -229,6 +235,7 @@ function replaceDefault(rawId, actor, body) {
     if (candidate.status !== 1)
       throw new ApiError(409, "Only an active scheme can become the default");
     if (id === previousId) return candidate;
+    await requirePublishedTemplate(connection, id);
     await model.updateDefault(connection, id);
     await model.appendAudit(connection, {
       schemeId: id,
@@ -268,6 +275,7 @@ function assignCustomers(body, actor, customerId) {
     if (!scheme) throw new ApiError(404, "Scheme not found");
     if (scheme.status !== 1)
       throw new ApiError(409, "Only active schemes can be assigned");
+    await requirePublishedTemplate(connection, schemeId);
     const customers = await model.lockCustomers(connection, customerIds);
     if (customers.length !== customerIds.length)
       throw new ApiError(404, "One or more customers were not found");
@@ -362,7 +370,13 @@ function listServiceIdentities(rawId, query) {
       published?.id ?? null,
       pagination,
     );
-    return { ...page, scheme, draft, published };
+    const codes = [...new Set(page.items.map(item => verifiedGatewayCode(item.serviceCode)).filter(Boolean))];
+    const gateways = new Map((await model.listPaymentGateways(codes)).map(gateway => [gateway.code, gateway]));
+    const items = page.items.map(item => ({
+      ...item,
+      integration: serviceIntegration(item.serviceCode, gateways.get(verifiedGatewayCode(item.serviceCode))),
+    }));
+    return { ...page, items, scheme, draft, published };
   });
 }
 

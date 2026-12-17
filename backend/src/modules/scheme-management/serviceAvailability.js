@@ -1,9 +1,8 @@
 // Revision zero is the migration-035 seed, not an admin override.
 // Preserve published gateway status until the first explicit live toggle.
-export function effectivePayinStatus(publishedLink, availability) {
-  if (!publishedLink) return 0;
+export function payinServicePermission(publishedLink, availability) {
   return String(availability?.revision ?? "0") === "0"
-    ? Number(publishedLink.status === 1 || publishedLink.status === "1")
+    ? Number(publishedLink?.status === 1 || publishedLink?.status === "1")
     : Number(availability.status === 1 || availability.status === "1");
 }
 

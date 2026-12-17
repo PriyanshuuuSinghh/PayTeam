@@ -170,8 +170,9 @@ function PaymentWorkspace({ owner, customer }) {
       ratesBusy.current = true;
       setRatesRefreshing(true);
       try {
-        const items = await getPaymentGateways(controller.signal);
-        if (!Array.isArray(items)) throw new Error("Invalid gateway list");
+        const response = await getPaymentGateways(controller.signal);
+        if (!Array.isArray(response)) throw new Error("Invalid gateway list");
+        const items = response.filter(item => item.available === true && Array.isArray(item.modes) && item.modes.length);
         if (!active()) return;
         const previous = latestRates.current;
         const change = publishedSelectionChange(
