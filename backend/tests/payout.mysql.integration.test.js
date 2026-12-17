@@ -69,11 +69,17 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
 }, async t => {
   await import("../src/modules/auth/setupEnv.js");
   const dataDir = await mkdtemp(join(fixtureRoot, "payout-mysql-"));
+  const linuxOptions = process.platform === "linux"
+    ? [`--secure-file-priv=${dataDir}`, `--socket=${join(dataDir, "mysql.sock")}`, `--pid-file=${join(dataDir, "mysql.pid")}`]
+    : [];
   const initialized = spawnSync(executable, [
-    "--no-defaults", "--initialize-insecure", "--innodb-buffer-pool-size=32M",
+    "--no-defaults", ...linuxOptions, "--initialize-insecure", "--innodb-buffer-pool-size=32M",
     `--datadir=${dataDir}`, `--log-error=${join(dataDir, "init.log")}`,
   ], { windowsHide: true, encoding: "utf8", timeout: 30_000 });
-  assert.equal(initialized.status, 0, initialized.error?.message || `See ${join(dataDir, "init.log")}`);
+  const diagnostic = async name => (await readFile(join(dataDir, name), "utf8").catch(() => ""))
+    .split("\n").filter(line => line.includes("[ERROR]")).join("\n");
+  if (initialized.status !== 0)
+    assert.fail(initialized.error?.message || await diagnostic("init.log") || initialized.stderr);
 
   const reservation = createServer().listen(0, "127.0.0.1");
   await once(reservation, "listening");
@@ -81,7 +87,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   await new Promise(resolve => reservation.close(resolve));
   const daemon = spawn(executable, [
     "--no-defaults", `--datadir=${dataDir}`, `--port=${port}`, "--bind-address=127.0.0.1",
-    ...(process.platform === "win32" ? [] : [`--socket=${join(dataDir, "mysql.sock")}`]),
+    ...linuxOptions,
     "--mysqlx=OFF", "--innodb-buffer-pool-size=32M", "--default-time-zone=+00:00", "--sql-require-primary-key=ON",
     `--log-error=${join(dataDir, "mysql.log")}`,
   ], { windowsHide: true, stdio: "ignore" });
@@ -102,7 +108,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     setup = await mysql.createConnection(options).catch(() => null);
     if (!setup) await delay(200);
   }
-  assert.ok(setup, `Disposable MySQL did not start. See ${join(dataDir, "mysql.log")}`);
+  if (!setup) assert.fail(await diagnostic("mysql.log") || "Disposable MySQL did not start");
   const [[{ version }]] = await setup.query("SELECT VERSION() AS version");
   t.diagnostic(`Oracle MySQL ${version}`);
   await setup.query("CREATE DATABASE payteam_kyc");

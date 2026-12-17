@@ -25,7 +25,7 @@ The default migration directory also contains the reviewed Add Money payment and
 - `npm run dev` — development API.
 - `npm start` — API server.
 - `npm test` — Node's built-in test runner.
-- `npm run test:patch4-mysql` — gated real MySQL settlement test; requires `PATCH4_MYSQL_TEST=1`, `APP_ENV=test`, and `DB_NAME=payteam_kyc`.
+- `npm run test:pg5-mysql` — gated Pay-in MySQL integration test. Use only the isolated fixture described in CI. All backend automated tests live in `backend/tests/`.
 - `npm run migrate` — PayTeam database migrations.
 - `npm run bootstrap:admin` — [Provision the first Admin from a trusted shell](src/modules/admin/README.MD).
 
