@@ -99,7 +99,7 @@ export function createPayinSettlementWorker({
           } else if (result?.status === "PENDING") {
             // Normal pending is not an error. Check again at a modest cadence;
             // customer-initiated verification is independent of this worker delay.
-            deferVerification(row.id, pendingDelayMs);
+            deferJob(retryKey, pendingDelayMs);
           } else {
             retries.delete(retryKey);
           }

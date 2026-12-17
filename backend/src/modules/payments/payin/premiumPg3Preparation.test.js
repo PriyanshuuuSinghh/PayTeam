@@ -4,7 +4,7 @@ import "../../auth/setupEnv.js";
 import { createPayinRepository } from "./payin.repository.js";
 import { createPayinService, applicableStandardRates } from "./payin.service.js";
 import { gatewayCodes, getPayinGateway } from "./payinGateways.js";
-import { verifiedKycRows } from "../kyc/productionKyc.fixture.js";
+import { verifiedKycRows } from "../../kyc/productionKyc.fixture.js";
 const env = {
   NIXASOFT_PREMIUM_PG3_ENABLED: "false",
   PAYTEAM_PREMIUM_PG3_MIN_AMOUNT: "100",

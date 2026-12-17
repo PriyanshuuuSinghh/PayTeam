@@ -4,7 +4,7 @@ import { configuredDmtPayoutPolicy } from "../dmtPayoutPolicy.js";
 
 test("an unavailable configured KYC document blocks both services with a configuration error", async t => {
   const { currentPayoutTerms } = await import("../payoutTerms.js");
-  const { createPayinRepository } = await import("../../shared/payin.repository.js");
+  const { createPayinRepository } = await import("../../payin/payin.repository.js");
   const previous = process.env;
   process.env = { ...previous, PAYTEAM_KYC_DISCLOSURES_PATH: "missing-reviewed-terms.fixture" };
   t.after(() => { process.env = previous; });
