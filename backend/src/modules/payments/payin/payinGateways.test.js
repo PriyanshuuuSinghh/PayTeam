@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   getPayinGateway,
+  assertProductionPayinConfiguration,
   gatewayReady,
   payinPolicyEnv,
 } from "./payinGateways.js";
@@ -294,4 +295,32 @@ test("application Add Money minimum is 100 INR while higher gateway minima remai
   assert.equal(result.PAYTEAM_PREMIUM_PG3_MIN_AMOUNT, "invalid");
   assert.equal(settings.PAYTEAM_PG1_MIN_AMOUNT, "10");
   assert.equal(withPayinMinimum({}).PAYTEAM_PG1_MIN_AMOUNT, undefined);
+});
+
+
+test("production preflight permits disabled checkout and rejects invalid enabled gateways without I/O", () => {
+  const prod = { APP_ENV: "production", NODE_ENV: "production" };
+  assert.doesNotThrow(() => assertProductionPayinConfiguration(prod));
+  assert.doesNotThrow(() => assertProductionPayinConfiguration({ ...prod, PAYTEAM_PAYIN_ROUTES_ENABLED: "true" }));
+  assert.doesNotThrow(() => assertProductionPayinConfiguration({ ...prod, NIXASOFT_SILVER_PG_5_ENABLED: "true" }));
+  assert.throws(() => assertProductionPayinConfiguration({ ...prod, PAYTEAM_PAYIN_ROUTES_ENABLED: "TRUE" }), /PAYTEAM_PAYIN_ROUTES_ENABLED must be true or false/);
+  assert.throws(() => assertProductionPayinConfiguration({ ...prod, PAYTEAM_PAYIN_CALLBACKS_ENABLED: "true" }), /Unsigned pay-in callback/);
+  const ready = { ...env, ...prod, NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED: "true",
+    PAYTEAM_PG5_PROVIDER_MODE_MAP: JSON.stringify(Object.fromEntries(["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"].map(code => ["synthetic-" + code, code]))) };
+  assert.doesNotThrow(() => assertProductionPayinConfiguration(ready));
+  for (const patch of [
+    { NIXASOFT_SILVER_PG_5_API_TOKEN: "" },
+    { NIXASOFT_SILVER_PG_5_BASIC_AUTH: "" },
+    { NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "" },
+    { NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED: "false" },
+    { PAYTEAM_PG5_PROVIDER_MODE_MAP: '{"synthetic-UPI":"UPI"}' },
+    { PAYTEAM_PG5_MAX_AMOUNT: "50" },
+    { PAYTEAM_PG5_T1_MIN_DELAY_HOURS: "48" },
+  ]) {
+    assert.throws(() => assertProductionPayinConfiguration({ ...ready, ...patch }), /SILVER_PG_5 is enabled but its production checkout configuration/);
+  }
+  assert.doesNotThrow(() => assertProductionPayinConfiguration({ ...ready, NIXASOFT_SILVER_PG_5_ENABLED: "false", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "" }));
+  assert.throws(() => assertProductionPayinConfiguration({ ...ready, NIXASOFT_SILVER_PG_2_ENABLED: "true" }), /SILVER_PG_2 is enabled/);
+  assert.doesNotThrow(() => assertProductionPayinConfiguration({ ...ready, NIXASOFT_PREMIUM_PG3_ENABLED: "true" }));
+  assert.doesNotThrow(() => assertProductionPayinConfiguration({ ...ready, APP_ENV: "development", NODE_ENV: "development", PAYTEAM_PAYIN_CALLBACKS_ENABLED: "true" }));
 });

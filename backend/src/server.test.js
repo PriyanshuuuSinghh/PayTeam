@@ -63,3 +63,22 @@ test("startup rejects conflicting production and development settings", async (t
     /APP_ENV and NODE_ENV must match/,
   );
 });
+
+
+test("startup rejects enabled misconfigured pay-in and prohibited fee waiver before database initialization", async t => {
+  t.mock.method(console, "error", () => {});
+  const previous = process.env;
+  const exitCode = process.exitCode;
+  t.after(() => { process.env = previous; process.exitCode = exitCode; });
+  const base = { ...previous, APP_ENV: "production", NODE_ENV: "production",
+    PAYTEAM_PAYIN_ROUTES_ENABLED: "true", PAYTEAM_PAYIN_CALLBACKS_ENABLED: "false",
+    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "",
+    DMT_DEV_VERIFICATION_FEE_WAIVER: "false" };
+  process.env = base;
+  assert.equal(await start(), null);
+  assert.equal(process.exitCode, 1);
+  assert.match(console.error.mock.calls[0].arguments[1], /SILVER_PG_5 is enabled/);
+  process.env = { ...base, PAYTEAM_PAYIN_ROUTES_ENABLED: "false", PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "false", DMT_DEV_VERIFICATION_FEE_WAIVER: "true" };
+  assert.equal(await start(), null);
+  assert.match(console.error.mock.calls[1].arguments[1], /DMT_DEV_VERIFICATION_FEE_WAIVER is prohibited/);
+});

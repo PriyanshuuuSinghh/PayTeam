@@ -8,6 +8,7 @@ import { createPremiumPg3Provider } from "./providers/premiumPg3.provider.js";
 import {
   readGatewayCheckoutPolicy,
   assertMappedMethods,
+  isProductionPaymentRuntime,
 } from "./checkoutPolicy.js";
 import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
 const definitions = Object.freeze({
@@ -138,7 +139,35 @@ function independentGatewayReady(code, env = process.env) {
     return false;
   }
 }
+// Startup/preflight uses the same readiness policy as customer checkout. Do
+// not require initiation credentials for disabled or paused gateways: existing
+// orders may still require status-only verification.
+function assertProductionPayinConfiguration(env = process.env) {
+  if (!isProductionPaymentRuntime(env)) return;
+  const silverGateways = gatewayCodes.filter(code => !definitions[code].checkoutPaused);
+  const flags = [
+    "PAYTEAM_PAYIN_ROUTES_ENABLED",
+    "PAYTEAM_SILVER_PG5_ROUTES_ENABLED",
+    "PAYTEAM_PAYIN_CALLBACKS_ENABLED",
+    ...silverGateways.map(code => "NIXASOFT_" + code + "_ENABLED"),
+  ];
+  for (const name of flags) {
+    if (env[name] !== undefined && !["", "true", "false"].includes(env[name]))
+      throw new Error(name + " must be true or false");
+  }
+  if (env.PAYTEAM_PAYIN_CALLBACKS_ENABLED === "true")
+    throw new Error("Unsigned pay-in callback receipt must be disabled in production");
+  if (!payinRoutesEnabled(env)) return;
+  const effective = withPayinMinimum(env);
+  for (const code of silverGateways) {
+    if (env["NIXASOFT_" + code + "_ENABLED"] !== "true") continue;
+    if (!independentGatewayReady(code, effective))
+      throw new Error(code + " is enabled but its production checkout configuration is incomplete or invalid");
+  }
+}
+
 export {
+  assertProductionPayinConfiguration,
   withPayinMinimum,
   gatewayCodes,
   getPayinGateway,
