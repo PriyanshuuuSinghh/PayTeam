@@ -258,3 +258,21 @@ test("Silver 1 status-based pricing needs no invented callback secret; unapprove
     false,
   );
 });
+
+
+test("T+1 uses the fixed 24-hour policy without a gateway-specific environment variable", () => {
+  const { PAYTEAM_PG5_T1_MIN_DELAY_HOURS, ...settings } = env;
+  assert.equal(readCheckoutPolicy(settings).t1MinimumDelayHours, 24);
+  for (const invalid of ["", "1", "48", "NaN"]) {
+    assert.throws(() => readCheckoutPolicy({ ...settings, PAYTEAM_PG5_T1_MIN_DELAY_HOURS: invalid }), { code: "PG5_POLICY_UNAVAILABLE" });
+  }
+});
+
+test("historical uniform snapshots remain resolvable but cannot be quoted for new production orders", () => {
+  const codes = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
+  const settings = { ...uniformEnv, PAYTEAM_PG5_UNIFORM_OPERATOR_CODES: codes.join(",") };
+  const runtime = { APP_ENV: "production", NIXASOFT_SILVER_PG_5_SETTLEMENT_CONFIRMED: "true" };
+  assert.throws(() => readGatewayCheckoutPolicy("SILVER_PG_5", runtime, settings), { code: "PG5_POLICY_UNAVAILABLE" });
+  const historical = { ...uniformPolicy, policy: HOSTED_POLICY, methods: uniformMethods };
+  assert.equal(resolveVerifiedMethod(historical, null).walletCredit, "97.00");
+});

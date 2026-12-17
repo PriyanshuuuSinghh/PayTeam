@@ -5,6 +5,12 @@ import { PAYIN_OPERATOR_CODES } from "../../schemes/serviceCatalogue.js";
 const HOSTED_POLICY = "PG5_HOSTED_METHODS_V2";
 const LEGACY_HOSTED_POLICY = "PG5_HOSTED_METHODS_INITIATION_V1";
 const SETTLEMENT_TYPES = new Set(["T_PLUS_1", "INSTANT"]);
+const T1_DELAY_HOURS = 24;
+function readT1DelayHours(env) {
+  const delay = Number(env.PAYTEAM_PG5_T1_MIN_DELAY_HOURS ?? T1_DELAY_HOURS);
+  if (delay !== T1_DELAY_HOURS) throw unavailable();
+  return T1_DELAY_HOURS;
+}
 const unavailable = () =>
   new ApiError(
     503,
@@ -44,12 +50,9 @@ function readCheckoutPolicy(env = process.env) {
   } catch {
     throw unavailable();
   }
-  const delay = Number(env.PAYTEAM_PG5_T1_MIN_DELAY_HOURS);
+  const delay = readT1DelayHours(env);
   if (
     minimum > maximum ||
-    !Number.isInteger(delay) ||
-    delay < 1 ||
-    delay > 168 ||
     !modes ||
     typeof modes !== "object" ||
     Array.isArray(modes)
@@ -155,6 +158,10 @@ function readGatewayCheckoutPolicy(gatewayCode, env, policyEnv) {
   }
   const policy = readCheckoutPolicy(policyEnv);
   assertSilverSettlementContract(gatewayCode, env);
+  // Old uniform snapshots are still reconciled by resolveVerifiedMethod.
+  // New production orders must identify the actual operator.
+  if (isProductionPaymentRuntime(env) && policy.uniformOperatorCodes)
+    throw unavailable();
   if (
     gatewayCode === "SILVER_PG_1" ||
     (isProductionPaymentRuntime(env) &&
@@ -357,6 +364,8 @@ export {
   HOSTED_POLICY,
   LEGACY_HOSTED_POLICY,
   SETTLEMENT_TYPES,
+  T1_DELAY_HOURS,
+  readT1DelayHours,
   readCheckoutPolicy,
   validateHostedSelection,
   enforceAmountLimits,

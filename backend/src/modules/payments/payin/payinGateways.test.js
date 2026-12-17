@@ -253,8 +253,29 @@ test("PG1 uses isolated credentials and five-method policy; production additiona
       ...prod,
       NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED: "true",
     }),
-    true,
+    false,
   );
+});
+
+test("all Silver production gateways reject uniform pricing even with settlement approval", () => {
+  const codes = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
+  for (const number of [1, 2, 3, 5]) {
+    const gateway = "SILVER_PG_" + number;
+    const prefix = "PAYTEAM_PG" + number + "_";
+    const settings = {
+      ...env, APP_ENV: "production", NODE_ENV: "production",
+      ["NIXASOFT_" + gateway + "_ENABLED"]: "true",
+      ["NIXASOFT_" + gateway + "_API_TOKEN"]: "synthetic-token",
+      ["NIXASOFT_" + gateway + "_CHECKOUT_ALLOWED_HOSTS"]: "checkout.test",
+      ["NIXASOFT_" + gateway + "_STATUS_SERVICE"]: "synthetic-status",
+      ["NIXASOFT_" + gateway + "_SETTLEMENT_CONFIRMED"]: "true",
+      [prefix + "CHECKOUT_METHODS_CONFIRMED"]: "true",
+      [prefix + "PROVIDER_MODE_MAP"]: JSON.stringify(Object.fromEntries(codes.map(code => ["synthetic-" + code, code]))),
+      [prefix + "MIN_AMOUNT"]: "100", [prefix + "MAX_AMOUNT"]: "5000",
+    };
+    assert.equal(gatewayReady(gateway, settings), true, gateway);
+    assert.equal(gatewayReady(gateway, { ...settings, [prefix + "CHECKOUT_METHODS_CONFIRMED"]: "false", [prefix + "PROVIDER_MODE_MAP"]: "{}", [prefix + "UNIFORM_OPERATOR_CODES"]: codes.join(",") }), false, gateway);
+  }
 });
 
 test("application Add Money minimum is 100 INR while higher gateway minima remain intact", () => {

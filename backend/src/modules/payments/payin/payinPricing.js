@@ -5,6 +5,8 @@ import { parsePricing } from "../../scheme-management/schemePricing.validator.js
 import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
 import {
   HOSTED_POLICY,
+  T1_DELAY_HOURS,
+  readT1DelayHours,
   isProductionPaymentRuntime,
   validateHostedSelection,
   enforceAmountLimits,
@@ -22,7 +24,6 @@ const GATEWAY = "SILVER_PG_5";
 const SERVICE = "Silver 5";
 const OPERATOR = "PG5_CHECKOUT";
 const PROVIDER_SETTLEMENT_POLICY = "PG5_PROVIDER_SETTLED_V1";
-const T1_DELAY_HOURS = 24;
 
 const pricingChanged = () =>
   new ApiError(
@@ -174,7 +175,7 @@ function createPayinPricing({ gateway, env, transaction, customerFor }) {
         checkoutPolicy = {
           minimumPaise,
           maximumPaise,
-          t1MinimumDelayHours: Number(policyEnv.PAYTEAM_PG5_T1_MIN_DELAY_HOURS),
+          t1MinimumDelayHours: readT1DelayHours(policyEnv),
         };
       } catch {
         throw pricingChanged();

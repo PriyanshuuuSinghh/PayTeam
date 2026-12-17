@@ -195,6 +195,7 @@ function createPayinLifecycle({
       const snapshot = storedHostedCalculation(row);
       if (
         !snapshot ||
+        snapshot.uniformOperatorCodes ||
         snapshot.deferredMethodVerification ||
         snapshot.verificationPending ||
         !Array.isArray(snapshot.methods)
