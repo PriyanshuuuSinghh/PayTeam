@@ -55,7 +55,11 @@ function fixture(settings = env, body = response) {
 }
 test("documented Premium request and initiation without echoed amount remain PENDING", async () => {
   const { provider, calls } = fixture();
-  await assert.rejects(provider.initiate(input));
+  assert.deepEqual(await provider.initiate(input), {
+    ...order,
+    status: "PENDING",
+    paymentUrl: response.payment_url,
+  });
   assert.equal(calls.length, 1);
   assert.equal(
     calls[0].url,
@@ -174,11 +178,7 @@ test("unconfirmed Premium checkout is blocked even in development", async () => 
   };
   const { provider, calls } = fixture(settings);
   assert.equal(provider.canVerify(), false);
-  assert.deepEqual(await provider.initiate(input), {
-    ...order,
-    status: "PENDING",
-    paymentUrl: response.payment_url,
-  });
+  await assert.rejects(provider.initiate(input));
   await assert.rejects(provider.checkStatus(order), {
     code: "PREMIUM_PG3_SETTLEMENT_UNCONFIRMED",
   });
