@@ -1,4 +1,4 @@
-import { invalid } from "./payment.errors.js";
+import { invalid, reconciliationRequired } from "./payment.errors.js";
 
 // Callers validate scale and syntax before converting a non-negative decimal.
 function decimalToUnits(value, scale) {
@@ -35,4 +35,12 @@ function parsePaise(value, field = "amount") {
   return paise;
 }
 
-export { decimalToUnits, parsePaise, calculateCoins };
+function unsigned(value) {
+  if (!/^\d+$/.test(String(value ?? ""))) throw reconciliationRequired();
+  return BigInt(value);
+}
+function formatPaise(value) {
+  const n = unsigned(value);
+  return `${n / 100n}.${String(n % 100n).padStart(2, "0")}`;
+}
+export { decimalToUnits, parsePaise, calculateCoins, unsigned, formatPaise };

@@ -4,11 +4,11 @@ import {
   gatewayCodes,
   gatewayReady,
   payinPolicyEnv,
-} from "../payments/payinGateways.js";
+} from "../payments/payin/payinGateways.js";
 import {
   readGatewayCheckoutPolicy,
   assertMappedMethods,
-} from "../payments/shared/checkoutPolicy.js";
+} from "../payments/payin/checkoutPolicy.js";
 import { parseActivePricing } from "./schemePricing.validator.js";
 import ApiError from "../../utils/ApiError.js";
 import model from "./schemeManagement.model.js";

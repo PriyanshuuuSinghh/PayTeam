@@ -7,8 +7,8 @@ import { effectivePayinStatus } from "./serviceAvailability.js";
 import { verifiedGatewayCode } from "./serviceIntegration.js";
 import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
 import { transitionPayinOperators, recordOperatorTransition } from "./payinOperatorTransition.js";
-import { getPayinGateway, independentGatewayReady, payinPolicyEnv } from "../payments/payinGateways.js";
-import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/shared/checkoutPolicy.js";
+import { getPayinGateway, independentGatewayReady, payinPolicyEnv } from "../payments/payin/payinGateways.js";
+import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/payin/checkoutPolicy.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
 import { write, requireScheme, requireIdentity, readServiceIntegration } from "./schemeManagementContext.js";
 

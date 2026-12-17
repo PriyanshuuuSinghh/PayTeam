@@ -5,8 +5,8 @@ import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import { productionEnv, documentFixture } from "./productionKyc.fixture.js";
 import { requireFinancialKyc, requireReviewEvidence } from "./financialEligibility.js";
-import { createPayinRepository } from "../payments/shared/payin.repository.js";
-import { createPayinLifecycle } from "../payments/shared/payinLifecycle.service.js";
+import { createPayinRepository } from "../payments/payin/payin.repository.js";
+import { createPayinLifecycle } from "../payments/payin/payinLifecycle.service.js";
 import { createMysqlPaymentRepository } from "../payments/mysqlPayment.repository.js";
 import { currentPayoutTerms } from "../payments/payout/payoutTerms.js";
 

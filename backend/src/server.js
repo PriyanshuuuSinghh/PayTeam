@@ -4,7 +4,7 @@ import {
   getRedisConfig,
   validateProductionIntegrations,
 } from "./config/env.js";
-import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
+import { payinRoutesEnabled } from "./modules/payments/payin/payinGateways.js";
 import { fileURLToPath } from "url";
 
 import { getAuthConfig } from "./config/auth.js";
@@ -104,7 +104,7 @@ async function start() {
 
     if (workers.settlement) {
       const { createPayinWorker } =
-        await import("./modules/payments/payin.service.js");
+        await import("./modules/payments/payin/payin.service.js");
       settlementWorker = createPayinWorker(pool);
     }
     if (workers.payout) {
