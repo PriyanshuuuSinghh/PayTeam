@@ -22,7 +22,7 @@ From the backend directory run `npm test`. Provider/callback/lifecycle tests use
 ## Release gates
 
 - The November unified guide documents Silver 1, 3 and 5 only. Silver 2 retains its observed contract; Premium 3 is paused. Silver 4 is not implemented.
-- Register the public HTTPS callback URL with Nixasoft and confirm the signature or source-IP contract before trusting callback method details. Receipt is disabled by default; unsigned events never settle funds.
+- Register the public HTTPS callback URL with Nixasoft and confirm the signature or source-IP contract before trusting callback method details. Unsigned receipt is disabled in production regardless of flags; non-production receipt remains opt-in and never settles funds.
 - Silver 5 needs its assigned Basic Auth value for initiation, stored server-side. No sample credentials.
 - Missing subtype, unknown mode or insufficient verified settlement must not authorize incorrect credit.
 - Synthetic tests do not confirm live provider mode values, successful checkout or actual fund settlement. Preserve old payment snapshots and legacy settlement policies until their outstanding transactions are reconciled.
@@ -38,3 +38,7 @@ New production checkouts reject the obsolete uniform pricing configuration, even
 ## Background work
 
 The settlement worker checks status-only configuration before querying pending verification jobs. Existing payments can still be verified with new checkout disabled and without initiation-only configuration. Due T+1 releases continue independently of status API configuration. An ordinary pending response waits at least 60 seconds before another background check (manual owner-scoped refresh is unchanged). Failed and not-found checks retain bounded backoff. Repeated uncertainty updates do not change already flagged rows. Independent gateway readiness reuses its validated policy rather than parsing it twice.
+
+## Callback security
+
+The provider has not supplied a verified callback authentication contract. Both public receipt URLs therefore reject production requests before Redis or MySQL work, even if the legacy receipt flag is enabled. Independent authenticated Check Status remains the settlement path. Do not invent a signing header, trust browser-supplied source addresses or use unsigned events as pricing evidence. Silver 1 status-based pricing rejects unknown and conflicting instrument aliases, and invalid amount/charge evidence before selecting an operator. Production callback support requires a verified provider authentication design and regression tests before activation.

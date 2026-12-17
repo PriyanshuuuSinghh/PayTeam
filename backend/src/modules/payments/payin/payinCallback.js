@@ -15,6 +15,7 @@ const products = Object.freeze({
 const modes = new Map([
   ["UPI", "UPI"], ["CARD", "CARD"],
   ["credit_card", "CARD"], ["debit_card", "CARD"],
+  ["CREDIT_CARD", "CARD"], ["DEBIT_CARD", "CARD"],
   ["NETBANKING", "NETBANKING"], ["net_banking", "NETBANKING"],
 ]);
 export function normalizeInstrumentMode(value) {
@@ -137,20 +138,24 @@ export function verifiedPg1StatusOperator(evidence, snapshot) {
     typeof evidence.settlementAmount !== "string"
   )
     return null;
-  const paise = (value) => BigInt(value.replace(".", ""));
-  if (
-    paise(evidence.charges) + paise(evidence.settlementAmount) !==
-    paise(evidence.amount)
-  )
+  // Revalidate canonical financial evidence before choosing any price.
+  try {
+    const paise = (value) => BigInt(v.money(value, { allowZero: true }).replace(".", ""));
+    if (paise(evidence.charges) + paise(evidence.settlementAmount) !==
+        BigInt(v.money(evidence.amount).replace(".", "")))
+      return null;
+  } catch {
     return null;
+  }
   const mode = evidence.paymentMode;
+  const normalizedMode = normalizeInstrumentMode(mode);
   const fields = evidence.methodDetails
     ? { ...evidence.methodDetails, paymentMode: normalizeInstrumentMode(evidence.methodDetails.paymentMode) }
     : null;
   // A verified UPI mode is sufficient. For cards require network AND subtype
   // from the trusted lookup itself, not from an unsigned callback.
   if (
-    mode === "UPI" &&
+    normalizedMode === "UPI" &&
     (!fields ||
       (fields.paymentMode === "UPI" &&
         fields.network === null &&
@@ -159,11 +164,11 @@ export function verifiedPg1StatusOperator(evidence, snapshot) {
     return "UPI";
   if (!fields) return null;
   if (
-    mode === "NETBANKING" ||
-    (mode === "UPI" && fields.paymentMode !== "UPI") ||
-    (["CARD", "CREDIT_CARD", "DEBIT_CARD"].includes(mode) &&
-      fields.paymentMode !== "CARD") ||
-    (networks.has(mode) && fields.network !== mode)
+    normalizedMode === "NETBANKING" ||
+    (normalizedMode === "UPI" && fields.paymentMode !== "UPI") ||
+    (normalizedMode === "CARD" && fields.paymentMode !== "CARD") ||
+    (networks.has(mode) && (fields.paymentMode !== "CARD" || fields.network !== mode)) ||
+    (normalizedMode === "UNKNOWN" && !networks.has(mode))
   )
     return null;
   return callbackOperator(fields, snapshot.corporateSubtypes);
