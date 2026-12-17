@@ -984,7 +984,7 @@ test("a pay-in identity missing its migration-035 availability row can be toggle
 });
 
 
-test("new scheme copies the current published default and inherits its service permissions", async (t) => {
+test("new scheme copies the published default and initializes service permissions", async (t) => {
   const db = { execute: async () => [[{ id: "7" }]] };
   const draft = { id: "30", versionNumber: 1, status: "draft" };
   t.mock.method(model, "transaction", async (work) => work(db));

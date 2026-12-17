@@ -734,24 +734,23 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
   await connection.execute(
     `INSERT INTO scheme_service_availability (scheme_id, service_id, status, revision, updated_by)
     SELECT ${ID}, ${ID}, is_default, is_default, ${ID}
-    FROM (SELECT EXISTS(SELECT 1 FROM scheme_default WHERE scheme_id=${ID}) AS is_default) defaults_row`,
-    [schemeId, serviceId, actor, schemeId],
+    FROM (SELECT EXISTS(SELECT 1 FROM scheme_default d JOIN services s ON s.id=${ID}
+      WHERE d.scheme_id=${ID} AND s.code='BBPS') AS is_default) defaults_row`,
+    [schemeId, serviceId, actor, serviceId, schemeId],
   );
   return findServiceIdentity(schemeId, uuid, connection);
 }
 
-// Copy the template permission once. Later edits are independent.
+// Only BBPS inherits template permissions. Keep existing payout and pay-in activation explicit.
 async function initializeClonedAvailability(connection, schemeId, versionId, actor, defaultId) {
-  const registered = registeredServiceFilter();
   const [rows] = await connection.execute(
     `SELECT CAST(link.service_id AS CHAR) AS serviceId,
-       CASE WHEN service.status = 0 OR NOT ${registered.sql} THEN 0
-         WHEN service.code IN ('DMT','BBPS') OR live.revision > 0 THEN COALESCE(live.status, 0)
-         ELSE link.status END AS permission
+       CASE WHEN service.code='BBPS' AND service.status=1 THEN COALESCE(live.status, 0)
+         ELSE 0 END AS permission
      FROM scheme_services link JOIN services service ON service.id=link.service_id
      LEFT JOIN scheme_service_availability live ON live.scheme_id=${ID} AND live.service_id=link.service_id
      WHERE link.scheme_version_id = ${ID} ORDER BY link.service_id`,
-    [...registered.params, defaultId, versionId],
+    [defaultId, versionId],
   );
   for (const { serviceId, permission } of rows) {
     await ensureServiceIdentity(connection, schemeId, serviceId, actor);
