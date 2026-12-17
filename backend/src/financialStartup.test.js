@@ -4,8 +4,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { checkStartup } from "./server.js";
 import { createDigilockerModel } from "./modules/kyc/document-verification/digilocker/digilocker.model.js";
-import { developmentPayoutSettings } from "./modules/payments/payout/dmtDevelopmentPayout.js";
-import { developmentVerificationFeeWaiver } from "./modules/payments/payout/dmtVerificationBilling.js";
+import { assertVerificationBilling } from "./modules/payments/payout/dmtVerificationBilling.js";
 import { readLiveKycConfig } from "./modules/kyc/liveKycConfig.js";
 
 const production = { APP_ENV: "production", NODE_ENV: "production" };
@@ -25,7 +24,8 @@ function fixture({ evidence = 0, agreements = 0, jobs = false } = {}) {
         { status: "PENDING" }, { status: "INITIATED" },
         { status: "SUCCESS", provider_response: { settlementStatus: "AWAITING_RELEASE" } },
       ] : []];
-      if (sql.includes("payout_dispatch_outbox")) return [jobs ? [{}] : []];
+      if (sql.includes("payout_dispatch_outbox")) return [jobs ?
+        ["READY", "LEASED", "SUBMITTING", "UNCERTAIN"].map(state => ({ state })) : []];
       throw new Error("Unexpected query");
     },
   };
@@ -42,12 +42,13 @@ for (const data of [{ evidence: 1 }, { agreements: 1 }]) {
     assert.ok(queries.every(sql => sql.includes("LIMIT 0")));
     assert.deepEqual(await checkStartup(model, db, payin), { ...off, settlement: true });
     assert.ok(queries.every(sql => sql.includes("LIMIT 0")));
-    for (const env of [payout, { ...payin, ...payout }])
-      await assert.rejects(checkStartup(model, db, env), /Production startup blocked/);
+    assert.deepEqual(await checkStartup(model, db, payout), { ...off, payout: true });
+    assert.deepEqual(await checkStartup(model, db, { ...payin, ...payout }), { settlement: true, payout: true });
+    assert.ok(queries.every(sql => sql.includes("LIMIT 0")));
   });
 }
 
-test("pay-in startup checks schema only with outstanding jobs, payout still refuses pending work", async () => {
+test("production workers start with outstanding jobs and validate schemas without scanning backlogs", async () => {
   const { model, db } = fixture();
   assert.deepEqual(await checkStartup(model, db, payin), { ...off, settlement: true });
   assert.deepEqual(await checkStartup(model, db, payout), { ...off, payout: true });
@@ -58,7 +59,15 @@ test("pay-in startup checks schema only with outstanding jobs, payout still refu
     assert.deepEqual(await checkStartup(pending.model, pending.db, env), { ...off, settlement: true });
   assert.ok(pending.queries.every(sql => sql.includes("LIMIT 0")));
   assert.ok(pending.queries.some(sql => sql.includes("payment_transactions")));
-  await assert.rejects(checkStartup(pending.model, pending.db, payout), /Review existing/);
+  assert.deepEqual(await checkStartup(pending.model, pending.db, payout), { ...off, payout: true });
+  assert.ok(pending.queries.some(sql => sql.includes("payout_dispatch_outbox")));
+  assert.ok(pending.queries.every(sql => sql.includes("LIMIT 0")));
+  const execute = pending.db.execute;
+  pending.db.execute = sql => {
+    if (sql.includes("payout_dispatch_outbox")) throw new Error("missing payout schema");
+    return execute(sql);
+  };
+  await assert.rejects(checkStartup(pending.model, pending.db, payout), /missing payout schema/);
   for (const mode of ["development", "test"]) {
     const env = { APP_ENV: mode, NODE_ENV: mode };
     assert.deepEqual(await checkStartup(model, db, env), off);
@@ -71,8 +80,7 @@ test("schema failures and development-only production settings fail closed", asy
   const { model, db } = fixture();
   db.execute = async () => { throw new Error("schema"); };
   await assert.rejects(checkStartup(model, db, production), /schema/);
-  assert.throws(() => developmentPayoutSettings({ ...payout, DMT_DEV_UNFUNDED_PAYOUT_ENABLED: "true" }));
-  assert.throws(() => developmentVerificationFeeWaiver({ ...production, DMT_DEV_VERIFICATION_FEE_WAIVER: "true" }));
+  assert.throws(() => assertVerificationBilling({ ...production, DMT_DEV_VERIFICATION_FEE_WAIVER: "true" }));
   assert.throws(() => readLiveKycConfig({ ...production, PAYTEAM_LIVE_KYC_ENABLED: "true" }));
 });
 

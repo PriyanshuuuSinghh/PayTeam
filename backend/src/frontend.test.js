@@ -29,11 +29,19 @@ test("serve browser routes and files without swallowing API errors", async (t) =
   app.use((_req, res) => res.status(404).json({ success: false }));
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
-  t.after(() => new Promise(resolve => server.close(resolve)));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
   const request = (url, accept = "text/html", method = "GET") =>
-    fetch("http://127.0.0.1:" + server.address().port + url, { headers: { accept }, method });
-  const defaults = (await request("/api/health")).headers.get("content-security-policy");
-  assert.equal((await request("/app.js")).headers.get("content-security-policy"), defaults);
+    fetch("http://127.0.0.1:" + server.address().port + url, {
+      headers: { accept },
+      method,
+    });
+  const defaults = (await request("/api/health")).headers.get(
+    "content-security-policy",
+  );
+  assert.equal(
+    (await request("/app.js")).headers.get("content-security-policy"),
+    defaults,
+  );
   assert.doesNotMatch(defaults, /wasm-unsafe-eval|blob:/);
   for (const url of ["/", "/index.html", "/admin/users", "/kyc?step=2"]) {
     const response = await request(url);
@@ -42,17 +50,28 @@ test("serve browser routes and files without swallowing API errors", async (t) =
     assert.ok(policy.includes("img-src 'self' data: blob:"));
     assert.ok(policy.includes("media-src 'self' blob:"));
     for (const directive of defaults.split(";")) {
-      if (!/^(script-src|img-src) /.test(directive)) assert.ok(policy.includes(directive));
+      if (!/^(script-src|img-src) /.test(directive))
+        assert.ok(policy.includes(directive));
     }
     assert.equal(response.headers.get("x-content-type-options"), "nosniff");
     assert.equal(response.headers.get("cache-control"), "no-cache");
     assert.equal(await response.text(), "shell");
   }
   assert.equal(await (await request("/app.js", "*/*")).text(), "asset");
-  assert.deepEqual(await (await request("/api/health")).json(), { success: true });
-  for (const args of [["/api"], ["/API/missing"], ["/api/kyc/digilocker/callback"],
-    ["/missing.js"], ["/assets/missing"], ["/.env"], ["/admin", "application/json"],
-    ["/admin", "*/*"], ["/admin", "text/html", "POST"]]) {
+  assert.deepEqual(await (await request("/api/health")).json(), {
+    success: true,
+  });
+  for (const args of [
+    ["/api"],
+    ["/API/missing"],
+    ["/api/kyc/digilocker/callback"],
+    ["/missing.js"],
+    ["/assets/missing"],
+    ["/.env"],
+    ["/admin", "application/json"],
+    ["/admin", "*/*"],
+    ["/admin", "text/html", "POST"],
+  ]) {
     const response = await request(...args);
     assert.equal(response.status, 404);
     assert.deepEqual(await response.json(), { success: false });

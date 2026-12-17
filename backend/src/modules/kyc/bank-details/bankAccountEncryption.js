@@ -83,6 +83,10 @@ function fingerprintPayinRecovery(payloadHash) {
   return fingerprintPayoutData(["payteam:production-payin-recovery:v1", payloadHash]);
 }
 
+function fingerprintPayoutRecovery(payloadHash) {
+  return fingerprintPayoutData(["payteam:production-dmt-recovery:v1", payloadHash]);
+}
+
 function fingerprintPayoutData(fields) {
   const key = getEncryptionKey();
   try {
@@ -236,6 +240,7 @@ function readBankPreviewToken(userId, token, now = Date.now()) {
 
 export {
   fingerprintPayinRecovery,
+  fingerprintPayoutRecovery,
   createBankPreviewToken,
   readBankPreviewToken,
   assertBankAccountEncryptionConfiguration,

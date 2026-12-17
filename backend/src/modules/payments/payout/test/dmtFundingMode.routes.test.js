@@ -11,7 +11,8 @@ import {
 } from "../../../../config/auth.js";
 import { errorHandler } from "../../../../middlewares/error.middleware.js";
 import { createDmtCustomerRouter } from "../dmtCustomer.routes.js";
-
+import pool from "../../../../config/db.js";
+import { verifiedKycRows } from "../../../kyc/productionKyc.fixture.js";
 test("reviewed funding mode chooses only its quoted payout path and keeps wallet replays visible", async (t) => {
   t.mock.method(authService, "getCurrentUser", async () => ({ role_id: 2 }));
   const policyVars = {
@@ -32,6 +33,12 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+  });
+  let eligible = false;
+  t.mock.method(pool, "execute", async (sql, args) => {
+    assert.match(sql, /SELECT v.verification_type/);
+    assert.equal(args[0], "2");
+    return eligible ? verifiedKycRows() : [[]];
   });
   const quotes = new Map();
   const calls = [];
@@ -101,15 +108,6 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
       };
     },
   };
-  const dev = {
-    async confirm() {
-      calls.push("DEVELOPMENT_TEST");
-      return { payoutId: "8", status: "PENDING", developmentUnfunded: true };
-    },
-    async readByKey() {
-      return null;
-    },
-  };
   const app = express();
   app.use(express.json());
   app.use(
@@ -118,16 +116,6 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
       repository,
       payoutProvider: {},
       payoutRepositoryForMode: () => priced,
-      developmentPayoutService: dev,
-    }),
-  );
-  app.use(
-    "/api/dmt-disabled",
-    createDmtCustomerRouter({
-      repository,
-      payoutProvider: {},
-      payoutRepositoryForMode: () => priced,
-      developmentPayoutService: null,
     }),
   );
   app.use(errorHandler);
@@ -159,19 +147,19 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
     amount: "100.00",
     mode: "IMPS",
   };
+  for (const path of ["/payout-preview", "/payout-preview/review", "/payout-quotes", "/payout-pay"]) {
+    const response = await post(path, input);
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "FINANCIAL_KYC_REQUIRED");
+  }
+  assert.deepEqual(calls, []);
+  eligible = true;
   const walletQuote = (
     await (
       await post("/payout-quotes", { ...input, fundingMode: "WALLET" })
     ).json()
   ).data;
-  const testQuote = (
-    await (
-      await post("/payout-quotes", {
-        ...input,
-        fundingMode: "DEVELOPMENT_TEST",
-      })
-    ).json()
-  ).data;
+  assert.equal((await post("/payout-quotes", { ...input, fundingMode: "DEVELOPMENT_TEST" })).status, 400);
   assert.equal(
     (await (await post("/payout-quotes", input)).json()).data.fundingMode,
     "WALLET",
@@ -181,21 +169,9 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
       .status,
     400,
   );
-  assert.equal(
-    (
-      await fetch(
-        base.replace("/api/dmt", "/api/dmt-disabled") + "/payout-quotes",
-        {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ ...input, fundingMode: "DEVELOPMENT_TEST" }),
-        },
-      )
-    ).status,
-    403,
-  );
   assert.equal(walletQuote.fundingMode, "WALLET");
-  assert.equal(testQuote.fundingMode, "DEVELOPMENT_TEST");
+  const testQuote = { id: input.id };
+  quotes.set(testQuote.id, "DEVELOPMENT_TEST");
   const details = {
     fingerprint: "a".repeat(64),
     mode: "IMPS",
@@ -216,9 +192,9 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
         "development-choice-fixture",
       )
     ).status,
-    200,
+    400,
   );
-  assert.deepEqual(calls, ["WALLET", "DEVELOPMENT_TEST"]);
+  assert.deepEqual(calls, ["WALLET"]);
   const replay = await (
     await fetch(base + "/payout-attempts/funding-choice-fixture", { headers })
   ).json();

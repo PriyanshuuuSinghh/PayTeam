@@ -1,5 +1,4 @@
 import { pg5Failure } from "./pg5Diagnostics.js";
-import { getRuntimeEnvironment } from "../../../config/env.js";
 import { randomUUID } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
@@ -406,7 +405,7 @@ function createPayinLifecycle({
     if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status))
       return view(row);
     if (provider.canVerify?.() === false) return view(row);
-    if (getRuntimeEnvironment() === "production") await repository.requireFinancialKyc(userId);
+    // Checking an existing provider order creates no payment. Wallet posting is authorized under lock.
     if (isProductionPaymentRuntime(env)) repository.requireProductionOrder(row);
     const recovering = row.status === "INITIATED" && !row.provider_order_id;
     if (!recovering && (!row.provider_order_id || row.status !== "PENDING"))
@@ -461,6 +460,8 @@ function createPayinLifecycle({
         return view(current);
       }
       await repository.markUncertain(userId, row.request_id).catch(() => {});
+      if (["FINANCIAL_KYC_REQUIRED", "FINANCIAL_KYC_CONFIG_INVALID", "PG5_RECOVERY_REVIEW"].includes(error?.code))
+        throw error;
       const failure = uncertain();
       // Internal only: preserve the machine-readable cause, not raw provider
       // messages, customer fields, checkout URLs or credentials.

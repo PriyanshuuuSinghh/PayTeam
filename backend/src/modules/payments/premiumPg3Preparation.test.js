@@ -4,7 +4,7 @@ import "../auth/setupEnv.js";
 import { createPayinRepository } from "./shared/payin.repository.js";
 import { createPayinService, applicableStandardRates } from "./payin.service.js";
 import { gatewayCodes, getPayinGateway } from "./payinGateways.js";
-
+import { verifiedKycRows } from "../kyc/productionKyc.fixture.js";
 const env = {
   NIXASOFT_PREMIUM_PG3_ENABLED: "false",
   PAYTEAM_PREMIUM_PG3_MIN_AMOUNT: "100",
@@ -16,6 +16,7 @@ function fixture({ configured = 1, databaseEnabled = 0 } = {}) {
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql, args) {
+      if (sql.includes("SELECT v.verification_type")) return verifiedKycRows();
       if (sql.includes("FROM users u JOIN roles")) return [[{ schemeId: "5" }]];
       if (sql.includes("JOIN payment_gateway_configs g")) {
         assert.equal(args[0], "Diamond 4");
@@ -57,7 +58,7 @@ test("prepared rates are hidden if scheme is unpublished or gateway is not expli
 test("paused Premium gateway is absent from customer offers and cannot preview a payment", async () => {
   const contexts = new Map(gatewayCodes.map(code => [code, {
     gateway: getPayinGateway(code), repository: {
-      async customerFor() {},
+      async readCustomer() {},
       async listOffers(_id, options) {
         assert.equal(code, "PREMIUM_PG_3");
         assert.equal(options.preparationOnly, true);

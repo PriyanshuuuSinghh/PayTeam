@@ -160,7 +160,7 @@ export default function DmtPayoutReconciliationPage() {
                       : "—"}
                   </td>
                   <td>
-                    {row.source === "WALLET" ? "Wallet" : "Provider test"}
+                    {row.source === "WALLET" ? "Wallet" : "Historical unfunded"}
                   </td>
                   <td className="break-all">{row.requestId}</td>
                   <td>{row.userId}</td>
@@ -179,7 +179,7 @@ export default function DmtPayoutReconciliationPage() {
                         Review
                       </button>
                     ) : (
-                      "Test mode unavailable"
+                      "Read only"
                     )}
                   </td>
                 </tr>
@@ -208,7 +208,7 @@ export default function DmtPayoutReconciliationPage() {
             Request {selected.requestId} · ₹{selected.amount} to bank ·{" "}
             {selected.source === "WALLET"
               ? "₹" + selected.enteredAmount + " held from wallet"
-              : "development provider test"}
+              : "historical unfunded payout"}
           </p>
           <p className="mt-2 text-sm">
             A matching request ID identifies the transfer. Verify its final

@@ -6,7 +6,7 @@ import { getR2Config } from "../../config/r2.js";
 import { createMobirouteOtpSender } from "../auth/mobirouteLoginSms.js";
 
 const steps = ["aadhaar", "pan", "bank", "media"];
-const validVersion = v => typeof v === "string" && /^[A-Za-z0-9._-]{1,50}$/.test(v);
+export const validVersion = v => typeof v === "string" && /^[A-Za-z0-9._-]{1,50}$/.test(v);
 const validText = v => typeof v === "string" && v.trim().length >= 20 && v.length <= 40000;
 
 // Built-in notices for explicitly authorized live-provider development testing only.
@@ -45,28 +45,81 @@ function verifyCertificate(path) {
   if (certificate.publicKey.asymmetricKeyType !== "rsa" || Date.now() < Date.parse(certificate.validFrom) || Date.now() > Date.parse(certificate.validTo)) throw new Error("Invalid certificate");
 }
 
-// Internal provenance labels. Never reuse labels written by development or legacy builds.
+// Keep historical provenance. Only the full reviewed policy may issue either set.
 const productionAadhaarProviders = Object.freeze({
   idto_provider: "idto_digilocker_v1_prod_provider_trust",
   issuer_signature: "idto_digilocker_v1_prod_issuer_signature",
 });
 
+const reviewedAadhaarProviders = Object.freeze({
+  idto_provider: "idto_digilocker_v1_reviewed_provider_trust",
+  issuer_signature: "idto_digilocker_v1_reviewed_issuer_signature",
+});
+
+// A reviewed session and its result may use different deployment labels.
+// Both must attest to the same approved trust method.
+export function matchesAadhaarSession(provider, sessionProvider) {
+  return Object.keys(productionAadhaarProviders).some(mode => {
+    const aliases = [productionAadhaarProviders[mode], reviewedAadhaarProviders[mode]];
+    return aliases.includes(provider) && aliases.includes(sessionProvider);
+  });
+}
+
 // The deployment-controlled document binds the reviewed tenant and callback to
 // one trust method. These settings are never part of the public consent response.
-function productionPolicy(doc, env, callback, mode, agreement) {
+function financialPolicy(doc, env, callback, mode) {
   const policy = doc.production;
   if (policy?.callbackUrl !== callback.href || policy.idtoClientId !== env.IDTO_CLIENT_ID ||
       policy.aadhaarTrustMode !== mode || env.PAYTEAM_AADHAAR_TRUST_MODE !== mode ||
       ["localhost", "127.0.0.1", "[::1]"].includes(callback.hostname)) {
     throw new Error("Production KYC requires the reviewed IDTO tenant, callback URL and trust mode");
   }
-  const prior = policy.approvedPriorAgreementVersions ?? [];
+  return Object.freeze({
+    ...approvedEvidence(doc),
+    aadhaarProvider: env.APP_ENV === "production" ? productionAadhaarProviders[mode] : reviewedAadhaarProviders[mode],
+  });
+}
+
+// The only parts of an explicitly configured document that constrain existing
+// approvals are its reviewed trust method and accepted agreement versions.
+function approvedEvidence({ production, agreement }) {
+  const mode = production?.aadhaarTrustMode;
+  if (!Object.hasOwn(productionAadhaarProviders, mode) ||
+      agreement?.code !== CUSTOMER_AGREEMENT_CODE || !validVersion(agreement.version))
+    throw new Error("Invalid reviewed KYC trust mode or customer agreement");
+  const prior = production.approvedPriorAgreementVersions ?? [];
   if (!Array.isArray(prior) || !prior.every(validVersion))
     throw new Error("Invalid approved prior agreement versions");
   return Object.freeze({
-    aadhaarProvider: productionAadhaarProviders[mode],
+    acceptedAadhaarProviders: Object.freeze([productionAadhaarProviders[mode], reviewedAadhaarProviders[mode]]),
     agreementVersions: Object.freeze([...new Set([agreement.version, ...prior])]),
   });
+}
+
+// These provider identifiers are written only after reviewed verification.
+// Without a configured restriction the audited approval binds the accepted terms.
+const storedEvidence = Object.freeze({
+  acceptedAadhaarProviders: Object.freeze([
+    ...Object.values(productionAadhaarProviders), ...Object.values(reviewedAadhaarProviders),
+  ]),
+  agreementVersions: null,
+});
+
+let configuredEvidence;
+export function getApprovedEvidence() {
+  if (runtimeConfig?.policy) return runtimeConfig.policy;
+  const path = process.env.PAYTEAM_KYC_DISCLOSURES_PATH?.trim();
+  if (!path) return storedEvidence;
+  if (configuredEvidence?.path !== path) {
+    try {
+      const doc = JSON.parse(fs.readFileSync(path, "utf8"));
+      configuredEvidence = { path, value: approvedEvidence(doc) };
+    } catch {
+      throw new ApiError(503, "Check the configured KYC agreement versions and Aadhaar trust mode",
+        [], "FINANCIAL_KYC_CONFIG_INVALID");
+    }
+  }
+  return configuredEvidence.value;
 }
 
 export function readLiveKycConfig(env = process.env, read = fs.readFileSync, checkCertificate = verifyCertificate) {
@@ -105,10 +158,10 @@ export function readLiveKycConfig(env = process.env, read = fs.readFileSync, che
   const agreement = a?.code === expectedAgreementCode && validVersion(a.version) && typeof a.title === "string" && a.title.trim() && a.title.length <= 200 && validText(a.content)
     ? Object.freeze({ code: a.code, version: a.version, title: a.title.trim(), content: a.content.trim() }) : null;
   let policy = null;
-  if (production) {
+  if (production || (documentPath && Object.hasOwn(doc, "production"))) {
     if (!agreement || !disclosures.pan || !disclosures.bank || !mediaReady || env.CLOUDFLARE_R2_PUBLIC_URL?.trim())
       throw new Error("Production requires complete KYC disclosures, customer agreement and approved private R2");
-    policy = productionPolicy(doc, env, callback, aadhaarTrustMode, agreement);
+    policy = financialPolicy(doc, env, callback, aadhaarTrustMode);
     createMobirouteOtpSender({ purpose: "kyc", env });
   }
   return Object.freeze({
@@ -124,6 +177,12 @@ let runtimeConfig;
 export function getLiveKycConfig() {
   if (runtimeConfig === undefined) runtimeConfig = readLiveKycConfig();
   return runtimeConfig;
+}
+
+// Apply the same provider and review checks whenever a reviewed deployment
+// is collecting evidence. Production also fails closed with no configuration.
+export function requiresReviewedKyc(env = process.env) {
+  return getRuntimeEnvironment(env) === "production" || Boolean(getLiveKycConfig()?.policy);
 }
 
 // Imported submissions must not enter review on a deployment without approved terms.

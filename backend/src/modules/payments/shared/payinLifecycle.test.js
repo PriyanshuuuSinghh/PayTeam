@@ -1,8 +1,7 @@
 import { pg5WorkerDiagnostic } from "./pg5Diagnostics.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import fs from "node:fs";
-import { productionEnv, documentFixture } from "../../kyc/productionKyc.fixture.js";
+import { verifiedKycRows } from "../../kyc/productionKyc.fixture.js";
 import { createHash } from "node:crypto";
 import { createSilverPg5Provider } from "../pg5/pg5.provider.js";
 import { createSilverPg1Provider } from "../pg1/pg1.provider.js";
@@ -31,7 +30,7 @@ const evidence = { status: "SUCCESS", requestId, orderId, amount: "100.00", utr:
 
 // In-memory SQL test double. It checks the repository's SQL parameters, not real
 // InnoDB locking or schema installation. Transactions are serialized for tests.
-function fixture({ activePayoutReservations = [], startingBalance = "10.00", eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, settlementAmount = undefined, statusDetails = {}, statusHttpError = null, gatewayCode = "SILVER_PG_5" } = {}) {
+function fixture({ verified = () => true, activePayoutReservations = [], startingBalance = "10.00", eligible = true, pricingEligible = true, gatewayAvailable = true, initiation = "PENDING", status = "SUCCESS", failAt = null, providerError = false, settings = env, calculationOverride = {}, owner = userId, paymentMode = "UPI", availableFunding = "100000", elapsedSeconds = 86400, policyEnv = productionPolicyEnv, hostedOperators = null, differingRates = false, settlementAmount = undefined, statusDetails = {}, statusHttpError = null, gatewayCode = "SILVER_PG_5" } = {}) {
   const serviceCode = gatewayCode === "SILVER_PG_1" ? "Silver 1" : gatewayCode === "SILVER_PG_2" ? "Diamond 3" : gatewayCode === "SILVER_PG_3" ? "Silver 2" : "Silver 5";
   const endpoint = gatewayCode === "SILVER_PG_1" ? "nixa-silver-1" : gatewayCode === "SILVER_PG_2" ? "nixa-silver-2" : gatewayCode === "SILVER_PG_3" ? "nixa-silver-3" : "nixa-silver-5";
   let state = { payment: null, balance: startingBalance, ledger: [], points: [], coins: [], events: [], availableFunding, fundingEvents: [] };
@@ -43,10 +42,7 @@ function fixture({ activePayoutReservations = [], startingBalance = "10.00", eli
     trace.push({ sql: normalized, args });
     if (normalized.startsWith("SELECT v.verification_type AS kind")) {
       assert.equal(args[0], state.payment?.user_id ?? owner);
-      return [[
-        { kind: "aadhaar", identityId: "1", timely: 1, authenticated: 1, provider: "idto_digilocker_v1_prod_provider_trust" },
-        { kind: "pan", identityId: "2", timely: 1, provider: "idto_pan_lite_prod" },
-      ]];
+      return verified() ? verifiedKycRows() : [[]];
     }
     if (normalized.startsWith("SELECT CAST(w.mainbalance AS CHAR) AS balance")) {
       assert.deepEqual(args.slice(0, 2), [gatewayCode, "PG5_HOSTED_METHODS_V2"]);
@@ -276,6 +272,32 @@ test("status lookup is owner scoped, no browser supplied amount or order ID is u
   await f.service.refresh({ userId, requestId, amount: "9999", orderId: "spoof" });
   assert.deepEqual(f.network[1].body, { requestId });
 });
+test("eligibility changes allow status recovery but hold success until a fresh authorized credit", async () => {
+  for (const status of ["PENDING", "FAILED", "SUCCESS"]) {
+    let approved = true;
+    const f = fixture({ status, verified: () => approved });
+    await f.service.initiate(input);
+    approved = false;
+    const check = () => f.service.refresh({ userId, requestId });
+    if (status === "SUCCESS") {
+      await assert.rejects(check(), { code: "FINANCIAL_KYC_REQUIRED" });
+      assert.equal(f.state().payment.status, "PENDING");
+      assert.equal(f.state().payment.reconciliation_required, 1);
+    } else {
+      assert.equal((await check()).status, status);
+    }
+    assert.equal(f.network.length, 2);
+    assert.equal(f.state().ledger.length, 0);
+    assert.equal(f.state().balance, "10.00");
+    if (status === "SUCCESS") {
+      approved = true;
+      assert.equal((await check()).status, "SUCCESS");
+      await check();
+      assert.equal(f.state().ledger.length, 1);
+    }
+  }
+});
+
 test("only verified success posts shared scheme wallet credit and coins once", async () => {
   const f = fixture(); await f.service.initiate(input);
   const [a, b] = await Promise.all([f.service.refresh({ userId, requestId }), f.service.refresh({ userId, requestId })]);
@@ -581,6 +603,36 @@ test("uniform T+1 awaits its holding period and does not post premature credit",
 
 const pg3Settings = { ...env, NIXASOFT_SILVER_PG_3_ENABLED:"true", NIXASOFT_SILVER_PG_3_API_TOKEN:"synthetic-pg3-token", NIXASOFT_SILVER_PG_3_CHECKOUT_ALLOWED_HOSTS:"checkout.example" };
 const pg3Policy = { PAYTEAM_PG3_CHECKOUT_METHODS_CONFIRMED:"true", PAYTEAM_PG3_MIN_AMOUNT:"10", PAYTEAM_PG3_MAX_AMOUNT:"5000", PAYTEAM_PG3_T1_MIN_DELAY_HOURS:"24", PAYTEAM_PG3_PROVIDER_MODE_MAP:'{"UPI":"UPI"}' };
+test("published offers are readable when KYC evidence is missing but preview and checkout remain blocked", async () => {
+  const f = fixture({ gatewayCode: "SILVER_PG_3", settings: pg3Settings, policyEnv: pg3Policy, verified: () => false });
+  const offers = await f.repository.listOffers(userId);
+  assert.deepEqual(offers.map(option => option.settlementType), ["T_PLUS_1", "INSTANT"]);
+  const selection = { userId, amount: "11.00", settlementType: "INSTANT" };
+  await assert.rejects(f.service.preview(selection), { code: "FINANCIAL_KYC_REQUIRED" });
+  await assert.rejects(f.service.initiate({ ...selection, idempotencyKey, pricingFingerprint: "a".repeat(64) }),
+    { code: "FINANCIAL_KYC_REQUIRED" });
+  assert.equal(f.network.length, 0);
+  assert.equal(f.state().payment, null);
+});
+
+test("a verified T+1 obligation survives a KYC hold and releases only once after eligibility returns", async () => {
+  let approved = true;
+  const f = fixture({ verified: () => approved, policyEnv: uniformPolicyEnv, hostedOperators: cardOperators,
+    paymentMode: "UNKNOWN_CARD_TYPE", availableFunding: "0" });
+  const selection = { userId, amount: "11.00", settlementType: "T_PLUS_1" };
+  const quote = await f.service.preview(selection);
+  await f.service.initiate({ ...selection, idempotencyKey, pricingFingerprint: quote.pricingFingerprint });
+  approved = false;
+  const result = await f.service.refresh({ userId, requestId });
+  assert.equal(result.settlementStatus, "AWAITING_RELEASE");
+  await assert.rejects(f.repository.releaseProviderT1({ requestId }), { code: "FINANCIAL_KYC_REQUIRED" });
+  assert.equal(f.state().ledger.length, 0);
+  approved = true;
+  assert.equal(await f.repository.releaseProviderT1({ requestId }), true);
+  assert.equal(await f.repository.releaseProviderT1({ requestId }), false);
+  assert.equal(f.state().ledger.length, 1);
+});
+
 test("Silver 2 uses its own gateway and published scheme rates; instant credits only verified settlement", async () => {
   for (const status of ["PENDING", "SUCCESS"]) {
     const f = fixture({ gatewayCode:"SILVER_PG_3", settings:pg3Settings, policyEnv:pg3Policy, status, availableFunding:"0" });
@@ -688,12 +740,9 @@ test("paused Premium never creates or resumes checkout, even with a previously s
 
 async function productionOrder(t, settlementType, elapsedSeconds = 86400) {
   const previous = process.env;
-  process.env = { ...previous, ...productionEnv, BANK_ACCOUNT_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") };
+  process.env = { ...previous, APP_ENV: "production", NODE_ENV: "production",
+    PAYTEAM_LIVE_KYC_ENABLED: "false", BANK_ACCOUNT_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64") };
   t.after(() => { process.env = previous; });
-  t.mock.method(fs, "readFileSync", path => {
-    assert.equal(path, productionEnv.PAYTEAM_KYC_DISCLOSURES_PATH);
-    return JSON.stringify(documentFixture);
-  });
   const codes = ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"];
   const hostedOperators = codes.map((code, i) => ({
     serviceId: "31", operatorId: String(32 + i), operatorCode: code, operatorName: code,

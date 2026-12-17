@@ -44,10 +44,10 @@ export function createPayinSettlementWorker({
       /* reporting must not stop processing */
     }
   }
-  function deferJob(id, delay) {
+  function deferJob(id, delay, reviewCode) {
     retries.delete(id);
     if (retries.size >= maxTracked) retries.delete(retries.keys().next().value);
-    retries.set(id, { delay, nextAt: now() + delay });
+    retries.set(id, { delay, nextAt: now() + delay, reviewCode });
   }
   async function batch(kind) {
     let rows;
@@ -98,15 +98,19 @@ export function createPayinSettlementWorker({
           }
         }
       } catch (error) {
-        if (["PG5_RECOVERY_REVIEW", "FINANCIAL_KYC_REQUIRED"].includes(error?.code)) {
-          // Leave the payment untouched. Identify only the internal row for review.
-          report(kind, error, { stage: "eligibility_review", paymentId: row.id, code: error.code });
-          deferJob(retryKey, maxDelay);
+        if (["PG5_RECOVERY_REVIEW", "FINANCIAL_KYC_REQUIRED", "FINANCIAL_KYC_CONFIG_INVALID"].includes(error?.code)) {
+          // Retry outstanding obligations and report each unchanged hold only once.
+          if (previous?.reviewCode !== error.code)
+            report(kind, error, { stage: "eligibility_review", paymentId: row.id, code: error.code,
+              retryInSeconds: Math.ceil(maxDelay / 1000) });
+          deferJob(retryKey, maxDelay, error.code);
           continue;
         }
         if (kind !== "verify") {
           const saved = storedPaymentDiagnostic(error);
-          report(kind, error, { stage: saved?.stage ?? "release_transaction" });
+          const delay = Math.min(maxDelay, previous ? previous.delay * 2 : retryDelayMs);
+          deferJob(retryKey, delay);
+          report(kind, error, { stage: saved?.stage ?? "release_transaction", retryInSeconds: Math.ceil(delay / 1000) });
           continue;
         }
         const delay = Math.min(

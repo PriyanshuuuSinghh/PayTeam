@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { loadReviewedKycFixture, verifiedKycRows } from "../../kyc/productionKyc.fixture.js";
 import adminKycModel from "./adminKyc.model.js";
 import adminKycService from "./adminKyc.service.js";
 import { getKycApplicationsController } from "./adminKyc.controller.js";
@@ -54,6 +55,7 @@ function mockApprovalDependencies(
     historyError = null,
   } = {},
 ) {
+  loadReviewedKycFixture();
   const originalMethods = {
     getConnection: adminKycModel.getConnection,
     findKycCaseForUpdate: adminKycModel.findKycCaseForUpdate,
@@ -64,6 +66,10 @@ function mockApprovalDependencies(
   const events = [];
 
   const connection = {
+    execute: async sql => {
+      assert.match(sql, /SELECT v.verification_type/);
+      return verifiedKycRows();
+    },
     beginTransaction: async () => {
       events.push("begin");
     },

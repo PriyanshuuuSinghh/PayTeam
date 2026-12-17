@@ -10,7 +10,7 @@ import auth from "../auth/auth.model.js";
 import admin from "../admin/kyc/adminKyc.model.js";
 import agreements from "./agreement/agreement.model.js";
 import submission from "./submission/submission.model.js";
-import { productionEnv, documentFixture } from "./productionKyc.fixture.js";
+import { productionEnv, documentFixture, verifiedKycRows } from "./productionKyc.fixture.js";
 
 test("hosted KYC enforces consent, current terms, customer and admin roles and audited review", async t => {
   const previous = process.env;
@@ -33,10 +33,7 @@ test("hosted KYC enforces consent, current terms, customer and admin roles and a
     async execute(sql, args) {
       assert.match(sql, /SELECT v.verification_type/);
       assert.equal(String(args[0]), "25");
-      return [evidence ? [
-        { kind: "aadhaar", provider: "idto_digilocker_v1_prod_provider_trust", identityId: "5", authenticated: 1, timely: 1 },
-        { kind: "pan", provider: "idto_pan_lite_prod", identityId: "6", timely: 1 },
-      ] : []];
+      return evidence ? verifiedKycRows() : [[]];
     },
   };
   for (const model of [submission, admin]) {

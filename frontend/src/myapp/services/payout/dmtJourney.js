@@ -1,3 +1,5 @@
+import { paymentErrorMessage } from "../add-money/paymentErrors.js";
+
 export function formatDmtPaise(value) {
   const paise = BigInt(value);
   return `₹${(paise / 100n).toLocaleString("en-IN")}.${String(paise % 100n).padStart(2, "0")}`;
@@ -113,12 +115,10 @@ export function dmtStatusBadge(bank) {
   }
 }
 
-export function dmtReviewCharges(review, developmentUnfunded = false) {
+export function dmtReviewCharges(review) {
   const charges = [
     {
-      label: developmentUnfunded
-        ? "Entered amount (unfunded test)"
-        : "Wallet debit (entered amount)",
+      label: "Wallet debit (entered amount)",
       value: review.enteredAmountPaise,
     },
     { label: "DMT slab charge", value: review.slabChargePaise },
@@ -143,15 +143,11 @@ export function payoutSubmissionBlock({
   location,
   recipientNumber,
   verifiedDestination,
-  fundingMode,
-  developmentAvailable,
 }) {
   if (!modeAvailable)
     return "Payout is unavailable for this transfer mode. Choose another mode.";
   if (previousAttempt)
     return "An earlier payout may still be processing. Check that attempt before starting another transfer.";
-  if (fundingMode === "DEVELOPMENT_TEST" && !developmentAvailable)
-    return "Development provider testing is unavailable.";
   if (!verifiedDestination)
     return "Wait for the verified bank details to load before paying.";
   if (!/^\+91[6-9]\d{9}$/.test(recipientNumber || ""))
@@ -165,6 +161,9 @@ export function payoutSubmissionBlock({
 
 export function dmtError(error) {
   switch (error?.response?.data?.code) {
+    case "FINANCIAL_KYC_CONFIG_INVALID":
+    case "FINANCIAL_KYC_REQUIRED":
+      return paymentErrorMessage(error);
     case "DMT_RECIPIENT_NAME_INVALID":
       return "Enter a valid recipient full name.";
     case "DMT_RECIPIENT_CITY_INVALID":

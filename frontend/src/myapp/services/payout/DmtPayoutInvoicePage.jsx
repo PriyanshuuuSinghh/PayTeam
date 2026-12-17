@@ -64,7 +64,7 @@ export default function DmtPayoutInvoicePage() {
               <>
                 <dt>
                   {payout.developmentUnfunded
-                    ? "Entered amount (unfunded test)"
+                    ? "Entered amount (historical)"
                     : "Wallet debit"}
                 </dt>
                 <dd>₹{payout.totalDebit}</dd>
@@ -85,14 +85,13 @@ export default function DmtPayoutInvoicePage() {
           </dl>
           {payout.developmentUnfunded && (
             <p className="text-sm">
-              Development provider test. No PayTeam wallet amount was held or
-              debited.
+              Historical development payout. No PayTeam wallet funds were held
+              or debited. The provider may have transferred real funds.
             </p>
           )}
           {payout.reconciliation_required && (
             <p>
-              PayTeam is reconciling this transfer. Please do not submit it
-              again.
+              Contact support to confirm the outcome. Do not submit this transfer again.
             </p>
           )}
           <button

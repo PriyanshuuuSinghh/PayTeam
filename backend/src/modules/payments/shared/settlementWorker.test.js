@@ -51,6 +51,32 @@ test("review-only rows do not stop other releases or verifications", async t => 
   assert.ok(!JSON.stringify(errors).includes("private"));
 });
 
+test("unchanged eligibility holds are retried without repeated alerts and recover on approval", async t => {
+  let time = 0, calls = 0, approved = false, recovered = false;
+  const errors = [];
+  const worker = createPayinSettlementWorker({
+    now: () => time, intervalMs: 10, onError: (_, event) => errors.push(event),
+    repository: { async listProviderSettlementJobs(kind) {
+      return kind === "release" && !recovered ? [{ id: "7", requestId: "sensitive" }] : [];
+    }, async releaseProviderT1() {
+      calls++;
+      if (!approved) throw Object.assign(Error("private"), { code: "FINANCIAL_KYC_REQUIRED" });
+      recovered = true;
+    } },
+  });
+  t.after(() => worker.stop());
+  worker.start();
+  await until(() => errors.length === 1);
+  time = 1800000;
+  await until(() => calls === 2);
+  assert.equal(errors.length, 1);
+  approved = true;
+  time += 1800000;
+  await until(() => recovered);
+  assert.equal(calls, 3);
+  assert.doesNotMatch(JSON.stringify(errors), /sensitive|private/);
+});
+
 test("cursor progresses through a full batch even on unresolved jobs; sweeps do not overlap", async t=>{
   const cursors=[],seen=[]; let active=0,maxActive=0;
   const repository={async listProviderSettlementJobs(kind,afterId){

@@ -133,7 +133,7 @@ async function recordPayoutEligibility(
 }
 
 // Internal boundary only. No clearing verifier is configured by the application.
-async function verifyEligibilityProof(verifier, input) {
+async function verifyEligibilityProof(verifier, input, { allowPending = false } = {}) {
   if (typeof verifier !== "function")
     throw notConfigured("Payout clearing evidence");
   if (
@@ -142,7 +142,8 @@ async function verifyEligibilityProof(verifier, input) {
     !isReference(input.proofReference)
   )
     throw invalid("A MAIN credit and proof reference are required");
-  const proof = await verifier(input);
+  const proof = await verifier(Object.freeze({ ...input }));
+  if (allowPending && proof === null) return null;
   if (
     !proof ||
     proof.userId !== input.userId ||

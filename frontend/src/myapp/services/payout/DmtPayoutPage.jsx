@@ -169,7 +169,6 @@ export default function DmtPayoutPage() {
   });
   const [mobile, setMobile] = useState("");
   const [mobileError, setMobileError] = useState("");
-  const [fundingMode, setFundingMode] = useState("WALLET");
   const [editingRecipient, setEditingRecipient] = useState(false);
   const [focusRequest, setFocusRequest] = useState(null);
   const [bankError, setBankError] = useState("");
@@ -220,7 +219,7 @@ export default function DmtPayoutPage() {
   const verificationAvailable =
     data?.capabilities?.verificationAvailable === true;
   const selected =
-    !loading && data?.verifiedBanks.find((bank) => bank.id === bankId);
+    !loading && !data?.capabilities?.financialKycReason && data?.verifiedBanks.find((bank) => bank.id === bankId);
   const relevantAttempt =
     priorAttempt?.recipientId === recipientId &&
     String(priorAttempt?.bankId) === String(selected?.id)
@@ -234,10 +233,6 @@ export default function DmtPayoutPage() {
       ? payoutSubmissionBlock({
           modeAvailable: payoutModes.includes(payout.terms.mode),
           previousAttempt: previousAttemptBlocksPay,
-          fundingMode,
-          developmentAvailable: Boolean(
-            data?.capabilities?.developmentUnfunded,
-          ),
           email: payoutEmail,
           location: payoutLocation,
           recipientNumber: searched,
@@ -372,12 +367,8 @@ export default function DmtPayoutPage() {
         if (!attempt || attempt.previewId !== payout.review.id) {
           const reviewed = await reviewDmtPayout(payout.terms, payout.review);
           setPayoutProgress("Preparing the payout request…");
-          const quote = await quoteDmtPayout(
-            payout.terms,
-            reviewed,
-            fundingMode,
-          );
-          if (quote.fundingMode !== fundingMode)
+          const quote = await quoteDmtPayout(payout.terms, reviewed);
+          if (quote.fundingMode !== "WALLET")
             throw new Error("Payout funding choice changed. Review again.");
           attempt = {
             previewId: payout.review.id,
@@ -427,7 +418,7 @@ export default function DmtPayoutPage() {
           setPriorAttempt(null);
         }
         setPayoutProgress("Payout recorded. Opening its status…");
-        navigate(dmtInvoicePath(result.payoutId, result.developmentUnfunded));
+        navigate(dmtInvoicePath(result.payoutId));
       },
       (failure) => {
         setPayoutProgress("");
@@ -486,7 +477,7 @@ export default function DmtPayoutPage() {
           setPriorAttempt(null);
         }
         navigate(
-          dmtInvoicePath(previous.payoutId, previous.developmentUnfunded),
+          dmtInvoicePath(previous.payoutId),
         );
       },
       (failure) => {
@@ -588,7 +579,7 @@ export default function DmtPayoutPage() {
         if (sequence !== lookupSequence.current) return;
         selectBankForReview("");
         setBankPanel(null);
-        setRegistering(!result.recipientId);
+        setRegistering(!result.recipientId && !result.capabilities?.financialKycReason);
         if (!result.recipientId)
           setRegistrationValues((current) =>
             current.mobile === number
@@ -763,6 +754,22 @@ export default function DmtPayoutPage() {
           refreshVerification(id);
         setVerificationError(dmtError(failure));
       },
+    );
+  }
+
+  if (!loading && data?.capabilities?.financialKycReason) {
+    return (
+      <section className="ptg-panel mx-auto max-w-3xl space-y-4">
+        <SeamlessBack to="/user/dashboard" label="Back to dashboard" />
+        <h1 className="text-2xl font-semibold">Send money</h1>
+        <p role="status">Contact support to complete financial KYC before adding a recipient, verifying a bank or sending money.</p>
+        {rows.length > 0 && <ul>{rows.map(bank => (
+          <li key={bank.id}>{bank.bankName} {bank.maskedAccount}</li>
+        ))}</ul>}
+        <button type="button" className="ptg-pill" onClick={() => { setLoaded(null); setParams({}); setEditingRecipient(true); }}>
+          Change recipient
+        </button>
+      </section>
     );
   }
 
@@ -1266,10 +1273,7 @@ export default function DmtPayoutPage() {
                       Transfer summary
                     </p>
                     <dl className="divide-y divide-current/15">
-                      {dmtReviewCharges(
-                        payout.review,
-                        fundingMode === "DEVELOPMENT_TEST",
-                      ).map(({ label, amount }, index) => (
+                      {dmtReviewCharges(payout.review).map(({ label, amount }, index) => (
                         <div
                           key={label}
                           className={`flex justify-between gap-4 py-2 ${index === 0 || label === "Bank receives" ? "font-semibold" : "text-sm"}`}
@@ -1344,50 +1348,6 @@ export default function DmtPayoutPage() {
                     </button>
                   </div>
                   <div className="space-y-3 rounded-2xl border border-current/15 p-4">
-                    {data?.capabilities?.developmentUnfunded && (
-                      <details
-                        className="rounded-xl border border-current/15 p-3 text-sm"
-                        open={fundingMode === "DEVELOPMENT_TEST"}
-                      >
-                        <summary className="cursor-pointer font-semibold">
-                          Development payout settings
-                        </summary>
-                        <label className="mt-2 flex items-start gap-3">
-                          <input
-                            type="checkbox"
-                            className="mt-1"
-                            checked={fundingMode === "DEVELOPMENT_TEST"}
-                            disabled={busy}
-                            onChange={(event) => {
-                              setFundingMode(
-                                event.target.checked
-                                  ? "DEVELOPMENT_TEST"
-                                  : "WALLET",
-                              );
-                              payoutAttempt.current = null;
-                              setActiveAttemptKey(null);
-                              setError("");
-                            }}
-                          />
-                          <span>
-                            Use development payout{" "}
-                            <small className="block">
-                              No PayTeam wallet debit. This calls the configured
-                              NixaSoft payout endpoint and may send real
-                              merchant funds; it does not select a provider
-                              sandbox.
-                            </small>
-                          </span>
-                        </label>
-                      </details>
-                    )}
-                    {fundingMode === "DEVELOPMENT_TEST" &&
-                      !data?.capabilities?.developmentUnfunded && (
-                        <p role="alert">
-                          Provider test is unavailable. Select wallet payout to
-                          continue.
-                        </p>
-                      )}
                     {payoutModes.includes(payout.terms.mode) ? (
                       <>
                         <label className="block">
@@ -1554,9 +1514,7 @@ export default function DmtPayoutPage() {
             {submissionEnabled && verificationAvailable && (
               <p role={verificationFee?.error ? "alert" : "status"}>
                 {verificationFee?.bankId === verifying.id && verificationFee.fee
-                  ? verificationFee.fee.feeWaived
-                    ? `Development fee waiver: the published Account Verify price is ${formatDmtPaise(verificationFee.fee.chargePaise)}, but no wallet amount will be deducted for this bank.`
-                    : `Account Verify charge: ${formatDmtPaise(verificationFee.fee.chargePaise)}. This is the complete wallet debit if you accept.`
+                  ? `Your wallet will be debited ${formatDmtPaise(verificationFee.fee.chargePaise)} if you accept.`
                   : verificationFee?.error ||
                     (verificationError
                       ? ""

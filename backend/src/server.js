@@ -17,8 +17,6 @@ let pool;
 let redisConnection;
 let settlementWorker;
 let dmtPayoutWorker;
-let developmentPayoutTimer;
-let developmentPayoutWork;
 
 export async function checkStartup(model, db, env = process.env) {
   await model.assertSessionSchema();
@@ -29,7 +27,7 @@ export async function checkStartup(model, db, env = process.env) {
   if (getAppConfig(env).environment !== "production" || (!workers.settlement && !workers.payout))
     return workers;
 
-  // Pay-ins validate provenance and customer evidence per order during recovery.
+  // Both workers validate provenance and customer evidence per transaction.
   if (workers.settlement) {
     await db.execute(
       `SELECT status, calculation_snapshot, provider_response, completed_at
@@ -37,12 +35,16 @@ export async function checkStartup(model, db, env = process.env) {
     );
   }
   if (workers.payout) {
-    await model.assertNoDevelopmentUnverifiedRecords();
-    const [jobs] = await db.execute(
-      `SELECT 1 FROM payout_dispatch_outbox
-       WHERE state IN ('READY','LEASED','SUBMITTING') LIMIT 1`,
+    await db.execute(
+      `SELECT d.state, d.submission_key, d.submission_started_at, d.lease_until,
+              r.debit_entry_id, x.encrypted_payload, q.snapshot, c.funding_mode
+       FROM payout_dispatch_outbox d
+       JOIN payouts p ON p.id=d.payout_id
+       JOIN payout_reservations r ON r.payout_id=p.id
+       JOIN dmt_payout_dispatch_details x ON x.payout_id=p.id
+       JOIN payout_quotes q ON q.id=p.quote_id
+       JOIN dmt_payout_request_claims c ON c.quote_id=q.id LIMIT 0`,
     );
-    if (jobs.length) throw new Error("Review existing payout jobs before enabling dispatch");
   }
   return workers;
 }
@@ -54,9 +56,6 @@ async function start() {
     getRedisConfig();
     getOtpConfig();
     validateProductionIntegrations();
-    const { developmentPayoutSettings } =
-      await import("./modules/payments/payout/dmtDevelopmentPayout.js");
-    developmentPayoutSettings(process.env);
 
     // Import connection modules only after env.js has loaded backend/.env and
     // non-secret configuration validation has completed. Their top-level
@@ -128,48 +127,10 @@ async function start() {
       const { createDmtPayoutWorker } =
         await import("./modules/payments/payout/dmtPayoutWorker.js");
       dmtPayoutWorker = createDmtPayoutWorker({ db: pool });
-      if (developmentPayoutSettings(process.env)) {
-        const { createDevelopmentPayoutService } =
-          await import("./modules/payments/payout/dmtDevelopmentPayout.js");
-        const { configuredDmtPayoutProvider } =
-          await import("./modules/payments/payout/dmtPayoutExecution.js");
-        const devPayout = createDevelopmentPayoutService({
-          db: pool,
-          provider: configuredDmtPayoutProvider(),
-          policyForMode: (mode) => configuredDmtPayoutPolicy(process.env, mode),
-        });
-        const sweep = () => {
-          if (!developmentPayoutWork)
-            developmentPayoutWork = devPayout
-              .sweep()
-              .catch((error) =>
-                console.error(
-                  "DMT development payout recovery failed",
-                  error?.code || "RECOVERY_ERROR",
-                ),
-              )
-              .finally(() => {
-                developmentPayoutWork = null;
-              });
-        };
-        developmentPayoutTimer = {
-          start() {
-            sweep();
-            const timer = setInterval(sweep, 30000);
-            timer.unref?.();
-            this.timer = timer;
-          },
-          async stop() {
-            clearInterval(this.timer);
-            await developmentPayoutWork;
-          },
-        };
-      }
     }
     const server = app.listen(port, () => {
       settlementWorker?.start();
       dmtPayoutWorker?.start();
-      developmentPayoutTimer?.start();
       console.log(
         `${appConfig.name} API listening on port ${port}; database connection verified`,
       );
@@ -178,7 +139,6 @@ async function start() {
     server.once("close", () => {
       void settlementWorker?.stop();
       void dmtPayoutWorker?.stop();
-      void developmentPayoutTimer?.stop();
     });
     return server;
   } catch (error) {
@@ -203,12 +163,10 @@ function installGracefulShutdown(server) {
     );
     const stoppedWorker = settlementWorker?.stop();
     const stoppedDmtWorker = dmtPayoutWorker?.stop();
-    const stoppedDevPayoutWorker = developmentPayoutTimer?.stop();
     server.close(async (serverError) => {
       await Promise.allSettled([
         stoppedWorker,
         stoppedDmtWorker,
-        stoppedDevPayoutWorker,
       ]);
       const results = await Promise.allSettled([
         pool?.end(),

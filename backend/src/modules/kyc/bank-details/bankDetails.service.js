@@ -1,3 +1,4 @@
+import { requiresReviewedKyc } from "../liveKycConfig.js";
 import bankDetailsModel from "./bankDetails.model.js";
 import {
   encryptAccountNumber,
@@ -96,7 +97,7 @@ async function verifyBankAccountWithIdto(bankDetails) {
     throw serviceUnavailable();
   }
 
-  if (!result?.data?.account_holder_name || (process.env.APP_ENV === "production" &&
+  if (!result?.data?.account_holder_name || (requiresReviewedKyc() &&
       (typeof result.tranx_id !== "string" || !result.tranx_id.trim() || result.tranx_id.length > 255))) {
     logKycFailure(
       "IDTO bank verification response",

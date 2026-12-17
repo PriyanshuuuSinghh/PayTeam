@@ -2,6 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { configuredDmtPayoutPolicy } from "../dmtPayoutPolicy.js";
 
+test("an unavailable configured KYC document blocks both services with a configuration error", async t => {
+  const { currentPayoutTerms } = await import("../payoutTerms.js");
+  const { createPayinRepository } = await import("../../shared/payin.repository.js");
+  const previous = process.env;
+  process.env = { ...previous, PAYTEAM_KYC_DISCLOSURES_PATH: "missing-reviewed-terms.fixture" };
+  t.after(() => { process.env = previous; });
+  const unavailable = { statusCode: 503, code: "FINANCIAL_KYC_CONFIG_INVALID" };
+  await assert.rejects(currentPayoutTerms({}, { userId: "2" }, configuredDmtPayoutPolicy(env, "IMPS")), unavailable);
+  await assert.rejects(createPayinRepository({}).customerFor("2"), unavailable);
+});
+
 const env = {
   NIXASOFT_DMT_PAYOUT_ENABLED: "true",
   DMT_PAYOUT_ALLOWED_MODES: "IMPS,NEFT",

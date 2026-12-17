@@ -2,6 +2,7 @@ import { effectiveServiceStatusSql } from "../../scheme-management/serviceAvaila
 import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import { fingerprintPayinRecovery } from "../../kyc/bank-details/bankAccountEncryption.js";
 import { hashIdempotencyPayload } from "../paymentIdempotency.js";
+import { grantPayoutEligibility, readPayoutEligibility, verifyEligibilityProof } from "../payout/payoutEligibility.js";
 import { activePayoutReservationPaise } from "../payout/payoutWallet.js";
 import { pg5Failure } from "./pg5Diagnostics.js";
 import { createHash } from "node:crypto";
@@ -220,6 +221,7 @@ function createPayinRepository(
   db,
   {
     env = process.env,
+    verifyPayoutClearingEvidence,
     gatewayCode = "SILVER_PG_5",
     overviewAcrossGateways = false,
   } = {},
@@ -541,7 +543,7 @@ function createPayinRepository(
 
   async function listOffers(userId, { preparationOnly = false } = {}) {
     return transaction(async (connection) => {
-      const customer = await customerFor(userId, connection, true);
+      const customer = await readCustomer(userId, connection, true);
       // PayTeam transaction-local offer reads: reuse identical locked SELECTs
       // across settlement types only. Never cache across transactions or payments.
       const reads = new Map();
@@ -599,7 +601,7 @@ function createPayinRepository(
     )
       return [];
     return transaction(async (connection) => {
-      const customer = await customerFor(userId, connection, true);
+      const customer = await readCustomer(userId, connection, true);
       const [rows] = await connection.execute(
         `SELECT CAST(v.id AS CHAR) AS versionId,
           CAST(o.id AS CHAR) AS operatorId, o.code AS operatorCode, o.name AS operatorName,
@@ -947,7 +949,6 @@ function createPayinRepository(
     return transaction(async (connection) => {
       stage = "verify_payment_lock";
       let row = await requireOwned(userId, requestId, connection, true);
-      await requireFinancialKyc(connection, row.user_id);
       requireProductionOrder(row);
       stage = "verify_evidence";
       if (
@@ -1070,6 +1071,7 @@ function createPayinRepository(
               coinsEarned: coins,
             };
             if (hosted.settlementType === "INSTANT") {
+              await requireFinancialKyc(connection, row.user_id);
               if (!providerSettled)
                 await finishInstant(
                   connection,
@@ -1086,6 +1088,7 @@ function createPayinRepository(
                   coins_earned: coins,
                 },
                 evidence,
+                providerSettled ? hosted.settlementType : null,
               );
               settlementStatus = "SETTLED";
               reason = "INSTANT_WALLET_CREDITED";
@@ -1149,6 +1152,7 @@ function createPayinRepository(
         }
       }
       if (next === "SUCCESS") {
+        await requireFinancialKyc(connection, row.user_id);
         stage = "wallet_posting";
         await creditWallet(connection, row, evidence);
       }
@@ -1183,7 +1187,7 @@ function createPayinRepository(
     });
   }
 
-  async function creditWallet(connection, row, evidence) {
+  async function creditWallet(connection, row, evidence, settlementType = null) {
     // Payment lock (already held) + wallet lock + immutable ledger keys + single
     // DB transaction prevent concurrent or repeated verification from double crediting.
     const [[wallet]] = await connection.execute(
@@ -1251,6 +1255,27 @@ function createPayinRepository(
       [formatPaise(balance), row.user_id],
     );
     if (updated.affectedRows !== 1) throw unavailable();
+
+    // Only newly posted, settlement-checked principal can qualify. The trusted
+    // verifier must independently establish clearing and source permission
+    // from local evidence. Never perform provider I/O under the wallet lock.
+    if (!settlementType || !verifyPayoutClearingEvidence || credit === 0n) return;
+    const userId = row.user_id;
+    const state = await readPayoutEligibility(connection, userId, balance);
+    const entry = state.ledger.findLast(item => item.entry_type === "CREDIT" && item.payment_id === row.id);
+    if (!entry ||
+        BigInt(entry.after_paise) - BigInt(entry.before_paise) !== credit)
+      throw mismatch();
+    const input = {
+      userId, ledgerEntryId: entry.id, proofReference: row.request_id,
+      paymentId: row.id, gatewayCode: GATEWAY, providerOrderId: row.provider_order_id,
+      settlementType, walletCreditPaise: credit.toString(),
+      paymentMethod: evidence.paymentMode ?? evidence.providerMode,
+      settlementAmount: evidence.settlementAmount,
+      fundingReference: evidence.fundingReference,
+    };
+    const proof = await verifyEligibilityProof(verifyPayoutClearingEvidence, input, { allowPending: true });
+    if (proof) await grantPayoutEligibility(connection, state, input, proof);
   }
 
   // Historical balance only. New orders never reserve or deposit merchant funds.
@@ -1336,7 +1361,7 @@ function createPayinRepository(
         evidence?.source !== "check-status" ||
         evidence?.status !== "SUCCESS" ||
         evidence.settlementStatus !== "AWAITING_RELEASE" ||
-        row.elapsedSeconds == null ||
+        !Number.isFinite(Number(row.elapsedSeconds)) ||
         Number(row.elapsedSeconds) < T1_DELAY_HOURS * 3600
       )
         return false;
@@ -1351,7 +1376,7 @@ function createPayinRepository(
         unsigned(row.wallet_credit_paise),
       );
       stage = "wallet_posting";
-      await creditWallet(connection, row, { utr: row.utr });
+      await creditWallet(connection, row, { ...evidence, utr: row.utr }, snapshot.settlementType);
       const settled = {
         ...evidence,
         settlementStatus: "SETTLED",
@@ -1422,7 +1447,8 @@ function createPayinRepository(
         evidence.settlementStatus !== "AWAITING_FUNDS" ||
         Number(row.reconciliation_required) !== 0 ||
         !Number.isInteger(snapshot.t1MinimumDelayHours) ||
-        row.elapsedSeconds == null ||
+        snapshot.t1MinimumDelayHours < T1_DELAY_HOURS ||
+        !Number.isFinite(Number(row.elapsedSeconds)) ||
         Number(row.elapsedSeconds) < snapshot.t1MinimumDelayHours * 3600
       ) {
         throw new ApiError(
@@ -1440,7 +1466,7 @@ function createPayinRepository(
       // Admin must independently confirm actual cleared funds and next applicable settlement day.
       // An estimated settlement_amount from check-status is not proof of received money.
       await recordT1Funding(connection, row.id, actorId, received, reference);
-      await creditWallet(connection, row, { utr: row.utr });
+      await creditWallet(connection, row, { ...evidence, utr: row.utr, fundingReference: reference }, snapshot.settlementType);
       const settled = {
         ...evidence,
         settlementStatus: "SETTLED",
@@ -1468,7 +1494,6 @@ function createPayinRepository(
     requireProductionOrder,
     customerFor,
     readCustomer,
-    requireFinancialKyc: userId => requireFinancialKyc(db, userId),
     calculate,
     listOffers,
     listPublishedStandardRates,

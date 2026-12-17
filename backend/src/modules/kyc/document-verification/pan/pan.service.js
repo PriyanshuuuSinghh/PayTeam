@@ -1,3 +1,4 @@
+import { requiresReviewedKyc } from "../../liveKycConfig.js";
 import ApiError from "../../../../utils/ApiError.js";
 import httpStatus from "../../../../utils/httpStatus.js";
 import digilockerModel from "../digilocker/digilocker.model.js";
@@ -279,7 +280,7 @@ function createPanService({
       );
     }
 
-    if (process.env.APP_ENV === "production" && (provider.mode !== "idto" ||
+    if (requiresReviewedKyc() && (provider.mode !== "idto" ||
         provider.providerName !== "idto_pan_lite" || process.env.IDTO_PROVIDER_MODE !== "idto"))
       throw apiError(503, "PAN_PROVIDER_INVALID", "PAN verification is temporarily unavailable");
     const providerName = provider.providerName || "idto_pan_lite";

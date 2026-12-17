@@ -18,7 +18,6 @@ Object.assign(process.env, {
   APP_ENV: "test",
   PAYTEAM_PAYIN_ROUTES_ENABLED: "false",
   PAYTEAM_PG1_CALLBACK_PRICING: "false",
-  DMT_DEV_UNFUNDED_PAYOUT_ENABLED: "false",
   DMT_DEV_VERIFICATION_FEE_WAIVER: "false",
   NODE_ENV: "test",
   PAYTEAM_LIVE_KYC_ENABLED: "false",

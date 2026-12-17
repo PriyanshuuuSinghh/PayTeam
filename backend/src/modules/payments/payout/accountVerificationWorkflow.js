@@ -178,7 +178,6 @@ export function createAccountVerificationWorkflow({
   execution,
   revalidate,
   requireVerificationScheme,
-  feeWaived = false,
 }) {
   // Default production composition has no execution policy, provider or worker.
   const provider =
@@ -243,7 +242,7 @@ export function createAccountVerificationWorkflow({
         terms.feePayerId ?? terms.payerId,
         pricing.chargePaise,
         pricing.versionId,
-        Number(feeWaived),
+        0,
       ],
     );
     await event(connection, attempt.attemptId, "QUEUED", "CONFIRMED");
@@ -482,15 +481,16 @@ export function createAccountVerificationWorkflow({
       );
       // Historical provider attempts had no priced fee plan. Never back-charge
       // them or infer an amount from today's scheme rate.
+      if (fee?.waivedDev) throw conflict("A new paid verification is required", "DMT_VERIFICATION_UNAVAILABLE");
       if (fee?.schemeVersionId) {
         const amount = BigInt(fee.amount);
         const before = decimalPaise(wallet.balance);
-        if (!fee.waivedDev && amount > before)
+        if (amount > before)
           throw conflict(
             "Insufficient wallet balance for bank verification",
             "DMT_VERIFICATION_INSUFFICIENT_FUNDS",
           );
-        if (!fee.waivedDev && amount > 0n) {
+        if (amount > 0n) {
           const after = before - amount;
           const [walletChange] = await connection.execute(
             `UPDATE user_wallets SET mainbalance=?
@@ -526,11 +526,11 @@ export function createAccountVerificationWorkflow({
           VALUES (?,?,?,?,?,?)`,
           [
             attemptId,
-            fee.waivedDev ? "WAIVED_DEV" : "CHARGED",
+            "CHARGED",
             userId,
             fee.amount,
             fee.schemeVersionId,
-            fee.waivedDev,
+            0,
           ],
         );
         if (charged.affectedRows !== 1)

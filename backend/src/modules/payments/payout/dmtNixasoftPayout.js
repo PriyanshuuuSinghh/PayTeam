@@ -165,27 +165,8 @@ export function createDmtNixasoftPayout({
   }
   return Object.freeze({
     async initiate(command) {
-      let sent;
-      try {
-        sent = requestBody(command);
-      } catch (e) {
-        console.error(
-          "[nixasoft payout] invalid command, not sent:",
-          e.message,
-        );
-        throw e;
-      }
+      const sent = requestBody(command);
       const unknown = { status: "UNKNOWN", requestId: sent.requestId };
-
-      // DEV LOG: request body (account number masked, token never logged)
-      console.error(
-        "[nixasoft payout] REQUEST",
-        ENDPOINT,
-        JSON.stringify({
-          ...sent,
-          accountNumber: "…" + sent.accountNumber.slice(-4),
-        }),
-      );
 
       let response;
       try {
@@ -200,30 +181,26 @@ export function createDmtNixasoftPayout({
           signal: AbortSignal.timeout(timeoutMs),
           redirect: "error",
         });
-      } catch (e) {
-        console.error("[nixasoft payout] NETWORK ERROR:", e.name, e.message);
+      } catch {
+        console.error("[nixasoft payout] transport failure");
         return unknown;
       }
 
-      // DEV LOG: raw response from the provider
-      const text = await response.text();
-      console.error(
-        "[nixasoft payout] RESPONSE HTTP",
-        response.status,
-        text.slice(0, 1500),
-      );
-      if (!response.ok) return unknown;
+      if (!response.ok) {
+        console.error("[nixasoft payout] HTTP failure", response.status);
+        return unknown;
+      }
 
       try {
-        const outcome = parseOutcome(JSON.parse(text), sent);
+        const outcome = parseOutcome(JSON.parse(await response.text()), sent);
         if (outcome.status === "UNKNOWN") {
           console.error(
             "[nixasoft payout] response did not match the request (requestId/amount/ifsc/account/apiTxnId)",
           );
         }
         return outcome;
-      } catch (e) {
-        console.error("[nixasoft payout] unreadable response:", e.message);
+      } catch {
+        console.error("[nixasoft payout] unreadable response");
         return unknown;
       }
     },

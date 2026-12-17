@@ -117,6 +117,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   gatewayEnabled = true;
   const [admin] = await db.execute("INSERT INTO users (name,email,mobile,role_id,password_hash) VALUES ('Fixture Admin','admin@fixture.invalid','+910000000001',1,'synthetic-not-a-password')");
   const actor = String(admin.insertId);
+  const { approveFixtureKyc } = await import("../../kyc/productionKyc.fixture.js");
   const [version] = await db.execute("INSERT INTO scheme_versions (scheme_id,version_number,created_by) VALUES (1,1,?)", [actor]);
   const versionId = String(version.insertId);
   // Activate only in the disposable fixture; never in the shared database.
@@ -135,7 +136,8 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     const [result] = await db.execute("INSERT INTO users (name,email,mobile,role_id,scheme_id,password_hash) VALUES (?,?,?,2,1,'synthetic-not-a-password')", [`Fixture ${serial}`,`customer${serial}@fixture.invalid`,`+91${String(serial).padStart(10,"0")}`]);
     const id = String(result.insertId);
     await db.execute("INSERT INTO user_wallets (user_id) VALUES (?)", [id]);
-    await db.execute("INSERT INTO kyc_cases (user_id,status,current_step,steps_completed) VALUES (?,?,?,?)", [id,approved ? "approved" : "pending",approved ? 7 : 1,approved ? 7 : 0]);
+    if (approved) await approveFixtureKyc(db, id, actor);
+    else await db.execute("INSERT INTO kyc_cases (user_id,status) VALUES (?,'pending')", [id]);
     return id;
   }
 
@@ -178,7 +180,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     const userId = await customer();
     const deniedId = await customer(false);
     const startCount = initiations;
-    await assert.rejects(service.initiate(input(deniedId)),{code:"PG5_CUSTOMER_INELIGIBLE"});
+    await assert.rejects(service.initiate(input(deniedId)), { code: "FINANCIAL_KYC_REQUIRED" });
     assert.equal(initiations,startCount);
     const request = input(userId);
     const [a,b] = await Promise.all([service.initiate(request),service.initiate(request)]);

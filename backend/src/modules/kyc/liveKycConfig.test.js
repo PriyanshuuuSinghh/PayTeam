@@ -10,6 +10,13 @@ test("production requires a matching reviewed deployment, customer terms, SMS an
   const config = load();
   assert.equal(config.policy.aadhaarProvider, "idto_digilocker_v1_prod_provider_trust");
   assert.deepEqual(config.policy.agreementVersions, ["v2", "v1"]);
+  const local = { APP_ENV: "development", NODE_ENV: "development" };
+  const reviewed = load(local);
+  assert.equal(reviewed.policy.aadhaarProvider, "idto_digilocker_v1_reviewed_provider_trust");
+  assert.deepEqual(reviewed.policy.acceptedAadhaarProviders, config.policy.acceptedAadhaarProviders);
+  assert.throws(() => load({ ...local, IDTO_CLIENT_ID: "wrong" }));
+  assert.throws(() => load({ ...local, IDTO_SKIP_XML_SIGNATURE_VERIFICATION: "true" }));
+  assert.throws(() => load({ ...local, MOBIROUTE_KYC_TEMPLATE_ID: "" }));
   assert.ok(config.pan && config.bank && config.media && config.aadhaar);
   assert.equal(getKycConsent(config).policy, undefined);
   for (const invalid of [

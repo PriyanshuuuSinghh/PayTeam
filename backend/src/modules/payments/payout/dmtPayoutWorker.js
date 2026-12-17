@@ -8,32 +8,40 @@ import {
 export function createDmtPayoutWorker({
   db,
   env = process.env,
+  fetchImpl = globalThis.fetch,
   onError = console.error,
   intervalMs = 30000,
 }) {
-  const provider = configuredDmtPayoutProvider(env);
+  const provider = configuredDmtPayoutProvider(env, fetchImpl);
   if (!provider) return null;
   const repository = createMysqlPaymentRepository(db);
   let timer = null;
   let work = null;
+  let cursor = "0";
   async function sweep() {
     if (work) return work;
     work = (async () => {
-      for (const row of await repository.listRecoverableDmtPayouts()) {
+      const rows = await repository.listRecoverableDmtPayouts(cursor);
+      // Advance even when an entire page needs review. Wrap after the last page.
+      cursor = rows.at(-1)?.id ?? "0";
+      for (const row of rows) {
         try {
+          if (row.state === "SUBMITTING") {
+            // An expired submission is never sent again, even if its mode changed.
+            await repository.markPayoutSubmissionUnknown(row.requestId);
+            continue;
+          }
           const policy = configuredDmtPayoutPolicy(env, row.mode);
           if (!policy) continue;
           const payoutRepository = createMysqlPaymentRepository(db, {
             payoutPolicy: policy,
           });
-          if (row.state === "SUBMITTING")
-            await payoutRepository.markPayoutSubmissionUnknown(row.requestId);
-          else
-            await dispatchDmtPayout(payoutRepository, provider, row.requestId);
+          await dispatchDmtPayout(payoutRepository, provider, row.requestId, { recovery: true });
         } catch (error) {
           onError("DMT payout recovery failed", {
-            requestId: row.requestId,
-            code: error?.code || "RECOVERY_ERROR",
+            payoutId: row.id,
+            code: /^(?:PAYOUT_|DMT_|FINANCIAL_|ER_)[A-Z0-9_]{1,64}$/.test(error?.code)
+              ? error.code : "RECOVERY_ERROR",
           });
         }
       }
@@ -46,13 +54,13 @@ export function createDmtPayoutWorker({
     start() {
       if (!timer) {
         timer = setInterval(() => {
-          void sweep().catch((error) =>
-            onError("DMT payout sweep failed", error),
+          void sweep().catch(() =>
+            onError("DMT payout sweep failed", { code: "RECOVERY_ERROR" }),
           );
         }, intervalMs);
         timer.unref?.();
-        void sweep().catch((error) =>
-          onError("DMT payout sweep failed", error),
+        void sweep().catch(() =>
+          onError("DMT payout sweep failed", { code: "RECOVERY_ERROR" }),
         );
       }
     },

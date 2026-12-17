@@ -9,13 +9,13 @@ import { createPayinSettlementWorker } from "./shared/settlementWorker.js";
 // API and worker contexts in this process share only in-flight verification promises.
 const verificationByDatabase = new WeakMap();
 
-function createPayinContexts(db, { env = process.env } = {}) {
+function createPayinContexts(db, { env = process.env, verifyPayoutClearingEvidence } = {}) {
   env = withPayinMinimum(env);
   if (!verificationByDatabase.has(db)) verificationByDatabase.set(db, new Map());
   const inFlightVerification = verificationByDatabase.get(db);
   return new Map(gatewayCodes.map(code => {
     const gateway = getPayinGateway(code);
-    const repository = createPayinRepository(db, { env, gatewayCode: code, overviewAcrossGateways: code === "SILVER_PG_5" });
+    const repository = createPayinRepository(db, { env, verifyPayoutClearingEvidence, gatewayCode: code, overviewAcrossGateways: code === "SILVER_PG_5" });
     const provider = gateway.provider({ env });
     const service = createPayinLifecycle({ repository, provider, env, gatewayCode: code, inFlightVerification });
     return [code, { repository, service, gateway, provider }];
@@ -39,7 +39,7 @@ export function applicableStandardRates(published, live) {
     return identical || exact ? [{ ...mode, methods: standard.methods }] : [];
   });
 }
-function createPayinService(db, { env = process.env, contexts = createPayinContexts(db, { env }) } = {}) {
+function createPayinService(db, { env = process.env, verifyPayoutClearingEvidence, contexts = createPayinContexts(db, { env, verifyPayoutClearingEvidence }) } = {}) {
   const unsupported = () => new ApiError(400, "Unsupported payment gateway", [], "PAYIN_GATEWAY_INVALID");
   const unavailable = () => new ApiError(503, "Payment gateway is unavailable", [], "PG5_UNAVAILABLE");
   const notFound = () => new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
@@ -65,10 +65,9 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
     activity: readActivity,
     async listGateways({ userId }) {
       validateOwner(userId);
-      // Each offer read validates eligibility under a shared lock. If no
-      // gateway is ready, retain the explicit eligibility check.
+      // Discovery only reads the customer's published rates. Checkout rechecks financial KYC.
       const ready = gatewayCodes.filter(code => gatewayReady(code, withPayinMinimum(env)));
-      if (!ready.length) await context().repository.customerFor(userId);
+      if (!ready.length) await context().repository.readCustomer(userId);
       const readOffer = async code => {
         const selected = context(code);
         const modes = await selected.repository.listOffers(userId);
@@ -123,11 +122,11 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
     },
   });
 }
-function createPayinWorker(db, { env = process.env } = {}) {
+function createPayinWorker(db, { env = process.env, verifyPayoutClearingEvidence } = {}) {
   // Each gateway has its own cursor and provider token. The same worker factory
   // and atomic settlement functions are used. Outstanding orders keep being
   // reconciled even when their gateway is disabled for new payments.
-  const workers = [...createPayinContexts(db, { env }).values()].map(({ repository, service, gateway, provider }) => createPayinSettlementWorker({ repository, service, gatewayCode: gateway.code, canVerify: () => provider.canVerify?.() !== false }));
+  const workers = [...createPayinContexts(db, { env, verifyPayoutClearingEvidence }).values()].map(({ repository, service, gateway, provider }) => createPayinSettlementWorker({ repository, service, gatewayCode: gateway.code, canVerify: () => provider.canVerify?.() !== false }));
   return { start() { for (const worker of workers) worker.start(); }, async stop() { await Promise.all(workers.map(worker => worker.stop())); } };
 }
 export { createPayinService, createPayinWorker };

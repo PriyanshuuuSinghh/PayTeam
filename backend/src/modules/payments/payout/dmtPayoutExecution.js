@@ -29,26 +29,24 @@ export function configuredDmtPayoutProvider(
   });
 }
 
-export async function dispatchDmtPayout(repository, provider, requestId) {
+export async function dispatchDmtPayout(repository, provider, requestId, { recovery = false } = {}) {
   if (!provider) throw new Error("DMT payout provider is disabled");
   const claimed = await repository.claimPayoutDispatch(requestId);
   if (!claimed) return null;
   let command;
+  let begun;
   try {
     command = await repository.getDmtPayoutCommand(requestId);
     if (!command) throw new Error("DMT payout command is unavailable");
-  } catch {
-    await repository.cancelUndispatchedPayout(requestId);
-    return { requestId, status: "CANCELLED" };
-  }
-  let begun;
-  try {
     begun = await repository.beginPayoutSubmission(
       requestId,
       claimed.leaseToken,
     );
-  } catch {
-    await repository.cancelUndispatchedPayout(requestId);
+  } catch (error) {
+    // A failed recovery check is not authority to release a persisted hold.
+    if (recovery) throw error;
+    const cancelled = await repository.cancelUndispatchedPayout(requestId, claimed.leaseToken);
+    if (!cancelled) throw error;
     return { requestId, status: "CANCELLED" };
   }
   if (!begun) return null;

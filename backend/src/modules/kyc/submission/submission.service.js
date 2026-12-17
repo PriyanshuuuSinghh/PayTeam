@@ -1,4 +1,4 @@
-import { getLiveKycConfig } from "../liveKycConfig.js";
+import { getLiveKycConfig, requiresReviewedKyc } from "../liveKycConfig.js";
 import { requireReviewEvidence } from "../financialEligibility.js";
 import agreementModel from "../agreement/agreement.model.js";
 import submissionModel from "./submission.model.js";
@@ -223,7 +223,7 @@ async function submitKycApplication(userId, { notes } = {}) {
       }
     }
 
-    await requireReviewEvidence(connection, kycCase.id);
+    if (requiresReviewedKyc()) await requireReviewEvidence(connection, kycCase.id);
     const submittedAt = new Date();
 
     // 1. Update KYC Case to 'submitted'
