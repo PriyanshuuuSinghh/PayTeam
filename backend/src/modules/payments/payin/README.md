@@ -23,7 +23,7 @@ From the backend directory run `npm test`. Provider/callback/lifecycle tests use
 
 - The November unified guide documents Silver 1, 3 and 5 only. Silver 2 retains its observed contract; Premium 3 is paused. Silver 4 is not implemented.
 - Register the public HTTPS callback URL with Nixasoft and confirm the signature or source-IP contract before trusting callback method details. Unsigned receipt is disabled in production regardless of flags; non-production receipt remains opt-in and never settles funds.
-- Silver 5 needs its assigned Basic Auth value for initiation, stored server-side. No sample credentials.
+- Silver 5 sends the configured API token without a Basic authorization header. Confirm the live provider contract before enabling Silver 5.
 - Missing subtype, unknown mode or insufficient verified settlement must not authorize incorrect credit.
 - Synthetic tests do not confirm live provider mode values, successful checkout or actual fund settlement. Preserve old payment snapshots and legacy settlement policies until their outstanding transactions are reconciled.
 

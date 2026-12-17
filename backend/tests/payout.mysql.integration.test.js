@@ -81,6 +81,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   await new Promise(resolve => reservation.close(resolve));
   const daemon = spawn(executable, [
     "--no-defaults", `--datadir=${dataDir}`, `--port=${port}`, "--bind-address=127.0.0.1",
+    ...(process.platform === "win32" ? [] : [`--socket=${join(dataDir, "mysql.sock")}`]),
     "--mysqlx=OFF", "--innodb-buffer-pool-size=32M", "--default-time-zone=+00:00", "--sql-require-primary-key=ON",
     `--log-error=${join(dataDir, "mysql.log")}`,
   ], { windowsHide: true, stdio: "ignore" });

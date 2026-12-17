@@ -557,7 +557,7 @@ test("scheme admin routes enforce existing authentication and the feature flag",
   });
   delete process.env.ADMIN_SCHEME_MANAGEMENT_ENABLED;
   const { default: disabled } =
-    await import("../admin/admin.routes.js?schemes-disabled");
+    await import("../src/modules/admin/admin.routes.js?schemes-disabled");
   process.env.ADMIN_SCHEME_MANAGEMENT_ENABLED = "true";
   const { default: enabled } = await import("../src/modules/admin/admin.routes.js");
   const app = express();
