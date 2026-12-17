@@ -60,7 +60,7 @@ function createPayinService(db, { env = process.env, contexts = createPayinConte
     if (!selected) throw notFound();
     return { selected, row };
   }
-  const readActivity = createCustomerActivityReader({ db, gatewayCodes, paymentFields: paymentProjectionFields, projectPayment, authorize: userId => context().repository.customerFor(userId) });
+  const readActivity = createCustomerActivityReader({ db, gatewayCodes, paymentFields: paymentProjectionFields, projectPayment, authorize: userId => context().repository.readCustomer(userId) });
   return Object.freeze({
     activity: readActivity,
     async listGateways({ userId }) {

@@ -54,7 +54,8 @@ export const invoicePath = (reference) =>
   "/user/payments/invoice?requestId=" + encodeURIComponent(reference);
 export const invoiceIsFinal = (payment) => invoiceStatus(payment) !== "PENDING";
 export const invoiceCanVerify = (payment) =>
-  Boolean(payment) && !invoiceIsFinal(payment) && ["INITIATED", "PENDING"].includes(payment.status);
+  Boolean(payment) && payment.canVerify !== false && !invoiceIsFinal(payment) &&
+  ["INITIATED", "PENDING"].includes(payment.status);
 
 // Validate the identity of both ordinary reads and verification responses.
 export function assertInvoiceResponse(payment, reference, message = "Invalid payment status response") {

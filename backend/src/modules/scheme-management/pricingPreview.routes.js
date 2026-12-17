@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireCustomerFinancialKyc } from "../kyc/financialEligibility.js";
 import { requireAuth } from "../../middlewares/auth.middleware.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 import ApiResponse from "../../utils/ApiResponse.js";
@@ -29,6 +30,7 @@ router.post(
 );
 router.post(
   "/quotes",
+  requireCustomerFinancialKyc,
   response((req) => issuePricingQuote(req.body, req.user.id), 201),
 );
 router.get(
@@ -37,6 +39,7 @@ router.get(
 );
 router.post(
   "/quotes/:quoteId/accept",
+  requireCustomerFinancialKyc,
   response((req) => {
     validateEmptyAction(req.body);
     return acceptPricingQuote(req.params.quoteId, req.user.id);

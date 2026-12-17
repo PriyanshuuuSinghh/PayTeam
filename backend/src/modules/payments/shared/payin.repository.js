@@ -1,4 +1,5 @@
 import { effectiveServiceStatusSql } from "../../scheme-management/serviceAvailability.js";
+import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import { activePayoutReservationPaise } from "../payout/payoutWallet.js";
 import { pg5Failure } from "./pg5Diagnostics.js";
 import { createHash } from "node:crypto";
@@ -195,6 +196,23 @@ function buildPg5Calculation(
   };
 }
 
+// Both the customer dashboard and admin directory read verified, unreleased
+// T+1 credits for the current users row (alias u) in the same snapshot as main.
+export function pendingSettlementPaise(codes = gatewayCodes) {
+  const placeholders = codes.map(() => "?").join(", ");
+  return {
+    sql: `CAST(COALESCE((SELECT SUM(p.wallet_credit_paise) FROM payment_transactions p
+        WHERE p.user_id=u.id AND p.gateway_code IN (${placeholders}) AND p.status='SUCCESS'
+          AND p.reconciliation_required=0 AND p.wallet_credit_paise>0
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.policy'))=?
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.settlementType'))='T_PLUS_1'
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.source'))='check-status'
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.status'))='SUCCESS'
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.settlementStatus')) IN ('AWAITING_FUNDS','AWAITING_RELEASE')), 0) AS CHAR)`,
+    params: [...codes, HOSTED_POLICY],
+  };
+}
+
 function createPayinRepository(
   db,
   {
@@ -208,6 +226,7 @@ function createPayinRepository(
   const { code: GATEWAY, service: SERVICE, endpoint } = gateway;
   const policyEnv = payinPolicyEnv(GATEWAY, env);
   const overviewCodes = overviewAcrossGateways ? gatewayCodes : [GATEWAY];
+  const settlement = pendingSettlementPaise(overviewCodes);
   const overviewPlaceholders = overviewCodes.map(() => "?").join(", ");
   async function transaction(work) {
     const connection = await db.getConnection();
@@ -231,6 +250,11 @@ function createPayinRepository(
   }
 
   async function customerFor(userId, connection = db, lock = false) {
+    await requireFinancialKyc(connection, userId);
+    return readCustomer(userId, connection, lock);
+  }
+
+  async function readCustomer(userId, connection = db, lock = false) {
     const [rows] = await connection.execute(
       `SELECT u.name, u.email, u.mobile, CAST(u.scheme_id AS CHAR) AS schemeId
       FROM users u JOIN roles r ON r.id = u.role_id AND r.slug = 'US'
@@ -645,17 +669,10 @@ function createPayinRepository(
     // The existing settlementwallet column is not mutated or added to this PG5 view.
     const [[wallet]] = await db.execute(
       `SELECT CAST(w.mainbalance AS CHAR) AS balance,
-      CAST(COALESCE((SELECT SUM(p.wallet_credit_paise) FROM payment_transactions p
-        WHERE p.user_id=u.id AND p.gateway_code${overviewAcrossGateways ? ` IN (${overviewPlaceholders})` : "=?"} AND p.status='SUCCESS'
-          AND p.reconciliation_required=0 AND p.wallet_credit_paise>0
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.policy'))=?
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.settlementType'))='T_PLUS_1'
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.source'))='check-status'
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.status'))='SUCCESS'
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.settlementStatus')) IN ('AWAITING_FUNDS','AWAITING_RELEASE')), 0) AS CHAR) AS settlementPaise
+      ${settlement.sql} AS settlementPaise
       FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
       WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`,
-      [...overviewCodes, HOSTED_POLICY, userId],
+      [...settlement.params, userId],
     );
     if (!wallet) throw denied();
     // Dashboard analytics and recent history can run together after owner validation.
@@ -914,6 +931,7 @@ function createPayinRepository(
     return transaction(async (connection) => {
       stage = "verify_payment_lock";
       let row = await requireOwned(userId, requestId, connection, true);
+      await requireFinancialKyc(connection, row.user_id);
       stage = "verify_evidence";
       if (
         evidence.requestId !== row.request_id ||
@@ -1279,6 +1297,7 @@ function createPayinRepository(
       );
       if (!row) return false;
       stage = "release_evidence";
+      await requireFinancialKyc(connection, row.user_id);
       const snapshot = storedHostedCalculation(row);
       const evidence =
         typeof row.provider_response === "string"
@@ -1351,6 +1370,7 @@ function createPayinRepository(
         [requestId, GATEWAY],
       );
       if (!row) throw new ApiError(404, "Payment not found");
+      await requireFinancialKyc(connection, row.user_id);
       const snapshot = storedHostedCalculation(row);
       const evidence =
         typeof row.provider_response === "string"
@@ -1421,6 +1441,8 @@ function createPayinRepository(
   }
   return Object.freeze({
     customerFor,
+    readCustomer,
+    requireFinancialKyc: userId => requireFinancialKyc(db, userId),
     calculate,
     listOffers,
     listPublishedStandardRates,

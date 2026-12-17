@@ -82,7 +82,7 @@ async function findAgreementAcceptance(
   const [rows] = await getDb(db).execute(
     `SELECT id, case_id, agreement_code, agreement_version, accepted_at
        FROM agreement_acceptances
-      WHERE case_id = ? AND agreement_code = ? AND agreement_version = ?
+      WHERE case_id = ? AND HEX(agreement_code) = HEX(?) AND HEX(agreement_version) = HEX(?)
       LIMIT 1`,
     [caseId, agreementCode, agreementVersion],
   );

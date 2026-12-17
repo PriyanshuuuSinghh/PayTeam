@@ -1,4 +1,5 @@
 import { pg5Failure } from "./pg5Diagnostics.js";
+import { getRuntimeEnvironment } from "../../../config/env.js";
 import { randomUUID } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
 import { parsePaise } from "../money.js";
@@ -404,6 +405,7 @@ function createPayinLifecycle({
     if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status))
       return view(row);
     if (provider.canVerify?.() === false) return view(row);
+    if (getRuntimeEnvironment() === "production") await repository.requireFinancialKyc(userId);
     const recovering = row.status === "INITIATED" && !row.provider_order_id;
     if (!recovering && (!row.provider_order_id || row.status !== "PENDING"))
       throw uncertain();

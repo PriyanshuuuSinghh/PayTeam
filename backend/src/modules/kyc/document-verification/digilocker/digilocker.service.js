@@ -114,7 +114,7 @@ function validateAuthorizationResponse(
         url.pathname === "/api/kyc/digilocker/mock-authorize" &&
         url.searchParams.getAll("document").length === 1 &&
         url.searchParams.get("document") === documentCode
-      : url.protocol === "https:" && url.hostname === "digilocker.idto.ai";
+      : url.protocol === "https:" && url.hostname === "digilocker.idto.ai" && !url.port;
   if (!validState || !validHost || url.username || url.password)
     throw new Error("INVALID_AUTHORIZATION_RESPONSE");
   return url.toString();
@@ -655,7 +655,11 @@ function createDigilockerService({
         Date.now(),
         { includeTimestampDiagnostics: env.APP_ENV === "development" },
       );
-      if (!referenceValidation.valid) {
+      if (!referenceValidation.valid || (env.APP_ENV === "production" && (
+        provider.mode !== "idto" || referenceResponse.status !== "success" || referenceResponse.error_code ||
+        !referenceValidation.expiresAtInFuture ||
+        ![true, "true"].includes(referenceResponse.user_consent)
+      ))) {
         if (env.APP_ENV === "development")
           diagnostic.referenceValidation = referenceValidation;
         throw new Error("INVALID_REFERENCE_RESPONSE");

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import ApiError from "../../../utils/ApiError.js";
 import { resolveCustomerScheme } from "../../scheme-management/schemeResolution.js";
 import {
@@ -109,6 +110,7 @@ async function verificationSchemeEnabled(
 }
 
 async function requireVerificationScheme(connection, userId) {
+  await requireFinancialKyc(connection, userId);
   if (!(await verificationSchemeEnabled(connection, userId, { lock: true }))) {
     throw conflict(
       "Bank verification is unavailable under your current DMT scheme",
@@ -622,6 +624,7 @@ export function createAccountVerification({
       quoteCredentials(quoteId, fingerprint);
       validateIdempotencyKey(idempotencyKey);
       return transaction(async (connection) => {
+        await requireFinancialKyc(connection, userId);
         // The quote lock serializes confirmation without taking any wallet lock.
         const [[quote]] = await connection.execute(
           `SELECT CAST(beneficiary_id AS CHAR) AS beneficiaryId,

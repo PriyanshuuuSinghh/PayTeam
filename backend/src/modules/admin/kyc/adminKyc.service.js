@@ -6,6 +6,7 @@ import {
   parseMetricRecordWindow,
 } from "../../../utils/metricRecordWindow.js";
 import { r2Storage } from "../../../config/r2.js";
+import { requireReviewEvidence } from "../../kyc/financialEligibility.js";
 
 const DEFAULT_STATUSES = ["submitted", "under_review"];
 const [SUBMITTED, IN_REVIEW] = DEFAULT_STATUSES;
@@ -364,6 +365,7 @@ async function reviewKycApplication(caseId, actorUserId, status, reason) {
       );
     }
 
+    if (approving) await requireReviewEvidence(connection, caseId);
     const updated = approving
       ? await adminKycModel.approveKycCase(connection, caseId)
       : await adminKycModel.rejectKycCase(connection, caseId, reason);

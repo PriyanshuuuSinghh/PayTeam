@@ -1,6 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readLiveKycConfig, getKycConsent } from "./liveKycConfig.js";
+import { productionEnv, documentFixture } from "./productionKyc.fixture.js";
+
+test("production requires a matching reviewed deployment, customer terms, SMS and private media", () => {
+  const load = (overrides = {}, fields = {}) => readLiveKycConfig(
+    { ...productionEnv, ...overrides }, () => JSON.stringify({ ...documentFixture, ...fields }),
+  );
+  const config = load();
+  assert.equal(config.policy.aadhaarProvider, "idto_digilocker_v1_prod_provider_trust");
+  assert.deepEqual(config.policy.agreementVersions, ["v2", "v1"]);
+  assert.ok(config.pan && config.bank && config.media && config.aadhaar);
+  assert.equal(getKycConsent(config).policy, undefined);
+  for (const invalid of [
+    { IDTO_PROVIDER_MODE: "mock" }, { IDTO_SKIP_XML_SIGNATURE_VERIFICATION: "true" },
+    { PUBLIC_BACKEND_URL: "https://other.example.test" }, { IDTO_CLIENT_ID: "other" },
+    { PAYTEAM_KYC_DISCLOSURES_PATH: "" }, { MOBIROUTE_KYC_TEMPLATE_ID: "" },
+    { CLOUDFLARE_R2_KYC_APPROVED: "false" }, { CLOUDFLARE_R2_PUBLIC_URL: "https://public.example.test" },
+  ]) assert.throws(() => load(invalid));
+  for (const invalid of [
+    { production: null }, { mediaRetention: "" }, { agreement: null },
+    { agreement: { ...documentFixture.agreement, code: "PAYTEAM_DEVELOPMENT_KYC_ACKNOWLEDGEMENT" } },
+    { production: { ...documentFixture.production, approvedPriorAgreementVersions: [""] } },
+  ]) assert.throws(() => load({}, invalid));
+});
 
 // Configuration tests only; these are never used as live credentials or consent text.
 const env = { PAYTEAM_LIVE_KYC_ENABLED:"true", APP_ENV:"development", IDTO_PROVIDER_MODE:"idto", IDTO_SKIP_XML_SIGNATURE_VERIFICATION:"false", IDTO_CLIENT_ID:"test", IDTO_API_KEY:"test", IDTO_BASE_URL:"https://prod.idto.ai", PUBLIC_BACKEND_URL:"https://test.example", IDTO_AADHAAR_XML_TRUSTED_CERT_PATH:"test.crt", PAYTEAM_KYC_DISCLOSURES_PATH:"test.json", CLOUDFLARE_R2_ACCESS_KEY_ID: "synthetic-key", CLOUDFLARE_R2_SECRET_ACCESS_KEY: "synthetic-secret", CLOUDFLARE_R2_ENDPOINT: "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com", CLOUDFLARE_R2_BUCKET_NAME: "payteam-test", CLOUDFLARE_R2_KYC_APPROVED: "true" };
@@ -29,7 +52,7 @@ test("no implicit downgrade and no invalid trust mode", () => {
   assert.throws(()=>readLiveKycConfig({...env,IDTO_AADHAAR_XML_TRUSTED_CERT_PATH:""},read(doc),cert),/TRUSTED_CERT_PATH/);
   assert.throws(()=>readLiveKycConfig({...env,PAYTEAM_AADHAAR_TRUST_MODE:"skip"},read(doc),cert),/Invalid PAYTEAM_AADHAAR_TRUST_MODE/);
 });
-test("provider trust does not enable production, mock or global signature bypass",()=>{
+test("provider trust rejects inconsistent environments, mock and global signature bypass",()=>{
   for (const overrides of [{APP_ENV:"production"},{NODE_ENV:"production"},{IDTO_PROVIDER_MODE:"mock"},{IDTO_SKIP_XML_SIGNATURE_VERIFICATION:"true"}]) assert.throws(()=>readLiveKycConfig({...env,PAYTEAM_AADHAAR_TRUST_MODE:"idto_provider",...overrides},read(doc),cert));
 });
 

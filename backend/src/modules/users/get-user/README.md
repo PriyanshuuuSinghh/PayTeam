@@ -15,11 +15,11 @@ This module provides user retrieval endpoints for the AQUAPAY fintech platform. 
 
 ## 2. Access Control & Authorization Rules
 
-The directory endpoint retains its existing authorization until its separate review. The detail endpoint uses `requireActiveAdmin` to verify session/token version, active status and admin role in one account lookup. Its service validates the positive decimal ID and performs one customer-only lookup (`roles.slug = US`); no descendant authorization is used.
+The customer directory (`customers=directory`) requires an active administrator with both role ID 1 and slug `AD`. The detail endpoint uses `requireActiveAdmin` to verify session/token version, active status and admin role in one account lookup. Its service validates the positive decimal ID and performs one customer-only lookup (`roles.slug = US`); no descendant authorization is used.
 
 ```mermaid
 flowchart TD
-    Req["Request: GET /api/users (directory only)"] --> Auth["requireAuth validates JWT"]
+    Req["General GET /api/users without the customers filter"] --> Auth["requireAuth validates JWT"]
     Auth --> ActorRole["Lookup caller role: findActorRole"]
     ActorRole --> IsAdmin{"Is caller Admin? role_id = 1 or role_slug = AD"}
     IsAdmin -- YES --> AdminView["Admin View: Full system access"]
@@ -59,6 +59,18 @@ Authorization: Bearer <valid_jwt_token>
 ---
 
 ## 4. Response Schemas
+
+### Customer wallets
+
+The admin Customers page requests `GET /api/users?customers=directory&page=1&pageSize=20&includeSelfies=1`.
+Each `data.items[]` entry includes the same `wallet` object as `data.wallet` on the customer profile.
+Without pagination, each directory entry is in `data[]`. General user lists and child queries omit wallets.
+
+Balances are INR decimal strings. Main and PG come from `user_wallets.mainbalance` and `pgbalance`.
+Settlement uses the customer dashboard's verified, unreleased T+1 credits across gateways.
+A missing wallet returns `wallet: null`. A zero balance returns `"0.00"`.
+The server reads balances after the directory cache on each request. Refresh to see changes.
+These reads do not create wallets or change KYC, account status, or payment eligibility.
 
 ### Success Response — `GET /api/users`
 
@@ -127,6 +139,11 @@ Authorization: Bearer <valid_jwt_token>
     "parent_name": null,
     "last_login_at": null,
     "main_wallet_balance": "0.00",
+    "wallet": {
+      "main_wallet": "0.00",
+      "pg_wallet": "15.20",
+      "settlement_wallet": "123.45"
+    },
     "kyc": {
       "case_id": 7,
       "status": "pending",
@@ -183,7 +200,7 @@ The filter applies to the users visible to the authenticated caller. Non-admin u
 1. **Sensitive fields excluded:** Password hashes, password-recovery tokens, and internal database-only fields must not be exposed in user retrieval responses.
 2. **Explicit SQL columns:** Database queries use explicit column names and table aliases to avoid ambiguous-column errors, particularly when joining the `users` table to itself.
 3. **User ID validation:** User IDs must be positive safe integers. Invalid IDs, including decimals, non-numeric values, and non-positive numbers, return `400 Bad Request`.
-4. **Authorization enforcement:** The detail route is admin-only and customer-scoped. Knowing another user's ID does not grant access. The directory authorization is unchanged.
+4. **Authorization enforcement:** The detail route is admin-only and customer-scoped. Knowing another user's ID does not grant access. The customer directory also verifies the active admin role before loading the page.
 5. **Minimal KYC response:** The detail response retains `status`, `steps_completed`, `business_type`, and `case_id` when a case exists. Step-level records and identity documents are not returned.
 6. **KYC approval protection:** Reading user information does not change KYC state or grant permission to approve or reject an application.
 

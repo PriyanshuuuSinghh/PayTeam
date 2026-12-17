@@ -12,6 +12,7 @@ import {
 } from "./recipientAccess.js";
 import { createAccountVerificationProvider } from "./accountVerificationProvider.js";
 import { approvedDmtNixasoftExecution } from "./dmtNixasoftAdapter.js";
+import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import { resolveCustomerScheme } from "../../scheme-management/schemeResolution.js";
 import { resolvePublishedTransferPricing } from "../../scheme-management/transferPricing.service.js";
 
@@ -337,6 +338,7 @@ export function createAccountVerificationWorkflow({
         );
       const direct = source.quoteId === null;
       if (direct) await requireVerificationScheme(connection, source.userId);
+      else await requireFinancialKyc(connection, source.userId);
       const terms = direct
         ? { payerId: source.userId, catalogueBankId: source.catalogueBankId }
         : await revalidate(connection, source);
@@ -469,6 +471,8 @@ export function createAccountVerificationWorkflow({
         await event(connection, attemptId, "VERIFIED", "PAYER_DECLINED");
         return { status: "DECLINED" };
       }
+      // Only a new acceptance can charge the payer and create durable evidence.
+      requireExecution();
       await requireVerificationScheme(connection, userId);
       const [[fee]] = await connection.execute(
         `SELECT CAST(quoted_charge_paise AS CHAR) AS amount,

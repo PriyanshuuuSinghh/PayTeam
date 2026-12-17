@@ -1,4 +1,5 @@
 import ApiError from "../../../utils/ApiError.js";
+import { getRuntimeEnvironment } from "../../../config/env.js";
 import { invalid } from "../payment.errors.js";
 import { dmtPreviewModes } from "./dmtCustomer.js";
 import { createPayoutService } from "./payout.service.js";
@@ -218,6 +219,8 @@ export function createDmtCustomerController({
     },
 
     async requestVerification(req, userId) {
+      if (!startVerification && getRuntimeEnvironment() === "production")
+        throw new ApiError(503, "Bank verification is disabled", [], "NOT_CONFIGURED");
       const fields = startVerification
         ? [
             "beneficiaryId",
@@ -419,16 +422,6 @@ export function createDmtCustomerController({
       return createPayoutService({ repository: repo }).getPayout({
         userId,
         payoutId: result.transaction.id,
-      });
-    },
-
-    readDevelopmentPayout(req, userId) {
-      if (!developmentPayoutService) {
-        throw new ApiError(404, "Payout not found", [], "NOT_FOUND");
-      }
-      return developmentPayoutService.read({
-        userId,
-        payoutId: req.params.payoutId,
       });
     },
 

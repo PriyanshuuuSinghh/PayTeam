@@ -1,4 +1,5 @@
 import express from "express";
+import { frontendHandler } from "./frontend.js";
 import helmet from "helmet";
 import cors from "cors";
 import { isIP } from "node:net";
@@ -12,6 +13,7 @@ import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
 import { createPayinRouter } from "./modules/payments/shared/payin.routes.js";
+import { createPayoutReceiptRouter } from "./modules/payments/operations/payment.routes.js";
 import { createPg1CallbackRouter } from "./modules/payments/pg1/pg1.callback.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
@@ -63,13 +65,14 @@ app.use("/api/payments/transactions", createTransactionHistoryRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
-// Explicit opt-in. Provider initiation has its own separate readiness checks.
 // Callback receipt is an untrusted notification, never proof of payment.
-// The configured endpoint is independent of customer JWT and new checkout.
 app.use("/api/payments/callbacks", createPg1CallbackRouter());
-// Explicit opt-in. Provider initiation has its own separate readiness checks.
-if (payinRoutesEnabled()) {
-  app.use("/api/payments", createPayinRouter());
+app.use("/api/payments", createPayoutReceiptRouter());
+// Persisted customer reads are independent of checkout and provider readiness.
+app.use("/api/payments", createPayinRouter({ readOnly: !payinRoutesEnabled() }));
+
+if (process.env.SERVE_FRONTEND === "true") {
+  app.use(frontendHandler());
 }
 
 app.use(notFound);

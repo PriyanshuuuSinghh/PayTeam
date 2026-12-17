@@ -279,6 +279,9 @@ function createPanService({
       );
     }
 
+    if (process.env.APP_ENV === "production" && (provider.mode !== "idto" ||
+        provider.providerName !== "idto_pan_lite" || process.env.IDTO_PROVIDER_MODE !== "idto"))
+      throw apiError(503, "PAN_PROVIDER_INVALID", "PAN verification is temporarily unavailable");
     const providerName = provider.providerName || "idto_pan_lite";
     let attempt;
     if (provider.mode !== "mock") {
