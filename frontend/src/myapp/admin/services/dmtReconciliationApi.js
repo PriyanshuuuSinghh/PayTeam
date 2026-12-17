@@ -11,10 +11,8 @@ export async function fetchDmtReconciliationQueue(offset = 0, signal) {
 }
 
 export async function submitDmtReconciliation(row, details) {
-  const prefix =
-    row.source === "WALLET"
-      ? "/admin/dmt-funded-payouts"
-      : "/admin/dmt-development-payouts";
+  if (row.source !== "WALLET") throw new Error("Historical payouts are read-only");
+  const prefix = "/admin/dmt-funded-payouts";
   const { data } = await api.post(
     `${prefix}/${encodeURIComponent(row.requestId)}/reconcile`,
     {

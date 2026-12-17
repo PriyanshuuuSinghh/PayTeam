@@ -1,4 +1,4 @@
-import { paymentErrorMessage as errorText } from "./paymentErrors.js";
+import { gatewayErrorMessage, paymentErrorMessage as errorText } from "./paymentErrors.js";
 import { getSessionTag } from "../../../api/sessionState";
 import { Component, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -202,16 +202,14 @@ function PaymentWorkspace({ owner, customer }) {
             "Published pricing or availability changed. Review the latest charges before paying.",
           );
         } else {
-          setRatesNotice((previousNotice) =>
-            previousNotice.startsWith("Could not") ? "" : previousNotice,
-          );
+          setRatesNotice("");
         }
       } catch (failure) {
         if (active()) {
           // PayTeam distinguish gateway load failure from a successful empty list.
           setGateways([]);
           setQuote(null);
-          setRatesNotice("Could not refresh published charges. Refresh charges to try again.");
+          setRatesNotice(gatewayErrorMessage(failure));
         }
       } finally {
         inFlight = false;
@@ -511,7 +509,7 @@ function PaymentWorkspace({ owner, customer }) {
     setPayIntent(null);
   }
   function pay() {
-    if (lock.current || ratesBusy.current || !previewEligible || payIntentRef.current) return;
+    if (lock.current || ratesBusy.current || !previewEligible || payIntentRef.current || (previewFailed && previewState.blocked)) return;
     if (quoteReady) {
       void submitPayment();
       return;
@@ -891,10 +889,8 @@ function PaymentWorkspace({ owner, customer }) {
               {gateways === null ? (
                 <GatewaySkeletonCards />
               ) : !gateways.length ? (
-                <p className="pt-pay-muted" role="status">
-                  {ratesNotice.startsWith("Could not")
-                    ? "Could not load gateways. Use Refresh charges to retry."
-                    : "No payment gateway is currently available for your scheme."}
+                !ratesNotice && <p className="pt-pay-muted" role="status">
+                  No payment gateway is currently available for your scheme.
                 </p>
               ) : (
                 <div className="pt-pay-card-grid" role="group" aria-label="Select payment gateway">
@@ -1154,7 +1150,7 @@ function PaymentWorkspace({ owner, customer }) {
                       verification is not configured.
                     </p>
                   )}
-                  {previewEligible && !quoteReady && previewFailed && (
+                  {previewEligible && !quoteReady && previewFailed && !previewState.blocked && (
                     <button
                       type="button"
                       className="ptg-pill pt-pay-refined-retry"
@@ -1172,7 +1168,7 @@ function PaymentWorkspace({ owner, customer }) {
                         ? "pt-pay-review-warning pt-pay-quote-status"
                         : "pt-pay-quote-status"
                     }
-                    disabled={locked || !previewEligible || waitingToPay}
+                    disabled={locked || !previewEligible || waitingToPay || (previewFailed && previewState.blocked)}
                     onClick={pay}
                   >
                     {busy

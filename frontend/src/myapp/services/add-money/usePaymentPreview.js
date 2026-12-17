@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { previewPayment } from "./payinApi.js";
 import { withinAmountLimits } from "./amountOptions.js";
-import { paymentErrorMessage as errorText } from "./paymentErrors.js";
+import { blocksAutomaticPaymentRetry, paymentErrorMessage as errorText } from "./paymentErrors.js";
 
 // Fetch only the current selection's quote. Checkout creation remains explicit.
 export function usePaymentPreview({
@@ -63,7 +63,10 @@ export function usePaymentPreview({
           return;
         }
         setQuote(null);
-        setPreviewState({ key: selection, status: "error", message: errorText(failure) });
+        setPreviewState({
+          key: selection, status: "error", message: errorText(failure),
+          blocked: blocksAutomaticPaymentRetry(failure),
+        });
       }
     }
     const timer = setTimeout(() => {

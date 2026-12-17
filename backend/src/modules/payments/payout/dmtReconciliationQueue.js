@@ -11,7 +11,6 @@ function rupees(value) {
 export function createDmtReconciliationQueue({ db = pool } = {}) {
   return async function list({
     offset = 0,
-    developmentAvailable = false,
   } = {}) {
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000)
       throw invalid("Invalid reconciliation offset");
@@ -24,7 +23,7 @@ export function createDmtReconciliationQueue({ db = pool } = {}) {
           p.created_at AS createdAt
         FROM payouts p JOIN dmt_payout_dispatch_details d ON d.payout_id=p.id AND d.user_id=p.user_id
         JOIN payout_dispatch_outbox o ON o.payout_id=p.id
-        WHERE p.status IN ('PENDING','UNKNOWN') AND o.state IN ('SUBMITTING','UNCERTAIN')
+        WHERE p.status IN ('PENDING','UNKNOWN') AND o.state='UNCERTAIN'
         UNION ALL
         SELECT 'DEVELOPMENT_TEST' AS source,CAST(p.id AS CHAR) AS id,CAST(p.user_id AS CHAR) AS userId,
           p.request_id AS requestId,p.status,CAST(p.amount_paise AS CHAR) AS amountPaise,
@@ -47,7 +46,7 @@ export function createDmtReconciliationQueue({ db = pool } = {}) {
         providerReference: row.providerReference || null,
         initiatedAt: row.createdAt,
         reconciliationAvailable:
-          row.source === "WALLET" || developmentAvailable,
+          row.source === "WALLET",
       })),
       nextOffset: rows.length > PAGE_SIZE ? offset + PAGE_SIZE : null,
     };

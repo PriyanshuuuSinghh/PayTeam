@@ -1,3 +1,4 @@
+import { requiresReviewedKyc } from "../../liveKycConfig.js";
 import { randomUUID } from "node:crypto";
 import digilockerProvider from "./digilocker.provider.js";
 import digilockerModel from "./digilocker.model.js";
@@ -655,7 +656,7 @@ function createDigilockerService({
         Date.now(),
         { includeTimestampDiagnostics: env.APP_ENV === "development" },
       );
-      if (!referenceValidation.valid || (env.APP_ENV === "production" && (
+      if (!referenceValidation.valid || (requiresReviewedKyc(env) && (
         provider.mode !== "idto" || referenceResponse.status !== "success" || referenceResponse.error_code ||
         !referenceValidation.expiresAtInFuture ||
         ![true, "true"].includes(referenceResponse.user_consent)

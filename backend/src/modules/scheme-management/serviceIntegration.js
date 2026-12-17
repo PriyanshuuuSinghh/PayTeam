@@ -3,7 +3,7 @@ import { getServiceDefinition } from "../schemes/serviceCatalogue.js";
 import {
   getPayinGateway,
   independentGatewayReady,
-} from "../payments/payinGateways.js";
+} from "../payments/payin/payinGateways.js";
 import { paymentGatewayOperationallyAvailable } from "./paymentGatewayAvailability.js";
 
 const ADD_MONEY = "ADD_MONEY";

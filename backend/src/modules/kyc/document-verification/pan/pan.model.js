@@ -1,8 +1,10 @@
+import { getLiveKycConfig } from "../../liveKycConfig.js";
 import pool from "../../../../config/db.js";
 import identityDataModel from "../shared/identityData.model.js";
 
 const PROVIDER_NAME = "idto_pan_lite";
 export const PRODUCTION_PAN_PROVIDER = "idto_pan_lite_prod";
+export const REVIEWED_PAN_PROVIDER = "idto_pan_lite_reviewed";
 const ATTEMPT_TTL_MINUTES = 10;
 
 function createPanModel({
@@ -251,7 +253,8 @@ function createPanModel({
                 masked_identifier = ?, verified_name = ?, failure_code = NULL,
                 verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
           WHERE id = ? AND case_id = ? AND verification_type = 'pan' AND status = 'pending'`,
-        [process.env.APP_ENV === "production" ? PRODUCTION_PAN_PROVIDER : providerName,
+        [process.env.APP_ENV === "production" ? PRODUCTION_PAN_PROVIDER :
+          getLiveKycConfig()?.policy ? REVIEWED_PAN_PROVIDER : providerName,
           maskedIdentifier, verifiedName, verificationId, caseId],
       );
       if (Number(verificationUpdate.affectedRows || 0) !== 1)

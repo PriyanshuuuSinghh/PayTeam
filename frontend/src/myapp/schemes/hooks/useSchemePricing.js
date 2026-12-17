@@ -9,10 +9,6 @@ import {
   savePricingDraft,
 } from "../schemeApi.js";
 import {
-  STANDARD_PAYIN_GATEWAYS,
-  STANDARD_PAYIN_OPERATORS,
-} from "../schemeConfig.js";
-import {
   newOperatorPricing,
   operatorPricingPayload,
   validCoinsMultiplier,
@@ -34,64 +30,29 @@ export function useSchemePricing({
   const [busy, setBusy] = useState(false);
   const [credential] = useState(() => getSessionTag());
   const pending = useRef(false);
-  const operatorPending = useRef(false);
-  const focusOperator = useRef(null);
-  const approved = service.operators.filter((operator) => operator.approved);
   const dmt = service.serviceCode === "DMT";
-  const standardPayin =
-    !historical &&
-    STANDARD_PAYIN_GATEWAYS.has(service.integration?.gatewayCode);
-  const legacyActive = standardPayin
-    ? service.operators.filter(
-        (operator) =>
-          operator.approved &&
-          !STANDARD_PAYIN_OPERATORS.includes(operator.code),
-      )
-    : [];
+  // The backend catalogue owns the operator list and checkout readiness.
+  const standardPayin = !historical && service.standardPayin === true;
   const operators = historical
-    ? service.operators.filter(
-        (operator) => operator.approved || operator.pricing,
-      )
-    : standardPayin
-      ? STANDARD_PAYIN_OPERATORS.flatMap((code) =>
-          service.operators.filter((operator) => operator.code === code),
-        )
-      : service.operators.filter(
-          (operator) => operator.code !== "PG5_CHECKOUT",
-        );
-  const pendingTransition =
-    standardPayin &&
-    (legacyActive.length > 0 ||
-      operators.some((operator) => !operator.approved) ||
-      service.integration?.activationReady === true);
+    ? service.operators.filter((operator) => operator.approved || operator.pricing)
+    : service.operators.filter((operator) => operator.code !== "PG5_CHECKOUT");
+  const pendingTransition = standardPayin && service.pendingOperatorTransition === true;
   const dirty = Boolean(editing) || advancedDirty;
   const separate = service.integration?.status === "managed_separately";
   const editable = !historical && !separate;
   const versionId = service.version?.id;
   const review = useReadApi({
-    key: ["publication-review", schemeId, versionId],
+    key: ["publication-review", schemeId, versionId, service.revision],
     load: ({ signal }) => getPublicationReview(schemeId, versionId, signal),
     enabled: dialog?.type === "publish" && Boolean(service.version) && !retry,
   });
   const blocker = useBlocker(
     () =>
       getSessionTag() === credential &&
-      (dirty || pending.current || operatorPending.current),
+      (dirty || pending.current),
   );
   useEffect(() => {
-    if (dialog || !focusOperator.current) return;
-    const row = document.getElementById(`operator-${focusOperator.current}`);
-    if (!row) return;
-    focusOperator.current = null;
-    row.scrollIntoView({ block: "nearest", inline: "nearest" });
-    row.querySelector("select:enabled")?.focus();
-  }, [dialog, service.operators]);
-  useEffect(() => {
-    if (
-      blocker.state === "blocked" &&
-      (pending.current || operatorPending.current)
-    )
-      blocker.reset();
+    if (blocker.state === "blocked" && pending.current) blocker.reset();
   }, [blocker]);
   useEffect(() => {
     if (!dirty && !busy) return;
@@ -110,19 +71,11 @@ export function useSchemePricing({
       const next = previous ?? {
         revision: service.revision,
         rows: {},
-        baselines: {},
       };
-      const baselines = Object.hasOwn(next.baselines, operator.id)
-        ? next.baselines
-        : {
-            ...next.baselines,
-            [operator.id]: JSON.stringify(operator.pricing),
-          };
       const current =
         next.rows[operator.id] ?? newOperatorPricing(operator.pricing);
       return {
         ...next,
-        baselines,
         rows: { ...next.rows, [operator.id]: { ...current, [field]: rule } },
       };
     });
@@ -168,36 +121,15 @@ export function useSchemePricing({
         updateService(result);
       }
       setRetry(null);
-      const savedIds = new Set(request.body.rows?.map((row) => row.operatorId));
-      setEditing((previous) => {
-        if (!previous || !workspace) return null;
-        const remaining = Object.entries(previous.rows).filter(
-          ([id]) => !savedIds.has(id),
-        );
-        if (!remaining.length) return null;
-        const unchanged = remaining.every(([id]) => {
-          const operator = result.operators.find((item) => item.id === id);
-          return (
-            operator?.configurable &&
-            JSON.stringify(operator.pricing) === previous.baselines[id]
-          );
-        });
-        return {
-          revision: unchanged ? result.revision : previous.revision,
-          rows: Object.fromEntries(remaining),
-          baselines: Object.fromEntries(
-            remaining.map(([id]) => [id, previous.baselines[id]]),
-          ),
-        };
-      });
-      setDialog(null);
+      setEditing(null);
+      setDialog(
+        workspace && result.version?.status === "draft"
+          ? { type: "publish" }
+          : null,
+      );
       if (!workspace) await reloadService();
       if (getSessionTag() === credential) {
         toast.success(workspace ? "Changes saved." : "Publication confirmed.");
-        if (!workspace && result.operatorWarnings?.length)
-          toast.info(
-            "Prices are published. Existing checkout methods are preserved until the provider is ready.",
-          );
       }
     } catch (failure) {
       const status = failure.response?.status;
@@ -221,10 +153,8 @@ export function useSchemePricing({
     }
   }
 
-  function save({ status, operatorId } = {}) {
-    const rows = Object.entries(editing?.rows ?? {}).filter(
-      ([id]) => !operatorId || id === operatorId,
-    );
+  function save() {
+    const rows = Object.entries(editing?.rows ?? {});
     if (
       rows.some(
         ([, config]) => !config.charge.type || !config.instantCharge.type,
@@ -253,49 +183,11 @@ export function useSchemePricing({
           operatorId: id,
           ...operatorPricingPayload(config),
         })),
-        ...(status === undefined ? {} : { status }),
       },
     });
   }
 
-  async function operatorAdded(result) {
-    if (getSessionTag() !== credential) return;
-    await reloadService();
-    if (getSessionTag() !== credential) return;
-    focusOperator.current = result.operatorId;
-    setDialog(null);
-    if (getSessionTag() === credential)
-      toast.success(
-        result.approved
-          ? "Payment method approved. Save its pricing and publish the scheme."
-          : result.added
-            ? `Operator linked for configuration (${result.operatorCode ?? "unapproved"}). Customer availability requires gateway approval.`
-            : "Operator is already linked to this service.",
-      );
-  }
-
-  const enabled = service.status === 1;
   const preparing = service.integration?.pricingPreparationAllowed === true;
-  const requiredOperators =
-    service.integration?.gatewayCode === "SILVER_PG_1" && preparing
-      ? STANDARD_PAYIN_OPERATORS.map((code) =>
-          operators.find((operator) => operator.code === code),
-        )
-      : approved;
-  const activationBlockers = !enabled
-    ? [
-        service.catalogueStatus !== 1 &&
-          "The master catalogue service is inactive.",
-        service.integration?.status !== "configured" &&
-          !preparing &&
-          "The gateway configuration is unavailable.",
-        (!requiredOperators.length ||
-          requiredOperators.some((operator) => !operator?.pricing)) &&
-          "Save pricing for every required operator before enabling this service.",
-      ].filter(Boolean)
-    : [];
-  if (separate)
-    activationBlockers.push("Add Money availability is managed separately.");
   const disabled = busy || Boolean(retry);
 
   function openPublication() {
@@ -317,15 +209,12 @@ export function useSchemePricing({
 
   return {
     operators,
-    editing,
     editable,
     dmt,
     standardPayin,
     pendingTransition,
     preparing,
     dirty,
-    enabled,
-    activationBlockers,
     dialog,
     setDialog,
     disabled,
@@ -344,10 +233,6 @@ export function useSchemePricing({
     coinsMultiplierFor,
     save,
     reloadConfiguration,
-    operatorAdded,
     setAdvancedDirty,
-    setOperatorPending: (value) => {
-      operatorPending.current = value;
-    },
   };
 }

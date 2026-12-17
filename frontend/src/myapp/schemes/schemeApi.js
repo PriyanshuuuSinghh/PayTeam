@@ -96,6 +96,14 @@ export function getSchemeServices(schemeId, options, signal) {
   return read(`${servicesPath(schemeId)}?${pageQuery(options)}`, signal);
 }
 
+export function getMissingSchemeServices(schemeId, signal) {
+  return read(`${servicesPath(schemeId)}/sync`, signal);
+}
+
+export function syncSchemeServices(schemeId) {
+  return write("POST", `${servicesPath(schemeId)}/sync`, {});
+}
+
 export function getSchemeServiceOptions(schemeId, filters, signal) {
   return read(
     `${schemePath(schemeId)}/service-options?${serviceOptionsQuery(filters)}`,
@@ -119,12 +127,7 @@ export async function addSchemeService(schemeId, serviceId) {
   return data.data;
 }
 
-// 04. Operator Management
-export function addSchemeOperator(schemeId, uuid, name) {
-  return write("POST", `${servicePath(schemeId, uuid)}/operators`, { name });
-}
-
-// 05. Service Availability
+// 04. Service Availability
 export function setServiceAvailability(schemeId, uuid, { status, revision }) {
   return write("PUT", `${servicePath(schemeId, uuid)}/availability`, {
     status,
@@ -132,7 +135,7 @@ export function setServiceAvailability(schemeId, uuid, { status, revision }) {
   });
 }
 
-// 06. Pricing Configuration
+// 05. Pricing Configuration
 // The workspace response includes service metadata, operators and pricing.
 export function getSchemeService(schemeId, uuid, version, signal) {
   const query = version ? `?version=${version}` : "";
@@ -143,12 +146,12 @@ export function savePricingDraft(schemeId, uuid, body) {
   return write("PUT", `${servicePath(schemeId, uuid)}/pricing-draft`, body);
 }
 
-// 07. Version Management
+// 06. Version Management
 export function getSchemeVersions(schemeId, options, signal) {
   return read(`${schemePath(schemeId)}/versions?${pageQuery(options)}`, signal);
 }
 
-// 08. Publication and Review
+// 07. Publication and Review
 export function getPublicationReview(schemeId, versionId, signal) {
   return read(`${versionPath(schemeId, versionId)}/publication-review`, signal);
 }
@@ -159,10 +162,10 @@ export function publishSchemeVersion(schemeId, versionId, reviewToken) {
   });
 }
 
-// 09. Audit History
+// 08. Audit History
 export function getSchemeAudit(schemeId, options, signal) {
   return read(`${schemePath(schemeId)}/audit?${pageQuery(options)}`, signal);
 }
 
-// 10. Pricing Preview and Calculation
+// 09. Pricing Preview and Calculation
 // Scheme Manager currently reads pricing through the workspace operation.

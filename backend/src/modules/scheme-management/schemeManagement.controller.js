@@ -40,6 +40,12 @@ const setServiceAvailability = respond((req) =>
     req.user.id,
   ),
 );
+const listMissingServices = respond((req) =>
+  service.synchronizeServices(req.params.schemeId, req.query),
+);
+const syncServices = respond((req) =>
+  service.synchronizeServices(req.params.schemeId, req.body, req.user.id),
+);
 const listEligibleServices = respond((req) =>
   service.listEligibleServices(req.params.schemeId, req.query),
 );
@@ -51,14 +57,6 @@ const getSchemeService = respond((req) =>
     req.params.schemeId,
     req.params.uuid,
     req.query.version,
-  ),
-);
-const addSchemeServiceOperator = respond((req) =>
-  service.addSchemeServiceOperator(
-    req.params.schemeId,
-    req.params.uuid,
-    req.body,
-    req.user.id,
   ),
 );
 const prepareServiceDraft = respond((req) =>
@@ -170,21 +168,7 @@ const getAddMoneyConfiguration = respond((req) =>
     req.params.serviceCode,
   ),
 );
-const setAddMoneyConfiguration = respond((req) =>
-  service.setAddMoneyConfiguration(
-    req.params.schemeId,
-    req.params.versionId,
-    req.params.serviceCode,
-    req.body,
-    req.user.id,
-  ),
-);
-const calculateAddMoney = respond((req) =>
-  service.calculateAddMoney(req.params.userId, req.body),
-);
-
 export {
-  addSchemeServiceOperator,
   savePricingWorkspace,
   getPublicationReview,
   listSchemes,
@@ -212,12 +196,12 @@ export {
   publishVersion,
   simulatePricing,
   listServiceIdentities,
+  listMissingServices,
+  syncServices,
   setServiceAvailability,
   listEligibleServices,
   addSchemeService,
   getSchemeService,
   prepareServiceDraft,
   getAddMoneyConfiguration,
-  setAddMoneyConfiguration,
-  calculateAddMoney,
 };

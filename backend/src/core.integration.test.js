@@ -179,7 +179,7 @@ test("hosted Express routes retain authentication, ownership and validation", as
   }
   await request(404, "/payments/add-money/gateways", "2");
   await request(503, "/payments/callbacks/silver-1", null, "POST", {});
-  await request(503, "/admin/dmt-funded-payouts/9/reconcile", "1", "POST", {});
+  await request(400, "/admin/dmt-funded-payouts/9/reconcile", "1", "POST", {});
   await request(503, "/admin/kyc/9/approve", "1", "PATCH", {});
   await request(503, "/kyc/submit", "2", "POST", {});
   await request(503, "/kyc/pan/verify", "2", "POST", {});
@@ -189,8 +189,12 @@ test("hosted Express routes retain authentication, ownership and validation", as
   assert.equal(queries.length, count);
   for (const path of ["/pricing/quotes", "/pricing/quotes/1/accept",
     "/dmt/payout-pay", "/dmt/payout-quotes", "/dmt/verification-requests", "/dmt/verification-decisions"]) {
+    const before = queries.length;
     const result = await request(403, path, "2", "POST", {});
     assert.equal(result.code, "FINANCIAL_KYC_REQUIRED");
-    assert.equal(queries.length, count, "No financial query without approved production terms");
+    assert.deepEqual(result.errors, [{ reason: "REVIEW_REQUIRED" }]);
+    assert.equal(queries.length, before + 1);
+    assert.match(queries.at(-1).sql, /JOIN kyc_status_history/);
+    assert.equal(queries.at(-1).args[0], "2");
   }
 });

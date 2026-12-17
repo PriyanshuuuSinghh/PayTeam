@@ -198,20 +198,7 @@ async function currentPayoutTerms(
   { userId, beneficiaryId, principalPaise },
   policy,
 ) {
-  await requireFinancialKyc(connection, userId);
-  const [[customer]] = await connection.execute(
-    `SELECT u.status, r.slug AS role, k.status AS kycStatus,
-    CAST(k.id AS CHAR) AS kycId, k.reviewed_at AS kycReviewedAt
-    FROM users u JOIN roles r ON r.id = u.role_id LEFT JOIN kyc_cases k ON k.user_id = u.id
-    WHERE u.id = CAST(? AS UNSIGNED) FOR SHARE`,
-    [userId],
-  );
-  if (
-    customer?.status !== "active" ||
-    customer.role !== "US" ||
-    customer.kycStatus !== "approved"
-  )
-    throw denied();
+  const customer = await requireFinancialKyc(connection, userId);
   const [[beneficiary]] = await connection.execute(
     `SELECT CAST(b.id AS CHAR) AS id, b.status, b.gateway, b.provider_beneficiary_reference,
     b.display_name, b.masked_account_reference, b.verification_status, b.created_at,

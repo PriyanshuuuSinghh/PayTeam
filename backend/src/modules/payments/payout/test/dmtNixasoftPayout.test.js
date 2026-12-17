@@ -92,6 +92,17 @@ test("requires matching identity and definitive evidence before mapping a final 
   }
 });
 
+test("provider diagnostics omit payloads and transport error contents", async t => {
+  const logs = [];
+  t.mock.method(console, "error", (...args) => logs.push(args));
+  await client(() => { throw new Error(command.emailId); }).initiate(command);
+  await client(() => Response.json(command, { status: 503 })).initiate(command);
+  await client(() => new Response(command.accountNumber)).initiate(command);
+  assert.equal(logs.length, 3);
+  for (const field of [...Object.values(command), "synthetic-token"])
+    assert.ok(!JSON.stringify(logs).includes(field));
+});
+
 test("does not retry a timeout or treat HTTP errors as definitive failures", async () => {
   let calls = 0;
   const result = await client(() => {

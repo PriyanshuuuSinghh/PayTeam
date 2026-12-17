@@ -10,13 +10,13 @@ import userRoutes from "./modules/users/user.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import kycRoutes from "./modules/kyc/kyc.routes.js";
 import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.routes.js";
-import { createPayinRouter } from "./modules/payments/shared/payin.routes.js";
+import { createPayinRouter } from "./modules/payments/payin/payin.routes.js";
 import { createPayoutReceiptRouter } from "./modules/payments/operations/payment.routes.js";
-import { createPg1CallbackRouter } from "./modules/payments/pg1/pg1.callback.routes.js";
+import { createPayinCallbackRouter } from "./modules/payments/payin/payinCallback.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
 import { createTransactionHistoryRouter } from "./modules/payments/shared/transactionHistory.routes.js";
-import { payinRoutesEnabled } from "./modules/payments/payinGateways.js";
+import { payinRoutesEnabled } from "./modules/payments/payin/payinGateways.js";
 
 import { notFound, errorHandler } from "./middlewares/error.middleware.js";
 import { getAppConfig } from "./config/env.js";
@@ -57,7 +57,7 @@ if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
 // Callback receipt is an untrusted notification, never proof of payment.
-app.use("/api/payments/callbacks", createPg1CallbackRouter());
+app.use("/api/payments/callbacks", createPayinCallbackRouter());
 app.use("/api/payments", createPayoutReceiptRouter());
 // Persisted customer reads are independent of checkout and provider readiness.
 app.use("/api/payments", createPayinRouter({ readOnly: !payinRoutesEnabled() }));

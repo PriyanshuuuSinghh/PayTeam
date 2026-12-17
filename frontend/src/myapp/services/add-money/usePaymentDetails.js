@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getPaymentOverview, getPayment, verifyPayment } from "./payinApi.js";
 import { invoiceCanVerify, invoiceIsFinal, invoiceStatus, assertInvoiceResponse, invoiceVerificationRetryAt, invoiceReadDelay } from "./payinInvoice.js";
 import { readAttempt } from "./paymentAttempts.js";
-import { paymentErrorMessage as errorText } from "./paymentErrors.js";
+import { blocksAutomaticPaymentRetry, paymentErrorMessage as errorText } from "./paymentErrors.js";
 
 // Read invoice/history state only. Payment creation stays in AddMoney.
 export function usePaymentDetails({ owner, ownerKey: key, requestId, history, invoiceRoute,
@@ -63,6 +63,7 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
             verifyAfter = invoiceVerificationRetryAt(value);
             firstRead = verifyAfter > 0;
           } catch (failure) {
+            if (blocksAutomaticPaymentRetry(failure)) again = false;
             if (canPublish())
               setError(
                 failure?.response?.data?.code === "PG5_INITIATION_IN_PROGRESS"
@@ -88,6 +89,7 @@ export function usePaymentDetails({ owner, ownerKey: key, requestId, history, in
         if (saved?.requestId === requestId) remember(null, saved);
         again = invoiceCanVerify(value) || invoiceStatus(value) === "PENDING";
       } catch (failure) {
+        if (blocksAutomaticPaymentRetry(failure)) again = false;
         if (canPublish()) setError(errorText(failure));
       } finally {
         if (active() && again) {

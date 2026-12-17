@@ -22,14 +22,12 @@ router.get("/:schemeId/audit", controller.listAuditEvents);
 router.get("/:schemeId/services", controller.listServiceIdentities);
 router.post("/:schemeId/services", controller.addSchemeService);
 router.get("/:schemeId/service-options", controller.listEligibleServices);
+router.get("/:schemeId/services/sync", controller.listMissingServices);
+router.post("/:schemeId/services/sync", controller.syncServices);
 router.get("/:schemeId/services/:uuid", controller.getSchemeService);
 router.put(
   "/:schemeId/services/:uuid/availability",
   controller.setServiceAvailability,
-);
-router.post(
-  "/:schemeId/services/:uuid/operators",
-  controller.addSchemeServiceOperator,
 );
 router.post("/:schemeId/services/:uuid/draft", controller.prepareServiceDraft);
 router.put(
@@ -68,13 +66,4 @@ router.get(
   "/:schemeId/versions/:versionId/add-money/:serviceCode",
   controller.getAddMoneyConfiguration,
 );
-router.put(
-  "/:schemeId/versions/:versionId/add-money/:serviceCode",
-  controller.setAddMoneyConfiguration,
-);
-router.post(
-  "/customers/:userId/add-money-calculation",
-  controller.calculateAddMoney,
-);
-
 export default router;

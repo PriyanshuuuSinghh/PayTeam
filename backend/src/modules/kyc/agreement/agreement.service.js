@@ -285,6 +285,8 @@ async function acceptAgreement(
     }
 
     const acceptedAt = new Date();
+    // MySQL DATETIME rounds fractional input up to the next second.
+    acceptedAt.setMilliseconds(0);
 
     await agreementModel.insertAgreementAcceptance(connection, {
       caseId: kycCase.id,

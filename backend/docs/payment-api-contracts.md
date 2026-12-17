@@ -1,24 +1,31 @@
+# Current Add Money integration — unified Silver 1, 3 and 5 guide
+
+This section supersedes the historical payment design below for these three pay-in integrations. Silver 2 and Premium 3 are not covered by the November unified guide and retain their existing contracts; Silver 4 is not enabled.
+
+- Silver 1 sends `redirectUrl`, `surl`, and `furl` to the configured invoice return URL. Browser return is never payment evidence.
+- Silver 3 accepts either `payment_link` or `payment_url`, including the documented response without echoed amount. Contradictory link fields or amounts are rejected. The stored amount still must match Check Status.
+- Silver 5 initiation requires `NIXASOFT_SILVER_PG_5_BASIC_AUTH` (the full assigned Basic authorization header value) in addition to the existing API token. Check Status retains its separately documented apiToken contract. A returned upstream gateway order ID is saved in the existing gateway_order_id column. No credentials from example documentation should be used.
+- Shared callback receiver: `POST /api/payments/callbacks/nixasoft`. Default disabled; `PAYTEAM_PAYIN_CALLBACKS_ENABLED=true` enables receipt only. Register the public HTTPS URL with Nixasoft for the documented products. The prior `/api/payments/callbacks/silver-1` URL remains compatible.
+- The receiver accepts JSON, matches product_name, request ID, provider order ID and amount, sanitizes fields, normalizes card instrument aliases and deduplicates events. An accepted or duplicate receipt returns HTTP 200. Unknown products or mismatches are rejected. The existing Redis aggregate limit applies.
+- Authentication is not specified in enough detail in the guide: it requires signature/IP validation but does not supply the signature algorithm, headers, signing secret or verified IPs. Until this is confirmed, receipts are stored with authentication_verified=0; the operator hint is diagnostic only. No callback or browser redirect can authorize pricing, success, or wallet credit. Existing Check Status and settlement safeguards remain in force.
+- A missing card subtype is unresolved; do not classify it as consumer. The existing verified status mapping/pricing policy remains unchanged. Callback-based settlement needs an authenticated evidence contract and reconciliation tests before production.
+- Run `npm test` from backend. Targeted provider/callback tests use synthetic responses, never actual payment or hosted database writes.
+
+---
+
+Historical design (reference only; endpoints and policies below may be obsolete):
+
 # AquaPay payment reference contracts
 
 > This documentation and the related source are retained as reference material only. PayTeam does not register these routes or include these SQL files in its default Phase 0 migration plan. Financial services need approved B2C eligibility, compliance, provider, and product contracts before activation.
 
 Successful responses use `{ "statusCode": number, "data": ..., "message": string, "success": true }`. Failures use `{ "success": false, "message": string, "code": string, "errors"?: [...] }`. Authenticated routes require `Authorization: Bearer <access-token>`. Admin scheme writes use the existing server-side `requireAdmin`. A durable MySQL repository is implemented against the two new SQL files below. The files have not been executed; the database must be initialized by the project migration process before these APIs can persist data.
 
-## Scheme Manager
+## Scheme Manager (retired reference API)
 
-| Method and path                                                                      | Access        | Request                                 | Availability                                                                                                                                                                                    |
-| ------------------------------------------------------------------------------------ | ------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/schemes`                                                                   | Authenticated | None                                    | Returns only the account's assigned scheme, or the default scheme when unassigned.                                                                                                              |
-| `GET /api/schemes/services`                                                          | Authenticated | None                                    | Returns the static catalogue below; provider mapping is null where unknown.                                                                                                                     |
-| `POST /api/schemes`                                                                  | Admin         | `{ "name": "...", "isDefault": false }` | Durable; default changes serialize through `scheme_control`.                                                                                                                                    |
-| `PATCH /api/schemes/:schemeId`                                                       | Admin         | `{ "name": "..." }`                     | Durable.                                                                                                                                                                                        |
-| `PUT /api/schemes/:schemeId/default`                                                 | Admin         | None                                    | Durable atomic single-default update.                                                                                                                                                           |
-| `PUT /api/schemes/:schemeId/users/:userId`                                           | Admin         | None                                    | Durable; verifies active AD identity, target and scheme and records assignment history.                                                                                                         |
-| `PUT /api/schemes/:schemeId/services/:serviceCode/operators/:operator/configuration` | Admin         | `{ "serviceCharge": {"type":"percentage | flat","value":"..."}, "instantCharge": null, "commissions": [{"hierarchyLevel":1,"type":"percentage                                                                                             | flat","value":"..."}] }` | Durable versioned configuration; `createdBy` comes from JWT. |
-| `GET /api/schemes/me`                                                                | Authenticated | None                                    | Returns the assigned scheme or the active default scheme when unassigned.                                                                                                                       |
-| `GET /api/schemes/me/services/:serviceCode/operators/:operator`                      | Authenticated | None                                    | Scheme-scoped safe projection omits commission rates. Diamond 4 operator IDs are `MASTERCARD`, `RUPAY`, `VISA`, `UPI`. They are AquaPay identifiers; provider operator values are not supplied. |
+The old `/api/schemes` router and its separate scheme persistence code have been removed. They were not registered by PayTeam. Use the active `/api/admin/schemes` router in `backend/src/modules/scheme-management/schemeManagement.routes.js` for scheme creation, assignment, pricing, publication and service availability. Customer payment routes resolve published scheme pricing on the server.
 
-Catalogue names and supplied mappings:
+The following catalogue names are historical reference information, not an approval of provider checkout mappings:
 
 | AquaPay service | Supplied provider mapping                               |
 | --------------- | ------------------------------------------------------- |

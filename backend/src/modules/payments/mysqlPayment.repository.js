@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import pool from "../../config/db.js";
+import { getRuntimeEnvironment } from "../../config/env.js";
 import ApiError from "../../utils/ApiError.js";
 import {
   unavailable,
@@ -39,7 +40,7 @@ import {
   DMT_PREPARATION,
 } from "./payout/dmtCustomer.js";
 import { currentRecipientEvidence } from "./payout/recipientAccess.js";
-import { decryptAccountNumber } from "../kyc/bank-details/bankAccountEncryption.js";
+import { decryptAccountNumber, fingerprintPayoutRecovery } from "../kyc/bank-details/bankAccountEncryption.js";
 import { requireFinancialKyc } from "../kyc/financialEligibility.js";
 import {
   validateDmtDispatchDetails,
@@ -85,40 +86,6 @@ function createMysqlPaymentRepository(
     } finally {
       connection.release();
     }
-  }
-
-  async function findSchemeConfiguration({ userId, serviceCode, operator }) {
-    const [rows] = await db.execute(
-      `SELECT s.id AS schemeId, c.id AS configurationId, c.configuration_version AS configurationVersion,
-              c.service_charge_type AS serviceChargeType, CAST(c.service_charge_value AS CHAR) AS serviceChargeValue,
-              c.instant_charge_type AS instantChargeType, CAST(c.instant_charge_value AS CHAR) AS instantChargeValue
-         FROM users u
-         LEFT JOIN scheme_assignments sa ON sa.user_id = u.id
-         JOIN schemes s ON s.id = COALESCE(sa.scheme_id,
-           (SELECT d.id FROM schemes d WHERE d.is_default = 1 AND d.status = 'ACTIVE' LIMIT 1))
-         JOIN service_operators so ON so.service_code = ? AND so.operator_code = ? AND so.status = 'ACTIVE'
-         JOIN scheme_operator_configurations c ON c.scheme_id = s.id
-              AND c.service_operator_id = so.id AND c.is_current = 1
-        WHERE u.id = ? AND u.status = 'active' AND s.status = 'ACTIVE'
-        LIMIT 1`,
-      [serviceCode, operator, userId],
-    );
-    const row = rows[0];
-    if (!row) return null;
-    const result = {
-      schemeId: row.schemeId,
-      configurationId: row.configurationId,
-      configurationVersion: row.configurationVersion,
-      serviceCharge: {
-        type: row.serviceChargeType,
-        value: row.serviceChargeValue,
-      },
-      instantCharge:
-        row.instantChargeType === null
-          ? null
-          : { type: row.instantChargeType, value: row.instantChargeValue },
-    };
-    return result;
   }
 
   async function getPaymentForScope(
@@ -288,215 +255,6 @@ function createMysqlPaymentRepository(
       quoteTtlSeconds: accountVerificationQuoteTtlSeconds,
       execution: accountVerificationExecution,
     }),
-    async listAvailableSchemesForUser(userId) {
-      const [rows] = await db.execute(
-        `SELECT s.id, s.name, s.is_default AS isDefault
-           FROM users u LEFT JOIN scheme_assignments sa ON sa.user_id = u.id
-           JOIN schemes s ON s.id = COALESCE(sa.scheme_id,
-             (SELECT d.id FROM schemes d WHERE d.is_default = 1 AND d.status = 'ACTIVE' LIMIT 1))
-          WHERE u.id = ? AND u.status = 'active' AND s.status = 'ACTIVE'`,
-        [userId],
-      );
-      return rows;
-    },
-    async listAllSchemes() {
-      const [rows] = await db.execute(
-        "SELECT id, name, is_default AS isDefault FROM schemes ORDER BY id",
-      );
-      return rows;
-    },
-    async createScheme({ name, isDefault }) {
-      try {
-        return await transaction(async (connection) => {
-          const [control] = await connection.execute(
-            "SELECT id FROM scheme_control WHERE id = 1 FOR UPDATE",
-          );
-          if (!control.length)
-            throw unavailable("Scheme default control is not initialized");
-          if (isDefault)
-            await connection.execute(
-              "UPDATE schemes SET is_default = 0 WHERE is_default = 1",
-            );
-          const [result] = await connection.execute(
-            "INSERT INTO schemes (name, is_default) VALUES (?, ?)",
-            [name, isDefault ? 1 : 0],
-          );
-          const [rows] = await connection.execute(
-            "SELECT id, name, is_default AS isDefault FROM schemes WHERE id = ?",
-            [result.insertId],
-          );
-          return rows[0];
-        });
-      } catch (error) {
-        if (error.code === "ER_DUP_ENTRY")
-          throw conflict(
-            "A scheme with that name already exists",
-            "SCHEME_NAME_CONFLICT",
-          );
-        throw error;
-      }
-    },
-    async renameScheme(schemeId, name) {
-      try {
-        const [result] = await db.execute(
-          "UPDATE schemes SET name = ? WHERE id = ?",
-          [name, schemeId],
-        );
-        if (!result.affectedRows) {
-          const [existing] = await db.execute(
-            "SELECT id FROM schemes WHERE id = ?",
-            [schemeId],
-          );
-          if (!existing.length) return null;
-        }
-        const [rows] = await db.execute(
-          "SELECT id, name, is_default AS isDefault FROM schemes WHERE id = ?",
-          [schemeId],
-        );
-        return rows[0] || null;
-      } catch (error) {
-        if (error.code === "ER_DUP_ENTRY")
-          throw conflict(
-            "A scheme with that name already exists",
-            "SCHEME_NAME_CONFLICT",
-          );
-        throw error;
-      }
-    },
-    async setDefaultScheme(schemeId) {
-      return transaction(async (connection) => {
-        const [control] = await connection.execute(
-          "SELECT id FROM scheme_control WHERE id = 1 FOR UPDATE",
-        );
-        if (!control.length)
-          throw unavailable("Scheme default control is not initialized");
-        const [target] = await connection.execute(
-          "SELECT id FROM schemes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE",
-          [schemeId],
-        );
-        if (!target.length) return null;
-        await connection.execute(
-          "UPDATE schemes SET is_default = 0 WHERE is_default = 1",
-        );
-        await connection.execute(
-          "UPDATE schemes SET is_default = 1 WHERE id = ?",
-          [schemeId],
-        );
-        const [rows] = await connection.execute(
-          "SELECT id, name, is_default AS isDefault FROM schemes WHERE id = ?",
-          [schemeId],
-        );
-        return rows[0];
-      });
-    },
-    async assignScheme({ actorId, userId, schemeId }) {
-      return transaction(async (connection) => {
-        const [actorRows] = await connection.execute(
-          "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ? AND r.slug = 'AD' AND u.status = 'active' FOR UPDATE",
-          [actorId],
-        );
-        if (!actorRows.length)
-          throw new ApiError(
-            403,
-            "Only an active administrator can assign schemes",
-            [],
-            "FORBIDDEN",
-          );
-        const [targetRows] = await connection.execute(
-          "SELECT id FROM users WHERE id = ? AND status = 'active' FOR UPDATE",
-          [userId],
-        );
-        const [schemeRows] = await connection.execute(
-          "SELECT id FROM schemes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE",
-          [schemeId],
-        );
-        if (!targetRows.length || !schemeRows.length) return null;
-        const [currentRows] = await connection.execute(
-          "SELECT scheme_id FROM scheme_assignments WHERE user_id = ? FOR UPDATE",
-          [userId],
-        );
-        const oldSchemeId = currentRows[0]?.scheme_id ?? null;
-        await connection.execute(
-          `INSERT INTO scheme_assignments (user_id, scheme_id, assigned_by) VALUES (?, ?, ?)
-           ON DUPLICATE KEY UPDATE scheme_id = VALUES(scheme_id), assigned_by = VALUES(assigned_by), updated_at = CURRENT_TIMESTAMP`,
-          [userId, schemeId, actorId],
-        );
-        await connection.execute(
-          "INSERT INTO scheme_assignment_history (user_id, old_scheme_id, new_scheme_id, changed_by) VALUES (?, ?, ?, ?)",
-          [userId, oldSchemeId, schemeId, actorId],
-        );
-        return { userId, schemeId, assignedBy: actorId };
-      });
-    },
-    async findAssignedScheme(userId) {
-      const [rows] = await db.execute(
-        `SELECT s.id, s.name, s.is_default AS isDefault
-           FROM users u LEFT JOIN scheme_assignments sa ON sa.user_id = u.id
-           JOIN schemes s ON s.id = COALESCE(sa.scheme_id,
-             (SELECT d.id FROM schemes d WHERE d.is_default = 1 AND d.status = 'ACTIVE' LIMIT 1))
-          WHERE u.id = ? AND u.status = 'active' AND s.status = 'ACTIVE'
-          LIMIT 1`,
-        [userId],
-      );
-      return rows[0] || null;
-    },
-    async findSafeConfigurationForUser(args) {
-      return findSchemeConfiguration(args);
-    },
-    async setApplicableConfiguration({
-      schemeId,
-      serviceCode,
-      operator,
-      configuration,
-      createdBy,
-    }) {
-      return transaction(async (connection) => {
-        const [scheme] = await connection.execute(
-          "SELECT id FROM schemes WHERE id = ? AND status = 'ACTIVE' FOR UPDATE",
-          [schemeId],
-        );
-        if (!scheme.length) return null;
-        const [mapping] = await connection.execute(
-          "SELECT id FROM service_operators WHERE service_code = ? AND operator_code = ? AND status = 'ACTIVE' FOR UPDATE",
-          [serviceCode, operator],
-        );
-        if (!mapping.length) return null;
-        const [current] = await connection.execute(
-          "SELECT id, configuration_version FROM scheme_operator_configurations WHERE scheme_id = ? AND service_operator_id = ? AND is_current = 1 FOR UPDATE",
-          [schemeId, mapping[0].id],
-        );
-        const nextVersion = Number(current[0]?.configuration_version || 0) + 1;
-        if (current[0])
-          await connection.execute(
-            "UPDATE scheme_operator_configurations SET is_current = 0, effective_to = CURRENT_TIMESTAMP WHERE id = ?",
-            [current[0].id],
-          );
-        const [created] = await connection.execute(
-          `INSERT INTO scheme_operator_configurations
-             (scheme_id, service_operator_id, configuration_version, service_charge_type, service_charge_value,
-              instant_charge_type, instant_charge_value, is_current, created_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-          [
-            schemeId,
-            mapping[0].id,
-            nextVersion,
-            configuration.serviceCharge.type,
-            configuration.serviceCharge.value,
-            configuration.instantCharge?.type || null,
-            configuration.instantCharge?.value || null,
-            createdBy,
-          ],
-        );
-        return {
-          schemeId,
-          serviceCode,
-          operator,
-          configurationId: created.insertId,
-          configurationVersion: nextVersion,
-          configuration,
-        };
-      });
-    },
     async findAddMoneyCallbackContext(requestId) {
       const [rows] = await db.execute(
         `SELECT p.id, p.request_id, p.user_id, p.gateway_code, p.provider_order_id, p.payable_amount_paise, p.status,
@@ -1215,7 +973,7 @@ function createMysqlPaymentRepository(
         );
         if (
           payoutPolicy?.serviceCode === "DMT" &&
-          !["WALLET", "DEVELOPMENT_TEST"].includes(fundingMode)
+          fundingMode !== "WALLET"
         ) {
           throw invalid("Invalid DMT funding mode");
         }
@@ -1341,7 +1099,6 @@ function createMysqlPaymentRepository(
         if (
           !snapshot ||
           (payoutPolicy?.serviceCode === "DMT" &&
-            snapshot.fundingMode !== undefined &&
             snapshot.fundingMode !== "WALLET") ||
           fingerprint !== quote.fingerprint ||
           payoutQuoteFingerprint(quoteId, snapshot) !== fingerprint ||
@@ -1403,7 +1160,7 @@ function createMysqlPaymentRepository(
           hashIdempotencyPayload(pricedSnapshot)
         )
           throw conflict("Payout quote changed", "PAYOUT_QUOTE_CHANGED");
-        let encryptedDispatch = null;
+        let validatedDispatch = null;
         if (terms.recipientId && terms.transferMode) {
           const [[recipient]] = await connection.execute(
             `SELECT number_fingerprint FROM dmt_saved_recipient_numbers
@@ -1418,7 +1175,7 @@ function createMysqlPaymentRepository(
               numberFingerprint: recipient.number_fingerprint,
               ...dispatchDetails,
             });
-            encryptedDispatch = details;
+            validatedDispatch = details;
           } catch {
             throw invalid(
               "DMT recipient contact or location does not match the saved recipient",
@@ -1483,16 +1240,13 @@ function createMysqlPaymentRepository(
           `${PAYOUT_SELECT} WHERE request_id = ?`,
           [requestId],
         );
-        if (encryptedDispatch)
+        const payload = validatedDispatch && encryptDmtDispatchDetails(payout.id, validatedDispatch);
+        if (payload)
           await payoutWrite(
             connection,
             `INSERT INTO dmt_payout_dispatch_details
           (payout_id,user_id,encrypted_payload) VALUES (?,?,?)`,
-            [
-              payout.id,
-              userId,
-              encryptDmtDispatchDetails(payout.id, encryptedDispatch),
-            ],
+            [payout.id, userId, payload],
           );
         const debitId = await writePayoutWallet(
           connection,
@@ -1516,7 +1270,12 @@ function createMysqlPaymentRepository(
         await payoutWrite(
           connection,
           `INSERT INTO payout_dispatch_outbox (payout_id, submission_key) VALUES (?, ?)`,
-          [payout.id, digest(`${payout.request_id}:payout-submission`)],
+          [
+            payout.id,
+            payload
+              ? fundedSubmissionKey(payout, snapshot, debitId, payload)
+              : digest(`${payout.request_id}:payout-submission`),
+          ],
         );
         await payoutEvent(
           connection,
@@ -1544,6 +1303,7 @@ function createMysqlPaymentRepository(
           )
         )
           return null;
+        await requireProductionDispatch(connection, payout, dispatch, payoutPolicy);
         const leaseToken = randomUUID();
         await payoutWrite(
           connection,
@@ -1577,6 +1337,7 @@ function createMysqlPaymentRepository(
           dispatch.lease_token !== leaseToken
         )
           return null;
+        await requireProductionDispatch(connection, payout, dispatch, payoutPolicy);
         const balance = await lockMainWallet(connection, payout.user_id);
         const eligibility = await readPayoutEligibility(
           connection,
@@ -1599,12 +1360,7 @@ function createMysqlPaymentRepository(
             "PAYOUT_ELIGIBILITY_INCOMPLETE",
           );
         }
-        const [[dmtDetails]] = await connection.execute(
-          `SELECT 1 FROM dmt_payout_dispatch_details
-          WHERE payout_id=CAST(? AS UNSIGNED)`,
-          [payout.id],
-        );
-        if (dmtDetails) {
+        if (Number(dispatch.isDmt)) {
           const [[quote]] = await connection.execute(
             `SELECT snapshot FROM payout_quotes WHERE id=?`,
             [payout.quote_id],
@@ -1623,6 +1379,7 @@ function createMysqlPaymentRepository(
           if (
             !evidenceId ||
             evidenceId !== snapshot?.verificationEvidenceId ||
+            bank.status !== "ACTIVE" ||
             bank.recipientId !== snapshot.recipientId ||
             bank.verification_status !== "VERIFIED"
           ) {
@@ -1666,6 +1423,8 @@ function createMysqlPaymentRepository(
             : dispatch.lease_token === leaseToken)
         )
           return null;
+        if (leaseToken === null)
+          await requireProductionDispatch(connection, payout, dispatch);
         await payoutWrite(
           connection,
           `UPDATE payout_dispatch_outbox SET state = 'UNCERTAIN', lease_token = NULL, lease_until = NULL
@@ -1768,7 +1527,7 @@ function createMysqlPaymentRepository(
           throw unavailable("DMT verification evidence changed");
         const [[accepted]] = await connection.execute(
           `SELECT account_holder_name FROM dmt_verification_acceptances
-          WHERE evidence_id=CAST(? AS UNSIGNED)`,
+          WHERE evidence_id=CAST(? AS UNSIGNED) AND declined_at IS NULL FOR SHARE`,
           [evidenceId],
         );
         if (
@@ -1800,23 +1559,26 @@ function createMysqlPaymentRepository(
         WHERE d.state = 'SUBMITTING' AND d.lease_until <= UTC_TIMESTAMP(3) ORDER BY d.lease_until, d.payout_id LIMIT 100`);
       return rows;
     },
-    async listRecoverableDmtPayouts() {
-      const [rows] = await db.execute(`SELECT p.request_id AS requestId,
+    async listRecoverableDmtPayouts(afterId = "0") {
+      const [rows] = await db.execute(`SELECT CAST(p.id AS CHAR) AS id, p.request_id AS requestId,
         JSON_UNQUOTE(JSON_EXTRACT(q.snapshot,'$.transferMode')) AS mode, d.state
         FROM dmt_payout_dispatch_details x JOIN payouts p ON p.id=x.payout_id
         JOIN payout_quotes q ON q.id=p.quote_id JOIN payout_dispatch_outbox d ON d.payout_id=p.id
         WHERE (d.state='READY' OR (d.state='LEASED' AND d.lease_until<=UTC_TIMESTAMP(3))
           OR (d.state='SUBMITTING' AND d.lease_until<=UTC_TIMESTAMP(3)))
-          AND p.status='PENDING' ORDER BY p.id LIMIT 50`);
+          AND p.status='PENDING' AND p.id > CAST(? AS UNSIGNED)
+          ORDER BY p.id LIMIT 50`, [afterId]);
       return rows;
     },
-    async cancelUndispatchedPayout(requestId) {
+    async cancelUndispatchedPayout(requestId, leaseToken = null) {
       return transaction(async (connection) => {
         const { payout, dispatch } = await lockPayoutDispatch(
           connection,
           requestId,
         );
         if (payout.status === "CANCELLED") return payout;
+        if (leaseToken && (dispatch.state !== "LEASED" || dispatch.lease_token !== leaseToken))
+          return null;
         if (
           payout.status !== "PENDING" ||
           dispatch.submission_started_at ||
@@ -1827,6 +1589,7 @@ function createMysqlPaymentRepository(
             "PAYOUT_DISPATCH_UNCERTAIN",
           );
         }
+        await requireProductionDispatch(connection, payout, dispatch, payoutPolicy);
         return finalizePayout(
           connection,
           payout,
@@ -1847,8 +1610,8 @@ function createMysqlPaymentRepository(
         typeof evidenceReference !== "string" ||
         !/^[A-Za-z0-9._:-]{1,128}$/.test(evidenceReference) ||
         (providerReference !== null &&
-          !/^[A-Za-z0-9_-]{1,128}$/.test(providerReference)) ||
-        (utr !== null && !/^[A-Za-z0-9_-]{4,64}$/.test(utr))
+          (typeof providerReference !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(providerReference))) ||
+        (utr !== null && (typeof utr !== "string" || !/^[A-Za-z0-9_-]{4,64}$/.test(utr)))
       )
         throw invalid("A verified payout outcome reference is required");
       return transaction(async (connection) => {
@@ -1856,6 +1619,9 @@ function createMysqlPaymentRepository(
           connection,
           requestId,
         );
+        if ((payout.provider_reference && providerReference && payout.provider_reference !== providerReference) ||
+            (payout.provider_utr && utr && payout.provider_utr !== utr))
+          throw conflict("Payout provider evidence conflicts with stored state", "PAYOUT_OUTCOME_CONFLICT");
         if (
           payout.status === status &&
           dispatch.state === "CLOSED" &&
@@ -1870,6 +1636,11 @@ function createMysqlPaymentRepository(
             "Payout outcome conflicts with stored state",
             "PAYOUT_OUTCOME_CONFLICT",
           );
+        }
+        if (Number(dispatch.isDmt)) {
+          if (!providerReference || (status === "SUCCESS" && !utr) || (status === "FAILED" && utr))
+            throw invalid("Incomplete DMT outcome evidence");
+          await requireProductionDispatch(connection, payout, dispatch);
         }
         if (providerReference || utr)
           await payoutWrite(
@@ -1908,7 +1679,7 @@ function createMysqlPaymentRepository(
         !/^[A-Za-z0-9._:/-]{8,128}$/.test(evidenceReference) ||
         (utr != null &&
           (typeof utr !== "string" || !/^[A-Za-z0-9_-]{4,64}$/.test(utr))) ||
-        (status === "SUCCESS" && !utr)
+        (status === "SUCCESS" ? !utr : utr != null)
       ) {
         throw invalid(
           "A confirmed dashboard outcome, transfer amount, reference and successful UTR are required",
@@ -1951,13 +1722,14 @@ function createMysqlPaymentRepository(
           return payout;
         if (
           !["PENDING", "UNKNOWN"].includes(payout.status) ||
-          !["SUBMITTING", "UNCERTAIN"].includes(dispatch.state)
+          dispatch.state !== "UNCERTAIN"
         ) {
           throw conflict(
             "Payout outcome conflicts with stored state",
             "PAYOUT_OUTCOME_CONFLICT",
           );
         }
+        await requireProductionDispatch(connection, payout, dispatch);
         await payoutWrite(
           connection,
           `INSERT INTO dmt_payout_admin_reconciliations
@@ -2211,14 +1983,56 @@ async function payoutEvent(
   );
 }
 
+// Bind the immutable
+// quote, encrypted contact and exact wallet debit to the original payout.
+function fundedSubmissionKey(payout, snapshot, debitId, payload) {
+  return fingerprintPayoutRecovery(hashIdempotencyPayload([
+    payout.id, payout.request_id, payout.user_id, payout.beneficiary_id,
+    payout.quote_id, payout.idempotency_payload_hash, payout.currency,
+    payout.amount_paise, payout.total_debit_paise, snapshot, debitId,
+    payload.toString("base64"),
+  ]));
+}
+
+// Called under the payout and outbox locks. Never upgrade a legacy key on read.
+async function requireProductionDispatch(connection, payout, dispatch, policy) {
+  if (!Number(dispatch.isDmt) && !policy?.mode && getRuntimeEnvironment() !== "production") return;
+  const [[row]] = await connection.execute(
+    `SELECT q.snapshot, x.encrypted_payload, CAST(r.debit_entry_id AS CHAR) AS debitId,
+       EXISTS (SELECT 1 FROM payout_state_events e WHERE e.payout_id=p.id
+               AND e.reason='SUBMISSION_MAY_HAVE_STARTED') AS submitted
+     FROM payouts p
+     JOIN payout_quotes q ON q.id=p.quote_id AND q.user_id=p.user_id AND q.beneficiary_id=p.beneficiary_id
+     JOIN dmt_payout_request_claims c ON c.user_id=p.user_id AND c.idempotency_key=p.idempotency_key
+       AND c.quote_id=p.quote_id AND c.funding_mode='WALLET'
+     JOIN dmt_payout_dispatch_details x ON x.payout_id=p.id AND x.user_id=p.user_id
+     JOIN payout_reservations r ON r.payout_id=p.id AND r.user_id=p.user_id
+       AND r.state='HELD' AND r.amount_paise=p.total_debit_paise
+     WHERE p.id=CAST(? AS UNSIGNED) FOR SHARE`,
+    [payout.id],
+  );
+  const snapshot = parseJson(row?.snapshot);
+  const started = ["SUBMITTING", "UNCERTAIN"].includes(dispatch.state);
+  if (
+    snapshot?.fundingMode !== "WALLET" || snapshot.serviceId !== "DMT" ||
+    Number(row.submitted) !== Number(started) ||
+    Boolean(dispatch.submission_started_at) !== started ||
+    (!started && (payout.provider_reference || payout.provider_utr ||
+      Number(payout.reconciliation_required) !== 0 ||
+      snapshot.transferMode !== policy?.mode || snapshot.policyRevision !== policy?.revision)) ||
+    dispatch.submission_key !== fundedSubmissionKey(payout, snapshot, row.debitId, row.encrypted_payload)
+  ) throw conflict("Payout requires individual review", "PAYOUT_RECOVERY_REVIEW");
+}
+
 async function lockPayoutDispatch(connection, requestId) {
   const [[payout]] = await connection.execute(
     `${PAYOUT_SELECT} WHERE request_id = ? FOR UPDATE`,
     [requestId],
   );
-  if (!payout) throw new ApiError(404, "Payout not found", [], "NOT_FOUND");
+  if (!payout || payout.request_id !== requestId) throw new ApiError(404, "Payout not found", [], "NOT_FOUND");
   const [[dispatch]] = await connection.execute(
-    `SELECT *, lease_until <= UTC_TIMESTAMP(3) AS expired
+    `SELECT *, lease_until <= UTC_TIMESTAMP(3) AS expired,
+      EXISTS (SELECT 1 FROM dmt_payout_dispatch_details d WHERE d.payout_id=payout_dispatch_outbox.payout_id) AS isDmt
     FROM payout_dispatch_outbox WHERE payout_id = CAST(? AS UNSIGNED) FOR UPDATE`,
     [payout.id],
   );

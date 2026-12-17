@@ -8,8 +8,8 @@ import { getBankCatalogue } from "./bankCatalogue.js";
 import { approvedDmtNixasoftExecution } from "./dmtNixasoftAdapter.js";
 import { configuredDmtPayoutPolicy } from "./dmtPayoutPolicy.js";
 import { configuredDmtPayoutProvider } from "./dmtPayoutExecution.js";
-import { createDevelopmentPayoutService, readDevelopmentReceipt } from "./dmtDevelopmentPayout.js";
-import { requireCustomerFinancialKyc } from "../../kyc/financialEligibility.js";
+import { readDevelopmentReceipt } from "./dmtDevelopmentPayout.js";
+import { checkRecipientDiscovery, requireCustomerFinancialKyc } from "../../kyc/financialEligibility.js";
 import { createDmtCustomerController } from "./dmtCustomer.controller.js";
 
 export function createDmtCustomerRouter({
@@ -23,10 +23,6 @@ export function createDmtCustomerRouter({
       payoutPolicy: configuredDmtPayoutPolicy(process.env, mode),
     }),
   payoutProvider = configuredDmtPayoutProvider(),
-  developmentPayoutService = createDevelopmentPayoutService({
-    provider: payoutProvider,
-    policyForMode: (mode) => configuredDmtPayoutPolicy(process.env, mode),
-  }),
 } = {}) {
   const router = Router();
   const controller = createDmtCustomerController({
@@ -35,7 +31,6 @@ export function createDmtCustomerRouter({
     startVerification,
     payoutRepositoryForMode,
     payoutProvider,
-    developmentPayoutService,
     policyForMode: (mode) => configuredDmtPayoutPolicy(process.env, mode),
   });
 
@@ -66,11 +61,10 @@ export function createDmtCustomerRouter({
     "/payout-attempts/:idempotencyKey",
     send(controller.readPayoutAttempt),
   );
+  router.post("/recipients/lookup", checkRecipientDiscovery, send(controller.lookupRecipient));
+  router.get("/recipients/:recipientId", checkRecipientDiscovery, send(controller.readRecipient));
   router.use(requireCustomerFinancialKyc);
-
-  router.post("/recipients/lookup", send(controller.lookupRecipient));
   router.post("/recipients", send(controller.registerRecipient));
-  router.get("/recipients/:recipientId", send(controller.readRecipient));
   router.get(
     "/recipients/:recipientId/banks/:beneficiaryId/destination",
     send(controller.readVerifiedDestination),

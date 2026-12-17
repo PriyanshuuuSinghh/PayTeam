@@ -77,7 +77,7 @@ export default function DmtVerificationOffer({
         {verificationChargePaise != null && (
           <p className="text-sm">
             {feeWaived
-              ? "Development fee waiver applies. Published Account Verify price "
+              ? "This historical verification requires a new request. Original price "
               : "Account Verify wallet charge on confirmation "}
             <strong>{formatDmtPaise(verificationChargePaise)}</strong>.
           </p>
@@ -101,7 +101,7 @@ export default function DmtVerificationOffer({
           <button
             className={primary}
             type="button"
-            disabled={busy}
+            disabled={busy || feeWaived}
             onClick={() => onDecision("accept")}
           >
             Confirm bank details

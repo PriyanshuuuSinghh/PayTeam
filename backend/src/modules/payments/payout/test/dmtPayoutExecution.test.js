@@ -98,3 +98,47 @@ test("a timeout never resubmits after the durable submission marker", async () =
     "unknown",
   ]);
 });
+
+test("recovery preserves reservations if command validation or marker commit fails", async () => {
+  for (const step of ["getDmtPayoutCommand", "beginPayoutSubmission"]) {
+    const { repository, provider, calls } = fixture(null);
+    repository[step] = async () => { throw new Error("interrupted"); };
+    await assert.rejects(dispatchDmtPayout(repository, provider, "request", { recovery: true }), /interrupted/);
+    assert.ok(!calls.includes("submit") && !calls.includes("cancel"));
+  }
+});
+
+test("a lost local commit after provider success routes to reconciliation without release", async () => {
+  const { repository, provider, calls } = fixture({ requestId: "request", status: "SUCCESS", utr: "test-utr" });
+  repository.applyVerifiedPayoutOutcome = async () => { throw new Error("commit interrupted"); };
+  await dispatchDmtPayout(repository, provider, "request", { recovery: true });
+  assert.deepEqual(calls, ["claim", "command", "begin", "submit", "unknown"]);
+});
+
+test("recovery advances past a full page of rejected records and wraps", async () => {
+  await import("../../../auth/setupEnv.js");
+  const { createDmtPayoutWorker } = await import("../dmtPayoutWorker.js");
+  const cursors = [], errors = [];
+  const db = {
+    async execute(sql, [cursor]) {
+      assert.match(sql, /p.id > CAST\(\? AS UNSIGNED\)/);
+      cursors.push(cursor);
+      return [cursor === "0" ? Array.from({ length: 50 }, (_, i) => ({
+        id: String(i + 1), mode: "invalid", state: "READY",
+      })) : cursor === "50" ? [{ id: "51", mode: "IMPS", state: "READY" }] : []];
+    },
+    async getConnection() { throw new Error("isolated failure on next page"); },
+  };
+  const worker = createDmtPayoutWorker({
+    db, env: { NIXASOFT_DMT_PAYOUT_ENABLED: "true", NIXASOFT_DMT_PAYOUT_API_TOKEN: "synthetic",
+      DMT_PAYOUT_ALLOWED_MODES: "IMPS", DMT_PAYOUT_POLICY_REVISION: "v1" },
+    fetchImpl: async () => assert.fail("unexpected provider request"),
+    onError: (_, error) => errors.push(error),
+  });
+  await Promise.all([worker.sweep(), worker.sweep()]);
+  await worker.sweep();
+  assert.equal(errors[50].payoutId, "51");
+  await worker.sweep();
+  await worker.sweep();
+  assert.deepEqual(cursors, ["0", "50", "51", "0"]);
+});

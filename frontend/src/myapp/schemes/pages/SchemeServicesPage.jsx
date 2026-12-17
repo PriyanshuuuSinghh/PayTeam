@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import FormDialog from "../../../components/workspace/FormDialog";
@@ -14,7 +14,7 @@ const loadAddSchemeServiceModal = () => import("../modals/AddSchemeServiceModal"
 export default function SchemeServicesPage({ schemeId }) {
   const { state } = useLocation();
   const { offset, setOffset } = useSchemePageOffset();
-  const { services, pendingStatus, statusError, changeStatus } =
+  const { services, pendingStatus, statusError, changeStatus, missing, syncing, syncServices } =
     useSchemeServices(schemeId, offset);
   const [adding, setAdding] = useState(false);
   const [AddSchemeServiceModal, setModal] = useState(null);
@@ -24,6 +24,7 @@ export default function SchemeServicesPage({ schemeId }) {
   const statusTrigger = useRef(null);
   const scheme = services?.data?.scheme;
   const draft = services.data?.draft;
+  const newServices = missing.data?.services ?? [];
   function openStatus(event, dialog) {
     statusTrigger.current = event.currentTarget;
     setStatusDialog(dialog);
@@ -51,7 +52,7 @@ export default function SchemeServicesPage({ schemeId }) {
           { label: "Manage Scheme" },
         ]}
         action={
-          scheme && (
+          scheme?.isDefault === 1 && (
             <button
               ref={addButton}
               type="button"
@@ -59,11 +60,40 @@ export default function SchemeServicesPage({ schemeId }) {
               aria-haspopup="dialog"
               onClick={openAddService}
             >
-              <Plus size={16} /> Add Service
+              <Plus size={16} /> Add Template Service
             </button>
           )
         }
       />
+      {scheme?.isDefault === 0 && (newServices.length > 0 || missing.error) && (
+        <div className="scheme-manager__surface flex flex-wrap items-center justify-between gap-3 p-3">
+          {missing.error ? (
+            <>
+              <p role="alert" className="text-sm">{missing.error}</p>
+              <button type="button" className="scheme-button scheme-button--secondary" onClick={missing.refresh}>
+                Retry
+              </button>
+            </>
+          ) : (
+            <>
+              <div>
+                <strong>{newServices.length} new service(s) available</strong>
+                <p className="scheme-manager__muted text-sm">
+                  {newServices.map((service) => service.name).join(", ")} · Imported disabled with Default Scheme pricing.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="scheme-button scheme-button--primary"
+                disabled={syncing || missing.fetching}
+                onClick={syncServices}
+              >
+                <RefreshCw size={16} /> {syncing ? "Syncing…" : "Sync new services"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {adding &&
         (AddSchemeServiceModal ? (
           <AddSchemeServiceModal
@@ -112,14 +142,9 @@ export default function SchemeServicesPage({ schemeId }) {
           returnFocusRef={statusTrigger}
         />
       )}
-      {statusError && (
-        <p role="alert" className="scheme-feedback scheme-feedback--error">
-          {statusError}
-        </p>
-      )}
       <PageState
         resource={services}
-        empty="No services added. Add an available company service to this scheme."
+        empty="No configured services. Configure the Default Scheme or review this existing scheme with an administrator."
       >
         {({ items, pagination }) => (
           <section className="scheme-manager__surface scheme-manager__surface--services">
@@ -136,7 +161,7 @@ export default function SchemeServicesPage({ schemeId }) {
                     openStatus(event, { versionId: draft.id })
                   }
                 >
-                  Review and Publish Pricing
+                  Save &amp; Publish
                 </button>
               </div>
             )}
@@ -146,6 +171,8 @@ export default function SchemeServicesPage({ schemeId }) {
               navigation={{ servicesOffset: offset, fromList: state?.fromList }}
               pendingStatus={pendingStatus}
               onChangeStatus={changeStatus}
+              schemeActive={scheme?.status === 1}
+              statusError={statusError}
             />
             <Pager pagination={pagination} onChange={setOffset} />
           </section>

@@ -1,6 +1,41 @@
+export function blocksAutomaticPaymentRetry(error) {
+  return [401, 403].includes(error?.response?.status) ||
+    ["FINANCIAL_KYC_CONFIG_INVALID", "FINANCIAL_KYC_REQUIRED", "PG5_RECOVERY_REVIEW",
+      "PG5_CONFIGURATION_REQUIRED", "PG5_POLICY_UNAVAILABLE"].includes(error?.response?.data?.code);
+}
+
+export function gatewayErrorMessage(error) {
+  const status = error?.response?.status;
+  const code = error?.response?.data?.code;
+  if (status === 401) return "Your session has expired. Sign in again.";
+  if (status === 403 || status === 503 || status === 429 ||
+      ["FINANCIAL_KYC_REQUIRED", "FINANCIAL_KYC_CONFIG_INVALID", "PG5_POLICY_UNAVAILABLE",
+       "PG5_CUSTOMER_INELIGIBLE", "PG5_CONFIGURATION_REQUIRED"].includes(code))
+    return paymentErrorMessage(error);
+  return "Could not refresh published charges. Refresh charges to try again.";
+}
+
 export function paymentErrorMessage(error) {
   const code = error?.response?.data?.code;
-  if (code === "PG5_POLICY_UNAVAILABLE")
+  if (code === "FINANCIAL_KYC_CONFIG_INVALID")
+    return "Financial KYC checks are unavailable. Contact support before retrying.";
+  if (code === "FINANCIAL_KYC_REQUIRED") {
+    switch (error.response.data.errors?.[0]?.reason) {
+      case "REVERIFICATION_REQUIRED":
+        return "Your identity needs to be verified again before making a payment. Contact support.";
+      case "BANK_VERIFICATION_REQUIRED":
+        return "Your KYC bank account needs verification before you can transact.";
+      case "AGREEMENT_REQUIRED":
+        return "Your customer agreement needs review. Contact support to complete KYC.";
+      default:
+        return "Financial transactions require verified and approved KYC. Check your KYC status or contact support.";
+    }
+  }
+  if (code === "PG5_CUSTOMER_INELIGIBLE")
+    return "Add Money requires an active customer account, approved KYC, a wallet and an assigned scheme.";
+  if (code === "PG5_RECOVERY_REVIEW")
+    return "This existing payment needs a support review. Keep the payment reference and avoid paying again.";
+  if (code === "PG5_POLICY_UNAVAILABLE" || code === "PG5_CONFIGURATION_REQUIRED")
     return "Payment configuration is temporarily unavailable.";
   if (code === "PG5_AMOUNT_LIMIT")
     return "Choose an amount within the permitted transaction limits.";
