@@ -56,6 +56,7 @@ test("service catalogue preserves names and declares the five standard pay-in op
       ["Silver 2", "Nixa Silver 3"],
       ["Premium 5", "Nixa Premium 4"],
       ["Silver 4", "Nixa Silver 4"],
+      ["BBPS", "Inspay"],
       ["Silver 5", "Nixa Silver 5"],
       ["Platinum 2", "Pinlab Yana Grocery"],
     ],
@@ -72,6 +73,9 @@ test("service catalogue preserves names and declares the five standard pay-in op
       ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"],
     );
   }
+  assert.deepEqual(SERVICE_CATALOGUE.find((service) => service.id === "BBPS").operators, ["CREDIT_CARD"]);
+  assert.equal(validateServiceOperator("BBPS", "CREDIT_CARD"), true);
+  assert.equal(validateServiceOperator("BBPS", "VISA"), false);
   assert.equal(validateServiceOperator("Diamond 4", "UPI"), true);
   assert.equal(validateServiceOperator("Silver 1", "UPI"), true);
   assert.equal(validateServiceOperator("Diamond 4", "NOT_MAPPED"), false);

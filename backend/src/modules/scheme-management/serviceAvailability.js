@@ -9,6 +9,7 @@ export function payinServicePermission(publishedLink, availability) {
 // Aliases are internal query constants, not request input.
 export function effectiveServiceStatusSql(service, link, live) {
   return `CASE WHEN ${service}.code = 'DMT' THEN COALESCE(${live}.status,${link}.status)
+    WHEN ${service}.code = 'BBPS' THEN COALESCE(${live}.status,0)
     WHEN ${service}.code <> 'ADD_MONEY' AND ${live}.revision > 0 AND ${link}.service_id IS NOT NULL
     THEN ${live}.status ELSE ${link}.status END`;
 }

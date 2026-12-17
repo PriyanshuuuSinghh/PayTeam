@@ -32,7 +32,6 @@ test("only explicit, verified catalogue gateway mappings are accepted", () => {
   for (const service of [
     "Platinum 2",
     "Premium 6",
-    "BBPS",
     "PREMIUM_PG_3",
     "Silver 4",
     "Premium 5",
@@ -42,6 +41,8 @@ test("only explicit, verified catalogue gateway mappings are accepted", () => {
       gatewayCode: null,
     });
   }
+  assert.deepEqual(serviceIntegration("BBPS", gateway, configured), { status: "pricing_only", gatewayCode: null });
+  assert.equal(verifiedGatewayCode("BBPS"), null);
   assert.deepEqual(serviceIntegration("ADD_MONEY", gateway, configured), {
     status: "managed_separately",
     gatewayCode: null,

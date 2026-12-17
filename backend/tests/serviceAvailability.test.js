@@ -39,3 +39,7 @@ test("shared lookup preserves DMT and legacy Add Money behavior", () => {
   );
   assert.match(sql, /THEN live.status ELSE link.status END/);
 });
+
+test("BBPS has no legacy fallback to a published flag", () => {
+  assert.match(effectiveServiceStatusSql("service", "link", "live"), /service.code = 'BBPS' THEN COALESCE\(live.status,0\)/);
+});

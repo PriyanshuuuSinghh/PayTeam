@@ -9,12 +9,49 @@ export const BBPS_OPERATOR_CODE = "CREDIT_CARD";
 
 // This is a consumer of the existing pricing engine, not a new calculator.
 // The caller must supply the authoritative published scheme pricing row.
-export function quoteCreditCardBill(amount, configuration) {
+export function validateBbpsPricing(configuration) {
   const pricing = parseActivePricing(configuration);
-  if (!["flat", "percentage", "disabled"].includes(pricing.charge.type) ||
-      pricing.instantCharge !== null || pricing.cashback.type !== "disabled") {
-    throw new ApiError(409, "BBPS requires flat or percentage service charges and Coins only", [], "BBPS_PRICING_INVALID");
+  if (
+    !["flat", "percentage", "disabled"].includes(pricing.charge.type) ||
+    pricing.instantCharge !== null ||
+    pricing.cashback.type !== "disabled"
+  ) {
+    throw new ApiError(
+      409,
+      "BBPS requires flat or percentage service charges and Coins only",
+      [],
+      "BBPS_PRICING_INVALID",
+    );
   }
+  return pricing;
+}
+
+export function requireBbpsPricing(operators) {
+  const matches = operators.filter(
+    ({ code, approved }) => code === BBPS_OPERATOR_CODE && approved === true,
+  );
+  if (matches.length !== 1 || !matches[0].pricing)
+    throw new ApiError(
+      409,
+      "Publish Credit Card pricing before using BBPS",
+      [],
+      "BBPS_PRICING_REQUIRED",
+    );
+  try {
+    return { ...matches[0], pricing: validateBbpsPricing(matches[0].pricing) };
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    throw new ApiError(
+      409,
+      "Publish valid Credit Card pricing before using BBPS",
+      [],
+      "BBPS_PRICING_INVALID",
+    );
+  }
+}
+
+export function quoteCreditCardBill(amount, configuration) {
+  const pricing = validateBbpsPricing(configuration);
   const billPaise = parsePaise(amount);
   const result = calculatePricing(billPaise, pricing);
   return {
@@ -28,12 +65,32 @@ export function quoteCreditCardBill(amount, configuration) {
   };
 }
 
-export function assertSufficientBalances(quote, availableCustomerPaise, availableProviderPaise) {
-  if (typeof availableCustomerPaise !== "bigint" || availableCustomerPaise < BigInt(quote.customerPayablePaise)) {
-    throw new ApiError(409, "Insufficient available main wallet balance", [], "BBPS_INSUFFICIENT_WALLET");
+export function assertSufficientBalances(
+  quote,
+  availableCustomerPaise,
+  availableProviderPaise,
+) {
+  if (
+    typeof availableCustomerPaise !== "bigint" ||
+    availableCustomerPaise < BigInt(quote.customerPayablePaise)
+  ) {
+    throw new ApiError(
+      409,
+      "Insufficient available main wallet balance",
+      [],
+      "BBPS_INSUFFICIENT_WALLET",
+    );
   }
-  if (typeof availableProviderPaise !== "bigint" || availableProviderPaise < BigInt(quote.providerRequiredPaise)) {
+  if (
+    typeof availableProviderPaise !== "bigint" ||
+    availableProviderPaise < BigInt(quote.providerRequiredPaise)
+  ) {
     // Do not reveal the merchant wallet balance to the customer.
-    throw new ApiError(503, "Credit card payments are temporarily unavailable", [], "BBPS_PROVIDER_FUNDS_UNAVAILABLE");
+    throw new ApiError(
+      503,
+      "Credit card payments are temporarily unavailable",
+      [],
+      "BBPS_PROVIDER_FUNDS_UNAVAILABLE",
+    );
   }
 }

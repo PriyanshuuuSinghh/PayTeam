@@ -398,9 +398,9 @@ function listPublicationDomains(connection, schemeId, versionId) {
     SELECT v.status,
       EXISTS(SELECT 1 FROM scheme_add_money_configurations AS c WHERE c.scheme_version_id = v.id) AS addMoney,
       EXISTS(SELECT 1 FROM scheme_services l JOIN services svc ON svc.id = l.service_id
-        WHERE l.scheme_version_id = v.id AND svc.code = 'DMT') AS transferPricing,
+        WHERE l.scheme_version_id = v.id AND svc.code IN ('DMT','BBPS')) AS transferPricing,
       (EXISTS(SELECT 1 FROM scheme_operator_pricing AS p JOIN services AS svc ON svc.id = p.service_id
-        WHERE p.scheme_version_id = v.id AND svc.code NOT IN ('DMT','ACCOUNT_VERIFY')) OR
+        WHERE p.scheme_version_id = v.id AND svc.code NOT IN ('DMT','ACCOUNT_VERIFY','BBPS')) OR
         EXISTS(SELECT 1 FROM scheme_audit_events AS a WHERE a.scheme_version_id = v.id
           AND a.action = 'SCHEME_PRICING_PUBLISHED')) AS operatorPricing
     FROM scheme_versions AS v
@@ -613,7 +613,7 @@ function registeredServiceFilter() {
       "(service.code = ? AND EXISTS (SELECT 1 FROM payment_gateway_configs AS gateway WHERE gateway.gateway_code = ? AND gateway.endpoint_suffix = ?))",
   );
   return {
-    sql: "(service.code = 'DMT' OR " + clauses.join(" OR ") + ")",
+    sql: "(service.code IN ('DMT','BBPS') OR " + clauses.join(" OR ") + ")",
     params: profiles.flatMap((profile) => [
       profile.service,
       profile.code,
@@ -656,7 +656,7 @@ async function listMissingTemplateServices(connection, schemeId, sourceVersionId
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
   const registered = registeredServiceFilter();
   return list(
-    `${IDENTITY_FIELDS}, CASE WHEN service.code = 'DMT' OR live.revision > 0 THEN COALESCE(live.status, 0) ELSE COALESCE(published.status, 0) END AS liveStatus, CASE WHEN service.code = 'DMT' THEN CAST(live.revision AS CHAR) ELSE COALESCE(CAST(live.revision AS CHAR), '0') END AS statusRevision,
+    `${IDENTITY_FIELDS}, CASE WHEN service.code IN ('DMT','BBPS') OR live.revision > 0 THEN COALESCE(live.status, 0) ELSE COALESCE(published.status, 0) END AS liveStatus, CASE WHEN service.code IN ('DMT','BBPS') THEN CAST(live.revision AS CHAR) ELSE COALESCE(CAST(live.revision AS CHAR), '0') END AS statusRevision,
     ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
     `${IDENTITY_FROM}
     LEFT JOIN scheme_service_availability AS live ON live.scheme_id=identity_row.scheme_id AND live.service_id=identity_row.service_id
@@ -750,7 +750,7 @@ async function initializeClonedAvailability(connection, schemeId, versionId, act
   );
   for (const { serviceId, serviceCode } of rows) {
     await ensureServiceIdentity(connection, schemeId, serviceId, actor);
-    const supported = serviceCode === "DMT" || gatewayCodes.some(code => getPayinGateway(code).service === serviceCode);
+    const supported = ["DMT", "BBPS"].includes(serviceCode) || gatewayCodes.some(code => getPayinGateway(code).service === serviceCode);
     if (!(await setLiveAvailability(connection, schemeId, serviceId, supported ? 1 : 0, "0", actor)))
       throw new Error("Unable to initialize cloned service availability");
   }

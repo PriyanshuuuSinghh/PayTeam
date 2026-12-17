@@ -13,6 +13,7 @@ import pricingPreviewRoutes from "./modules/scheme-management/pricingPreview.rou
 import { createPayinRouter } from "./modules/payments/payin/payin.routes.js";
 import { createPayoutReceiptRouter } from "./modules/payments/operations/payment.routes.js";
 import { createPayinCallbackRouter } from "./modules/payments/payin/payinCallback.routes.js";
+import { createBbpsRouter } from "./modules/payments/credit-card-bill-2/bbps.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
 import { createTransactionHistoryRouter } from "./modules/payments/shared/transactionHistory.routes.js";
@@ -51,6 +52,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);
 app.use("/api/dmt", createDmtCustomerRouter());
+app.use("/api/bbps", createBbpsRouter());
 app.use("/api/customer/reports", createCustomerReportsRouter());
 app.use("/api/payments/transactions", createTransactionHistoryRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {

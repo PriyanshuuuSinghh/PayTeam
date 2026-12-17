@@ -43,7 +43,7 @@ function silver1ActivationReady(gatewayEnabled, env = process.env) {
 }
 
 function serviceIntegration(serviceCode, gateway, env = process.env) {
-  if (serviceCode === DMT) return { gatewayCode: null, status: "pricing_only" };
+  if (serviceCode === DMT || serviceCode === "BBPS") return { gatewayCode: null, status: "pricing_only" };
   if (serviceCode === ADD_MONEY)
     return { gatewayCode: null, status: "managed_separately" };
   const gatewayCode = verifiedGatewayCode(serviceCode);

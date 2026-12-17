@@ -1276,3 +1276,18 @@ test("active cloned schemes cannot be assigned or made the default before pricin
   await assert.rejects(service.assignCustomers({ schemeId: "8", customerIds: ["9"] }, "1"), { code: "SCHEME_PRICING_REQUIRED" });
   await assert.rejects(service.replaceDefault("8", "1", {}), { code: "SCHEME_PRICING_REQUIRED" });
 });
+
+
+test("BBPS live permission uses the same revision control as DMT", async (t) => {
+  const uuid = "db460b10-5c87-4f30-b492-e176f2b2c462";
+  t.mock.method(model, "transaction", async (work) => work({}));
+  t.mock.method(model, "findScheme", async () => ({ id: "5", status: 1 }));
+  t.mock.method(model, "findServiceIdentity", async () => ({ uuid, serviceId: "9", serviceCode: "BBPS", catalogueStatus: 1 }));
+  t.mock.method(model, "findLiveAvailability", async () => ({ status: 0, revision: "0" }));
+  t.mock.method(model, "findWorkspaceVersions", () => assert.fail("Permission must not read pricing"));
+  const update = t.mock.method(model, "setLiveAvailability", async () => true);
+  t.mock.method(model, "appendAudit", async () => {});
+  await assert.rejects(service.setServiceAvailability("5", uuid, { status: 1, revision: "1" }, "1"), { code: "SCHEME_STATUS_STALE" });
+  assert.deepEqual(await service.setServiceAvailability("5", uuid, { status: 1, revision: "0" }, "1"), { uuid, status: 1, revision: "1" });
+  assert.equal(update.mock.callCount(), 1);
+});

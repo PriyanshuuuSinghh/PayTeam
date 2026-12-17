@@ -7,6 +7,7 @@ import { payinServicePermission } from "./serviceAvailability.js";
 import { verifiedGatewayCode } from "./serviceIntegration.js";
 import { getPayinGateway, independentGatewayReady, payinPolicyEnv } from "../payments/payin/payinGateways.js";
 import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/payin/checkoutPolicy.js";
+import { BBPS_SERVICE_CODE, requireBbpsPricing } from "../payments/credit-card-bill-2/bbpsPricing.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
 import { write, requireScheme, requireIdentity, readServiceIntegration } from "./schemeManagementContext.js";
 
@@ -31,7 +32,7 @@ function setServiceAvailability(rawId, uuid, body, actor) {
     await requireScheme(schemeId, connection, true);
     const identity = await requireIdentity(schemeId, uuid, connection);
     const payin = Boolean(verifiedGatewayCode(identity.serviceCode));
-    if (!payin && identity.serviceCode !== DMT) {
+    if (!payin && ![DMT, BBPS_SERVICE_CODE].includes(identity.serviceCode)) {
       throw new ApiError(
         409,
         "This service has no supported availability control.",
@@ -133,8 +134,9 @@ async function validateServiceEnable(
 ) {
   if (catalogueStatus !== 1)
     throw new ApiError(409, "Master service is inactive");
-  if (code === DMT) {
-    requireDmtPricing(
+  if ([DMT, BBPS_SERVICE_CODE].includes(code)) {
+    const requirePricing = code === DMT ? requireDmtPricing : requireBbpsPricing;
+    requirePricing(
       await pricingModel.listOperators(versionId, serviceId, {
         connection,
         catalogueOnly: true,
