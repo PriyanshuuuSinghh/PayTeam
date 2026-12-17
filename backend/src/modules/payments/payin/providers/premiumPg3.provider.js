@@ -49,6 +49,7 @@ function createPremiumPg3Provider({
   }
   return Object.freeze({
     assertReady,
+    statusConfigured: client.statusConfigured,
     canVerify: () =>
       env.NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED === "true" &&
       Boolean(env.NIXASOFT_PREMIUM_PG3_STATUS_SERVICE?.trim()),

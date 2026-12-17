@@ -168,3 +168,49 @@ test("unresolved not-found orders back off without stopping healthy verification
   await until(() => missing === 3);
   await worker.stop();
 });
+
+
+test("missing provider verification configuration skips verification queries but not due release", async t => {
+  let allowed = false, releases = 0, queries = 0, checks = 0;
+  const repository = {
+    async listProviderSettlementJobs(kind) {
+      if (kind === "release") return [{ id: "1", requestId: "due" }];
+      queries++;
+      return [{ id: "2", userId: "1", requestId: "pending" }];
+    },
+    async releaseProviderT1() { releases++; },
+  };
+  const worker = createPayinSettlementWorker({ repository, service: { async refresh() { checks++; } }, intervalMs: 20, canVerify: () => allowed });
+  t.after(() => worker.stop()); worker.start();
+  await until(() => releases >= 3);
+  assert.equal(queries, 0); assert.equal(checks, 0);
+  allowed = true;
+  await until(() => checks >= 1); await worker.stop();
+  assert.ok(queries >= 1);
+});
+
+test("ordinary pending orders wait before another background check while other jobs continue", async t => {
+  let clock = 0, releases = 0, sweeps = 0, pending = 0, other = 0;
+  const repository = {
+    async listProviderSettlementJobs(kind) {
+      if (kind === "release") return [{ id: "9", requestId: "due" }];
+      sweeps++;
+      return [{ id: "1", userId: "1", requestId: "pending" }, { id: "2", userId: "2", requestId: "other" }];
+    },
+    async releaseProviderT1() { releases++; },
+  };
+  const service = { async refresh(row) {
+    if (row.requestId === "pending") { pending++; return { status: "PENDING" }; }
+    other++; return { status: "SUCCESS" };
+  } };
+  const worker = createPayinSettlementWorker({ repository, service, intervalMs: 20, pendingDelayMs: 60, now: () => clock });
+  t.after(() => worker.stop()); worker.start();
+  await until(() => sweeps >= 3 && other >= 3);
+  assert.equal(pending, 1); assert.ok(releases >= 3);
+  clock = 59;
+  const before = sweeps;
+  await until(() => sweeps >= before + 2);
+  assert.equal(pending, 1);
+  clock = 60;
+  await until(() => pending === 2); await worker.stop();
+});

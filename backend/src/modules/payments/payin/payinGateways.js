@@ -102,32 +102,31 @@ function payinRoutesEnabled(env = process.env) {
     env.PAYTEAM_SILVER_PG5_ROUTES_ENABLED === "true"
   );
 }
-function gatewayReady(code, env = process.env) {
+function readyPolicy(code, env) {
   const gateway = getPayinGateway(code);
   if (!gateway || gateway.checkoutPaused || !payinRoutesEnabled(env))
-    return false;
+    return null;
   try {
     const policy = readGatewayCheckoutPolicy(
       code,
       env,
       payinPolicyEnv(code, env),
     );
-    if (policy.t1MinimumDelayHours !== 24) return false;
+    if (policy.t1MinimumDelayHours !== 24) return null;
     gateway.provider({ env }).assertReady();
-    return true;
+    return policy;
   } catch {
-    return false;
+    return null;
   }
+}
+function gatewayReady(code, env = process.env) {
+  return readyPolicy(code, env) !== null;
 }
 // Independent pricing may only use the five real, explicitly confirmed methods.
 function independentGatewayReady(code, env = process.env) {
-  if (!gatewayReady(code, env)) return false;
+  const policy = readyPolicy(code, env);
+  if (!policy) return false;
   try {
-    const policy = readGatewayCheckoutPolicy(
-      code,
-      env,
-      payinPolicyEnv(code, env),
-    );
     if (policy.uniformOperatorCodes || policy.deferredMethodVerification)
       return false;
     assertMappedMethods(

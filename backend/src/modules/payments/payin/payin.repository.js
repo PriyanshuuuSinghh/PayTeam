@@ -404,7 +404,7 @@ function createPayinRepository(
   async function markUncertain(userId, requestId) {
     await db.execute(
       `UPDATE payment_transactions SET reconciliation_required = 1
-      WHERE user_id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND request_id = ? AND gateway_code = ? AND status IN ('INITIATED', 'PENDING')`,
+      WHERE user_id = CAST(CAST(? AS CHAR) AS UNSIGNED) AND request_id = ? AND gateway_code = ? AND status IN ('INITIATED', 'PENDING') AND reconciliation_required=0`,
       [userId, requestId, GATEWAY],
     );
   }

@@ -8,6 +8,7 @@ export function createPayinSettlementWorker({
   service,
   intervalMs = 30000,
   retryDelayMs = 300000,
+  pendingDelayMs = 60000,
   gatewayCode = null,
   canVerify = () => true,
   now = Date.now,
@@ -17,6 +18,8 @@ export function createPayinSettlementWorker({
     throw new Error("Invalid PG5 worker interval");
   if (!Number.isInteger(retryDelayMs) || retryDelayMs < 10)
     throw new Error("Invalid verification retry delay");
+  if (!Number.isInteger(pendingDelayMs) || pendingDelayMs < 10)
+    throw new Error("Invalid pending verification delay");
   const cursors = { verify: "0", release: "0" };
   const retries = new Map();
   const maxTracked = 10000;
@@ -91,6 +94,10 @@ export function createPayinSettlementWorker({
               row.id,
               result.verificationRetryAfterSeconds * 1000,
             );
+          } else if (result?.status === "PENDING") {
+            // Normal pending is not an error. Check again at a modest cadence;
+            // customer-initiated verification is independent of this worker delay.
+            deferVerification(row.id, pendingDelayMs);
           } else {
             retries.delete(row.id);
           }

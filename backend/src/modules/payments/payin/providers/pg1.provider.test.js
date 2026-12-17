@@ -137,3 +137,23 @@ test("PG1 provider rejection exposes safe amount diagnostic without raw response
     return true;
   });
 });
+
+
+test("worker status readiness does not require initiation configuration", async () => {
+  const { provider, calls } = fake(pending, {
+    ...env,
+    NIXASOFT_SILVER_PG_1_ENABLED: "false",
+    NIXASOFT_SILVER_PG_1_REDIRECT_URL: "",
+    NIXASOFT_SILVER_PG_1_CHECKOUT_ALLOWED_HOSTS: "",
+  });
+  assert.equal(provider.statusConfigured(), true);
+  assert.equal(calls.length, 0);
+  assert.throws(() => provider.assertReady());
+  assert.equal((await provider.checkStatus(order)).status, "PENDING");
+  for (const key of ["NIXASOFT_SILVER_PG_1_API_TOKEN", "NIXASOFT_SILVER_PG_1_STATUS_SERVICE", "NIXASOFT_TIMEOUT_MS"]) {
+    const settings = { ...env, [key]: key === "NIXASOFT_TIMEOUT_MS" ? "invalid" : "" };
+    const missing = fake(pending, settings);
+    assert.equal(missing.provider.statusConfigured(), false);
+    assert.equal(missing.calls.length, 0);
+  }
+});

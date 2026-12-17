@@ -443,6 +443,18 @@ function createNixaPayinProvider(
     };
   }
 
+  // Worker readiness only: existing orders need no enabled flag, return URL,
+  // checkout hosts or initiation-only Basic authorization.
+  function statusConfigured() {
+    try {
+      config();
+      expectedStatusService();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // Check existing orders even when new initiations are disabled. The caller must
   // supply the immutable stored order, NOT IDs or amounts supplied by the browser.
   async function checkStatus({ requestId, orderId, amount } = {}) {
@@ -494,6 +506,7 @@ function createNixaPayinProvider(
   }
   return Object.freeze({
     assertReady,
+    statusConfigured,
     validateCheckoutUrl,
     initiate,
     checkStatus,
