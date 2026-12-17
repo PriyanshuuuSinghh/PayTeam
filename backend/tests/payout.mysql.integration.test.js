@@ -246,6 +246,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       assert.equal(options.headers.apiToken, env.NIXASOFT_SILVER_PG_1_API_TOKEN);
       assert.deepEqual(body, { beneficiaryName: "Wallet owner", mobileNumber: "9999999992",
         emailId: "owner@example.test", amount: input.amount, redirectUrl: env.NIXASOFT_SILVER_PG_1_REDIRECT_URL,
+        surl: env.NIXASOFT_SILVER_PG_1_REDIRECT_URL, furl: env.NIXASOFT_SILVER_PG_1_REDIRECT_URL,
         requestId: payment.request_id });
       const [[row]] = await db.execute(`SELECT status,provider_order_id,payment_link,calculation_snapshot
         FROM payment_transactions WHERE user_id=? AND gateway_code=? AND request_id=?`, [userId,gatewayCode,payment.request_id]);
@@ -702,7 +703,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     }
   });
 
-  await t.test("PG5 instant and both T+1 paths keep their timing and credit amount, and grant only independently cleared net credits", async () => {
+  await t.test("PG5 instant and T+1 grant only cleared net credits and leave retired prefunding orders untouched", async () => {
     const { createPayinRepository } = await import("../src/modules/payments/payin/payin.repository.js");
     const pg5 = createPayinRepository(db);
     const userId = "9";
@@ -773,14 +774,14 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     assert.deepEqual(await readRelease(), { status: "SETTLED", postings: "1" });
 
     const financeT1 = await hostedPayment("d1-finance-t1", "T_PLUS_1", false);
-    await pg5.applyVerifiedStatus(userId, financeT1.requestId, financeT1);
-    const release = { actorId: "11", requestId: financeT1.requestId, amount: "100.00", reference: "fixture-bank-clearing" };
-    await assert.rejects(pg5.releaseT1(release), { code: "PG5_SETTLEMENT_NOT_ELIGIBLE" });
+    await assert.rejects(pg5.applyVerifiedStatus(userId, financeT1.requestId, financeT1),
+      { code: "PG5_EVIDENCE_MISMATCH" });
+    assert.equal(typeof pg5.releaseT1, "undefined");
+    const [[legacy]] = await db.execute(`SELECT p.status,
+      (SELECT COUNT(*) FROM wallet_ledger_entries l WHERE l.payment_id = p.id) AS postings
+      FROM payment_transactions p WHERE p.request_id = ?`, [financeT1.requestId]);
+    assert.deepEqual(legacy, { status: "PENDING", postings: "0" });
     assert.equal(await balance(userId), "300.00");
-    await db.execute("UPDATE payment_transactions SET completed_at = UTC_TIMESTAMP(3) - INTERVAL 25 HOUR WHERE request_id = ?", [financeT1.requestId]);
-    assert.equal((await pg5.releaseT1(release)).replayed, false);
-    assert.equal((await pg5.releaseT1(release)).replayed, true);
-    assert.equal(await balance(userId), "400.00");
     assert.equal(await eligibilityTotal(userId), "10000");
 
     const verified = createPayinRepository(db, {
@@ -812,7 +813,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       }
       assert.equal(await eligibilityTotal(userId), expected);
     }
-    assert.equal(await balance(userId), "694.00");
+    assert.equal(await balance(userId), "594.00");
   });
 
   await t.test("PG5 credits contend with payout release and leave room to restore held funds at the storage ceiling", async () => {
