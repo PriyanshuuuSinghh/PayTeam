@@ -5,6 +5,7 @@ import { parsePricing } from "../../scheme-management/schemePricing.validator.js
 import { calculatePricing, calculateWalletLoadPricing } from "../../scheme-management/pricingEngine.js";
 import {
   HOSTED_POLICY,
+  isProductionPaymentRuntime,
   validateHostedSelection,
   enforceAmountLimits,
   assertMappedMethods,
@@ -111,7 +112,8 @@ function createPayinPricing({ gateway, env, transaction, customerFor }) {
   const { code: GATEWAY, service: SERVICE, endpoint } = gateway;
   const policyEnv = payinPolicyEnv(GATEWAY, env);
   async function resolvePricing(connection, schemeId, requestedAmount) {
-    if (GATEWAY !== "SILVER_PG_5") throw pricingChanged();
+    if (GATEWAY !== "SILVER_PG_5" || isProductionPaymentRuntime(env))
+      throw pricingChanged();
     // The assigned, active scheme is mandatory; never fall back to another scheme.
     // This gateway-wide operator does not guess the eventual card/UPI method.
     const [rows] = await connection.execute(

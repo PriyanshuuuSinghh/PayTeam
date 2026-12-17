@@ -318,16 +318,12 @@ function createNixaPayinProvider(
     return record(body, "INVALID_RESPONSE");
   }
 
-  function assertInitiationReady() {
+  function assertReady() {
     if (env[profile.enabledKey] !== "true") fail("DISABLED");
     config(true);
     configuredReturnUrl();
     if (!(env[profile.hostsKey] || "").split(",").some((host) => host.trim()))
       fail("CHECKOUT_HOST_REQUIRED");
-  }
-  // Normal gateways require independent verification configuration.
-  function assertReady() {
-    assertInitiationReady();
     expectedStatusService();
   }
 
@@ -500,7 +496,6 @@ function createNixaPayinProvider(
   }
   return Object.freeze({
     assertReady,
-    assertInitiationReady,
     validateCheckoutUrl,
     initiate,
     checkStatus,

@@ -1,6 +1,5 @@
 // NIXA Premium PG3 / Cashfree. Initiation-only contract from supplied documentation.
 import { createNixaPayinProvider } from "../nixaPayin.client.js";
-import { premiumDevelopmentCheckout } from "../checkoutPolicy.js";
 
 class PremiumPg3Error extends Error {
   constructor(code, details = {}) {
@@ -39,13 +38,11 @@ function createPremiumPg3Provider({
 } = {}) {
   const client = createNixaPayinProvider(PROFILE, { env, fetchImpl });
   function assertReady() {
-    if (premiumDevelopmentCheckout(env)) client.assertInitiationReady();
-    else client.assertReady();
+    client.assertReady();
     if (!env.NIXASOFT_PREMIUM_PG3_REDIRECT_URL?.trim())
       throw new PremiumPg3Error("PREMIUM_PG3_RETURN_URL_REQUIRED");
     // Explicit merchant/provider approval of the shared status and settlement contract.
     if (
-      !premiumDevelopmentCheckout(env) &&
       env.NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED !== "true"
     )
       throw new PremiumPg3Error("PREMIUM_PG3_SETTLEMENT_UNCONFIRMED");

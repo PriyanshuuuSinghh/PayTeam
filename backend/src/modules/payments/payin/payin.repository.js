@@ -9,6 +9,7 @@ import { createPayinPricing, pricingChanged, PROVIDER_SETTLEMENT_POLICY, T1_DELA
 import {
   HOSTED_POLICY,
   LEGACY_HOSTED_POLICY,
+  isProductionPaymentRuntime,
   storedHostedCalculation,
   readCheckoutPolicy,
   resolveVerifiedMethod,
@@ -223,7 +224,8 @@ function createPayinRepository(
           throw pricingChanged();
         // Re-read the full published shared pricing under locks before persisting.
         const hosted = calculation.policy === HOSTED_POLICY;
-        if (GATEWAY !== "SILVER_PG_5" && !hosted) throw pricingChanged();
+        if (!hosted && (GATEWAY !== "SILVER_PG_5" || isProductionPaymentRuntime(env)))
+          throw pricingChanged();
         if (
           hosted &&
           (calculation.reservedPaise !== "0" || !isProviderSettled(calculation))

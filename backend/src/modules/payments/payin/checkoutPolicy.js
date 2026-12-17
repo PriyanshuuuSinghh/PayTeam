@@ -84,17 +84,6 @@ function readCheckoutPolicy(env = process.env) {
     ...(uniform ? { uniformOperatorCodes: uniformCodes } : {}),
   };
 }
-function premiumDevelopmentCheckout(env) {
-  return (
-    env.APP_ENV === "development" &&
-    (env.NODE_ENV === undefined || env.NODE_ENV === "development") &&
-    env.NIXASOFT_PREMIUM_PG3_ENABLED === "true" &&
-    env.NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED === "false" &&
-    env.PAYTEAM_PREMIUM_PG3_CHECKOUT_METHODS_CONFIRMED === "false" &&
-    !(env.PAYTEAM_PREMIUM_PG3_UNIFORM_OPERATOR_CODES || "").trim() &&
-    (env.PAYTEAM_PREMIUM_PG3_PROVIDER_MODE_MAP || "").trim() === "{}"
-  );
-}
 function isProductionPaymentRuntime(env) {
   return (
     env.APP_ENV?.trim() === "production" ||
@@ -164,46 +153,26 @@ function readGatewayCheckoutPolicy(gatewayCode, env, policyEnv) {
       verificationPending: !approved,
     };
   }
-  if (gatewayCode !== "PREMIUM_PG_3" || !premiumDevelopmentCheckout(env)) {
-    const policy = readCheckoutPolicy(policyEnv);
-    assertSilverSettlementContract(gatewayCode, env);
+  const policy = readCheckoutPolicy(policyEnv);
+  assertSilverSettlementContract(gatewayCode, env);
+  if (
+    gatewayCode === "SILVER_PG_1" ||
+    (isProductionPaymentRuntime(env) &&
+      /^SILVER_PG_[1235]$/.test(gatewayCode))
+  ) {
+    const codes = new Set(
+      policy.uniformOperatorCodes ??
+        policy.modeMappings.map((item) => item.operatorCode),
+    );
     if (
-      gatewayCode === "SILVER_PG_1" ||
-      (isProductionPaymentRuntime(env) &&
-        /^SILVER_PG_[1235]$/.test(gatewayCode))
-    ) {
-      const codes = new Set(
-        policy.uniformOperatorCodes ??
-          policy.modeMappings.map((item) => item.operatorCode),
-      );
-      if (
-        codes.size !== PAYIN_OPERATOR_CODES.length ||
-        PAYIN_OPERATOR_CODES.some((code) => !codes.has(code))
-      )
-        throw unavailable();
-    }
-    return policy;
+      codes.size !== PAYIN_OPERATOR_CODES.length ||
+      PAYIN_OPERATOR_CODES.some((code) => !codes.has(code))
+    )
+      throw unavailable();
   }
-  // No synthetic mode mappings. Only independent initiation in development.
-  const minimumPaise = parsePaise(policyEnv.PAYTEAM_PG5_MIN_AMOUNT);
-  const maximumPaise = parsePaise(policyEnv.PAYTEAM_PG5_MAX_AMOUNT);
-  const t1MinimumDelayHours = Number(policyEnv.PAYTEAM_PG5_T1_MIN_DELAY_HOURS);
-  if (minimumPaise > maximumPaise || t1MinimumDelayHours !== 24)
-    throw unavailable();
-  return {
-    minimumPaise: minimumPaise.toString(),
-    maximumPaise: maximumPaise.toString(),
-    t1MinimumDelayHours,
-    modeMappings: [],
-    deferredMethodVerification: true,
-  };
+  return policy;
 }
 function useDeferredStandardPricing(gatewayCode, env, policy) {
-  if (gatewayCode === "PREMIUM_PG_3")
-    return (
-      premiumDevelopmentCheckout(env) &&
-      policy.deferredMethodVerification === true
-    );
   // Limit this cutover to the requested Silver 5 local development flow.
   // Never replace a confirmed method-specific production configuration.
   return (
@@ -398,7 +367,6 @@ export {
   resolveVerifiedMethod,
   useDeferredStandardPricing,
   assertStandardMethods,
-  premiumDevelopmentCheckout,
   readGatewayCheckoutPolicy,
   isProductionPaymentRuntime,
   assertSilverSettlementContract,

@@ -974,3 +974,13 @@ test("all four Silver gateways settle each of the five distinct operator prices 
     }
   }
 });
+
+
+test("production cannot start obsolete single-operator Silver 5 orders", async () => {
+  const f = fixture({ policyEnv: { ...productionPolicyEnv, APP_ENV: "production", NODE_ENV: "production" } });
+  await assert.rejects(f.service.preview({ userId, amount: "100.00" }), { code: "SETTLEMENT_TYPE_REQUIRED" });
+  await assert.rejects(f.service.initiate(input), { code: "SETTLEMENT_TYPE_REQUIRED" });
+  await assert.rejects(f.repository.calculate({ customerId: userId, serviceCode: "ADD_MONEY", requestedAmount: "100.00", context: { gatewayCode: "SILVER_PG_5" } }), { code: "PG5_PRICING_CHANGED" });
+  assert.equal(f.network.length, 0);
+  assert.equal(f.state().payment, null);
+});

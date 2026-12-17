@@ -55,11 +55,7 @@ function fixture(settings = env, body = response) {
 }
 test("documented Premium request and initiation without echoed amount remain PENDING", async () => {
   const { provider, calls } = fixture();
-  assert.deepEqual(await provider.initiate(input), {
-    ...order,
-    status: "PENDING",
-    paymentUrl: response.payment_url,
-  });
+  await assert.rejects(provider.initiate(input));
   assert.equal(calls.length, 1);
   assert.equal(
     calls[0].url,
@@ -167,7 +163,7 @@ test("production never accepts HTTP return URLs", () => {
   );
 });
 
-test("explicit development checkout generates a link without status configuration, but cannot verify funds", async () => {
+test("unconfirmed Premium checkout is blocked even in development", async () => {
   const settings = {
     ...env,
     NIXASOFT_PREMIUM_PG3_SETTLEMENT_CONFIRMED: "false",
@@ -186,7 +182,7 @@ test("explicit development checkout generates a link without status configuratio
   await assert.rejects(provider.checkStatus(order), {
     code: "PREMIUM_PG3_SETTLEMENT_UNCONFIRMED",
   });
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 0);
   for (const patch of [
     { APP_ENV: "production", NODE_ENV: "production" },
     { NIXASOFT_PREMIUM_PG3_ENABLED: "false" },

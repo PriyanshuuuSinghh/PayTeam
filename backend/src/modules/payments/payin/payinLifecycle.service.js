@@ -80,6 +80,9 @@ function createPayinLifecycle({
   }
   async function eligibleCalculation(userId, requestedAmount, settlementType) {
     if (gateway.checkoutPaused) throw unavailable();
+    // Legacy single-operator orders remain readable/reconcilable, never newly payable in production.
+    if (isProductionPaymentRuntime(env) && settlementType === undefined)
+      throw new ApiError(400, "Choose T+1 or Instant", [], "SETTLEMENT_TYPE_REQUIRED");
     // The default repository calculator validates eligibility under a shared lock.
     // Injected calculators still require the explicit eligibility guard.
     if (calculator !== repository) await repository.customerFor(userId);
