@@ -20,6 +20,7 @@ import {
 
 import { getPayinGateway, payinPolicyEnv } from "./payinGateways.js";
 import { safeProviderDiagnostic } from "./nixaPayin.client.js";
+import { PROVIDER_SETTLEMENT_POLICY } from "./payinPricing.js";
 const unavailable = () =>
   new ApiError(
     503,
@@ -190,8 +191,10 @@ function createPayinLifecycle({
   }
   function checkoutAllowed(row) {
     if (gateway.checkoutPaused) return false;
+    const snapshot = storedHostedCalculation(row);
+    if (snapshot && (snapshot.fundingPolicy !== PROVIDER_SETTLEMENT_POLICY || snapshot.reservedPaise !== "0"))
+      return false;
     if (isProductionPaymentRuntime(env)) {
-      const snapshot = storedHostedCalculation(row);
       if (
         !snapshot ||
         snapshot.uniformOperatorCodes ||

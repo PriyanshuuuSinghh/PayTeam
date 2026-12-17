@@ -12,7 +12,7 @@ try {
     !getPayinGateway(code)
   ) {
     throw new Error(
-      "Specify SILVER_PG_2, SILVER_PG_3, SILVER_PG_5 or PREMIUM_PG_3, optionally followed by --apply",
+      "Specify SILVER_PG_1, SILVER_PG_2, SILVER_PG_3, SILVER_PG_5 or PREMIUM_PG_3, optionally followed by --apply",
     );
   }
   const apply = option === "--apply";
@@ -25,7 +25,7 @@ try {
     throw new Error("Remote MySQL requires a trusted CA");
   connection = await pool.getConnection();
   await connection.beginTransaction();
-  const result = await transitionPayinOperators(connection, code, { apply });
+  const result = await transitionPayinOperators(connection, code, { apply, activateSilver1: code === "SILVER_PG_1" });
   console.table(result.report);
   console.table(result.plan);
   if (result.blockers.length) {

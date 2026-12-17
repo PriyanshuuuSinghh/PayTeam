@@ -11,7 +11,6 @@ import {
   ShieldCheck,
   SquarePlus,
   Users,
-  Wallet,
 } from "lucide-react";
 export const adminNavigationGroups = [
   {
@@ -49,7 +48,6 @@ export const adminNavigationGroups = [
           },
         ],
       },
-      { label: "Wallet Management", icon: Wallet, path: "/admin/wallet" },
       {
         label: "Withdrawals",
         icon: SquarePlus,

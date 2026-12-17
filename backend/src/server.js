@@ -4,7 +4,7 @@ import {
   getRedisConfig,
   validateProductionIntegrations,
 } from "./config/env.js";
-import { payinRoutesEnabled } from "./modules/payments/payin/payinGateways.js";
+import { payinRoutesEnabled, assertProductionPayinConfiguration } from "./modules/payments/payin/payinGateways.js";
 import { fileURLToPath } from "url";
 
 import { getAuthConfig } from "./config/auth.js";
@@ -52,6 +52,7 @@ export async function checkStartup(model, db, env = process.env) {
 async function start() {
   try {
     const appConfig = getAppConfig();
+    assertProductionPayinConfiguration();
     const signaturePolicy = assertDigiLockerSignaturePolicy(process.env);
     getRedisConfig();
     getOtpConfig();

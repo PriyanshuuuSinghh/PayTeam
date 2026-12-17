@@ -20,7 +20,6 @@ const PG5_PROFILE = Object.freeze({
   statusServiceKey: "NIXASOFT_SILVER_PG_5_STATUS_SERVICE",
   redirectField: "redirectUrl",
   checkoutField: "payment_link",
-  basicAuthKey: "NIXASOFT_SILVER_PG_5_BASIC_AUTH",
   gatewayOrderReference: true,
   supportsTxf: true,
   prepareReturnUrl(url, reference) {
