@@ -47,7 +47,11 @@ Register `/api/payments/callbacks/inspay` on the public HTTPS backend for an aut
 
 New migrations 048–050 create the order table and extend the existing wallet and Coins ledgers with explicit BBPS ownership and one-source constraints. Previous migrations and append-only protections are unchanged. DDL is split into independently applied statements to reduce partial-migration risk.
 
-The feature branch includes 044 and 045. Check migration 046 against the integration branch before rollout. **Do not deploy these migrations to the shared hosted database on this branch.** Review integration migration order before applying 047–050 to a shared database. If 047 was already applied there while earlier integration migrations are missing, stop and review the recorded migration history; do not rewrite migration files or force the runner.
+This integration adds 047 through 051 after 043. Migration 047 registers credit card pricing. Migration 051 adds catalogue revisions and can enable BBPS on the default scheme. Check the target migration history and coordinate any pending earlier migrations before rollout. The runner rejects missing lower numbers after a higher migration is applied. Do not rewrite applied SQL or force the runner.
+
+Run migrations before starting this version. Dashboard and report queries need the new tables and columns even when BBPS is disabled. Back up the target database and rehearse the upgrade on a disposable copy before deployment. Review the default scheme, per-scheme permissions and published prices before enabling bill fetching. Keep live payment disabled.
+
+CI runs the BBPS integration test against a dedicated disposable MySQL 8.4 container using synthetic KYC, isolated wallet data and a simulated Inspay client.
 
 From backend/:
 

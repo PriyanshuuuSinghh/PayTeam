@@ -4,7 +4,7 @@ Phase 2 is **read-only**. No provider bill-pay HTTP call, wallet mutation, Coins
 
 ## Scheme Manager and environment
 
-1. Apply `047_bbps_credit_card_catalogue.sql` in normal migration order on an isolated test database first. When integrating branches, apply any earlier un-applied migrations before 047; do not rewrite existing migrations.
+1. Apply all migrations through `051_service_catalogue_defaults.sql` in normal migration order on an isolated test database first. When integrating branches, apply any earlier un-applied migrations before 047; do not rewrite existing migrations.
 2. Add BBPS in the Default Scheme. There is one supported pricing operator: Credit Card (`CREDIT_CARD`), not one per issuer. Configure flat, percentage, or explicit no charge, plus the Coins multiplier. Instant charges, monetary cashback and commissions are prohibited. Save and publish.
 3. Enable BBPS with the normal scheme service permission toggle. Custom schemes can use Sync new services to inherit the Default Scheme service before configuring/enabling it. The migration does not reset existing permissions.
 4. Set private backend environment values: `INSPAY_USERNAME`, `INSPAY_TOKEN`, `INSPAY_TIMEOUT_MS` (default 15000), `BBPS_FETCH_BINDING_SECRET` (32 random bytes in hex), and lastly `BBPS_READ_ENABLED=true` (default false).
