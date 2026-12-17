@@ -40,5 +40,5 @@ test("availability separates scheme permission, registration and provider config
   item.serviceCode = "BBPS";
   item.integration = { fetchStatus: "configured", paymentConfigured: false };
   assert.match(serviceAvailabilityLabel(item, true), /Bill fetch configured · Payments disabled/);
-  assert.match(serviceAvailabilityLabel({ ...item, catalogueStatus: 0 }, true), /migration 047/);
+  assert.match(serviceAvailabilityLabel({ ...item, catalogueStatus: 0 }, true), /Global service availability/);
 });

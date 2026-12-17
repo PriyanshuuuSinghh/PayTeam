@@ -34,7 +34,7 @@ export async function registerServices(connection) {
     ]) {
       await connection.execute(
         `INSERT INTO services (code, name, status)
-         SELECT ?, ?, 0 WHERE NOT EXISTS (SELECT 1 FROM services WHERE code = ?)`,
+         SELECT ?, ?, 1 WHERE NOT EXISTS (SELECT 1 FROM services WHERE code = ?)`,
         [code, code, code],
       );
     }

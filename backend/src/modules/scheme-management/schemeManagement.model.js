@@ -732,9 +732,10 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
     [uuid, schemeId, serviceId, actor],
   );
   await connection.execute(
-    `INSERT INTO scheme_service_availability (scheme_id, service_id, status, updated_by)
-    VALUES (${ID}, ${ID}, 0, ${ID})`,
-    [schemeId, serviceId, actor],
+    `INSERT INTO scheme_service_availability (scheme_id, service_id, status, revision, updated_by)
+    SELECT ${ID}, ${ID}, is_default, is_default, ${ID}
+    FROM (SELECT EXISTS(SELECT 1 FROM scheme_default WHERE scheme_id=${ID}) AS is_default) defaults_row`,
+    [schemeId, serviceId, actor, schemeId],
   );
   return findServiceIdentity(schemeId, uuid, connection);
 }
@@ -876,7 +877,7 @@ function latestSchemeAudit(connection, schemeId) {
 function findMasterService(connection, serviceId, exclusive = false) {
   return first(
     connection,
-    `SELECT code, status FROM services WHERE id = ${ID} FOR ${exclusive ? "UPDATE" : "SHARE"}`,
+    `SELECT code, status, catalogue_revision AS catalogueRevision FROM services WHERE id = ${ID} FOR ${exclusive ? "UPDATE" : "SHARE"}`,
     [serviceId],
   );
 }
@@ -884,7 +885,7 @@ function findMasterService(connection, serviceId, exclusive = false) {
 async function prepareSilver1Catalogue(connection, serviceId) {
   // Caller has locked the service and verified the disabled provider registration.
   const [result] = await connection.execute(
-    `UPDATE services SET status = 1 WHERE id = ${ID} AND code = 'Silver 1' AND status = 0`,
+    `UPDATE services SET status = 1 WHERE id = ${ID} AND code = 'Silver 1' AND status = 0 AND catalogue_revision = 0`,
     [serviceId],
   );
   if (result.affectedRows !== 1)

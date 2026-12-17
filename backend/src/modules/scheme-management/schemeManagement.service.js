@@ -498,6 +498,7 @@ function addSchemeService(rawId, body, actor) {
     const integration = await readServiceIntegration(master.code, connection);
     const prepareCatalogue =
       master.status === 0 &&
+      Number(master.catalogueRevision ?? 0) === 0 &&
       integration.gatewayCode === "SILVER_PG_1" &&
       integration.pricingPreparationAllowed === true;
     if (master.status !== 1 && !prepareCatalogue)

@@ -4,6 +4,8 @@ import * as controller from "./schemeManagement.controller.js";
 
 const router = Router();
 router.use(requireActiveAdmin);
+router.get("/global-services", controller.listMasterServices);
+router.put("/global-services/:serviceId", controller.setMasterService);
 router.get("/", controller.listSchemes);
 router.post("/", controller.createScheme);
 router.post("/pricing/preview", controller.simulatePricing);

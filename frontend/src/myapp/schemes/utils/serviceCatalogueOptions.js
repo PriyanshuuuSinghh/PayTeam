@@ -29,7 +29,7 @@ export function serviceAvailabilityLabel(item, schemeActive) {
   if (!schemeActive) return "Scheme inactive";
   if (Number(item.catalogueStatus) !== 1)
     return item.serviceCode === "BBPS"
-      ? "BBPS catalogue inactive · check migration 047 and master status"
+      ? "BBPS inactive · open Global service availability in Scheme Manager"
       : "Catalogue inactive";
   if (item.publishedStatus == null) return "Pricing not published";
   if (item.liveStatus == null) return "Service switch missing";

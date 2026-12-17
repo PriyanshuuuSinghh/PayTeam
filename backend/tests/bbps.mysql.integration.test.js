@@ -202,14 +202,43 @@ test(
       "INSERT INTO scheme_services (scheme_version_id,service_id,status) VALUES (101,?,1)",
       [svc.serviceId],
     );
-    await db.execute(
-      "INSERT INTO scheme_service_identities (uuid,scheme_id,service_id,created_by) VALUES (UUID(),1,?,101)",
-      [svc.serviceId],
+    await model.ensureServiceIdentity(db, "1", svc.serviceId, "101");
+    const permissionDefault = await model.findLiveAvailability(
+      db,
+      "1",
+      svc.serviceId,
     );
-    await db.execute(
-      "INSERT INTO scheme_service_availability (scheme_id,service_id,status) VALUES (1,?,1)",
-      [svc.serviceId],
+    assert.equal(permissionDefault.status, 1);
+    const { listMasterServices, setMasterService } =
+      await import("../src/modules/scheme-management/masterAvailability.js");
+    const rows = await listMasterServices();
+    assert.ok(!rows.some((row) => row.code === "BBPSI"));
+    const master = rows.find((row) => row.code === "BBPS");
+    assert.equal(master.status, 1);
+    const off = { status: 0, revision: master.revision };
+    const attempts = await Promise.allSettled([
+      setMasterService(master.id, off, "101"),
+      setMasterService(master.id, off, "101"),
+    ]);
+    assert.equal(attempts.filter((a) => a.status === "fulfilled").length, 1);
+    assert.equal(
+      attempts.find((a) => a.status === "rejected").reason.statusCode,
+      409,
     );
+    const disabled = attempts.find((a) => a.status === "fulfilled").value;
+    assert.equal(disabled.status, 0);
+    await setMasterService(
+      master.id,
+      { status: 1, revision: disabled.revision },
+      "101",
+    );
+    await assert.rejects(setMasterService(master.id, off, "101"), {
+      statusCode: 409,
+    });
+    const [events] = await db.execute(
+      "SELECT id FROM scheme_audit_events WHERE action='GLOBAL_SERVICE_STATUS_CHANGED'",
+    );
+    assert.equal(events.length, 2);
     await db.execute(
       `INSERT INTO scheme_operator_pricing (scheme_version_id,service_id,operator_id,charge,cashback,commission,instant_charge,coins_multiplier)
     VALUES (101,?,?,?, ?, NULL, NULL,'0.5000')`,

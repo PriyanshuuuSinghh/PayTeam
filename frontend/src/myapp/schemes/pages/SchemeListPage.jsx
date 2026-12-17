@@ -1,3 +1,4 @@
+import GlobalServices from "../components/GlobalServices";
 import { useEffect, useRef, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -95,6 +96,7 @@ export default function SchemeListPage() {
         }
       />
       <Feedback value={feedback} clear={clearFeedback} />
+      <GlobalServices />
       <section className="scheme-manager__surface">
         <div className="scheme-manager__toolbar">
           <SchemeSearch search={search} params={params} setParams={setParams} />
