@@ -16,6 +16,7 @@ import pricingModel from "../src/modules/scheme-management/schemePricing.model.j
 
 test("BBPS HTTP reads are authenticated, KYC-gated and no-store; payment routes pass owner and idempotency key", async (t) => {
   t.mock.method(pool, "execute", async sql => {
+    if (sql.includes("SELECT decision.reason")) return [[{ review: null }]];
     assert.match(sql, /SELECT v.verification_type/);
     return verifiedKycRows();
   });

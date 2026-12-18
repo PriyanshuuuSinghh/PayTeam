@@ -16,6 +16,7 @@ function fixture({ configured = 1, databaseEnabled = 0 } = {}) {
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql, args) {
+      if (sql.includes("SELECT decision.reason")) return [[{ review: null }]];
       if (sql.includes("SELECT v.verification_type")) return verifiedKycRows();
       if (sql.includes("FROM users u JOIN roles")) return [[{ schemeId: "5" }]];
       if (sql.includes("JOIN payment_gateway_configs g")) {

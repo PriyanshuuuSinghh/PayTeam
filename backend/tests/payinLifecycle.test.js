@@ -41,6 +41,7 @@ function fixture({ verified = () => true, activePayoutReservations = [], startin
   async function execute(sql, args = []) {
     const normalized = sql.replace(/\s+/g, " ").trim();
     trace.push({ sql: normalized, args });
+    if (normalized.startsWith("SELECT decision.reason")) return [[{ review: null }]];
     if (normalized.startsWith("SELECT v.verification_type AS kind")) {
       assert.equal(args[0], state.payment?.user_id ?? owner);
       return verified() ? verifiedKycRows() : [[]];

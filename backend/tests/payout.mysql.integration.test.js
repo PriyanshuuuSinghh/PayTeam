@@ -207,7 +207,14 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     await submitKycApplication(userId);
     await assert.rejects(requireFinancialKyc(db, userId), { code: "FINANCIAL_KYC_REQUIRED" });
     await approveKycApplication(String(caseId), "11");
-    assert.equal((await requireFinancialKyc(db, userId)).kycId, String(caseId));
+    const queries = [];
+    const checked = await requireFinancialKyc({ execute(sql, args) {
+      queries.push(sql);
+      return db.execute(sql, args);
+    } }, userId);
+    assert.equal(checked.kycId, String(caseId));
+    assert.equal(queries.length, 1);
+    assert.doesNotMatch(queries[0], /kyc_verifications|kyc_steps/);
   });
   await t.test("Silver PG1 initiates both settlement modes through NixaSoft once per checkout", async context => {
     process.env.BANK_ACCOUNT_ENCRYPTION_KEY = Buffer.alloc(32, 21).toString("base64");

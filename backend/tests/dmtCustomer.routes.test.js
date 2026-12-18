@@ -17,6 +17,7 @@ import { verifiedKycRows } from "../src/modules/kyc/productionKyc.fixture.js";
 test("customer DMT routes use the authenticated payer and expose only safe operations", async (t) => {
   let missingEvidence = false;
   t.mock.method(pool, "execute", async sql => {
+    if (sql.includes("SELECT decision.reason")) return [[{ review: null }]];
     assert.match(sql, /SELECT v.verification_type/);
     const [rows] = verifiedKycRows();
     if (missingEvidence) rows[0].untrusted = 1;
@@ -365,6 +366,7 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
 
 test("live bank retry forwards the explicit choice and does not accept extra fields", async (t) => {
   t.mock.method(pool, "execute", async sql => {
+    if (sql.includes("SELECT decision.reason")) return [[{ review: null }]];
     assert.match(sql, /SELECT v.verification_type/);
     return verifiedKycRows();
   });

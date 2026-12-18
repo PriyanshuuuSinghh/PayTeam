@@ -19,7 +19,7 @@ async function assessEvidence(db, { userId, caseId }, policy) {
   // Keep every evidence read inside the locking query. A non-locking subquery
   // can establish a stale snapshot before concurrent quote confirmations serialize.
   const [rows] = await db.execute(
-    `SELECT v.verification_type AS kind, v.provider, CAST(i.verification_id AS CHAR) AS identityId,
+    `SELECT v.verification_type AS kind, CAST(u.id AS CHAR) AS ownerId, v.provider, CAST(i.verification_id AS CHAR) AS identityId,
             v.verified_at <= ${cutoff} AS timely, b.case_id IS NOT NULL AS bankVerified,
             a.agreement_version AS agreementVersion, dev.case_id IS NOT NULL AS testAgreement,
             u.status, r.slug AS role, k.status AS kycStatus,
@@ -88,7 +88,12 @@ async function assessEvidence(db, { userId, caseId }, policy) {
   if (Number(rows[0].testAgreement) || !rows.some(row => validVersion(row.agreementVersion)))
     return "AGREEMENT_REQUIRED";
   const { status, role, kycStatus, kycId, kycReviewedAt } = rows[0];
-  return { status, role, kycStatus, kycId, kycReviewedAt };
+  const approval = { status, role, kycStatus, kycId, kycReviewedAt };
+  if (!financial) {
+    const provider = rows.find(row => row.kind === "aadhaar").provider;
+    approval.review = ["reviewed-v1", rows[0].ownerId, kycId, provider, versions[0]].join(":");
+  }
+  return approval;
 }
 
 export async function requireReviewEvidence(db, caseId) {
@@ -102,12 +107,46 @@ export async function requireReviewEvidence(db, caseId) {
   });
   if (typeof evidence === "string")
     throw new ApiError(409, "Current verified KYC evidence required", [], "KYC_EVIDENCE_REQUIRED");
+  return evidence.review;
 }
 
 async function financialEligibility(db, userId) {
   const validId = typeof userId === "string" && /^[1-9]\d{0,19}$/.test(userId) &&
     BigInt(userId) <= 18446744073709551615n;
-  return validId ? assessEvidence(db, { userId }, getApprovedEvidence()) : "REVIEW_REQUIRED";
+  if (!validId) return "REVIEW_REQUIRED";
+  // Only the latest approval made by the reviewed workflow can stand in for
+  // the documents. A later status event invalidates it even if the case lags.
+  const [rows] = await db.execute(
+    `SELECT decision.reason AS review, u.status, r.slug AS role, k.status AS kycStatus,
+            CAST(k.id AS CHAR) AS kycId, k.reviewed_at AS kycReviewedAt
+       FROM users u JOIN roles r ON r.id=u.role_id
+       JOIN kyc_cases k ON k.user_id=u.id
+       JOIN kyc_status_history decision ON decision.case_id=k.id
+         AND decision.new_status='approved' AND decision.old_status IN ('submitted','under_review')
+         AND decision.actor_user_id<>u.id AND decision.created_at>=k.reviewed_at
+         AND decision.created_at<=CURRENT_TIMESTAMP
+       JOIN users reviewer ON reviewer.id=decision.actor_user_id
+       JOIN roles adminRole ON adminRole.id=reviewer.role_id AND adminRole.slug='AD'
+       LEFT JOIN kyc_status_history later ON later.case_id=k.id AND later.id>decision.id
+      WHERE u.id=CAST(? AS UNSIGNED) AND u.status='active' AND r.slug='US'
+        AND k.status='approved' AND k.submitted_at<=k.reviewed_at
+        AND k.reviewed_at<=CURRENT_TIMESTAMP AND k.rejection_reason IS NULL
+        AND later.id IS NULL FOR SHARE`,
+    [userId],
+  );
+  if (!rows.length) return "REVIEW_REQUIRED";
+  const policy = getApprovedEvidence();
+  const { review, ...approval } = rows[0];
+  // Never promote historical approvals by status alone. Keep their original
+  // evidence and eligibility checks until an audited review replaces them.
+  if (!review) return assessEvidence(db, { userId }, policy);
+  const [version, ownerId, caseId, provider, agreement, extra] = review.split(":");
+  if (rows.length !== 1 || version !== "reviewed-v1" || extra !== undefined ||
+      ownerId !== userId || caseId !== approval.kycId) return "REVIEW_REQUIRED";
+  if (!policy.acceptedAadhaarProviders.includes(provider)) return "REVERIFICATION_REQUIRED";
+  if (!validVersion(agreement) || (policy.agreementVersions && !policy.agreementVersions.includes(agreement)))
+    return "AGREEMENT_REQUIRED";
+  return approval;
 }
 
 function kycRequired(reason) {

@@ -50,7 +50,7 @@ export async function approveFixtureKyc(db, userId, reviewerId) {
 
 export function verifiedKycRows() {
   return [Array.from({ length: 7 }, (_, index) => {
-    const step = { stepNumber: index + 1, bankVerified: 1, agreementVersion: "v2", timely: 1,
+    const step = { ownerId: "2", stepNumber: index + 1, bankVerified: 1, agreementVersion: "v2", timely: 1,
       kycId: "25", kycReviewedAt: "2025-01-01", kycStatus: "approved", status: "active", role: "US" };
     return [
       { ...step, kind: "aadhaar", identityId: "1", sessionProvider: "idto_digilocker_v1_prod_provider_trust", provider: "idto_digilocker_v1_prod_provider_trust" },

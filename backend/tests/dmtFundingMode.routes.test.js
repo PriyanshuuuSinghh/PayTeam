@@ -36,6 +36,7 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
   });
   let eligible = false;
   t.mock.method(pool, "execute", async (sql, args) => {
+    if (sql.includes("SELECT decision.reason")) return [[{ review: null }]];
     assert.match(sql, /SELECT v.verification_type/);
     assert.equal(args[0], "2");
     return eligible ? verifiedKycRows() : [[]];

@@ -365,7 +365,7 @@ async function reviewKycApplication(caseId, actorUserId, status, reason) {
       );
     }
 
-    if (approving) await requireReviewEvidence(connection, caseId);
+    const reviewReason = approving ? await requireReviewEvidence(connection, caseId) : reason;
     const updated = approving
       ? await adminKycModel.approveKycCase(connection, caseId)
       : await adminKycModel.rejectKycCase(connection, caseId, reason);
@@ -384,7 +384,7 @@ async function reviewKycApplication(caseId, actorUserId, status, reason) {
       oldStatus,
       newStatus: status,
       actorUserId,
-      reason,
+      reason: reviewReason,
     });
 
     await connection.commit();
