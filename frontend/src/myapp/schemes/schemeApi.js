@@ -169,3 +169,14 @@ export function getSchemeAudit(schemeId, options, signal) {
 
 // 09. Pricing Preview and Calculation
 // Scheme Manager currently reads pricing through the workspace operation.
+
+export function getGlobalServices(signal) {
+  return read(`${root}/global-services`, signal);
+}
+
+export function changeGlobalService({ id, status, revision }) {
+  return write("put", `${root}/global-services/${id}`, {
+    status: status === 1 ? 0 : 1,
+    revision,
+  });
+}

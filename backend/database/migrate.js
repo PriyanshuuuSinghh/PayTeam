@@ -246,6 +246,8 @@ async function runMigrations() {
       );
       console.log(`Applied ${file.name}`);
     }
+    const { registerServices } = await import("../src/modules/scheme-management/serviceRegistry.js");
+    await registerServices(connection);
     console.log("PayTeam migrations are up to date.");
   } catch (error) {
     if (connection) await connection.rollback().catch(() => {});

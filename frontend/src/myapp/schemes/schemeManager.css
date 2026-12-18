@@ -285,24 +285,29 @@
 }
 .scheme-table--services {
   width: 100%;
-  min-width: 620px;
+  min-width: 760px;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
 }
 .scheme-table--services th:nth-child(1),
 .scheme-table--services td:nth-child(1) {
-  width: 46%;
+  width: 34%;
   text-align: left;
 }
 .scheme-table--services th:nth-child(2),
 .scheme-table--services td:nth-child(2) {
-  width: 27%;
+  width: 20%;
   text-align: center;
 }
 .scheme-table--services th:nth-child(3),
 .scheme-table--services td:nth-child(3) {
-  width: 27%;
+  width: 26%;
+  text-align: center;
+}
+.scheme-table--services th:nth-child(4),
+.scheme-table--services td:nth-child(4) {
+  width: 20%;
   text-align: center;
 }
 .scheme-table--services th {
@@ -311,7 +316,7 @@
 }
 .scheme-table--services th:nth-child(1),
 .scheme-table--services td:nth-child(1) {
-  padding-inline-start: clamp(95px, 10vw, 105px);
+  padding-inline-start: clamp(16px, 4vw, 48px);
 }
 .scheme-table--services td {
   padding: 16px 24px;
@@ -326,7 +331,7 @@
 .scheme-table--services td:nth-child(2) .scheme-availability {
   justify-items: center;
 }
-.scheme-table--services td:nth-child(3) .scheme-button {
+.scheme-table--services td:nth-child(4) .scheme-button {
   min-width: 124px;
 }
 .scheme-table--services tbody tr {

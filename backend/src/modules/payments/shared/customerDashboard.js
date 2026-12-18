@@ -85,18 +85,21 @@ export function createCustomerDashboardReader({
           `SELECT
         CAST((SELECT COUNT(*) FROM payment_transactions p WHERE p.user_id=CAST(? AS UNSIGNED) AND p.gateway_code IN (${placeholders}))
           + (SELECT COUNT(*) FROM payouts p WHERE p.user_id=CAST(? AS UNSIGNED))
-          + (SELECT COUNT(*) FROM dmt_dev_unfunded_payouts p WHERE p.user_id=CAST(? AS UNSIGNED)) AS CHAR) AS transactionCount,
+          + (SELECT COUNT(*) FROM dmt_dev_unfunded_payouts p WHERE p.user_id=CAST(? AS UNSIGNED))
+          + (SELECT COUNT(*) FROM bbps_orders b WHERE b.user_id=CAST(? AS UNSIGNED)) AS CHAR) AS transactionCount,
         CAST(COALESCE((SELECT SUM(l.amount) FROM wallet_ledger_entries l
           JOIN payment_transactions p ON p.id=l.payment_id AND p.user_id=l.user_id
           WHERE l.user_id=CAST(? AS UNSIGNED) AND l.entry_type='CASHBACK' AND p.status='SUCCESS'
             AND p.gateway_code IN (${placeholders})),0) AS CHAR) AS cashback,
         CAST(COALESCE((SELECT SUM(c.coins) FROM coin_ledger_entries c
-          JOIN payment_transactions p ON p.id=c.payment_id AND p.user_id=c.user_id
-          WHERE c.user_id=CAST(? AS UNSIGNED) AND c.entry_type='CREDIT' AND p.status='SUCCESS'
-            AND p.gateway_code IN (${placeholders})),0) AS CHAR) AS coinsCredited`,
+          LEFT JOIN payment_transactions p ON p.id=c.payment_id AND p.user_id=c.user_id
+          LEFT JOIN bbps_orders b ON b.id=c.bbps_order_id AND b.user_id=c.user_id
+          WHERE c.user_id=CAST(? AS UNSIGNED) AND c.entry_type='CREDIT'
+            AND ((p.status='SUCCESS' AND p.gateway_code IN (${placeholders})) OR b.status='SUCCESS')),0) AS CHAR) AS coinsCredited`,
           [
             userId,
             ...gatewayCodes,
+            userId,
             userId,
             userId,
             userId,
@@ -109,10 +112,12 @@ export function createCustomerDashboardReader({
           `SELECT
         CAST(COALESCE(SUM(CASE WHEN l.payout_id IS NOT NULL AND p.status='SUCCESS' AND p.reconciliation_required=0
           AND r.state='CONSUMED' AND r.debit_entry_id=l.id THEN l.amount ELSE 0 END),0) AS CHAR) AS payoutSpend,
-        CAST(COALESCE(SUM(CASE WHEN l.verification_attempt_id IS NOT NULL THEN l.amount ELSE 0 END),0) AS CHAR) AS verificationSpend
+        CAST(COALESCE(SUM(CASE WHEN l.verification_attempt_id IS NOT NULL THEN l.amount ELSE 0 END),0) AS CHAR) AS verificationSpend,
+        CAST(COALESCE(SUM(CASE WHEN b.status='SUCCESS' THEN l.amount ELSE 0 END),0) AS CHAR) AS bbpsSpend
         FROM wallet_ledger_entries l
         LEFT JOIN payouts p ON p.id=l.payout_id AND p.user_id=l.user_id
         LEFT JOIN payout_reservations r ON r.payout_id=p.id AND r.user_id=l.user_id
+        LEFT JOIN bbps_orders b ON b.id=l.bbps_order_id AND b.user_id=l.user_id
         WHERE l.user_id=CAST(? AS UNSIGNED) AND l.entry_type='DEBIT' AND l.created_at>=? AND l.created_at<?`,
           [userId, w.monthStart, w.end],
         ),
@@ -125,6 +130,9 @@ export function createCustomerDashboardReader({
           UNION ALL
           SELECT created_at,amount_paise AS amountPaise FROM payouts
           WHERE user_id=CAST(? AS UNSIGNED) AND status='SUCCESS' AND reconciliation_required=0 AND created_at>=? AND created_at<?
+          UNION ALL
+          SELECT created_at,payable_paise AS amountPaise FROM bbps_orders
+          WHERE user_id=CAST(? AS UNSIGNED) AND status='SUCCESS' AND created_at>=? AND created_at<?
         ) AS activity GROUP BY day_key ORDER BY day_key`,
           [
             userId,
@@ -134,24 +142,44 @@ export function createCustomerDashboardReader({
             userId,
             w.trendStart,
             w.end,
+            userId,
+            w.trendStart,
+            w.end,
           ],
         ),
         readRecentPayouts(db, userId),
+        db.execute(
+          `SELECT CAST(id AS CHAR) AS id, request_id AS requestId,
+            CAST(bill_paise AS CHAR) AS amountPaise, status,
+            created_at AS createdAt FROM bbps_orders
+            WHERE user_id=CAST(? AS UNSIGNED) ORDER BY created_at DESC,id DESC LIMIT 3`,
+          [userId],
+        ),
       ]);
     const overview = await payinService.overview({ userId, loadAdditional });
-    const [statsResult, spendingResult, trendResult, payouts] =
+    const [statsResult, spendingResult, trendResult, payouts, bbpsResult] =
       overview.additional;
     const [[stats]] = statsResult;
     const [[spending]] = spendingResult;
     const [daily] = trendResult;
     const payoutSpend = decimalPaise(spending.payoutSpend);
     const verificationSpend = decimalPaise(spending.verificationSpend);
+    const bbpsSpend = decimalPaise(spending.bbpsSpend);
+    const [bbpsOrders] = bbpsResult;
     const trend = new Map(
       daily.map((row) => [row.day_key, unsigned(row.amountPaise)]),
     );
     const transactions = [
       ...overview.transactions.map(recentPayin),
       ...payouts.map(recentPayout),
+      ...bbpsOrders.map((row) => ({
+        kind: "bbps",
+        id: row.id,
+        requestId: row.requestId,
+        amount: rupees(unsigned(row.amountPaise)),
+        status: row.status,
+        createdAt: row.createdAt,
+      })),
     ]
       .sort(
         (a, b) =>
@@ -162,10 +190,14 @@ export function createCustomerDashboardReader({
       balance: overview.balance,
       settlementBalance: overview.settlementBalance,
       transactionCount: unsigned(stats.transactionCount).toString(),
-      monthSpent: rupees(payoutSpend + verificationSpend),
+      monthSpent: rupees(payoutSpend + verificationSpend + bbpsSpend),
       savings: rupees(decimalPaise(stats.cashback)),
       coinsCredited: decimalCoins(stats.coinsCredited),
-      categories: [rupees(payoutSpend), rupees(verificationSpend)],
+      categories: [
+        rupees(payoutSpend),
+        rupees(verificationSpend),
+        rupees(bbpsSpend),
+      ],
       trend: w.days.map((day) => ({
         day,
         amount: rupees(trend.get(day) ?? 0n),

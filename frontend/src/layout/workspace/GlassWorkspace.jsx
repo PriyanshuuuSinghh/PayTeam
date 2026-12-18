@@ -73,9 +73,9 @@ export default function GlassWorkspace({
               .filter(({ name }) => name !== "Wallet")
               .map(({ name, icon }) => ({
                 label: name,
-                to: base + "/dashboard#service-" + encodeURIComponent(name),
+                to: name === "BBPS" ? "/user/payments/bbps" : base + "/dashboard#service-" + encodeURIComponent(name),
                 icon,
-                locked: true,
+                locked: name !== "BBPS" || !customerKycApproved,
               })),
           ];
   const results = searchItems.filter((item) =>

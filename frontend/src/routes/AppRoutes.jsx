@@ -7,7 +7,6 @@ import {
   loadAdminKycReview,
   loadAdminOverview,
   loadAdminSchemeManager,
-  loadAdminWallet,
 } from "../myapp/admin/adminPageLoaders";
 import { adminNavigationGroups } from "../menu-items/admin.js";
 import { customerReportPages } from "../myapp/reports/reportPages";
@@ -26,7 +25,6 @@ const AdminDirectory = lazy(loadAdminDirectory);
 const AdminKycReview = lazy(loadAdminKycReview);
 const AdminSchemeManager = lazy(loadAdminSchemeManager);
 const Analytics = lazy(loadAdminAnalytics);
-const AdminWallet = lazy(loadAdminWallet);
 const AdminReportsPage = lazy(
   () => import("../myapp/admin/components/AdminReportsPage"),
 );
@@ -47,6 +45,7 @@ const CustomerReportsPage = lazy(
   () => import("../myapp/reports/CustomerReportsPage"),
 );
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
+const BbpsPage = lazy(() => import("../myapp/services/bbps/BbpsPage"));
 const AddMoney = lazy(() => import("../myapp/services/add-money/AddMoney"));
 const CustomerFinancePage = lazy(
   () => import("../myapp/wallet/CustomerFinancePage"),
@@ -235,6 +234,14 @@ export function AppRoutes() {
             }
           />
           <Route
+            path="/user/payments/bbps"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <BbpsPage />
+              </Suspense>
+            }
+          />
+          <Route
             path="/user/payments/dmt"
             element={
               <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
@@ -314,7 +321,7 @@ export function AppRoutes() {
           <Route path="kyc" element={<AdminKycPage />} />
           <Route path="schemes/*" element={<AdminSchemeManager />} />
           <Route path="analytics" element={<Analytics />} />
-          <Route path="wallet" element={<AdminWallet />} />
+          <Route path="wallet" element={<Navigate to="/admin/reports" replace />} />
           <Route
             path="reconciliation"
             element={<DmtPayoutReconciliationPage />}

@@ -170,8 +170,9 @@ function PaymentWorkspace({ owner, customer }) {
       ratesBusy.current = true;
       setRatesRefreshing(true);
       try {
-        const items = await getPaymentGateways(controller.signal);
-        if (!Array.isArray(items)) throw new Error("Invalid gateway list");
+        const response = await getPaymentGateways(controller.signal);
+        if (!Array.isArray(response)) throw new Error("Invalid gateway list");
+        const items = response.filter(item => item.available === true && Array.isArray(item.modes) && item.modes.length);
         if (!active()) return;
         const previous = latestRates.current;
         const change = publishedSelectionChange(
@@ -317,7 +318,6 @@ function PaymentWorkspace({ owner, customer }) {
           "PG5_AMOUNT_LIMIT",
           "PG5_METHOD_PRICING_INCOMPLETE",
           "PG5_UNIFORM_PRICING_MISMATCH",
-          "PG5_INSTANT_FUNDING_UNAVAILABLE",
           "PG5_UNAVAILABLE",
         ].includes(failure?.response?.data?.code);
         if (reloadRates) setQuote(null);
@@ -400,7 +400,6 @@ function PaymentWorkspace({ owner, customer }) {
             "PG5_AMOUNT_LIMIT",
             "PG5_METHOD_PRICING_INCOMPLETE",
             "PG5_UNIFORM_PRICING_MISMATCH",
-            "PG5_INSTANT_FUNDING_UNAVAILABLE",
             "PG5_RATE_LIMITED",
           ].includes(failure?.response?.data?.code)
         ) {

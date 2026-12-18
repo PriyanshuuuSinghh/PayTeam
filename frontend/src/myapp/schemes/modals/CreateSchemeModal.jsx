@@ -70,7 +70,7 @@ export default function CreateSchemeModal({
           <form className="grid gap-4" noValidate onSubmit={submit}>
             <p className="scheme-manager__muted text-sm">
               Services and published prices are copied from the Default Scheme.
-              The new scheme and its services start inactive.
+              BBPS inherits its availability from the Default Scheme. Enable pay-in and payout services separately. Publish pricing before assigning customers.
             </p>
             <div className="scheme-field">
               <label htmlFor={`${id}-name`}>Scheme name</label>

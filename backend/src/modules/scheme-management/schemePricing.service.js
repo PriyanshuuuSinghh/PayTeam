@@ -5,6 +5,7 @@ import pricingModel from "./schemePricing.model.js";
 import { parsePricing, parseActivePricing } from "./schemePricing.validator.js";
 import { parseId, parseConfiguration, validateEmptyAction } from "./schemeManagement.validator.js";
 import { assertNoMonetaryCashback, parseWorkspaceSave, revisionFor } from "./pricingWorkspace.js";
+import { BBPS_SERVICE_CODE, BBPS_OPERATOR_CODE, validateBbpsPricing } from "../payments/credit-card-bill-2/bbpsPricing.js";
 import { DMT, dmtOperatorBasis, validateDmtOperator } from "./transferPricing.js";
 import { UUID, database, write, requireScheme, requireVersion, requireIdentity, getCurrentVersions, readServiceIntegration, requireManualCatalogueAccess } from "./schemeManagementContext.js";
 import { validateServiceEnable } from "./schemeAvailability.service.js";
@@ -47,7 +48,7 @@ async function ensureWorkingDraft(connection, schemeId, actor, serviceCode) {
   return (
     draft ??
     addDraft(connection, schemeId, actor, published?.id, {
-      copyAddMoney: serviceCode !== DMT,
+      copyAddMoney: ![DMT, BBPS_SERVICE_CODE].includes(serviceCode),
     })
   );
 }
@@ -140,9 +141,11 @@ async function pricingWorkspace(
             ...operator,
             pricingBasis: dmtOperatorBasis(operator.code),
           }))
-      : standardPayin && !versionId
-        ? standardOperators
-        : operators;
+      : identity.serviceCode === BBPS_SERVICE_CODE
+        ? operators.filter(({ code }) => code === BBPS_OPERATOR_CODE)
+        : standardPayin && !versionId
+          ? standardOperators
+          : operators;
   const revision = revisionFor(
     identity.uuid,
     version?.id ?? null,
@@ -213,6 +216,8 @@ function savePricingWorkspace(rawId, uuid, body, actor) {
       );
       if (identity.serviceCode === DMT)
         validateDmtOperator(operators.get(id).code, input.rows.get(id));
+      if (identity.serviceCode === BBPS_SERVICE_CODE)
+        validateBbpsPricing(input.rows.get(id));
     }
     const changes = [...input.rows].filter(
       ([id, pricing]) => !isDeepStrictEqual(operators.get(id).pricing, pricing),
@@ -238,7 +243,7 @@ function savePricingWorkspace(rawId, uuid, body, actor) {
       schemeId,
       current.version?.id ?? null,
     );
-    if (identity.serviceCode !== DMT && domains.some((row) => row.addMoney)) {
+    if (![DMT, BBPS_SERVICE_CODE].includes(identity.serviceCode) && domains.some((row) => row.addMoney)) {
       throw new ApiError(
         409,
         "This draft or published history contains Add Money. Its configuration must stay separate.",
@@ -253,7 +258,7 @@ function savePricingWorkspace(rawId, uuid, body, actor) {
             schemeId,
             actor,
             current.version?.id ?? null,
-            { copyAddMoney: identity.serviceCode !== DMT },
+            { copyAddMoney: ![DMT, BBPS_SERVICE_CODE].includes(identity.serviceCode) },
           );
     await linkInactive(
       connection,
@@ -413,6 +418,8 @@ function listPricingOperators(rawId, rawVersionId, rawServiceId) {
     if (!service)
       throw new ApiError(404, "Service is not linked to this version");
     const operators = await pricingModel.listOperators(versionId, serviceId);
+    if (service.code === BBPS_SERVICE_CODE)
+      return operators.filter(({ code }) => code === BBPS_OPERATOR_CODE);
     return version.status === "draft" && hasStandardPayinOperators(service.code)
       ? PAYIN_OPERATOR_CODES.flatMap((code) =>
           operators.filter((operator) => operator.code === code),
@@ -468,6 +475,11 @@ function configurePricing(
       throw new ApiError(409, "This operator mapping is inactive");
     if (operator.serviceCode === DMT)
       validateDmtOperator(operator.code, pricing);
+    if (operator.serviceCode === BBPS_SERVICE_CODE) {
+      if (operator.code !== BBPS_OPERATOR_CODE)
+        throw new ApiError(409, "Only Credit Card pricing is supported for BBPS", [], "SCHEME_OPERATOR_UNSUPPORTED");
+      validateBbpsPricing(pricing);
+    }
     const previous =
       operator.charge === null
         ? null

@@ -21,22 +21,6 @@ export const fetchBackendUsers = async (params = {}, { signal } = {}) => {
   return response.data;
 };
 
-const instantFundingPath = "/admin/payments/silver-pg5/instant-funding";
-function fundingResponse(response) {
-  const value = response?.data?.data;
-  if (
-    response?.data?.success !== true ||
-    typeof value?.available !== "string" ||
-    !/^\d{1,18}\.\d{2}$/.test(value.available)
-  ) {
-    throw new Error("Instant funding could not be confirmed.");
-  }
-  return value;
-}
-export async function fetchInstantFunding(signal) {
-  return fundingResponse(await api.get(instantFundingPath, { signal }));
-}
-
 export async function fetchAccountSummary(signal) {
   const { data } = await api.get("/admin/account-summary", { signal });
   const summary = data?.data;
