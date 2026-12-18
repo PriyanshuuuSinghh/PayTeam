@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { payinPolicyEnv } from "../src/modules/payments/payin/payinGateways.js";
 import {
   HOSTED_POLICY,
   LEGACY_HOSTED_POLICY,
@@ -259,6 +260,38 @@ test("Silver 1 status-based pricing needs no invented callback secret; unapprove
   );
 });
 
+
+test("synthetic status policies require independent gateway approvals without a provider map", () => {
+  for (const number of [1, 2, 5]) {
+    const gateway = "SILVER_PG_" + number;
+    const prefix = "PAYTEAM_PG" + number + "_";
+    const approvals = [
+      "NIXASOFT_" + gateway + "_SETTLEMENT_CONFIRMED",
+      prefix + "CHECKOUT_METHODS_CONFIRMED",
+      ...(number === 1 ? ["PAYTEAM_PG1_CALLBACK_PRICING", "PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED"]
+        : [prefix + "STATUS_METHODS_CONFIRMED"]),
+    ];
+    const settings = {
+      APP_ENV: "production",
+      [prefix + "MIN_AMOUNT"]: "100",
+      [prefix + "MAX_AMOUNT"]: "5000",
+      ...(number === 1 ? { PAYTEAM_PG1_CORPORATE_SUBTYPES: "business,commercial" } : {}),
+      ...Object.fromEntries(approvals.map(key => [key, "true"])),
+    };
+    const read = (env) => readGatewayCheckoutPolicy(gateway, env, payinPolicyEnv(gateway, env));
+    const policy = read(settings);
+    assert.equal(policy.callbackOperatorPricing, true);
+    assert.equal(policy.verificationPending, false);
+    assert.equal(policy.modeMappings.length, 5);
+    for (const key of approvals)
+      assert.throws(() => read({ ...settings, [key]: "false" }), { code: "PG5_POLICY_UNAVAILABLE" });
+    if (number !== 1) {
+      const retained = { ...settings, [prefix + "PROVIDER_MODE_MAP"]: '{"legacy":"VISA"}' };
+      assert.deepEqual(read(retained), policy);
+      assert.equal(readCheckoutPolicy(payinPolicyEnv(gateway, retained)).modeMappings[0].mode, "legacy");
+    }
+  }
+});
 
 test("T+1 uses the fixed 24-hour policy without a gateway-specific environment variable", () => {
   const { PAYTEAM_PG5_T1_MIN_DELAY_HOURS, ...settings } = env;

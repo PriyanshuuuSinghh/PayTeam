@@ -439,11 +439,15 @@ function createPayinLifecycle({
     if (stored && response?.status === "SUCCESS" && !repository.awaitingClearing?.(row)) return view(row);
     let verificationStage = "provider_status";
     try {
+      // Historical mapped PG2/5 orders only consumed mode. Extra provider
+      // metadata must not change their original verification contract.
+      const readInstrument = stored?.callbackOperatorPricing === true ||
+        !["SILVER_PG_2", "SILVER_PG_5"].includes(GATEWAY);
       const verified = await provider.checkStatus({
         requestId: row.request_id,
         orderId: row.provider_order_id,
         amount: formatPaise(row.payable_amount_paise),
-      });
+      }, { readInstrument });
       verificationStage = "apply_verified_status";
       return view(
         await repository.applyVerifiedStatus(userId, row.request_id, verified),

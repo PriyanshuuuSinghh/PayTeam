@@ -1,12 +1,15 @@
 # Single-service testing on Render
 
+See [the environment audit](ENVIRONMENT.md) for required settings, production
+defaults, optional activation groups and the exact template changes.
+
 Use one Node 24 web service from the repository root. Leave the root directory
 field blank. Local development still uses the existing Vite and Express commands.
 
 | Setting | Value |
 | --- | --- |
-| Build | `npm --prefix backend ci --omit=dev && npm --prefix frontend ci --include=dev && VITE_API_BASE_URL=/api npm --prefix frontend run build` |
-| Start | `SERVE_FRONTEND=true npm --prefix backend start` |
+| Build | `npm --prefix backend ci --omit=dev && npm --prefix frontend ci --include=dev && npm --prefix frontend run build` |
+| Start | `npm --prefix backend start` with `SERVE_FRONTEND=true` in the environment |
 | Health | `/api/health` |
 
 The build needs access to the MediaPipe model download. Only public settings
@@ -21,7 +24,7 @@ Serving the UI is opt-in and requires frontend/dist/index.html at startup.
   Production startup validates integrations even when live KYC is disabled.
   Do not enable development bypasses to satisfy hosted startup checks.
 - Set CORS_ORIGINS and PUBLIC_BACKEND_URL to the service's actual HTTPS origin
-  without a trailing slash or path. Set BROWSER_SESSION_SECURE=true.
+  without a trailing slash or path. Production enforces secure browser cookies.
 - Keep PAYTEAM_LIVE_KYC_ENABLED, NIXASOFT_DMT_PAYOUT_ENABLED,
   PAYTEAM_PAYIN_ROUTES_ENABLED and PAYTEAM_SILVER_PG5_ROUTES_ENABLED false.
   Keep payment callback and provider initiation flags off. The live DigiLocker
@@ -190,14 +193,18 @@ Local development uses the corresponding `DEV` names.
   `NIXASOFT_SILVER_PG_1_ENABLED=true`, `NIXASOFT_SILVER_PG_1_API_TOKEN`,
   `NIXASOFT_SILVER_PG_1_CHECKOUT_ALLOWED_HOSTS`, `NIXASOFT_SILVER_PG_1_STATUS_SERVICE`
   and `NIXASOFT_SILVER_PG_1_REDIRECT_URL`. Render needs an HTTPS return URL.
-  Use the approved `PAYTEAM_PG1_MIN_AMOUNT` and `PAYTEAM_PG1_MAX_AMOUNT`,
-  and `PAYTEAM_PG1_T1_MIN_DELAY_HOURS=24`.
-- For the existing PG1 callback pricing profile use `PAYTEAM_PG1_CALLBACK_PRICING=true`,
-  `PAYTEAM_PG1_PROVIDER_MODE_MAP={}` and empty `PAYTEAM_PG1_UNIFORM_OPERATOR_CODES`.
+  Use the approved `PAYTEAM_PG1_MIN_AMOUNT` and `PAYTEAM_PG1_MAX_AMOUNT`.
+  T+1 already defaults to 24 hours.
+- For PG1 authenticated status pricing use `PAYTEAM_PG1_CALLBACK_PRICING=true`.
+  Omit the provider mode map and uniform codes for this policy.
   Production requires `PAYTEAM_PG1_CORPORATE_SUBTYPES=business,commercial`
   and actual approval before setting `NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED`,
   `PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED` and `PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED`
   to true. Keep Premium PG3 paused.
+- Keep PG2 and PG5 disabled. Their separate `PAYTEAM_PG2_STATUS_METHODS_CONFIRMED`
+  and `PAYTEAM_PG5_STATUS_METHODS_CONFIRMED` flags must remain false pending
+  provider evidence. Preserve historical maps and settlement approvals needed for
+  pending reconciliation. Silver 5 uses the API token alone.
 - Bank verification uses `NIXASOFT_DMT_VERIFICATION_ENABLED=true`,
   `NIXASOFT_DMT_VERIFICATION_API_TOKEN` and the approved
   `NIXASOFT_DMT_VERIFICATION_EVIDENCE_TTL_SECONDS`. For funded transfers use
