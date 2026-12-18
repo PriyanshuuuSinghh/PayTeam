@@ -459,6 +459,30 @@ function createPayinRepository(
     );
   }
 
+  function verifiedMethod(hosted, evidence) {
+    let confirmedPolicy = null;
+    if (hosted.deferredMethodVerification === true) {
+      try {
+        confirmedPolicy = readCheckoutPolicy(
+          payinPolicyEnv(GATEWAY, env),
+        );
+      } catch {
+        /* Unconfirmed mode policy: retain pending order. */
+      }
+    }
+    const operator =
+      hosted.callbackOperatorPricing === true
+        ? GATEWAY === "SILVER_PG_1"
+          ? verifiedPg1StatusOperator(evidence, hosted)
+          : null
+        : evidence.paymentMode;
+    return resolveVerifiedMethod(
+      hosted,
+      operator,
+      confirmedPolicy,
+    );
+  }
+
   async function applyVerifiedStatus(userId, requestId, evidence) {
     let stage = "verify_transaction";
     return transaction(async (connection) => {
@@ -534,27 +558,7 @@ function createPayinRepository(
         if (!isProviderSettled(hosted) || hosted.reservedPaise !== "0")
           throw mismatch();
         if (next === "SUCCESS") {
-          let confirmedPolicy = null;
-          if (hosted.deferredMethodVerification === true) {
-            try {
-              confirmedPolicy = readCheckoutPolicy(
-                payinPolicyEnv(GATEWAY, env),
-              );
-            } catch {
-              /* Unconfirmed mode policy: retain pending order. */
-            }
-          }
-          const operator =
-            hosted.callbackOperatorPricing === true
-              ? GATEWAY === "SILVER_PG_1"
-                ? verifiedPg1StatusOperator(evidence, hosted)
-                : null
-              : evidence.paymentMode;
-          const method = resolveVerifiedMethod(
-            hosted,
-            operator,
-            confirmedPolicy,
-          );
+          const method = verifiedMethod(hosted, evidence);
           // Only verified provider-settlement orders may post money. Never
           // spend from a merchant reserve or rewrite a historical snapshot.
           if (!method || !["INSTANT", "T_PLUS_1"].includes(hosted.settlementType))
@@ -621,6 +625,10 @@ function createPayinRepository(
             reason,
             storedEvidence,
           );
+          if (instant && storedEvidence.awaitingClearing && checkStatusClearing(evidence)) {
+            const posted = await requireOwned(userId, requestId, connection);
+            if (awaitingClearing(posted)) await confirmClearing(connection, posted, evidence);
+          }
           return requireOwned(userId, requestId, connection);
         }
       }
@@ -752,7 +760,10 @@ function createPayinRepository(
     if (signal?.prefix === prefix && signal.field === policy.field && signal.value === policy.value) {
       const credit = unsigned(row.wallet_credit_paise);
       assertProviderSettlement(row, evidence, credit);
-      if (decimalPaise(saved.appliedPricing.walletCredit) !== credit) throw mismatch();
+      const method = verifiedMethod(snapshot, evidence);
+      if (!method || method.operator.code !== saved.appliedPricing.operator.code ||
+          decimalPaise(method.walletCredit) !== credit ||
+          decimalPaise(saved.appliedPricing.walletCredit) !== credit) throw mismatch();
       await requireFinancialKyc(connection, row.user_id);
       const [[wallet]] = await connection.execute(
         "SELECT CAST(mainbalance AS CHAR) AS mainbalance FROM user_wallets WHERE user_id=CAST(? AS UNSIGNED) FOR UPDATE",

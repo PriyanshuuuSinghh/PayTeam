@@ -291,6 +291,12 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
       field: "clearing_status", value: "CLEARED", revision: "fixture-1", operators: ["UPI"],
     });
     try {
+      const owner = await customer();
+      const ready = await initiate(owner);
+      Object.assign(orders.get(ready.request_id), { status: "SUCCESS", clearing_status: "CLEARED", utr: "TEST-" + owner });
+      await service.refresh(ref(ready, owner));
+      const [instant] = await db.execute("SELECT CAST(delta_paise AS CHAR) AS amount FROM payout_eligibility_events WHERE user_id=? AND kind='GRANT'", [owner]);
+      assert.deepEqual(instant, [{amount: "9200"}]);
       for (const type of ["INSTANT", "T_PLUS_1"]) {
         const userId = await customer();
         const payment = await initiate(userId, type);

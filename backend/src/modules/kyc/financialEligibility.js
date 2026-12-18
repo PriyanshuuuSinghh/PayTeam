@@ -118,10 +118,11 @@ async function financialEligibility(db, userId) {
   // Only the latest approval made by the reviewed workflow can stand in for
   // the documents. A later status event invalidates it even if the case lags.
   const [rows] = await db.execute(
-    `SELECT decision.reason AS review, u.status, r.slug AS role, k.status AS kycStatus,
+    `SELECT decision.reason AS review, s.provider AS sessionProvider,
+            a.agreement_code AS terms, a.agreement_version AS acceptedVersion, u.status, r.slug AS role, k.status AS kycStatus,
             CAST(k.id AS CHAR) AS kycId, k.reviewed_at AS kycReviewedAt
        FROM users u JOIN roles r ON r.id=u.role_id
-       JOIN kyc_cases k ON k.user_id=u.id
+       JOIN kyc_cases k ON k.user_id=u.id AND u.id=CAST(? AS UNSIGNED)
        JOIN kyc_status_history decision ON decision.case_id=k.id
          AND decision.new_status='approved' AND decision.old_status IN ('submitted','under_review')
          AND decision.actor_user_id<>u.id AND decision.created_at>=k.reviewed_at
@@ -129,22 +130,29 @@ async function financialEligibility(db, userId) {
        JOIN users reviewer ON reviewer.id=decision.actor_user_id
        JOIN roles adminRole ON adminRole.id=reviewer.role_id AND adminRole.slug='AD'
        LEFT JOIN kyc_status_history later ON later.case_id=k.id AND later.id>decision.id
-      WHERE u.id=CAST(? AS UNSIGNED) AND u.status='active' AND r.slug='US'
+       LEFT JOIN kyc_digilocker_sessions s ON decision.reason IS NOT NULL
+         AND s.case_id=k.id AND s.user_id=u.id AND s.verification_type='aadhaar'
+         AND s.status='verified' AND s.failure_code IS NULL
+       LEFT JOIN agreement_acceptances a ON decision.reason IS NOT NULL AND a.case_id=k.id
+         AND a.agreement_code IN (?,?) AND a.accepted_at<=k.reviewed_at
+      WHERE u.status='active' AND r.slug='US'
         AND k.status='approved' AND k.submitted_at<=k.reviewed_at
         AND k.reviewed_at<=CURRENT_TIMESTAMP AND k.rejection_reason IS NULL
         AND later.id IS NULL FOR SHARE`,
-    [userId],
+    [userId, CUSTOMER_AGREEMENT_CODE, DEVELOPMENT_AGREEMENT_CODE],
   );
   if (!rows.length) return "REVIEW_REQUIRED";
-  const { review, ...approval } = rows[0];
+  const { review, sessionProvider, terms, acceptedVersion, ...approval } = rows[0];
   // Never promote historical approvals by status alone. Keep their original
   // evidence and eligibility checks until an audited review replaces them.
   if (!review) return assessEvidence(db, { userId }, policy);
   const [version, ownerId, caseId, provider, agreement, extra] = review.split(":");
-  if (rows.length !== 1 || version !== "reviewed-v1" || extra !== undefined ||
+  if (version !== "reviewed-v1" || extra !== undefined ||
       ownerId !== userId || caseId !== approval.kycId) return "REVIEW_REQUIRED";
-  if (!policy.acceptedAadhaarProviders.includes(provider)) return "REVERIFICATION_REQUIRED";
-  if (!validVersion(agreement) || (policy.agreementVersions && !policy.agreementVersions.includes(agreement)))
+  if (!policy.acceptedAadhaarProviders.includes(provider) || !rows.every(row => matchesAadhaarSession(provider, row.sessionProvider))) return "REVERIFICATION_REQUIRED";
+  if (rows.some(row => row.terms === DEVELOPMENT_AGREEMENT_CODE) ||
+      !rows.some(row => row.terms === CUSTOMER_AGREEMENT_CODE && row.acceptedVersion === agreement) ||
+      !validVersion(agreement) || (policy.agreementVersions && !policy.agreementVersions.includes(agreement)))
     return "AGREEMENT_REQUIRED";
   return approval;
 }

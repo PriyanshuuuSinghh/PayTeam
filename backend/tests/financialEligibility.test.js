@@ -97,12 +97,14 @@ test("production eligibility uses only the owner's reviewed evidence and agreeme
   let reads = 0;
   const fast = { execute(query, args) {
     reads++;
-    assert.doesNotMatch(query, /kyc_steps|kyc_verifications|kyc_identity_data|agreement_acceptances/);
+    assert.doesNotMatch(query, /kyc_steps|kyc_verifications|kyc_identity_data/);
     return db.execute(query, args);
   } };
   assert.equal((await requireFinancialKyc(fast, "1")).kycId, "11");
   assert.equal(reads, 1);
   for (const mutation of [
+    "UPDATE agreement_acceptances SET agreement_code='withdrawn'",
+    "UPDATE kyc_digilocker_sessions SET status='invalid'",
     "UPDATE users SET status='inactive' WHERE id=1",
     "UPDATE users SET role_id=1 WHERE id=1",
     "UPDATE kyc_cases SET status='rejected'",

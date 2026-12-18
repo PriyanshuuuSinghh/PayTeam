@@ -51,3 +51,11 @@ Before connecting to the database, startup checks production Pay-in flags and re
 ## Settlement flow
 
 Authenticated provider verification must identify the original order, actual operator and sufficient settlement proceeds. Only confirmed provider-settlement orders can credit the wallet: Instant after verified evidence, T+1 after that evidence and the 24-hour hold. No company prefunding balance, deposits, reservations or manual funding release exists in the active Pay-in flow. Provider-reported settlement amount and an approval flag alone do not establish actual bank clearance; enable live settlement only once the provider's settlement-finality contract has been confirmed. Historical orders and unrelated payout wallet reservations are preserved.
+
+## DMT eligibility for new Silver credits
+
+Leave `PAYTEAM_PG1_PAYOUT_CLEARING`, `PAYTEAM_PG2_PAYOUT_CLEARING`, `PAYTEAM_PG3_PAYOUT_CLEARING` and `PAYTEAM_PG5_PAYOUT_CLEARING` unset unless the provider confirms a distinct Check Status field proves irrevocable clearance for the transaction and the business approves the funding sources. A payment status, settlement amount or UTR alone is insufficient. No live clearance contract has been confirmed.
+
+Each optional JSON object requires the exact provider field name in `field` (settlement or clearing status), its final string in `value` (only CLEARED or SETTLED are supported), an approved list of operator codes in `operators`, and a unique policy `revision`. Change the revision whenever the contract changes. Incompatible provider formats require adapter changes. Never substitute a generic success flag.
+
+Instant can qualify at posting. After posting, the worker rechecks eligible unresolved orders at intervals of at least 15 minutes. T+1 requires release after the full hold and a fresh status check. Grants use only the net MAIN credit and account for intervening debits. Prior credits and unmatched revisions require separate review. No automatic backfill.
