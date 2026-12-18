@@ -33,7 +33,25 @@ New production orders require a settlement type and the current hosted pricing s
 
 The retired funding code, balance API and manual release API have been removed. Historical funding tables, migration checksums, payment snapshots and recorded credits remain unchanged. The six reviewed historical transactions (four missing provider orders, one pending, one successful awaiting funds with a shortfall) must not be converted automatically to provider settlement. Legacy hosted snapshots are blocked from checkout and financial posting; pending ones can be flagged for reconciliation on explicit verification. Restore a reviewed historical reconciliation workflow if necessary; do not fabricate cleared funds or change customer entitlement. Production backlog safeguards remain in force.
 
-New production checkouts reject the obsolete uniform pricing configuration, even if every price is identical. Existing provider-settled uniform snapshots retain their original verification rules; retired prefunding snapshots are held for manual review. They cannot be resumed as new production checkout links. Each gateway must have its approved five-operator mapping or the independently verified Silver 1 status-based policy. The 24-hour T+1 delay is now a common constant; existing explicit delay configuration is accepted only when equal to 24. No guessed provider mode values are added. The environment example includes the previously missing Silver 5 policy settings and approval flags for Silver 2/3.
+New production checkouts reject uniform pricing. Existing provider-settled uniform snapshots retain their original verification rules. Retired prefunding snapshots remain on hold for manual review. Neither can resume as a new production checkout. T+1 requires 24 hours.
+
+## Silver 1, 2 and 5 operator resolution
+
+The server quotes all five published scheme prices and snapshots the resolution policy. Silver 2 uses the Diamond 3 scheme service. Its observed pending Check Status service label is `Silver-3`. Confirm the exact service label for each gateway independently.
+
+Only authenticated Check Status can select a price. The client checks the stored references, service and amount. A successful status must reconcile charges plus settlement amount to the payable amount. UPI requires unambiguous UPI evidence. Cards require a supported card `payment_mode`, a VISA, RUPAY or MASTERCARD `network` and an approved `subtype`. The shared PG1 rules use the network for `consumer` and CORPORATE for `business` or `commercial`. Missing or conflicting evidence blocks credit. The same snapshot governs later payout-clearing checks.
+
+These are acceptance rules tested with synthetic responses. Successful Silver 2 and Silver 5 instrument contracts remain **UNKNOWN / BLOCKED**. Keep both gateways disabled until independent evidence confirms all five methods, subtype semantics, financial fields, settlement finality and gateway-specific transport settings.
+
+| Gateway | Production status pricing prerequisites in addition to transport, limits and published prices |
+| --- | --- |
+| Silver 1 | Preserve `PAYTEAM_PG1_CALLBACK_PRICING`, `PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED` and `PAYTEAM_PG1_CORPORATE_SUBTYPES=business,commercial`. The old empty map is optional. |
+| Silver 2 | `PAYTEAM_PG2_STATUS_METHODS_CONFIRMED` defaults to false. Approval covers the complete shared PG1 rules. |
+| Silver 5 | `PAYTEAM_PG5_STATUS_METHODS_CONFIRMED` defaults to false with the same approval scope. Authentication remains token-only. |
+
+Each gateway also requires its own checkout-method and settlement confirmations. Keep unsigned callbacks disabled. No provider mode map is required for approved status pricing. The historical snapshot field `callbackOperatorPricing` denotes this status policy. Internal identity mappings select an immutable operator price and never serve as fallback provider evidence.
+
+Without status pricing, the existing mapped checkout rules still apply. Disabling a status approval alone does not disable a configured mapped gateway. Use the gateway enabled flag to stop new checkouts. Historical mapped snapshots use their saved mappings. Keep any approved PG5 provider map needed by outstanding deferred orders until those orders reconcile. A retained map cannot override a new status-priced order.
 
 ## Background work
 
@@ -41,7 +59,7 @@ The settlement worker checks status-only configuration before querying pending v
 
 ## Callback security
 
-The provider has not supplied a verified callback authentication contract. Both public receipt URLs therefore reject production requests before Redis or MySQL work, even if the legacy receipt flag is enabled. Independent authenticated Check Status remains the settlement path. Do not invent a signing header, trust browser-supplied source addresses or use unsigned events as pricing evidence. Silver 1 status-based pricing rejects unknown and conflicting instrument aliases, and invalid amount/charge evidence before selecting an operator. Production callback support requires a verified provider authentication design and regression tests before activation.
+The provider has not supplied a verified callback authentication contract. Both public receipt URLs therefore reject production requests before Redis or MySQL work, even if the legacy receipt flag is enabled. Independent authenticated Check Status remains the settlement path. Do not invent a signing header, trust browser-supplied source addresses or use unsigned events as pricing evidence. Production callback support requires a verified provider authentication design and regression tests before activation.
 
 ## Production startup preflight
 

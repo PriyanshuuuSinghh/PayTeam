@@ -127,7 +127,7 @@ export async function recordPayinCallback(db, payload, legacySilver1 = false) {
 }
 // The API-token-authenticated Check Status response is authoritative. A
 // callback is never sufficient to identify the card or authorize money writes.
-export function verifiedPg1StatusOperator(evidence, snapshot) {
+export function verifiedStatusOperator(evidence, snapshot) {
   if (
     evidence.status !== "SUCCESS" ||
     !Array.isArray(snapshot.corporateSubtypes)
@@ -173,3 +173,5 @@ export function verifiedPg1StatusOperator(evidence, snapshot) {
     return null;
   return callbackOperator(fields, snapshot.corporateSubtypes);
 }
+
+export { verifiedStatusOperator as verifiedPg1StatusOperator };

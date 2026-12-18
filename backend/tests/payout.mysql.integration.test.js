@@ -139,16 +139,18 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   await db.query("UPDATE user_wallets SET mainbalance = 0");
   await db.query("INSERT INTO scheme_versions (id, scheme_id, version_number, created_by) VALUES (1, 1, 1, 2)");
   const { PAYIN_OPERATOR_CODES } = await import("../src/modules/schemes/serviceCatalogue.js");
-  await db.query("UPDATE payment_gateway_configs SET enabled=1 WHERE gateway_code='SILVER_PG_1'");
-  await db.query("UPDATE services SET status=1 WHERE code='Silver 1'");
+  const payinServices = ["Silver 1", "Diamond 3", "Silver 5"];
+  await db.query("UPDATE payment_gateway_configs SET enabled=1 WHERE gateway_code IN ('SILVER_PG_1','SILVER_PG_2','SILVER_PG_5')");
+  await db.query("UPDATE services SET status=1 WHERE code IN (?)", [payinServices]);
   await db.query("INSERT INTO operators (code,name,operator_type,status) VALUES ('CORPORATE','Corporate','CARD_NETWORK',1) ON DUPLICATE KEY UPDATE status=1");
-  await db.query("INSERT INTO scheme_services (scheme_version_id,service_id,status) SELECT 1,id,1 FROM services WHERE code='Silver 1'");
+  await db.query("INSERT INTO scheme_services (scheme_version_id,service_id,status) SELECT 1,id,1 FROM services WHERE code IN (?)", [payinServices]);
   await db.query(`INSERT INTO service_operators (service_id,operator_id,status)
-    SELECT s.id,o.id,1 FROM services s CROSS JOIN operators o WHERE s.code='Silver 1' AND o.code IN (?)
-    ON DUPLICATE KEY UPDATE status=1`, [PAYIN_OPERATOR_CODES]);
+    SELECT s.id,o.id,1 FROM services s CROSS JOIN operators o WHERE s.code IN (?) AND o.code IN (?)
+    ON DUPLICATE KEY UPDATE status=1`, [payinServices, PAYIN_OPERATOR_CODES]);
   await db.query(`INSERT INTO scheme_operator_pricing (scheme_version_id,service_id,operator_id,charge,cashback,instant_charge)
-    SELECT 1,s.id,o.id,'{"type":"flat","value":"2.00"}','{"type":"disabled"}','{"type":"flat","value":"1.00"}'
-    FROM services s CROSS JOIN operators o WHERE s.code='Silver 1' AND o.code IN (?)`, [PAYIN_OPERATOR_CODES]);
+    SELECT 1,s.id,o.id,IF(o.code='VISA','{"type":"flat","value":"4.00"}','{"type":"flat","value":"2.00"}'),
+      '{"type":"disabled"}','{"type":"flat","value":"1.00"}'
+    FROM services s CROSS JOIN operators o WHERE s.code IN (?) AND o.code IN (?)`, [payinServices, PAYIN_OPERATOR_CODES]);
   const payoutPolicy = await fixturePayoutPolicy(db);
   for (const id of ["3", "4"]) await approveFixtureKyc(db, id, 11);
   await t.test("reviewed onboarding writes evidence accepted after an administrator approves it", async context => {
@@ -385,6 +387,112 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   async function eligibilityTotal(userId) {
     const [[row]] = await db.execute("SELECT CAST(COALESCE(SUM(delta_paise), 0) AS CHAR) AS paise FROM payout_eligibility_events WHERE user_id = ?", [userId]);
     return row.paise;
+  }
+
+  for (const number of [1, 2, 5]) {
+    await t.test("map-free Silver " + number + " verifies instruments before wallet posting and clearing", async context => {
+      const { createPayinService } = await import("../src/modules/payments/payin/payin.service.js");
+      const { createPayinRepository } = await import("../src/modules/payments/payin/payin.repository.js");
+      const previousKey = process.env.BANK_ACCOUNT_ENCRYPTION_KEY;
+      process.env.BANK_ACCOUNT_ENCRYPTION_KEY = Buffer.alloc(32, 21).toString("base64");
+      context.after(() => {
+        if (previousKey === undefined) delete process.env.BANK_ACCOUNT_ENCRYPTION_KEY;
+        else process.env.BANK_ACCOUNT_ENCRYPTION_KEY = previousKey;
+      });
+      const gatewayCode = "SILVER_PG_" + number;
+      const provider = "NIXASOFT_" + gatewayCode + "_";
+      const prefix = "PAYTEAM_PG" + number + "_";
+      const env = {
+        APP_ENV: "production", NODE_ENV: "production", PAYTEAM_PAYIN_ROUTES_ENABLED: "true",
+        [provider + "ENABLED"]: "true", [provider + "API_TOKEN"]: "synthetic-token",
+        [provider + "STATUS_SERVICE"]: number === 2 ? "Silver-3" : "fixture-status",
+        [provider + "SETTLEMENT_CONFIRMED"]: "true",
+        [number === 5 ? "NIXASOFT_CHECKOUT_ALLOWED_HOSTS" : provider + "CHECKOUT_ALLOWED_HOSTS"]: "checkout.example.test",
+        NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.example.test/return",
+        [prefix + "CHECKOUT_METHODS_CONFIRMED"]: "true",
+        [prefix + "MIN_AMOUNT"]: "100", [prefix + "MAX_AMOUNT"]: "5000",
+        ...(number === 1 ? {
+          PAYTEAM_PG1_CALLBACK_PRICING: "true", PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED: "true",
+          PAYTEAM_PG1_CORPORATE_SUBTYPES: "business,commercial",
+        } : { [prefix + "STATUS_METHODS_CONFIRMED"]: "true" }),
+        [prefix + "PAYOUT_CLEARING"]: JSON.stringify({
+          field: "clearing_status", value: "CLEARED", operators: ["UPI", "VISA"], revision: "fixture-1",
+        }),
+      };
+      // Synthetic HTTP only. The repository, pricing and ledgers use disposable MySQL.
+      let evidence;
+      context.mock.method(globalThis, "fetch", async (url, options) => {
+        const body = JSON.parse(options.body);
+        assert.equal(options.headers.Authorization, undefined);
+        assert.equal(options.headers.apiToken, "synthetic-token");
+        if (url.endsWith("/check-status")) {
+          assert.deepEqual(body, { requestId: evidence.requestId });
+          return Response.json(evidence);
+        }
+        assert.ok(url.endsWith("/payin/nixa-silver-" + number));
+        evidence = {
+          status: "SUCCESS", service: env[provider + "STATUS_SERVICE"], requestId: body.requestId,
+          orderId: "order-" + body.requestId, amount: body.amount, charges: "1.00",
+          settlement_amount: "100.00", utr: "test-" + body.requestId,
+        };
+        return Response.json({ statuscode: "TXN", amount: body.amount, order_id: evidence.orderId,
+          payment_link: "https://checkout.example.test/" + body.requestId });
+      });
+      const service = createPayinService(db, { env });
+      const payins = createPayinRepository(db, { env, gatewayCode });
+      for (const settlementType of ["INSTANT", "T_PLUS_1"]) {
+        const instant = settlementType === "INSTANT";
+        const userId = String(900 + number * 2 + Number(instant));
+        await newWallet(userId);
+        const input = { userId, gatewayCode, settlementType, amount: "101.00" };
+        const quote = await service.preview(input);
+        const payment = await service.initiate({ ...input, pricingFingerprint: quote.pricingFingerprint,
+          idempotencyKey: "fixture-map-free-" + userId });
+        const requestId = payment.request_id;
+        const refresh = () => service.refresh({ userId, requestId });
+        Object.assign(evidence, instant ? { mode: "UPI", payment_mode: "" }
+          : { mode: "CARD", payment_mode: "CARD", network: "VISA" });
+        evidence.clearing_status = "CLEARED";
+        await assert.rejects(refresh(), { code: "PG5_RECONCILIATION_REQUIRED" });
+        assert.equal(await balance(userId), "0.00");
+        assert.deepEqual(await ledger(userId), []);
+        assert.equal(await eligibilityTotal(userId), "0");
+
+        delete evidence.clearing_status;
+        if (instant) evidence.payment_mode = "UPI";
+        else evidence.subtype = "consumer";
+        const paid = await refresh();
+        const operator = instant ? "UPI" : "VISA";
+        const quoted = quote.methods.find(m => m.operator.code === operator);
+        const [[stored]] = await db.execute(
+          "SELECT calculation_snapshot, provider_response FROM payment_transactions WHERE request_id=?", [requestId]);
+        assert.equal(stored.calculation_snapshot.callbackOperatorPricing, true);
+        assert.equal(stored.provider_response.appliedPricing.operator.code, operator);
+        assert.equal(paid.paymentMethod, quoted.operator.name);
+        assert.equal(paid.walletCredit, quoted.walletCredit);
+        assert.equal(paid.walletCredit, instant ? "98.00" : "97.00");
+        if (!instant) {
+          assert.equal(await balance(userId), "0.00");
+          assert.equal(await payins.releaseProviderT1({ requestId }), false);
+          await db.execute("UPDATE payment_transactions SET completed_at=UTC_TIMESTAMP(3)-INTERVAL 25 HOUR WHERE request_id=?", [requestId]);
+          assert.equal(await payins.releaseProviderT1({ requestId }), true);
+          assert.equal(await payins.releaseProviderT1({ requestId }), false);
+        }
+        assert.equal(await balance(userId), paid.walletCredit);
+        assert.equal(await eligibilityTotal(userId), "0");
+        evidence.clearing_status = "CLEARED";
+        if (instant) evidence.payment_mode = "";
+        else evidence.network = "RUPAY";
+        await assert.rejects(refresh(), { verificationCause: "PG5_EVIDENCE_MISMATCH" });
+        assert.equal(await eligibilityTotal(userId), "0");
+        if (instant) evidence.payment_mode = "UPI";
+        else evidence.network = "VISA";
+        await refresh();
+        await refresh();
+        assert.equal(await eligibilityTotal(userId), instant ? "9800" : "9700");
+        assert.equal((await ledger(userId)).length, 1);
+      }
+    });
   }
 
   await t.test("legacy credit and cashback post with zero eligibility and duplicate clearing proof is rejected", async () => {

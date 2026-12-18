@@ -16,10 +16,11 @@ import {
   storedHostedCalculation,
   readCheckoutPolicy,
   resolveVerifiedMethod,
+  statusPricingPrefix,
   assertSilverSettlementContract,
 } from "./checkoutPolicy.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "./payinGateways.js";
-import { verifiedPg1StatusOperator } from "./payinCallback.js";
+import { verifiedStatusOperator } from "./payinCallback.js";
 
 const isProviderSettled = (snapshot) =>
   snapshot?.policy === HOSTED_POLICY &&
@@ -472,8 +473,8 @@ function createPayinRepository(
     }
     const operator =
       hosted.callbackOperatorPricing === true
-        ? GATEWAY === "SILVER_PG_1"
-          ? verifiedPg1StatusOperator(evidence, hosted)
+        ? statusPricingPrefix(GATEWAY)
+          ? verifiedStatusOperator(evidence, hosted)
           : null
         : evidence.paymentMode;
     return resolveVerifiedMethod(

@@ -893,6 +893,100 @@ test("Silver 1 and Silver 2 independently price the verified operator and reject
 });
 
 
+test("synthetic Silver status responses select immutable prices without maps and reject ambiguous evidence", async () => {
+  // Exercise the existing PG1 contract. These fixtures are not provider observations.
+  const instruments = [
+    ["UPI", "UPI", {}],
+    ...["VISA", "RUPAY", "MASTERCARD"].map(network =>
+      [network, "CARD", { payment_mode: "CARD", network, subtype: "consumer" }]),
+    ["CORPORATE", "CARD", { payment_mode: "CARD", network: "VISA", subtype: "business" }],
+    ["CORPORATE", "CARD", { payment_mode: "CARD", network: "RUPAY", subtype: "commercial" }],
+    // As in PG1, null and absent payment_mode allow a verified standalone
+    // UPI mode. An explicitly empty field is incomplete instrument evidence.
+    ["UPI", "UPI", { payment_mode: null, network: null, subtype: null }],
+    ["UPI", "UPI", { payment_mode: "UPI" }],
+    [null, "UPI", { payment_mode: "" }],
+    [null, "UPI", { payment_mode: " " }],
+    [null, "UPI", { payment_mode: null, subtype: "consumer" }],
+    [null, "UPI", { payment_mode: "CARD", network: "VISA", subtype: "consumer" }],
+    [null, "UPI", { network: "VISA" }],
+    [null, "CARD", { network: "VISA", subtype: "consumer" }],
+    [null, "CARD", { payment_mode: "", network: "VISA", subtype: "consumer" }],
+    [null, "CARD", { payment_mode: null, network: "VISA", subtype: "consumer" }],
+    [null, "CARD", { payment_mode: "CARD", network: null, subtype: "consumer" }],
+    [null, "CARD", { payment_mode: "CARD", network: "", subtype: "consumer" }],
+    [null, "CARD", { payment_mode: "CARD", network: "VISA", subtype: null }],
+    [null, "CARD", { payment_mode: "CARD", network: "VISA", subtype: "" }],
+    [null, "CARD", { payment_mode: "CARD", network: "VISA" }],
+    [null, "VISA", { payment_mode: "CARD", network: "RUPAY", subtype: "consumer" }],
+    [null, "UPI", { charges: "2.00" }],
+  ];
+  const hostedOperators = instruments.slice(0, 5).map(([code], i) => ({
+    serviceId: "31", operatorId: String(32 + i), operatorCode: code, operatorName: code,
+  }));
+  for (const number of [1, 2, 5]) {
+    const gatewayCode = "SILVER_PG_" + number;
+    const provider = "NIXASOFT_" + gatewayCode + "_";
+    const prefix = "PAYTEAM_PG" + number + "_";
+    const settings = {
+      ...env, [provider + "ENABLED"]: "true", [provider + "API_TOKEN"]: "synthetic-token",
+      [provider + "CHECKOUT_ALLOWED_HOSTS"]: "checkout.example",
+      [provider + "STATUS_SERVICE"]: number === 2 ? "Silver-3" : env.NIXASOFT_SILVER_PG_5_STATUS_SERVICE,
+    };
+    for (const [code, paymentMode, details] of instruments) {
+      const policyEnv = {
+        [provider + "SETTLEMENT_CONFIRMED"]: "true",
+        [prefix + "CHECKOUT_METHODS_CONFIRMED"]: "true",
+        [prefix + "MIN_AMOUNT"]: "100", [prefix + "MAX_AMOUNT"]: "5000",
+        ...(number === 1 ? { PAYTEAM_PG1_CALLBACK_PRICING: "true", PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED: "true",
+          PAYTEAM_PG1_CORPORATE_SUBTYPES: "business,commercial" } : { [prefix + "STATUS_METHODS_CONFIRMED"]: "true" }),
+      };
+      const settlementType = details.subtype === "commercial" ? "T_PLUS_1" : "INSTANT";
+      const statusDetails = { charges: "1.00", ...details };
+      if (code === "VISA") {
+        policyEnv[prefix + "PAYOUT_CLEARING"] = JSON.stringify({
+          field: "clearing_status", value: "CLEARED", revision: "fixture-1", operators: ["VISA"],
+        });
+      }
+      const f = fixture({ gatewayCode, settings, policyEnv, hostedOperators, differingRates: true,
+        paymentMode, settlementAmount: "1000.00", statusDetails });
+      const input = { userId, amount: "1001.00", settlementType };
+      const quote = await f.service.preview(input);
+      await f.service.initiate({ ...input, idempotencyKey, pricingFingerprint: quote.pricingFingerprint });
+      assert.equal(f.state().payment.calculation_snapshot.callbackOperatorPricing, true);
+      delete policyEnv[prefix + "STATUS_METHODS_CONFIRMED"];
+      if (!code) {
+        await assert.rejects(f.service.refresh({ userId, requestId }), { code: "PG5_RECONCILIATION_REQUIRED" });
+        assert.equal(f.state().payment.status, "PENDING");
+        assert.equal(f.repository.awaitingClearing(f.state().payment), false);
+        assert.equal(f.state().ledger.length, 0);
+        assert.equal(f.state().coins.length, 0);
+        continue;
+      }
+      const paid = await f.service.refresh({ userId, requestId });
+      assert.equal(paid.paymentMethod, code);
+      assert.equal(paid.walletCredit, quote.methods.find(m => m.operator.code === code).walletCredit);
+      if (settlementType === "T_PLUS_1") {
+        assert.equal(f.state().ledger.length, 0);
+        assert.equal(await f.repository.releaseProviderT1({ requestId }), true);
+      }
+      if (code === "VISA") {
+        // Same order, amount, UTR and generic mode. A changed instrument must
+        // still block qualification of the previously posted principal.
+        assert.equal(f.repository.awaitingClearing(f.state().payment), true);
+        Object.assign(statusDetails, { clearing_status: "CLEARED", network: "RUPAY" });
+        await assert.rejects(f.service.refresh({ userId, requestId }), {
+          code: "PG5_RECONCILIATION_REQUIRED", verificationCause: "PG5_EVIDENCE_MISMATCH",
+        });
+        assert.equal(f.repository.awaitingClearing(f.state().payment), true);
+      } else {
+        await f.service.refresh({ userId, requestId });
+      }
+      assert.equal(f.state().ledger.length, 1);
+    }
+  }
+});
+
 test("Silver 1 trusted status evidence chooses original card pricing and settles exactly once", async () => {
   const codes=["UPI","VISA","RUPAY","MASTERCARD","CORPORATE"];
   const hostedOperators=codes.map((code,i)=>({serviceId:"31",operatorId:String(32+i),operatorCode:code,operatorName:code}));
@@ -1061,7 +1155,9 @@ test("all four Silver gateways settle each of the five distinct operator prices 
           gatewayCode, settings, policyEnv, hostedOperators, operatorRates,
           paymentMode: "synthetic-" + code,
           settlementAmount: "1000.00",
-          statusDetails: { charges: "1.00" },
+          // Historical PG2/5 maps used only mode. Exercise an extra field
+          // that would be invalid for a new status-priced order.
+          statusDetails: { charges: "1.00", ...([2, 5].includes(number) ? { network: {} } : {}) },
         });
         const amount = "1001.00";
         const quote = await f.service.preview({ userId, amount, settlementType });

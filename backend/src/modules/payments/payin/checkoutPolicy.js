@@ -107,31 +107,37 @@ function assertSilverSettlementContract(gatewayCode, env) {
     );
   }
 }
+export function statusPricingPrefix(gatewayCode) {
+  return /^SILVER_PG_[125]$/.test(gatewayCode) ? gatewayCode.replace("SILVER_PG_", "PG") : null;
+}
 function readGatewayCheckoutPolicy(gatewayCode, env, policyEnv) {
-  if (
-    gatewayCode === "SILVER_PG_1" &&
-    env.PAYTEAM_PG1_CALLBACK_PRICING === "true"
-  ) {
-    // Development can open real hosted checkout for verification. Production
-    // remains locked until the trusted status response and settlement are approved.
+  const pg1 = gatewayCode === "SILVER_PG_1";
+  const prefix = statusPricingPrefix(gatewayCode);
+  const statusApproval = pg1
+    ? env.PAYTEAM_PG1_CALLBACK_PRICING
+    : prefix && env["PAYTEAM_" + prefix + "_STATUS_METHODS_CONFIRMED"];
+  if (prefix && !pg1 && ![undefined, "", "true", "false"].includes(statusApproval))
+    throw unavailable();
+  if (statusApproval === "true") {
+    // PG1 retains its original switches and development-only pending policy.
+    // PG2/5 approval explicitly covers the complete shared instrument contract.
     const approved =
-      env.NIXASOFT_SILVER_PG_1_SETTLEMENT_CONFIRMED === "true" &&
-      env.PAYTEAM_PG1_CHECKOUT_METHODS_CONFIRMED === "true" &&
-      env.PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED === "true";
+      env["NIXASOFT_" + gatewayCode + "_SETTLEMENT_CONFIRMED"] === "true" &&
+      env["PAYTEAM_" + prefix + "_CHECKOUT_METHODS_CONFIRMED"] === "true" &&
+      (!pg1 || env.PAYTEAM_PG1_CALLBACK_METHODS_CONFIRMED === "true");
     const development =
+      pg1 &&
       env.APP_ENV === "development" &&
       (env.NODE_ENV === undefined || env.NODE_ENV === "development");
     if (
       (!approved && !development) ||
       (policyEnv.PAYTEAM_PG5_UNIFORM_OPERATOR_CODES || "").trim() ||
-      (policyEnv.PAYTEAM_PG5_PROVIDER_MODE_MAP || "").trim() !== "{}"
+      (pg1 && !["", "{}"].includes((policyEnv.PAYTEAM_PG5_PROVIDER_MODE_MAP || "").trim()))
     )
       throw unavailable();
-    const corporateSubtypes = (env.PAYTEAM_PG1_CORPORATE_SUBTYPES || "")
-      .split(",")
-      .map((x) => x.trim())
-      .filter(Boolean)
-      .sort();
+    const corporateSubtypes = pg1
+      ? (env.PAYTEAM_PG1_CORPORATE_SUBTYPES || "").split(",").map(x => x.trim()).filter(Boolean).sort()
+      : ["business", "commercial"];
     if (
       corporateSubtypes.some((x) => !["business", "commercial"].includes(x)) ||
       new Set(corporateSubtypes).size !== corporateSubtypes.length ||
@@ -141,7 +147,8 @@ function readGatewayCheckoutPolicy(gatewayCode, env, policyEnv) {
           corporateSubtypes[1] !== "commercial"))
     )
       throw unavailable();
-    // These are internal operator codes, never assumed provider mode strings.
+    // A retained map may still serve deferred historical orders. Never apply
+    // it to a new status-priced snapshot.
     const policy = readCheckoutPolicy({
       ...policyEnv,
       PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED: "true",
