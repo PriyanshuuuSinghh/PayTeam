@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { Lock, Search } from "lucide-react";
 import { searchBanks } from "./dmtApi";
 import { dmtError } from "./dmtJourney";
 
@@ -90,7 +91,7 @@ export default function DmtBankSelector({
 
   return (
     <div
-      className="relative min-w-0 space-y-2"
+      className="relative min-w-0 pt-pay-payout-bank-selector"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           setOpen(false);
@@ -101,73 +102,76 @@ export default function DmtBankSelector({
       <label htmlFor={id} className="block font-semibold">
         Bank name
       </label>
-      <input
-        ref={(element) => {
-          input.current = element;
-          if (inputRef) inputRef.current = element;
-        }}
-        id={id}
-        name="bankSearch"
-        className={field}
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={expanded}
-        aria-controls={expanded ? `${id}-options` : undefined}
-        aria-activedescendant={
-          index >= 0 ? optionId(options[index]) : undefined
-        }
-        aria-describedby={`${id}-help`}
-        type="search"
-        autoComplete="off"
-        placeholder="Search bank name or IFSC"
-        value={query}
-        maxLength={80}
-        disabled={disabled}
-        onChange={(event) => {
-          moreRequest.current++;
-          setLoadingMore(false);
-          setMoreError("");
-          setQuery(event.currentTarget.value);
-          setOpen(true);
-          setActive(null);
-          if (selected) onSelect(null);
-        }}
-        onFocus={() => {
-          if (!selected) setOpen(true);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && open) {
-            event.preventDefault();
-            setOpen(false);
+      <div className="pt-pay-payout-icon-field">
+        <Search size={17} aria-hidden="true" />
+        <input
+          ref={(element) => {
+            input.current = element;
+            if (inputRef) inputRef.current = element;
+          }}
+          id={id}
+          name="bankSearch"
+          className={field}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={expanded}
+          aria-controls={expanded ? `${id}-options` : undefined}
+          aria-activedescendant={
+            index >= 0 ? optionId(options[index]) : undefined
+          }
+          aria-describedby={`${id}-help`}
+          type="search"
+          autoComplete="off"
+          placeholder="Search bank name or IFSC"
+          value={query}
+          maxLength={80}
+          disabled={disabled}
+          onChange={(event) => {
+            moreRequest.current++;
+            setLoadingMore(false);
+            setMoreError("");
+            setQuery(event.currentTarget.value);
+            setOpen(true);
             setActive(null);
-          }
-          if (event.key === "Enter" && open) {
-            event.preventDefault();
-            if (index >= 0) select(options[index]);
-          }
-          if (["ArrowDown", "ArrowUp"].includes(event.key)) {
-            event.preventDefault();
-            if (!expanded) {
-              setOpen(true);
-              return;
+            if (selected) onSelect(null);
+          }}
+          onFocus={() => {
+            if (!selected) setOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && open) {
+              event.preventDefault();
+              setOpen(false);
+              setActive(null);
             }
-            const next =
-              index < 0
-                ? event.key === "ArrowDown"
-                  ? 0
-                  : options.length - 1
-                : (index +
-                    (event.key === "ArrowDown" ? 1 : -1) +
-                    options.length) %
-                  options.length;
-            setActive(options[next].id);
-            document
-              .getElementById(optionId(options[next]))
-              ?.scrollIntoView({ block: "nearest" });
-          }
-        }}
-      />
-      <p id={`${id}-help`} className="text-sm text-[var(--payteam-muted)]">
+            if (event.key === "Enter" && open) {
+              event.preventDefault();
+              if (index >= 0) select(options[index]);
+            }
+            if (["ArrowDown", "ArrowUp"].includes(event.key)) {
+              event.preventDefault();
+              if (!expanded) {
+                setOpen(true);
+                return;
+              }
+              const next =
+                index < 0
+                  ? event.key === "ArrowDown"
+                    ? 0
+                    : options.length - 1
+                  : (index +
+                      (event.key === "ArrowDown" ? 1 : -1) +
+                      options.length) %
+                    options.length;
+              setActive(options[next].id);
+              document
+                .getElementById(optionId(options[next]))
+                ?.scrollIntoView({ block: "nearest" });
+            }
+          }}
+        />
+      </div>
+      <p id={`${id}-help`} className="pt-pay-payout-dialog-help">
         {selected
           ? "Selected from the PayTeam bank catalogue."
           : "Enter at least two characters and choose a suggestion."}
@@ -250,9 +254,17 @@ export default function DmtBankSelector({
           )}
         </>
       )}
-      <label className="block text-sm font-medium">
-        Global IFSC
-        <input className={field} value={selected?.ifsc ?? ""} readOnly />
+      <label className="pt-pay-payout-dialog-field">
+        <span>Global IFSC</span>
+        <span className="pt-pay-payout-icon-field pt-pay-payout-readonly">
+          <Lock size={16} aria-hidden="true" />
+          <input
+            className={field}
+            value={selected?.ifsc ?? ""}
+            placeholder="Automatically filled"
+            readOnly
+          />
+        </span>
       </label>
     </div>
   );
