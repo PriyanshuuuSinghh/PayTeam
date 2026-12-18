@@ -153,7 +153,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     const order = orders.get(body.requestId);
     assert.ok(order);
     await sleep(30);
-    return Response.json({ ...order, service: "PG5_FIXTURE_ONLY", charges: "1.00", settlement_amount: "100.00", utr: "FIXTURE-UTR", mode: order.mode ?? "fixture-UPI" });
+    return Response.json({ ...order, service: "PG5_FIXTURE_ONLY", charges: "1.00", settlement_amount: "100.00", utr: order.utr ?? "FIXTURE-UTR", mode: order.mode ?? "fixture-UPI" });
   }});
   const service = createPayinLifecycle({ repository, calculator, provider });
   const secondService = createPayinLifecycle({ repository: createPayinRepository(db), provider });
@@ -283,5 +283,39 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     assert.equal(settled.balance,"94.00");
     assert.equal(settled.ledger.length,1);
     assert.deepEqual(settled.coins,[{coins:"50.500000"}]);
+  });
+
+  await t.test("only a dedicated confirmed clearing response qualifies net posted principal once", async () => {
+    // Synthetic contract, not a claim about live provider response fields.
+    process.env.PAYTEAM_PG5_PAYOUT_CLEARING = JSON.stringify({
+      field: "clearing_status", value: "CLEARED", revision: "fixture-1", operators: ["UPI"],
+    });
+    try {
+      for (const type of ["INSTANT", "T_PLUS_1"]) {
+        const userId = await customer();
+        const payment = await initiate(userId, type);
+        const order = orders.get(payment.request_id);
+        const grants = async () => (await db.execute(
+          "SELECT CAST(delta_paise AS CHAR) AS amount FROM payout_eligibility_events WHERE user_id=? AND kind='GRANT'", [userId]))[0];
+        order.status = "SUCCESS";
+        order.utr = "TEST-" + userId;
+        await service.refresh(ref(payment,userId));
+        if (type === "T_PLUS_1") {
+          assert.equal(await repository.releaseProviderT1({requestId:payment.request_id}), false);
+          assert.deepEqual(await grants(), []);
+          await db.execute("UPDATE payment_transactions SET completed_at=UTC_TIMESTAMP(3)-INTERVAL 25 HOUR WHERE id=?", [payment.transactionId]);
+          assert.equal(await repository.releaseProviderT1({requestId:payment.request_id}), true);
+        }
+        await service.refresh(ref(payment,userId));
+        assert.deepEqual(await grants(), []);
+        order.clearing_status = "CLEARED";
+        await Promise.all([service.refresh(ref(payment,userId)), secondService.refresh(ref(payment,userId))]);
+        assert.deepEqual(await grants(), [{amount: type === "INSTANT" ? "9200" : "9300"}]);
+        assert.equal((await read(userId,payment.transactionId)).ledger.length, 1);
+        const count = checks;
+        await service.refresh(ref(payment,userId));
+        assert.equal(checks, count);
+      }
+    } finally { delete process.env.PAYTEAM_PG5_PAYOUT_CLEARING; }
   });
 });

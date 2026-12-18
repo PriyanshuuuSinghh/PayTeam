@@ -114,6 +114,7 @@ async function financialEligibility(db, userId) {
   const validId = typeof userId === "string" && /^[1-9]\d{0,19}$/.test(userId) &&
     BigInt(userId) <= 18446744073709551615n;
   if (!validId) return "REVIEW_REQUIRED";
+  const policy = getApprovedEvidence();
   // Only the latest approval made by the reviewed workflow can stand in for
   // the documents. A later status event invalidates it even if the case lags.
   const [rows] = await db.execute(
@@ -135,7 +136,6 @@ async function financialEligibility(db, userId) {
     [userId],
   );
   if (!rows.length) return "REVIEW_REQUIRED";
-  const policy = getApprovedEvidence();
   const { review, ...approval } = rows[0];
   // Never promote historical approvals by status alone. Keep their original
   // evidence and eligibility checks until an audited review replaces them.

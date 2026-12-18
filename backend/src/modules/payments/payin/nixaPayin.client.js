@@ -492,7 +492,7 @@ function createNixaPayinProvider(
             subtype: optionalText(body.subtype, 64),
           }
         : null;
-    return {
+    const result = {
       requestId: reference,
       orderId: verifiedOrder,
       amount: payable,
@@ -503,6 +503,14 @@ function createNixaPayinProvider(
       paymentMode: optionalText(body.mode, 64),
       ...(methodDetails ? { methodDetails } : {}),
     };
+    // Only the server-to-server response can carry this signal. Never copy it
+    // from callbacks, request JSON, or the checkout initiation response.
+    if (result.status === "SUCCESS" && result.utr && result.settlementAmount) {
+      const fields = Object.keys(body).filter(key => /^(settlement|clearing)_?status$/i.test(key));
+      if (fields.length === 1 && ["CLEARED", "SETTLED"].includes(body[fields[0]]))
+        clearing.set(result, { prefix: profile.prefix, field: fields[0], value: body[fields[0]] });
+    }
+    return result;
   }
   return Object.freeze({
     assertReady,
@@ -519,3 +527,8 @@ export {
   makeProviderError,
   STATUSES,
 };
+
+const clearing = new WeakMap();
+export function checkStatusClearing(result) {
+  return clearing.get(result);
+}

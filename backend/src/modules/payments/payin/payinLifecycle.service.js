@@ -392,7 +392,7 @@ function createPayinLifecycle({
   }
   async function refresh({ userId, requestId }, ownedRow) {
     const row = await get(userId, requestId, ownedRow);
-    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status))
+    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status) && !repository.awaitingClearing?.(row))
       return view(row);
     const key = JSON.stringify([GATEWAY, userId, requestId]);
     const existing = inFlightVerification.get(key);
@@ -408,13 +408,13 @@ function createPayinLifecycle({
   }
   async function verifyPayment(userId, row) {
     const requestId = row.request_id;
-    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status))
+    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status) && !repository.awaitingClearing?.(row))
       return view(row);
     if (provider.canVerify?.() === false) return view(row);
     // Checking an existing provider order creates no payment. Wallet posting is authorized under lock.
     if (isProductionPaymentRuntime(env)) repository.requireProductionOrder(row);
     const recovering = row.status === "INITIATED" && !row.provider_order_id;
-    if (!recovering && (!row.provider_order_id || row.status !== "PENDING"))
+    if (!recovering && !repository.awaitingClearing?.(row) && (!row.provider_order_id || row.status !== "PENDING"))
       throw uncertain();
     // Give the original request (maximum provider timeout 60s) time to finish.
     if (recovering) {
@@ -436,7 +436,7 @@ function createPayinLifecycle({
       typeof row.provider_response === "string"
         ? JSON.parse(row.provider_response)
         : row.provider_response;
-    if (stored && response?.status === "SUCCESS") return view(row);
+    if (stored && response?.status === "SUCCESS" && !repository.awaitingClearing?.(row)) return view(row);
     let verificationStage = "provider_status";
     try {
       const verified = await provider.checkStatus({
