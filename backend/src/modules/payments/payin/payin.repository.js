@@ -2,6 +2,7 @@ import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import { activePayoutReservationPaise } from "../payout/payoutWallet.js";
 import { pg5Failure } from "./pg5Diagnostics.js";
 import { createHash } from "node:crypto";
+import { pendingSettlementPaise } from "./pendingSettlement.js";
 import ApiError from "../../../utils/ApiError.js";
 import { unsigned, formatPaise } from "../money.js";
 import { reconciliationRequired as unavailable } from "../payment.errors.js";
@@ -79,6 +80,7 @@ function createPayinRepository(
   if (!gateway) throw unavailable();
   const GATEWAY = gateway.code;
   const overviewCodes = overviewAcrossGateways ? gatewayCodes : [GATEWAY];
+  const settlement = pendingSettlementPaise(overviewCodes);
   const overviewPlaceholders = overviewCodes.map(() => "?").join(", ");
   async function transaction(work) {
     const connection = await db.getConnection();
@@ -134,19 +136,12 @@ function createPayinRepository(
     // balances in one statement so an atomic release cannot be counted twice.
     // The existing settlementwallet column is not mutated or added to this PG5 view.
     const [[wallet]] = await db.execute(
-      `SELECT CAST(w.mainbalance AS CHAR) AS balance,
-      CAST(COALESCE((SELECT SUM(p.wallet_credit_paise) FROM payment_transactions p
-        WHERE p.user_id=u.id AND p.gateway_code${overviewAcrossGateways ? ` IN (${overviewPlaceholders})` : "=?"} AND p.status='SUCCESS'
-          AND p.reconciliation_required=0 AND p.wallet_credit_paise>0
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.policy'))=?
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.settlementType'))='T_PLUS_1'
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.source'))='check-status'
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.status'))='SUCCESS'
-          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response, '$.settlementStatus')) IN ('AWAITING_FUNDS','AWAITING_RELEASE')), 0) AS CHAR) AS settlementPaise
-      FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
-      WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`,
-      [...overviewCodes, HOSTED_POLICY, userId],
-    );
+  `SELECT CAST(w.mainbalance AS CHAR) AS balance,
+   ${settlement.sql} AS settlementPaise
+   FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
+   WHERE u.id=CAST(? AS CHAR) AND u.status='active' AND r.slug='US'`,
+  [...settlement.params, userId],
+);
     if (!wallet) throw denied();
     // Dashboard analytics and recent history can run together after owner validation.
     // The ordinary history API retains its original twenty-row contract.

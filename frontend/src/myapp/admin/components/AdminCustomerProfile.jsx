@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { formatMoney } from "../../../components/workspace/format.js";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { Link } from "react-router-dom";
 import SeamlessBack from "../../../layout/workspace/SeamlessBack";
@@ -6,7 +7,7 @@ import {
   BadgeCheck,
   CalendarDays,
   Camera,
-  CheckCircle2,
+  RefreshCw,
   Edit3,
   CreditCard,
   Eye,
@@ -42,21 +43,6 @@ const formatDateTime = (value) => {
         timeStyle: "short",
       });
 };
-const formatCurrency = (amount) => {
-  if (
-    amount === null ||
-    amount === undefined ||
-    amount === "" ||
-    !Number.isFinite(Number(amount))
-  )
-    return "Unavailable";
-  return Number(amount).toLocaleString("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-};
 const formatDate = (value) => {
   if (!value) return "Not available";
   const parsed = new Date(value);
@@ -77,7 +63,6 @@ const panel =
 const eyebrow =
   "text-[10px] font-extrabold uppercase tracking-[0.14em] text-blue-500/90";
 const label = "text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500";
-const value = "mt-1.5 break-words text-[13px] font-bold text-slate-900";
 const softButton =
   "inline-flex items-center justify-center gap-2 rounded-xl border border-white/90 bg-white/75 px-3.5 py-2.5 text-xs font-bold text-slate-700 shadow-[0_5px_16px_rgba(54,102,174,0.08)] backdrop-blur-xl transition hover:border-blue-200 hover:bg-blue-50/90 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-50";
 const mainButton =
@@ -134,8 +119,8 @@ function WalletMetric({ title, amount, icon: Icon, tone }) {
       <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.1em] text-slate-400">
         {title}
       </p>
-      <p className="mt-1 text-[22px] font-extrabold tracking-tight text-slate-900">
-        {amount}
+      <p className="mt-1 break-words text-[22px] font-extrabold tabular-nums tracking-tight text-slate-900">
+        {formatMoney(amount) ?? "Unavailable"}
       </p>
     </div>
   );
@@ -254,6 +239,7 @@ export default function AdminCustomerProfile({ userId }) {
       </div>
     );
 
+  const mainBalance = profile.wallet?.main_wallet ?? profile.main_wallet_balance;
   const kycStatus = profile.kyc?.status || "not_started";
   const openKycDocument = async (asset) => {
     const tab = window.open("about:blank", "_blank");
@@ -472,7 +458,7 @@ export default function AdminCustomerProfile({ userId }) {
                 ["State", profile.state],
                 [
                   "Main Wallet Balance",
-                  formatCurrency(profile.main_wallet_balance),
+                  formatMoney(mainBalance) ?? "Unavailable",
                 ],
                 ["Last Activity", formatDateTime(profile.last_login_at)],
               ].map(([title, content]) => (
@@ -937,60 +923,43 @@ export default function AdminCustomerProfile({ userId }) {
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className={eyebrow}>Funds and controls</p>
+                <p className={eyebrow}>Customer funds</p>
                 <h2 className="mt-1 text-lg font-extrabold tracking-tight">
-                  Wallet management
+                  Wallet balances
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  Review wallet funds and apply controlled restrictions.
+                  Settlement Wallet shows verified T+1 payments awaiting release.
                 </p>
               </div>
-              <span className="grid size-10 place-items-center rounded-xl bg-cyan-50 text-cyan-700">
-                <Wallet className="size-5" />
-              </span>
+              <button
+                type="button"
+                className={softButton}
+                onClick={() => profileQuery.refresh()}
+                disabled={profileQuery.fetching}
+              >
+                <RefreshCw className={`size-4 ${profileQuery.fetching ? "animate-spin" : ""}`} />
+                {profileQuery.fetching ? "Refreshing…" : "Refresh balances"}
+              </button>
             </div>
             <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
               <WalletMetric
-                title="Wallet balance"
-                amount="Unavailable"
+                title="Main Wallet"
+                amount={mainBalance}
                 icon={Wallet}
                 tone="bg-blue-50 text-blue-700"
               />
               <WalletMetric
-                title="Locked amount"
-                amount="Unavailable"
-                icon={LockKeyhole}
+                title="PG Wallet"
+                amount={profile.wallet?.pg_wallet}
+                icon={CreditCard}
                 tone="bg-amber-50 text-amber-700"
               />
               <WalletMetric
-                title="Available balance"
-                amount="Unavailable"
-                icon={CreditCard}
+                title="Settlement Wallet"
+                amount={profile.wallet?.settlement_wallet}
+                icon={Landmark}
                 tone="bg-emerald-50 text-emerald-700"
               />
-            </div>
-            <div className="mt-4 flex flex-col justify-between gap-3 rounded-2xl border border-amber-100 bg-gradient-to-br from-amber-50/85 to-white/75 p-4 shadow-sm backdrop-blur-lg sm:flex-row sm:items-center">
-              <div>
-                <p className="text-xs font-extrabold text-amber-900">
-                  Wallet lock service is not connected
-                </p>
-                <p className="mt-1 max-w-3xl text-[11px] leading-5 text-amber-800">
-                  The current project does not expose wallet balance or
-                  lock/release endpoints for an individual customer. These
-                  controls remain disabled until the backend contract and
-                  authorization rules are implemented.
-                </p>
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <button type="button" className={softButton} disabled>
-                  <LockKeyhole className="size-4" />
-                  Lock amount
-                </button>
-                <button type="button" className={softButton} disabled>
-                  <CheckCircle2 className="size-4" />
-                  Release
-                </button>
-              </div>
             </div>
           </section>
         )}
