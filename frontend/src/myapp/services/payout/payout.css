@@ -1,0 +1,112 @@
+/* Payout-only layout refinements. Shared visual primitives remain in addMoney.css. */
+.pt-pay-payout-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 2px 4px;
+}
+.pt-pay-payout-heading > div {
+  display: grid;
+  gap: 5px;
+}
+.pt-pay-payout-heading p {
+  color: var(--ptg-muted, #41597d);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pt-pay-payout .pt-pay-wizard-progress {
+  width: min(100%, 900px);
+  max-width: 900px;
+}
+.pt-pay-payout .pt-pay-wizard-progress ol {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.pt-pay-payout-card {
+  width: min(100%, 900px);
+  justify-self: center;
+  padding: clamp(20px, 2.2vw, 30px);
+  gap: 20px;
+}
+.pt-pay-payout-card .pt-pay-gateway-heading h2 {
+  font-size: 20px;
+}
+.pt-pay-payout-form {
+  width: min(100%, 620px);
+  margin: 0 auto;
+}
+.pt-pay-payout-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 10px;
+}
+.pt-pay-payout-form label {
+  color: var(--ptg-ink, #142b50);
+  font-size: 14px;
+  font-weight: 700;
+}
+.pt-pay-payout-form .pt-pay-input {
+  min-height: 52px;
+  padding: 9px 14px;
+  border-radius: 13px;
+}
+.pt-pay-payout-form .pt-pay-input input {
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.pt-pay-payout-form .pt-pay-input input::placeholder {
+  color: var(--ptg-muted, #647b9e);
+  opacity: 1;
+  font-weight: 450;
+}
+.pt-pay-payout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.pt-pay-payout-actions > button {
+  min-width: 132px;
+  min-height: 44px;
+  justify-content: center;
+}
+.pt-pay-payout-clear {
+  border: 1px solid var(--ptg-accent, #1762ce);
+  border-radius: 13px;
+  background: var(--ptg-optical-raised, #f5f9ff);
+  color: var(--ptg-accent, #0755c7);
+  font-size: 14px;
+  font-weight: 700;
+}
+.pt-pay-payout-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+@media (max-width: 640px) {
+  .pt-pay-payout-heading {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .pt-pay-payout .pt-pay-wizard-progress ol {
+    gap: 6px;
+  }
+  .pt-pay-payout .pt-pay-wizard-progress li {
+    padding: 9px 6px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .pt-pay-payout-card {
+    padding: 18px;
+  }
+  .pt-pay-payout-actions > button {
+    flex: 1 1 120px;
+  }
+}

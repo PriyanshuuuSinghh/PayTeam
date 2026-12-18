@@ -35,6 +35,8 @@ import DmtBankForm from "./DmtBankForm";
 import DmtVerificationOffer from "./DmtVerificationOffer";
 import DmtRecipientForm from "./DmtRecipientForm";
 import FormDialog from "../../../components/workspace/FormDialog";
+import "../add-money/addMoney.css";
+import "./payout.css";
 
 const field =
   "w-full rounded-xl border border-current/20 bg-[var(--payteam-field)] px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--payteam-focus)]";
@@ -767,96 +769,149 @@ export default function DmtPayoutPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4">
-      <header className="space-y-3">
-        <div className="flex items-center gap-3">
-          <SeamlessBack to="/user/dashboard" label="Back to dashboard" />
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Send money</h1>
+    <div className="pt-pay-workspace pt-pay-wizard pt-pay-payout" data-step={step}>
+      <header className="pt-pay-payout-heading">
+        <SeamlessBack to="/user/dashboard" label="Back to dashboard" />
+        <div>
+          <div className="pt-pay-eyebrow">PAYTEAM / PAYOUT</div>
+          <h1>Payout</h1>
+          <p>Send money to a saved recipient using their mobile number.</p>
         </div>
-        <ol aria-label="Payout steps" className="flex flex-wrap gap-2 text-sm font-semibold">
-          {["Recipient", "Bank account", "Review"].map((label, index) => (
-            <li
-              key={label}
-              aria-current={
-                (step === "Bank" ? "Bank account" : step) === label
-                  ? "step"
-                  : undefined
-              }
-              className={
-                (step === "Bank" ? "Bank account" : step) === label
-                  ? "rounded-full bg-[var(--payteam-action)] px-3 py-1 text-white"
-                  : "rounded-full border border-current/20 px-3 py-1"
-              }
-            >
-              {index + 1}. {label}
-            </li>
-          ))}
-        </ol>
       </header>
+      <nav className="pt-pay-wizard-progress" aria-label="Payout progress">
+        <ol>
+          {["Recipient", "Bank account", "Review"].map((label, index) => {
+            const currentStep = step === "Bank" ? "Bank account" : step;
+            const active = currentStep === label;
+            const complete =
+              ["Recipient", "Bank account", "Review"].indexOf(currentStep) > index;
+            return (
+              <li
+                key={label}
+                aria-current={active ? "step" : undefined}
+                data-active={active}
+                data-complete={complete}
+              >
+                <span className="pt-pay-wizard-number" aria-hidden="true">
+                  {complete ? "✓" : index + 1}
+                </span>
+                <span>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
       {recipientStep && !loading && (
-        <section className="ptg-panel space-y-4">
-          <p className="text-sm text-[var(--payteam-muted)]">
-            This number finds banks saved by your PayTeam account.
-          </p>
-          <form
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
-            onSubmit={lookup}
-          >
-            <label className="block w-full max-w-sm font-semibold">
-              Recipient mobile number
-              <input
-                ref={mobileInput}
-                className={field}
-                name="number"
-                type="tel"
-                autoComplete="tel-national"
-                placeholder="10-digit mobile number"
-                maxLength={20}
-                value={mobile}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setMobile(value);
-                  setMobileError("");
-                  lookupSequence.current++;
-                  setError("");
-                  setNotice("");
-                  setLoaded(null);
-                  setRegistrationValues({
-                    fullName: "",
-                    city: "",
-                    dateOfBirth: "",
-                  });
-                  setRegistering(false);
-                  setRegistrationError("");
-                  setRegistrationFieldErrors({});
-                  setBankError("");
-                  selectBank("");
-                  setParams(
-                    (current) => {
-                      const next = new URLSearchParams(current);
-                      next.delete("recipient");
-                      next.delete("bank");
-                      return next;
-                    },
-                    { replace: true },
-                  );
-                  setBankPanel(null);
-                  setVerificationFee(null);
-                  setPayout(null);
-                  setDestination(null);
+        <section className="ptg-panel pt-pay-gateway-panel pt-pay-step-enter pt-pay-payout-card">
+          <div className="pt-pay-gateway-heading">
+            <div>
+              <h2>Recipient</h2>
+              <p className="pt-pay-muted">
+                Enter the recipient's mobile number to find their saved bank accounts.
+              </p>
+            </div>
+          </div>
+          <form className="pt-pay-payout-form" onSubmit={lookup}>
+            <fieldset>
+              <label className="block text-sm font-semibold" htmlFor="dmt-recipient-mobile">
+                Mobile Number
+              </label>
+              <div className="pt-pay-input">
+                <input
+                  id="dmt-recipient-mobile"
+                  ref={mobileInput}
+                  name="number"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  placeholder="Enter mobile number"
+                  maxLength={20}
+                  value={mobile}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setMobile(value);
+                    setMobileError("");
+                    lookupSequence.current++;
+                    setError("");
+                    setNotice("");
+                    setLoaded(null);
+                    setRegistrationValues({
+                      fullName: "",
+                      city: "",
+                      dateOfBirth: "",
+                    });
+                    setRegistering(false);
+                    setRegistrationError("");
+                    setRegistrationFieldErrors({});
+                    setBankError("");
+                    selectBank("");
+                    setParams(
+                      (current) => {
+                        const next = new URLSearchParams(current);
+                        next.delete("recipient");
+                        next.delete("bank");
+                        return next;
+                      },
+                      { replace: true },
+                    );
+                    setBankPanel(null);
+                    setVerificationFee(null);
+                    setPayout(null);
+                    setDestination(null);
                 }}
-                aria-invalid={Boolean(mobileError)}
-                aria-describedby={mobileError ? "dmt-mobile-error" : undefined}
-              />
-            </label>
-            <button
-              ref={recipientTrigger}
-              className={primary}
-              type="submit"
-              disabled={busy}
-            >
-              {busy ? "Finding banks…" : "Continue"}
-            </button>
+                  aria-invalid={Boolean(mobileError)}
+                  aria-describedby={mobileError ? "dmt-mobile-error" : undefined}
+                />
+              </div>
+              <div className="pt-pay-payout-actions">
+                <button
+                  type="button"
+                  className="ptg-pill pt-pay-payout-clear"
+                  disabled={busy || !mobile}
+                  onClick={() => {
+                    setMobile("");
+                    setMobileError("");
+                    setError("");
+                    setNotice("");
+                    setLoaded(null);
+                    setRegistrationValues({
+                      fullName: "",
+                      city: "",
+                      dateOfBirth: "",
+                    });
+                    setRegistering(false);
+                    setRegistrationError("");
+                    setRegistrationFieldErrors({});
+                    setBankError("");
+                    selectBank("");
+                    setParams(
+                      (current) => {
+                        const next = new URLSearchParams(current);
+                        next.delete("recipient");
+                        next.delete("bank");
+                        return next;
+                      },
+                      { replace: true },
+                    );
+                    setBankPanel(null);
+                    setVerificationFee(null);
+                    setPayout(null);
+                    setDestination(null);
+                  }}
+                >
+                  Clear
+                </button>
+                <button
+                  ref={recipientTrigger}
+                  className="pt-pay-primary pt-pay-payout-submit"
+                  type="submit"
+                  disabled={busy}
+                >
+                  {busy ? "Finding banks…" : "Submit"}
+                  <span aria-hidden="true">→</span>
+                </button>
+              </div>
+            </fieldset>
           </form>
           {mobileError && (
             <p id="dmt-mobile-error" role="alert">
