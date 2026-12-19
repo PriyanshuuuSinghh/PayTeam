@@ -108,7 +108,12 @@ export function AuthShell({ mode, verification = false, children }) {
           className={`pt-form-side ${mode === "register" ? "pt-register" : ""}`}
         >
           <Brand mobile />
-          <div className="pt-form-content">{children}</div>
+          <div className="pt-form-content">
+            {children}
+            {!verification && ["login", "register"].includes(mode) && (
+              <p className="pt-note">For account security, PayTeam records network and device information. Approximate location is optional.</p>
+            )}
+          </div>
           <footer className="pt-footer">
             <span>© {new Date().getFullYear()} PayTeam</span>
             <span>

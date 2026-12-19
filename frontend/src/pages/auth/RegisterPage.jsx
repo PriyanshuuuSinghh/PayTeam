@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useForm, useWatch } from "react-hook-form";
@@ -11,10 +11,11 @@ import {
   LockKeyhole,
   ShieldCheck,
 } from "lucide-react";
-import { registerCustomer } from "../../myapp/auth/authApi.js";
+import { registerCustomer, verifyRegistrationOtp, resendRegistrationOtp } from "../../myapp/auth/authApi.js";
 import { ErrorAlert } from "../../components/common/ErrorAlert";
 import { parseApiError } from "../../utils/errorHandler";
 import { AuthShell, AuthHeading, AuthField, AuthButton } from "./AuthShell";
+import OtpDialog from "./OtpDialog";
 
 const passwordSchema = z
   .string()
@@ -92,9 +93,17 @@ const fields = [
 export default function RegisterPage() {
   const navigate = useNavigate();
   const [apiError, setApiError] = useState(null);
+  const [challenge, setChallenge] = useState(null);
+  const [otp, setOtp] = useState("");
+  const [remaining, setRemaining] = useState(0);
+  const [resendWait, setResendWait] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState(false);
+  const busyRef = useRef(false);
   const {
     register,
     handleSubmit,
+    resetField,
     control,
     formState: { errors, isSubmitting },
   } = useForm({
@@ -115,26 +124,101 @@ export default function RegisterPage() {
     /\d/.test(password) && /[^a-zA-Z0-9]/.test(password),
   ];
   const score = checks.filter(Boolean).length;
-  const onSubmit = async ({ name, email, mobile, password }) => {
+
+  useEffect(() => {
+    if (!challenge || created) return;
+    const update = () => {
+      setRemaining(Math.max(0, Math.ceil((challenge.deadline - Date.now()) / 1000)));
+      setResendWait(Math.max(0, Math.ceil((challenge.resendAt - Date.now()) / 1000)));
+    };
+    update();
+    const timer = setInterval(update, 250);
+    return () => clearInterval(timer);
+  }, [challenge, created]);
+
+  useEffect(() => {
+    if (!created || !challenge) return;
+    const timer = setTimeout(() => {
+      navigate("/login", { replace: true, state: { email: challenge.email } });
+    }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 850);
+    return () => clearTimeout(timer);
+  }, [created, challenge, navigate]);
+
+  const startChallenge = (data, email) => {
+    const now = Date.now();
+    setChallenge({
+      registrationToken: data.registrationToken,
+      email,
+      deliveryMode: data.deliveryMode,
+      duration: data.expiresIn,
+      deadline: now + data.expiresIn * 1000,
+      resendAt: now + data.resendAfter * 1000,
+    });
+    setRemaining(data.expiresIn);
+    setResendWait(data.resendAfter);
+    setOtp("");
+  };
+
+  const execute = async (action) => {
+    if (busyRef.current || created) return;
+    busyRef.current = true;
+    setBusy(true);
     setApiError(null);
     try {
-      const result = await registerCustomer({ name, email, mobile, password });
-      if (!result?.success)
-        throw new Error(result?.message || "Registration failed");
-      toast.success("Account created. Sign in to continue.");
-      navigate("/login", { replace: true, state: { email } });
+      await action();
     } catch (error) {
       setApiError(parseApiError(error));
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   };
+
+  const onSubmit = ({ name, email, mobile, password }) => {
+    if (challenge) return;
+    return execute(async () => {
+      const result = await registerCustomer({ name, email, mobile, password });
+      resetField("password");
+      resetField("confirmPassword");
+      startChallenge(result, email);
+    });
+  };
+
+  const onVerify = (event) => {
+    event.preventDefault();
+    if (!challenge || Date.now() >= challenge.deadline || !/^\d{6}$/.test(otp)) return;
+    return execute(async () => {
+      await verifyRegistrationOtp({ registrationToken: challenge.registrationToken, otp });
+      setOtp("");
+      setCreated(true);
+      toast.success("Account created. Sign in to continue.");
+    });
+  };
+
+  const onResend = () => {
+    if (!challenge || Date.now() < challenge.resendAt || Date.now() >= challenge.deadline) return;
+    return execute(async () => {
+      const result = await resendRegistrationOtp(challenge.registrationToken);
+      startChallenge(result, challenge.email);
+      toast.success("A new OTP has been generated.");
+    });
+  };
+
+  const onBack = () => {
+    if (busyRef.current || created) return;
+    setChallenge(null);
+    setOtp("");
+    setApiError(null);
+  };
+
   return (
-    <AuthShell mode="register">
+    <AuthShell mode="register" verification={Boolean(challenge)}>
       <AuthHeading
         title="Create your account"
         description="Get started with PayTeam. Your everyday payments, all in one place."
       />
       <form className="pt-form" onSubmit={handleSubmit(onSubmit)} noValidate>
-        <ErrorAlert error={apiError} onDismiss={() => setApiError(null)} />
+        {!challenge && <ErrorAlert error={apiError} onDismiss={() => setApiError(null)} />}
         {fields.map(({ name, ...field }) => (
           <React.Fragment key={name}>
             <AuthField
@@ -142,7 +226,7 @@ export default function RegisterPage() {
               id={`register-${name}`}
               registration={register(name)}
               error={errors[name]?.message}
-              disabled={isSubmitting}
+              disabled={isSubmitting || busy || Boolean(challenge)}
             />
             {name === "password" && password && (
               <div className="pt-password-hint">
@@ -162,8 +246,8 @@ export default function RegisterPage() {
             )}
           </React.Fragment>
         ))}
-        <AuthButton busy={isSubmitting}>
-          {isSubmitting ? "Creating account…" : "Create account"}
+        <AuthButton busy={isSubmitting || busy} disabled={Boolean(challenge)}>
+          {isSubmitting ? "Requesting verification…" : "Create account"}
         </AuthButton>
         <p className="pt-note">
           No payment services are activated until your KYC and service
@@ -176,6 +260,24 @@ export default function RegisterPage() {
           Sign in
         </Link>
       </p>
+      {challenge && (
+        <OtpDialog
+          mode="register"
+          otp={otp}
+          setOtp={setOtp}
+          remaining={remaining}
+          duration={challenge.duration}
+          resendWait={resendWait}
+          busy={busy}
+          error={apiError}
+          dismissError={() => setApiError(null)}
+          onVerify={onVerify}
+          onResend={onResend}
+          onBack={onBack}
+          success={created}
+          deliveryMode={challenge.deliveryMode}
+        />
+      )}
     </AuthShell>
   );
 }

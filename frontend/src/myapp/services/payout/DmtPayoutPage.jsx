@@ -1,5 +1,23 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  ArrowDownUp,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  ClipboardCheck,
+  History,
+  Landmark,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  Smartphone,
+  UserRound,
+} from "lucide-react";
+import { getSessionTag } from "../../../api/sessionState.js";
 import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 import { useAuth } from "../../auth/useAuth.js";
 import {
@@ -35,11 +53,50 @@ import DmtBankForm from "./DmtBankForm";
 import DmtVerificationOffer from "./DmtVerificationOffer";
 import DmtRecipientForm from "./DmtRecipientForm";
 import FormDialog from "../../../components/workspace/FormDialog";
+import "../add-money/addMoney.css";
+import "./payout.css";
 
-const field =
-  "w-full rounded-xl border border-current/20 bg-[var(--payteam-field)] px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--payteam-focus)]";
-const primary =
-  "rounded-xl bg-[var(--payteam-action)] px-4 py-2.5 font-semibold text-white hover:bg-[var(--payteam-action-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60";
+const field = "pt-pay-payout-field w-full rounded-xl px-3 py-2.5";
+const primary = "pt-pay-primary";
+const progressIcons = [UserRound, Landmark, ClipboardCheck];
+
+// Only the current authenticated session's recent lookups are kept in memory.
+// No recipient-history endpoint or additional persistent PII storage is needed.
+let recentRecipientCache = null;
+
+function rememberRecentRecipient(userId, sessionTag, recipient, number) {
+  if (
+    !userId ||
+    !sessionTag ||
+    sessionTag !== getSessionTag() ||
+    !recipient?.recipientId ||
+    !/^\+91[6-9]\d{9}$/.test(number ?? "")
+  ) {
+    return null;
+  }
+  const current =
+    recentRecipientCache?.userId === userId &&
+    recentRecipientCache?.sessionTag === sessionTag
+      ? recentRecipientCache.items
+      : [];
+  const fullName = recipient.recipientDetails?.fullName;
+  const name = (typeof fullName === "string" && fullName.trim()) || "Recipient";
+  const entry = { id: recipient.recipientId, name, number };
+  recentRecipientCache = {
+    userId,
+    sessionTag,
+    items: [
+      entry,
+      ...current.filter((item) => item.id !== entry.id && item.number !== number),
+    ].slice(0, 3),
+  };
+  return recentRecipientCache;
+}
+
+function recentRecipientInitials(name) {
+  const words = name.trim().split(/\s+/);
+  return (words[0][0] + (words.length > 1 ? words.at(-1)[0] : "")).toUpperCase();
+}
 
 function normalizeRecipientNumber(value) {
   const digits = String(value ?? "").replace(/[\s()-]/g, "");
@@ -95,6 +152,25 @@ function BankDetails({ bank }) {
 
 export default function DmtPayoutPage() {
   const { sessionTag, user } = useAuth();
+  const [recentRecipientState, setRecentRecipientState] = useState(
+    () => recentRecipientCache,
+  );
+  const recentRecipients =
+    recentRecipientState?.userId === user?.id &&
+    recentRecipientState?.sessionTag === sessionTag &&
+    sessionTag &&
+    sessionTag === getSessionTag()
+      ? recentRecipientState.items
+      : [];
+  useEffect(() => {
+    if (
+      recentRecipientCache?.userId !== user?.id ||
+      recentRecipientCache?.sessionTag !== sessionTag
+    ) {
+      recentRecipientCache = null;
+    }
+    setRecentRecipientState(recentRecipientCache);
+  }, [user?.id, sessionTag]);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const recipientId = params.get("recipient");
@@ -222,6 +298,11 @@ export default function DmtPayoutPage() {
     data?.capabilities?.verificationAvailable === true;
   const selected =
     !loading && !restricted && data?.verifiedBanks.find((bank) => bank.id === bankId);
+  // The raw verified-bank payload can omit status. Use the same normalized row
+  // that the saved-bank cards display, without changing payout eligibility.
+  const selectedBadge = selected
+    ? dmtStatusBadge(rows.find((bank) => bank.id === selected.id) ?? selected)
+    : null;
   const relevantAttempt =
     priorAttempt?.recipientId === recipientId &&
     String(priorAttempt?.bankId) === String(selected?.id)
@@ -557,6 +638,13 @@ export default function DmtPayoutPage() {
       recipientNumber,
     };
     rememberRecipientNumber(value.recipientId, recipientNumber);
+    const recent = rememberRecentRecipient(
+      user?.id,
+      sessionTag,
+      value,
+      recipientNumber,
+    );
+    if (recent) setRecentRecipientState(recent);
     responseSnapshot.current = response;
     setLoaded(response);
     if (
@@ -568,7 +656,11 @@ export default function DmtPayoutPage() {
 
   function lookup(event) {
     event.preventDefault();
-    const number = normalizeRecipientNumber(mobile);
+    findRecipient(mobile);
+  }
+
+  function findRecipient(input) {
+    const number = normalizeRecipientNumber(input);
     if (!number) {
       setMobileError("Enter a valid 10-digit Indian mobile number.");
       return;
@@ -760,32 +852,39 @@ export default function DmtPayoutPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4">
-      <header className="space-y-3">
-        <div className="flex items-center gap-3">
-          <SeamlessBack to="/user/dashboard" label="Back to dashboard" />
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Send money</h1>
+    <div className="pt-pay-workspace pt-pay-wizard pt-pay-payout" data-step={step}>
+      <header className="pt-pay-payout-heading">
+        <SeamlessBack to="/user/dashboard" label="Back to dashboard" />
+        <div>
+          <div className="pt-pay-eyebrow">PAYTEAM / PAYOUT</div>
+          <h1>Payout</h1>
+          <p>Send money to a saved recipient using their mobile number.</p>
         </div>
-        <ol aria-label="Payout steps" className="flex flex-wrap gap-2 text-sm font-semibold">
-          {["Recipient", "Bank account", "Review"].map((label, index) => (
-            <li
-              key={label}
-              aria-current={
-                (step === "Bank" ? "Bank account" : step) === label
-                  ? "step"
-                  : undefined
-              }
-              className={
-                (step === "Bank" ? "Bank account" : step) === label
-                  ? "rounded-full bg-[var(--payteam-action)] px-3 py-1 text-white"
-                  : "rounded-full border border-current/20 px-3 py-1"
-              }
-            >
-              {index + 1}. {label}
-            </li>
-          ))}
-        </ol>
       </header>
+      <nav className="pt-pay-wizard-progress" aria-label="Payout progress">
+        <ol>
+          {["Recipient", "Bank account", "Review"].map((label, index) => {
+            const currentStep = step === "Bank" ? "Bank account" : step;
+            const active = currentStep === label;
+            const StepIcon = progressIcons[index];
+            const complete =
+              ["Recipient", "Bank account", "Review"].indexOf(currentStep) > index;
+            return (
+              <li
+                key={label}
+                aria-current={active ? "step" : undefined}
+                data-active={active}
+                data-complete={complete}
+              >
+                <span className="pt-pay-wizard-number" aria-hidden="true">
+                  {complete ? <Check size={18} /> : <StepIcon size={18} />}
+                </span>
+                <span>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
       {restricted && !loading && !editingRecipient && (
         <div className="rounded-xl border border-current/20 bg-[var(--payteam-field)] p-4 text-sm" role="status">
           <p className="font-semibold">Complete KYC to send money</p>
@@ -802,69 +901,154 @@ export default function DmtPayoutPage() {
         </div>
       )}
       {recipientStep && !loading && (
-        <section className="ptg-panel space-y-4">
-          <p className="text-sm text-[var(--payteam-muted)]">
-            This number finds banks saved by your PayTeam account.
-          </p>
+        <section className="ptg-panel pt-pay-gateway-panel pt-pay-step-enter pt-pay-payout-card">
+          <div className="pt-pay-gateway-heading">
+            <div className="pt-pay-payout-intro">
+              <h2>Find recipient</h2>
+              <p className="pt-pay-muted">
+                Enter the recipient's mobile number to find their saved bank accounts.
+              </p>
+            </div>
+          </div>
           <form
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
+            className="pt-pay-payout-form"
             onSubmit={lookup}
+            aria-busy={busy}
           >
-            <label className="block w-full max-w-sm font-semibold">
-              Recipient mobile number
-              <input
-                ref={mobileInput}
-                className={field}
-                name="number"
-                type="tel"
-                autoComplete="tel-national"
-                placeholder="10-digit mobile number"
-                maxLength={20}
-                value={mobile}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setMobile(value);
-                  setMobileError("");
-                  lookupSequence.current++;
-                  setError("");
-                  setNotice("");
-                  setLoaded(null);
-                  setRegistrationValues({
-                    fullName: "",
-                    city: "",
-                    dateOfBirth: "",
-                  });
-                  setRegistering(false);
-                  setRegistrationError("");
-                  setRegistrationFieldErrors({});
-                  setBankError("");
-                  selectBank("");
-                  setParams(
-                    (current) => {
-                      const next = new URLSearchParams(current);
-                      next.delete("recipient");
-                      next.delete("bank");
-                      return next;
-                    },
-                    { replace: true },
-                  );
-                  setBankPanel(null);
-                  setVerificationFee(null);
-                  setPayout(null);
-                  setDestination(null);
+            <fieldset>
+              <label className="block text-sm font-semibold" htmlFor="dmt-recipient-mobile">
+                Mobile Number
+              </label>
+              <div className="pt-pay-input">
+                <Smartphone
+                  className="pt-pay-payout-phone-icon"
+                  size={19}
+                  aria-hidden="true"
+                />
+                <span className="pt-pay-payout-prefix" aria-hidden="true">
+                  +91
+                </span>
+                <input
+                  id="dmt-recipient-mobile"
+                  ref={mobileInput}
+                  name="number"
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  placeholder="Enter mobile number"
+                  maxLength={20}
+                  value={mobile}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setMobile(value);
+                    setMobileError("");
+                    lookupSequence.current++;
+                    setError("");
+                    setNotice("");
+                    setLoaded(null);
+                    setRegistrationValues({
+                      fullName: "",
+                      city: "",
+                      dateOfBirth: "",
+                    });
+                    setRegistering(false);
+                    setRegistrationError("");
+                    setRegistrationFieldErrors({});
+                    setBankError("");
+                    selectBank("");
+                    setParams(
+                      (current) => {
+                        const next = new URLSearchParams(current);
+                        next.delete("recipient");
+                        next.delete("bank");
+                        return next;
+                      },
+                      { replace: true },
+                    );
+                    setBankPanel(null);
+                    setVerificationFee(null);
+                    setPayout(null);
+                    setDestination(null);
                 }}
-                aria-invalid={Boolean(mobileError)}
-                aria-describedby={mobileError ? "dmt-mobile-error" : undefined}
-              />
-            </label>
-            <button
-              ref={recipientTrigger}
-              className={primary}
-              type="submit"
-              disabled={busy}
-            >
-              {busy ? "Finding banks…" : "Continue"}
-            </button>
+                  aria-invalid={Boolean(mobileError)}
+                  aria-describedby={
+                    mobileError ? "dmt-mobile-error" : "dmt-mobile-hint"
+                  }
+                />
+                {!mobileError && normalizeRecipientNumber(mobile) && (
+                  <Check
+                    className="pt-pay-payout-valid-icon"
+                    size={19}
+                    aria-hidden="true"
+                  />
+                )}
+              </div>
+              <p
+                id="dmt-mobile-hint"
+                className="pt-pay-payout-hint"
+                aria-live="polite"
+              >
+                {!mobileError && normalizeRecipientNumber(mobile)
+                  ? "Valid mobile number"
+                  : "Enter a 10-digit Indian mobile number"}
+              </p>
+              <div className="pt-pay-payout-actions">
+                <button
+                  type="button"
+                  className="ptg-pill pt-pay-payout-clear"
+                  disabled={busy || !mobile}
+                  onClick={() => {
+                    setMobile("");
+                    setMobileError("");
+                    setError("");
+                    setNotice("");
+                    setLoaded(null);
+                    setRegistrationValues({
+                      fullName: "",
+                      city: "",
+                      dateOfBirth: "",
+                    });
+                    setRegistering(false);
+                    setRegistrationError("");
+                    setRegistrationFieldErrors({});
+                    setBankError("");
+                    selectBank("");
+                    setParams(
+                      (current) => {
+                        const next = new URLSearchParams(current);
+                        next.delete("recipient");
+                        next.delete("bank");
+                        return next;
+                      },
+                      { replace: true },
+                    );
+                    setBankPanel(null);
+                    setVerificationFee(null);
+                    setPayout(null);
+                    setDestination(null);
+                  }}
+                >
+                  Clear
+                </button>
+                <button
+                  ref={recipientTrigger}
+                  className="pt-pay-primary pt-pay-payout-submit"
+                  type="submit"
+                  disabled={busy}
+                >
+                  {busy ? "Finding banks…" : "Find recipient"}
+                  {busy ? (
+                    <LoaderCircle
+                      className="pt-pay-payout-spinner"
+                      size={17}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <ArrowRight size={17} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </fieldset>
           </form>
           {mobileError && (
             <p id="dmt-mobile-error" role="alert">
@@ -900,6 +1084,50 @@ export default function DmtPayoutPage() {
           )}
         </section>
       )}
+      {recipientStep && !loading && !registering && recentRecipients.length > 0 && (
+        <section
+          className="pt-pay-payout-recent"
+          aria-labelledby="dmt-recent-recipients-heading"
+        >
+          <h2 id="dmt-recent-recipients-heading">
+            <History size={15} aria-hidden="true" />
+            Recent recipients
+          </h2>
+          <ul className="pt-pay-payout-recent-list">
+            {recentRecipients.map((recipient) => (
+              <li key={recipient.id}>
+                <button
+                  type="button"
+                  className="pt-pay-payout-recent-row"
+                  disabled={busy}
+                  onClick={() => {
+                    if (pending.current) return;
+                    const number = recipient.number.slice(3);
+                    setMobile(number);
+                    findRecipient(number);
+                  }}
+                >
+                  <span
+                    className="pt-pay-payout-recent-initials"
+                    aria-hidden="true"
+                  >
+                    {recentRecipientInitials(recipient.name)}
+                  </span>
+                  <span className="pt-pay-payout-recent-details">
+                    <span className="pt-pay-payout-recent-name">
+                      {recipient.name}
+                    </span>
+                    <span className="pt-pay-payout-recent-number">
+                      +91 {recipient.number.slice(3, 5)}XXXXXX{recipient.number.slice(-2)}
+                    </span>
+                  </span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {loading && (
         <p className="ptg-panel" role="status">
           Loading saved banks…
@@ -928,15 +1156,16 @@ export default function DmtPayoutPage() {
         </div>
       )}
       {!recipientStep && (
-        <section className="ptg-panel space-y-4">
+        <section className="ptg-panel pt-pay-payout-banks pt-pay-step-enter space-y-4">
           <div
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-current/15 bg-[var(--payteam-field)] p-3"
+            className="pt-pay-payout-recipient"
             aria-label="Selected recipient"
           >
-            <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[var(--payteam-muted)]">
-                Recipient
-              </p>
+            <span className="pt-pay-payout-account-icon" aria-hidden="true">
+              <UserRound size={23} strokeWidth={1.7} />
+            </span>
+            <div className="pt-pay-payout-recipient-details">
+              <p className="pt-pay-payout-detail-label">Recipient</p>
               <p className="break-words font-semibold">
                 {searched || "Mobile unavailable"}
               </p>
@@ -950,7 +1179,8 @@ export default function DmtPayoutPage() {
               )}
             </div>
             <button
-              className="ptg-pill shrink-0"
+              className="ptg-pill pt-pay-payout-change"
+              aria-label="Change recipient"
               type="button"
               disabled={busy}
               onClick={() => {
@@ -961,20 +1191,26 @@ export default function DmtPayoutPage() {
                 requestFocus("recipient");
               }}
             >
-              Change recipient
+              <Pencil size={14} aria-hidden="true" />
+              Change
             </button>
           </div>
-          <header className="flex flex-wrap items-center justify-between gap-3">
-            <h2
-              ref={banksHeading}
-              tabIndex={-1}
-              className="text-xl font-semibold"
-            >
-              Saved bank accounts
-            </h2>
+          <header className="pt-pay-payout-bank-heading">
+            <div>
+              <h2
+                ref={banksHeading}
+                tabIndex={-1}
+                className="text-xl font-semibold"
+              >
+                Saved bank accounts
+              </h2>
+              <p className="pt-pay-payout-detail-label">
+                {rows.length} saved {rows.length === 1 ? "account" : "accounts"}
+              </p>
+            </div>
             <button
               ref={addBankTrigger}
-              className={primary}
+              className={`${primary} pt-pay-payout-add-bank`}
               type="button"
               disabled={busy || loading || restricted}
               onClick={() => {
@@ -985,6 +1221,7 @@ export default function DmtPayoutPage() {
                 setBankPanel({ context, step: "add" });
               }}
             >
+              <Plus size={17} aria-hidden="true" />
               Add bank
             </button>
           </header>
@@ -994,6 +1231,7 @@ export default function DmtPayoutPage() {
             </p>
           )}
           {rows.length ? (
+            restricted ? (
             <div className="dmt-bank-table-wrap">
               <table className="dmt-bank-table">
                 <thead>
@@ -1140,6 +1378,148 @@ export default function DmtPayoutPage() {
                 </tbody>
               </table>
             </div>
+            ) : (
+            <ul
+              className="pt-pay-payout-account-grid"
+              aria-label="Saved bank accounts"
+            >
+              {rows.map((bank) => {
+                const proposedAction = bankRowAction(bank);
+                const canVerify =
+                  verificationAvailable && submissionEnabled;
+                const action =
+                  ["Verify bank", "Verify again"].includes(
+                    proposedAction,
+                  ) && !canVerify
+                    ? null
+                    : proposedAction;
+                const { label, tone } = dmtStatusBadge(bank);
+                const holder = bank.accountHolderName
+                  ? bank.status === "VERIFIED"
+                    ? bank.accountHolderName
+                    : `Provisional: ${bank.accountHolderName}`
+                  : "Not provided";
+                const explanation =
+                  !action && bank.status !== "VERIFIED"
+                    ? proposedAction === "Verify bank" && !canVerify
+                      ? verificationAvailable
+                        ? "Live bank verification is unavailable right now."
+                        : "Bank verification is unavailable under this DMT scheme."
+                      : verificationStatus(bank)
+                    : "";
+                return (
+                  <li
+                    key={bank.id}
+                    data-bank-id={bank.id}
+                    className="pt-pay-payout-account"
+                  >
+                    <div className="pt-pay-payout-account-heading">
+                      <span
+                        className="pt-pay-payout-account-icon"
+                        aria-hidden="true"
+                      >
+                        <Landmark size={24} strokeWidth={1.7} />
+                      </span>
+                      <div className="min-w-0">
+                        <h3>{bank.bankName || "Saved bank"}</h3>
+                        <p className="pt-pay-payout-detail-label">
+                          {bank.maskedAccount}
+                        </p>
+                      </div>
+                      <span className="ptg-status" data-status={tone}>
+                        {bank.status === "VERIFIED" && (
+                          <ShieldCheck size={14} aria-hidden="true" />
+                        )}
+                        {label}
+                      </span>
+                    </div>
+                    <dl className="pt-pay-payout-account-details">
+                      <div>
+                        <dt>Account holder</dt>
+                        <dd>{holder}</dd>
+                      </div>
+                      <div>
+                        <dt>IFSC code</dt>
+                        <dd>{bank.ifsc || "Unavailable"}</dd>
+                      </div>
+                    </dl>
+                    {explanation && (
+                      <p className="pt-pay-payout-detail-label">{explanation}</p>
+                    )}
+                    <div className="pt-pay-payout-bank-actions">
+                      {action ? (
+                        <button
+                          ref={
+                            bank.id === focusRequest?.target
+                              ? savedAction
+                              : undefined
+                          }
+                          className={
+                            ["Pay now", "Verify bank", "Verify again"].includes(
+                              action,
+                            )
+                              ? primary
+                              : "ptg-pill"
+                          }
+                          type="button"
+                          disabled={busy || loading}
+                          onClick={(event) => {
+                            setError("");
+                            setNotice("");
+                            setVerificationError("");
+                            rowTrigger.current = event.currentTarget;
+                            if (action === "Pay now") {
+                              selectBankForReview(bank.id);
+                              setPayout(null);
+                            } else if (
+                              action === "Review verified details"
+                            )
+                              setBankPanel({
+                                context,
+                                step: "acceptance",
+                                revision,
+                                bankId: bank.id,
+                                attemptId: bank.attempt.id,
+                              });
+                            else if (action === "Check status")
+                              refreshVerification(bank.id);
+                            else {
+                              setVerificationFee(null);
+                              setBankPanel({
+                                context,
+                                step: "verification",
+                                bankId: bank.id,
+                              });
+                            }
+                          }}
+                        >
+                          {action}
+                          {action === "Pay now" && (
+                            <ArrowRight size={16} aria-hidden="true" />
+                          )}
+                        </button>
+                      ) : (
+                        bank.attempt?.status !== "UNKNOWN" && (
+                          <span aria-label="No action available">—</span>
+                        )
+                      )}
+                      {bank.status === "NOT_VERIFIED" &&
+                        bank.attempt?.status === "UNKNOWN" && (
+                          <button
+                            className="ptg-pill"
+                            type="button"
+                            disabled={busy || loading}
+                            onClick={() => setRemovingBankId(bank.id)}
+                          >
+                            Remove bank
+                          </button>
+                        )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            )
           ) : (
             <p
               className="rounded-xl border border-dashed border-current/25 p-5 text-sm"
@@ -1163,15 +1543,27 @@ export default function DmtPayoutPage() {
             }
           }}
         >
-          <div className="ptg-dialog-inner space-y-4">
-            <header className="!mb-0 flex flex-wrap items-center justify-between gap-2 border-b border-current/15 pb-3">
+          <div
+            className={payout ? "ptg-dialog-inner space-y-4" : "ptg-dialog-inner pt-pay-payout-prepare"}
+          >
+            <header
+              className={payout
+                ? "!mb-0 flex flex-wrap items-center justify-between gap-2 border-b border-current/15 pb-3"
+                : "pt-pay-payout-dialog-heading"}
+            >
+              {!payout && (
+                <span className="pt-pay-payout-account-icon" aria-hidden="true">
+                  <ArrowUpRight size={24} strokeWidth={1.7} />
+                </span>
+              )}
               <div>
                 <h2>{payout ? "Confirm transfer" : "Prepare payout"}</h2>
-                <p className="!mb-0 text-sm">
-                  {selected.bankName || "Saved bank"} · ending in{" "}
-                  {selected.maskedAccount?.slice(-4)}
-                  {payout ? ` · ${payout.review.mode}` : ""}
-                </p>
+                {payout && (
+                  <p className="!mb-0 text-sm">
+                    {selected.bankName || "Saved bank"} · ending in{" "}
+                    {selected.maskedAccount?.slice(-4)} · {payout.review.mode}
+                  </p>
+                )}
               </div>
               {payout && (
                 <button
@@ -1188,21 +1580,47 @@ export default function DmtPayoutPage() {
                 </button>
               )}
             </header>
-            {!payout && <BankDetails bank={selected} />}
-            {destination?.bankId !== selected.id || !destination.details ? (
+            {!payout && (
+              <section
+                className="pt-pay-payout-dialog-bank"
+                aria-label="Selected bank"
+              >
+                <div className="pt-pay-payout-account-heading">
+                  <span className="pt-pay-payout-account-icon" aria-hidden="true">
+                    <Landmark size={22} strokeWidth={1.7} />
+                  </span>
+                  <div className="min-w-0">
+                    <h3>{selected.bankName || "Saved bank"}</h3>
+                    <p className="pt-pay-payout-detail-label">
+                      {selected.maskedAccount}
+                    </p>
+                  </div>
+                  <span
+                    className="ptg-status"
+                    data-status={selectedBadge.tone}
+                  >
+                    {selectedBadge.label}
+                  </span>
+                </div>
+                <dl className="pt-pay-payout-account-details">
+                  <div>
+                    <dt>Account holder</dt>
+                    <dd>{selected.accountHolderName || "Not provided"}</dd>
+                  </div>
+                  <div>
+                    <dt>IFSC code</dt>
+                    <dd>{selected.ifsc || "Unavailable"}</dd>
+                  </div>
+                </dl>
+              </section>
+            )}
+            {(destination?.bankId !== selected.id || !destination.details) && (
               <p role={destination?.error ? "alert" : "status"}>
                 {destination?.error || "Loading verified destination…"}
               </p>
-            ) : (
-              !payout && (
-                <p className="text-sm">
-                  Verified holder and full account details will appear in the
-                  payout review.
-                </p>
-              )
             )}
             <form
-              className={payout ? "hidden" : "space-y-2"}
+              className={payout ? "hidden" : "pt-pay-payout-prepare-form"}
               key={selected.id}
               onSubmit={(event) => {
                 event.preventDefault();
@@ -1219,67 +1637,93 @@ export default function DmtPayoutPage() {
                 );
               }}
             >
-              <label className="block">
-                Payment mode
-                <select
-                  className={field}
-                  name="mode"
-                  defaultValue=""
-                  required
-                  disabled={busy}
-                  onChange={() => {
-                    setPayout(null);
-                    setActiveAttemptKey(null);
-                  }}
-                >
-                  <option value="" disabled>
-                    Choose a mode for the preview
-                  </option>
-                  {previewModes.map((mode) => (
-                    <option key={mode} value={mode}>
-                      {mode}
+              <label className="pt-pay-payout-dialog-field">
+                <span>Payment mode</span>
+                <span className="pt-pay-payout-icon-field">
+                  <ArrowDownUp size={17} aria-hidden="true" />
+                  <select
+                    className={field}
+                    name="mode"
+                    defaultValue=""
+                    required
+                    disabled={busy}
+                    onChange={() => {
+                      setPayout(null);
+                      setActiveAttemptKey(null);
+                    }}
+                  >
+                    <option value="" disabled>
+                      Choose payment mode
                     </option>
-                  ))}
-                </select>
+                    {previewModes.map((mode) => (
+                      <option key={mode} value={mode}>
+                        {mode}
+                      </option>
+                    ))}
+                  </select>
+                </span>
               </label>
-              <label className="block">
-                Total amount to debit (INR)
-                <input
-                  className={field}
-                  name="amount"
-                  inputMode="decimal"
-                  required
-                  maxLength={13}
-                  disabled={busy}
-                  pattern="(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?"
-                  title="Enter an INR amount with up to two decimal places"
-                  onChange={() => {
-                    setPayout(null);
-                    setActiveAttemptKey(null);
-                  }}
-                />
+              <label className="pt-pay-payout-dialog-field">
+                <span>Total amount to debit (INR)</span>
+                <span className="pt-pay-payout-icon-field pt-pay-payout-amount-field">
+                  <span className="pt-pay-payout-rupee" aria-hidden="true">
+                    ₹
+                  </span>
+                  <input
+                    className={field}
+                    name="amount"
+                    inputMode="decimal"
+                    required
+                    maxLength={13}
+                    disabled={busy}
+                    pattern="(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?"
+                    placeholder="0.00"
+                    title="Enter an INR amount with up to two decimal places"
+                    onChange={() => {
+                      setPayout(null);
+                      setActiveAttemptKey(null);
+                    }}
+                  />
+                </span>
               </label>
               {!previewModes.length && (
                 <p role="status">The server has no preview modes available.</p>
               )}
-              <button
-                className="ptg-pill"
-                type="submit"
-                disabled={
-                  busy ||
-                  !previewModes.length ||
-                  destination?.bankId !== selected.id ||
-                  !destination.details
-                }
-              >
-                {busy ? "Checking…" : "Preview payout charges"}
-              </button>
+              <div className="pt-pay-payout-dialog-actions">
+                <button
+                  className="ptg-pill"
+                  type="button"
+                  aria-label="Back to saved banks"
+                  disabled={busy}
+                  onClick={() => {
+                    selectBankForReview("");
+                    setPayout(null);
+                    setError("");
+                  }}
+                >
+                  <ArrowLeft size={16} aria-hidden="true" />
+                  Back
+                </button>
+                <button
+                  className={primary}
+                  type="submit"
+                  disabled={
+                    busy ||
+                    !previewModes.length ||
+                    destination?.bankId !== selected.id ||
+                    !destination.details
+                  }
+                >
+                  {busy ? "Checking…" : "Preview charges"}
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </div>
             </form>
             {payout && (
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,.9fr)]">
                 <div className="space-y-4">
                   <section
-                    className="rounded-2xl border border-current/15 bg-white/30 p-4"
+                    className="pt-pay-payout-raised rounded-2xl p-4"
                     aria-label="Transfer amounts"
                   >
                     <p className="!mb-2 text-sm font-semibold">
@@ -1306,7 +1750,7 @@ export default function DmtPayoutPage() {
                   {destination?.bankId === selected.id &&
                     destination.details && (
                       <section
-                        className="rounded-2xl border border-current/15 p-4"
+                        className="pt-pay-payout-raised rounded-2xl p-4"
                         aria-label="Verified bank details"
                       >
                         <p className="!mb-2 text-sm font-semibold">
@@ -1360,7 +1804,7 @@ export default function DmtPayoutPage() {
                       {busy ? "Rechecking…" : "Refresh quote"}
                     </button>
                   </div>
-                  <div className="space-y-3 rounded-2xl border border-current/15 p-4">
+                  <div className="pt-pay-payout-raised space-y-3 rounded-2xl p-4">
                     {payoutModes.includes(payout.terms.mode) ? (
                       <>
                         <label className="block">
@@ -1457,17 +1901,6 @@ export default function DmtPayoutPage() {
             )}
             {error && <p role="alert">{error}</p>}
             {notice && <p role="status">{notice}</p>}
-            {!payout && (
-              <SeamlessBack
-                label="Back to saved banks"
-                disabled={busy}
-                onClick={() => {
-                  selectBankForReview("");
-                  setPayout(null);
-                  setError("");
-                }}
-              />
-            )}
           </div>
         </FormDialog>
       )}

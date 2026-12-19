@@ -80,14 +80,14 @@ test("agreement.validator: rejects when accepted is missing or false", () => {
   );
 });
 
-test("agreement.validator: accepts valid acceptance and sets defaults", () => {
+test("agreement.validator: accepts valid acceptance and defaults only the customer code", () => {
   const { req, res, next } = createMockReqRes({
     body: { accepted: true },
   });
   validateAcceptAgreement(req, res, next);
   assert.equal(req.validatedBody.accepted, true);
-  assert.equal(req.validatedBody.agreementCode, "AQUAPAY_AGENT_AGREEMENT");
-  assert.equal(req.validatedBody.agreementVersion, "v1.0");
+  assert.equal(req.validatedBody.agreementCode, "PAYTEAM_CUSTOMER_AGREEMENT");
+  assert.equal(req.validatedBody.agreementVersion, undefined);
 });
 
 test("agreement.validator: accepts custom agreement code and version", () => {
@@ -282,8 +282,8 @@ test("agreement.service: does not write agreement acceptance before PayTeam appr
       () =>
         agreementService.acceptAgreement(1, {
           accepted: true,
-          agreementCode: "AQUAPAY_AGENT_AGREEMENT",
-          agreementVersion: "v1.0",
+          agreementCode: "PAYTEAM_CUSTOMER_AGREEMENT",
+          agreementVersion: "draft-1",
         }),
       (err) => err.code === "AGREEMENT_NOT_CONFIGURED",
     );

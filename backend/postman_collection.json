@@ -1129,10 +1129,10 @@
       ]
     },
     {
-      "name": "11. KYC Step 6 — Agent Agreement Acceptance",
+      "name": "11. KYC Step 6 — Customer Agreement Acceptance",
       "item": [
         {
-          "name": "GET 1. Read Agreement Clauses & Signing Details",
+          "name": "GET 1. Read Current Customer Agreement",
           "request": {
             "method": "GET",
             "header": [
@@ -1170,7 +1170,7 @@
           ]
         },
         {
-          "name": "POST 2. Accept Agent Agreement (Completes Step 6)",
+          "name": "POST 2. Accept Customer Agreement (Completes Step 6)",
           "request": {
             "method": "POST",
             "header": [

@@ -15,7 +15,10 @@ function production(t) {
   process.env = { ...previous, ...productionEnv };
   t.mock.method(fs, "readFileSync", path => {
     assert.equal(path, productionEnv.PAYTEAM_KYC_DISCLOSURES_PATH);
-    return JSON.stringify(documentFixture);
+    return JSON.stringify({
+      ...documentFixture,
+      production: { ...documentFixture.production, approvedPriorAgreementVersions: ["v1", "draft-1"] },
+    });
   });
   t.after(() => { process.env = previous; });
 }
@@ -73,6 +76,8 @@ test("production eligibility uses only the owner's reviewed evidence and agreeme
     await assert.rejects(requireFinancialKyc(db, "1"), denied);
     sql.exec("ROLLBACK TO aliases; RELEASE aliases");
     sql.exec("SAVEPOINT stored");
+    sql.exec("UPDATE agreement_acceptances SET agreement_version='draft-1'");
+    await requireFinancialKyc(db, "1");
     sql.exec("UPDATE agreement_acceptances SET agreement_version=''");
     await assert.rejects(requireFinancialKyc(db, "1"), { ...denied, errors: [{ reason: "AGREEMENT_REQUIRED" }] });
     sql.exec("ROLLBACK TO stored; RELEASE stored");
@@ -80,6 +85,8 @@ test("production eligibility uses only the owner's reviewed evidence and agreeme
     process.env.PAYTEAM_KYC_DISCLOSURES_PATH = productionEnv.PAYTEAM_KYC_DISCLOSURES_PATH;
     await requireFinancialKyc(db, "1");
     sql.exec("SAVEPOINT restricted");
+    sql.exec("UPDATE agreement_acceptances SET agreement_version='draft-1'");
+    await requireFinancialKyc(db, "1");
     sql.exec("UPDATE agreement_acceptances SET agreement_version='withdrawn'");
     await assert.rejects(requireFinancialKyc(db, "1"), { ...denied, errors: [{ reason: "AGREEMENT_REQUIRED" }] });
     sql.exec("ROLLBACK TO restricted; RELEASE restricted");
@@ -87,7 +94,7 @@ test("production eligibility uses only the owner's reviewed evidence and agreeme
     process.env = env;
   }
   await requireFinancialKyc(db, "1");
-  await assert.rejects(requireReviewEvidence(db, "11"), { code: "KYC_EVIDENCE_REQUIRED" });
+  await assert.rejects(requireReviewEvidence(db, "11"), { code: "KYC_EVIDENCE_REQUIRED", errors: [{ reason: "AGREEMENT_REQUIRED" }] });
   sql.exec("INSERT INTO agreement_acceptances VALUES (11,'PAYTEAM_CUSTOMER_AGREEMENT','v2',2)");
   await requireReviewEvidence(db, "11");
   await requireFinancialKyc(db, "1");

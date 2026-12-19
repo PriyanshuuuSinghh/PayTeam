@@ -1,3 +1,4 @@
+import { CUSTOMER_AGREEMENT_CODE } from "../liveKycConfig.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 
@@ -34,7 +35,7 @@ function validateAcceptAgreement(req, res, next) {
     );
   }
 
-  let agreementCode = "AQUAPAY_AGENT_AGREEMENT";
+  let agreementCode = CUSTOMER_AGREEMENT_CODE;
   if (body.agreementCode !== undefined) {
     if (typeof body.agreementCode !== "string" || !body.agreementCode.trim()) {
       errors.push("Agreement code must be a non-empty string");
@@ -45,7 +46,8 @@ function validateAcceptAgreement(req, res, next) {
     }
   }
 
-  let agreementVersion = "v1.0";
+  // Never infer which version the customer saw. The service checks the submitted version.
+  let agreementVersion;
   if (body.agreementVersion !== undefined) {
     if (
       typeof body.agreementVersion !== "string" ||

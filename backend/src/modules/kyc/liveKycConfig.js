@@ -9,10 +9,10 @@ const steps = ["aadhaar", "pan", "bank", "media"];
 export const validVersion = v => typeof v === "string" && /^[A-Za-z0-9._-]{1,50}$/.test(v);
 const validText = v => typeof v === "string" && v.trim().length >= 20 && v.length <= 40000;
 
-// Built-in notices for explicitly authorized live-provider development testing only.
-// These are not production terms or a substitute for a reviewed retention policy.
+// Historical exclusion only. Never issue this code.
 export const DEVELOPMENT_AGREEMENT_CODE = "PAYTEAM_DEVELOPMENT_KYC_ACKNOWLEDGEMENT";
 export const CUSTOMER_AGREEMENT_CODE = "PAYTEAM_CUSTOMER_AGREEMENT";
+// Development notices cover provider steps only. Customer terms always come from the file.
 const developmentDocument = Object.freeze({
   version: "dev-v2",
   disclosures: Object.freeze({
@@ -23,12 +23,6 @@ const developmentDocument = Object.freeze({
   }),
   mediaRetention: "Uploaded media is stored in the configured private Cloudflare R2 bucket. Automatic deletion is not implemented; authorized test operators must manage retention and cleanup. Do not submit another person's documents or images.",
   videoConsentScript: "I am participating in an authorized PayTeam development KYC test. I consent to this recording and confirm that the information I have supplied is my own.",
-  agreement: Object.freeze({
-    code: DEVELOPMENT_AGREEMENT_CODE,
-    version: "dev-v1",
-    title: "PayTeam development KYC acknowledgement",
-    content: "I confirm that I am an authorized test participant, that the identity and bank details I submitted are my own, and that I consent to the information and media being reviewed for this development test. I understand that this is a test acknowledgement, not a production customer agreement, and that submission does not authorize payments or financial services.",
-  }),
 });
 
 function isMediaStorageReady(env) {
@@ -154,9 +148,8 @@ export function readLiveKycConfig(env = process.env, read = fs.readFileSync, che
   const mediaReady = Boolean(disclosures.media && validText(doc.mediaRetention) && validText(doc.videoConsentScript) &&
     isMediaStorageReady(env));
   const a = doc.agreement;
-  const expectedAgreementCode = documentPath ? CUSTOMER_AGREEMENT_CODE : DEVELOPMENT_AGREEMENT_CODE;
-  const agreement = a?.code === expectedAgreementCode && validVersion(a.version) && typeof a.title === "string" && a.title.trim() && a.title.length <= 200 && validText(a.content)
-    ? Object.freeze({ code: a.code, version: a.version, title: a.title.trim(), content: a.content.trim() }) : null;
+  const agreement = a?.code === CUSTOMER_AGREEMENT_CODE && validVersion(a.version) && typeof a.title === "string" && a.title.trim() && a.title.length <= 200 && validText(a.content)
+    ? Object.freeze({ code: a.code, version: a.version, title: a.title, content: a.content }) : null;
   let policy = null;
   if (production || (documentPath && Object.hasOwn(doc, "production"))) {
     if (!agreement || !disclosures.pan || !disclosures.bank || !mediaReady || env.CLOUDFLARE_R2_PUBLIC_URL?.trim())
@@ -177,6 +170,14 @@ let runtimeConfig;
 export function getLiveKycConfig() {
   if (runtimeConfig === undefined) runtimeConfig = readLiveKycConfig();
   return runtimeConfig;
+}
+
+export function requireCustomerAgreement() {
+  const agreement = getLiveKycConfig()?.agreement;
+  if (!agreement) {
+    throw new ApiError(503, "PayTeam agreement terms are not configured", [], "AGREEMENT_NOT_CONFIGURED");
+  }
+  return agreement;
 }
 
 // Apply the same provider and review checks whenever a reviewed deployment

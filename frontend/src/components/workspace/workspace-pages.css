@@ -1104,3 +1104,88 @@
   min-height: 40px;
   padding: 8px 12px;
 }
+
+/* Inline workspace search: retain the existing control and anchor results below it. */
+.gw .gw-inline-search {
+  position: relative;
+  overflow: visible;
+}
+.gw .gw-inline-search > input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.gw .gw-inline-search > input::placeholder {
+  color: inherit;
+  opacity: 0.72;
+}
+.gw .gw-inline-search > svg {
+  margin: 0;
+  flex: none;
+}
+.gw .gw-inline-search:focus-within {
+  outline: none;
+  border-color: rgba(100, 149, 220, 0.45);
+  box-shadow: var(--shadow);
+}
+
+.gw .gw-inline-search > input:is(:focus, :focus-visible) {
+  outline: none;
+  border: none;
+  box-shadow: none;
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+.gw .gw-search-clear {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.gw .gw-search-clear:hover {
+  background: var(--tint);
+}
+.gw .gw-inline-results {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  max-height: min(46vh, 360px);
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 12px 30px rgba(10, 25, 48, 0.18);
+}
+.gw .gw-inline-results p {
+  margin: 0;
+  padding: 12px;
+}
+.gw .gw-inline-results a:focus-visible {
+  outline: 2px solid var(--payteam-focus, #2563eb);
+  outline-offset: -2px;
+}
+.gw.gw-admin-shell.gw-admin-floating > .gw-admin-tools,
+.gw .gw-customer-tools {
+  overflow: visible;
+}
+@media (max-width: 650px) {
+  .gw.gw-admin-shell.gw-admin-floating > .gw-admin-tools > .gw-inline-search {
+    flex: 1 1 120px;
+    width: auto;
+    padding: 0 10px;
+  }
+  .gw .gw-inline-search > kbd {
+    display: none;
+  }
+}

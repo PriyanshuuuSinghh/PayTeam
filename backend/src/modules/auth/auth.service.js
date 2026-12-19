@@ -7,7 +7,8 @@ import ApiError from "../../utils/ApiError.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../config/auth.js";
 import { normalizeMobile } from "../../utils/validationHelper.js";
 import { isDevelopmentEnvironment } from "../../config/env.js";
-import { createMobirouteLoginSender } from "./mobirouteLoginSms.js";
+import { createMobirouteLoginSender, createMobirouteOtpSender, hasMobiroutePurposeConfig } from "./mobirouteLoginSms.js";
+import registrationOtpStore from "./registrationOtpStore.js";
 
 const AUTH_CONFIG = getAuthConfig();
 
@@ -77,24 +78,65 @@ function safeUser(user) {
   };
 }
 
+function invalidRegistrationOtp() {
+  return new ApiError(401, "Invalid or expired registration OTP. Start again if necessary.", "INVALID_REGISTRATION_OTP");
+}
+
+function getRegistrationOtpSender() {
+  if (!hasMobiroutePurposeConfig("registration") && isDevelopmentEnvironment() &&
+      process.env.PAYTEAM_REGISTRATION_CONSOLE_OTP === "true" &&
+      ["localhost", "127.0.0.1", "::1"].includes(process.env.DB_HOST?.trim())) {
+    return {
+      deliveryMode: "development_console",
+      send: async ({ otp }) => console.info(`[PayTeam DEVELOPMENT REGISTRATION OTP] ${otp}`),
+    };
+  }
+  return { deliveryMode: "sms", send: createMobirouteOtpSender({ purpose: "registration" }) };
+}
+
+async function deliverRegistrationChallenge(sender, challenge) {
+  if (!challenge) throw invalidRegistrationOtp();
+  if (challenge.rateLimited) {
+    throw new ApiError(429, "Please wait before requesting another registration OTP.", "RATE_LIMITED");
+  }
+  await withAuthDependency(() => sender.send({ mobile: challenge.mobile, otp: challenge.otp }));
+  const confirmed = await withAuthDependency(() => registrationOtpStore.confirmDelivery(challenge));
+  if (!confirmed) throw invalidRegistrationOtp();
+  return {
+    otpRequired: true,
+    registrationToken: challenge.registrationToken,
+    expiresIn: confirmed,
+    resendAfter: 30,
+    deliveryMode: sender.deliveryMode,
+  };
+}
+
 async function register({ name, email, mobile, password }) {
-  const config = getAuthConfig();
-  const passwordHash = await bcrypt.hash(password, config.bcryptSaltRounds);
+  const duplicate = await withAuthDependency(() => authModel.checkRegistrationDuplicate({ email, mobile }));
+  if (duplicate) {
+    throw new ApiError(409, "An account with this email or mobile already exists", "DUPLICATE_ENTRY");
+  }
+  const sender = await withAuthDependency(getRegistrationOtpSender);
+  const passwordHash = await bcrypt.hash(password, getAuthConfig().bcryptSaltRounds);
+  const challenge = await withAuthDependency(() => registrationOtpStore.issue({ name, email, mobile, passwordHash }));
+  return deliverRegistrationChallenge(sender, challenge);
+}
+
+async function verifyRegistrationOtp({ registrationToken, otp }) {
+  const details = await withAuthDependency(() => registrationOtpStore.verify(registrationToken, otp));
+  if (!details) throw invalidRegistrationOtp();
   try {
-    return await authModel.registerCustomer({
-      name,
-      email,
-      mobile,
-      passwordHash,
-    });
+    return await authModel.registerCustomer({ ...details, mobileVerified: true });
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(
-      503,
-      "Registration is temporarily unavailable",
-      "SERVICE_UNAVAILABLE",
-    );
+    throw new ApiError(503, "Registration is temporarily unavailable. Start registration again.", "SERVICE_UNAVAILABLE");
   }
+}
+
+async function resendRegistrationOtp({ registrationToken }) {
+  const sender = await withAuthDependency(getRegistrationOtpSender);
+  const challenge = await withAuthDependency(() => registrationOtpStore.resend(registrationToken));
+  return deliverRegistrationChallenge(sender, challenge);
 }
 
 function getLoginOtpSender() {
@@ -480,6 +522,8 @@ async function changePassword(userId, { currentPassword, newPassword }) {
 
 const authService = {
   register,
+  verifyRegistrationOtp,
+  resendRegistrationOtp,
   login,
   verifyLoginOtp,
   resendLoginOtp,
@@ -491,6 +535,8 @@ const authService = {
 
 export {
   register,
+  verifyRegistrationOtp,
+  resendRegistrationOtp,
   login,
   verifyLoginOtp,
   resendLoginOtp,

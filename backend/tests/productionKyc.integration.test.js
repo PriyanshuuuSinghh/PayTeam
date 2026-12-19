@@ -65,6 +65,10 @@ test("hosted KYC enforces consent, current terms, customer and admin roles and a
     });
     const data = await result.json();
     assert.equal(result.status, status, path + " " + data.message);
+    if (status === 409 && (path === "kyc/submit" || path.endsWith("/approve"))) {
+      assert.equal(data.code, "KYC_EVIDENCE_REQUIRED");
+      assert.deepEqual(data.errors, [{ reason: "REVIEW_REQUIRED" }]);
+    }
     return data.code;
   }
   for (const step of ["digilocker/aadhaar/initiate", "pan/verify", "bank-details/verify", "media/upload"]) {

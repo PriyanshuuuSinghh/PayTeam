@@ -75,11 +75,11 @@ If any of Steps 1 through 6 are not completed, submission fails closed:
 ```json
 {
   "statusCode": 400,
-  "message": "Cannot submit KYC. Please complete previous steps first: Agent Agreement Acceptance",
+  "message": "Cannot submit KYC. Please complete previous steps first: Customer Agreement Acceptance",
   "errors": [
     {
       "stepNumber": 6,
-      "name": "Agent Agreement Acceptance"
+      "name": "Customer Agreement Acceptance"
     }
   ],
   "code": "INCOMPLETE_KYC_STEPS"

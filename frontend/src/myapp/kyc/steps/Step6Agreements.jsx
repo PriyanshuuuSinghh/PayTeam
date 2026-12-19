@@ -50,8 +50,8 @@ export function Step6Agreements({
         <p>
           {document
             ? `Version ${document.agreementVersion}`
-            : isStepCompleted
-              ? "Acceptance recorded"
+            : error
+              ? "Agreement unavailable"
               : "Loading agreement…"}
         </p>
       </header>

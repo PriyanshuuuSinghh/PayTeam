@@ -1,118 +1,33 @@
-# Step 6 — AquaPay Agent Agreement Module
+# Step 6 - PayTeam customer agreement
 
-This module implements **Step 6** of the Phase 2 KYC onboarding journey: **Agent Agreement Acceptance**, using the official **AquaPay Agent Agreement** text and clauses.
+The backend reads the approved agreement from the JSON file referenced by
+`PAYTEAM_KYC_DISCLOSURES_PATH` when live KYC is enabled. Use the same approved
+agreement on localhost and Render. See [deployment settings](../../../../../RENDER_TESTING.md).
+The disclosure version and agreement version are independent.
 
----
+## Customer API
 
-## 1. Endpoints
+Both requests require authentication and a single active customer's KYC case.
 
-| Method | Endpoint                    | Authorization | Description                                                                                                |
-| :----- | :-------------------------- | :------------ | :--------------------------------------------------------------------------------------------------------- |
-| `GET`  | `/api/kyc/agreement`        | `requireAuth` | Fetches the 10 official agreement clauses, dynamically rendered agreement text, and agent signing section. |
-| `POST` | `/api/kyc/agreement/accept` | `requireAuth` | Records acceptance of the agreement terms, marks Step 6 completed, and increments durable KYC progress.    |
+1. `GET /api/kyc/agreement` returns `agreementCode`, `agreementVersion`, `title`,
+   `content`, `isAccepted` and `acceptedAt`. Render the returned document verbatim.
+   Acceptance is scoped to the case, exact code and exact version.
+2. After explicit consent, send `POST /api/kyc/agreement/accept` with `accepted`
+   set to true and the returned `agreementCode` and `agreementVersion`. The only
+   supported code is `PAYTEAM_CUSTOMER_AGREEMENT`. A pending case must have
+   completed media uploads. The response includes `accepted`, both identifiers,
+   `acceptedAt` and `steps_completed`.
+3. On `409 AGREEMENT_VERSION_MISMATCH`, reload the document and collect fresh
+   consent. A completed step alone cannot prove acceptance of new terms.
+   Missing terms block both endpoints and submission with `503 AGREEMENT_NOT_CONFIGURED`
+   when the service is running. Invalid reviewed deployments fail startup.
 
----
+A media restart requires explicit confirmation again. The original acceptance
+timestamp remains intact and step 6 records the new completion. A new version
+gets its own row. Preserve all historical records, including development
+acknowledgements. Those acknowledgements cannot authorize financial activity.
 
-## 2. Agreement Clauses
-
-1. I hereby undertake to use Payment Gateway services with my "user ID" only after agreeing to the online agreement on AquaPay portal.
-2. I hereby declare that I will use my own Credit Card/Debit Card/Net banking/UPI only.
-3. In case of any chargeback or fraud transaction claim, AquaPay reserves the right to recover the amount.
-4. AquaPay may suspend settlement during suspicious activities.
-5. I agree to use services only for legal business purposes.
-6. I will not tamper, hack, or misuse the services.
-7. AquaPay shall not be liable for any damages arising from misuse.
-8. I confirm all information provided by me is correct.
-9. I do not have any criminal background.
-10. This declaration is made voluntarily and knowingly.
-
----
-
-## 3. API Specifications
-
-### `GET /api/kyc/agreement`
-
-Fetches the dynamic agreement document and signing metadata.
-
-#### Success Response (`200 OK`)
-
-```json
-{
-  "statusCode": 200,
-  "data": {
-    "agreementCode": "AQUAPAY_AGENT_AGREEMENT",
-    "agreementVersion": "v1.0",
-    "title": "AquaPay Agent Agreement",
-    "content": "AquaPay Agent Agreement\n\nThis Agent Agreement (\"Agreement\") is made on this 12 October 2026 by and between:...",
-    "clauses": [
-      "I hereby undertake to use Payment Gateway services with my \"user ID\" only after agreeing to the online agreement on AquaPay portal.",
-      "I hereby declare that I will use my own Credit Card/Debit Card/Net banking/UPI only.",
-      "In case of any chargeback or fraud transaction claim, AquaPay reserves the right to recover the amount.",
-      "AquaPay may suspend settlement during suspicious activities.",
-      "I agree to use services only for legal business purposes.",
-      "I will not tamper, hack, or misuse the services.",
-      "AquaPay shall not be liable for any damages arising from misuse.",
-      "I confirm all information provided by me is correct.",
-      "I do not have any criminal background.",
-      "This declaration is made voluntarily and knowingly."
-    ],
-    "signSection": {
-      "date": "12 October 2026",
-      "place": "Surat City",
-      "signatureName": "Chauhan Meet",
-      "mobileNumber": "7738647711",
-      "disclaimer": "This is a system generated document. No physical signature required."
-    },
-    "agentDetails": {
-      "userId": 12,
-      "name": "Chauhan Meet",
-      "email": "meet@example.com",
-      "mobile": "7738647711",
-      "role": "Retailer",
-      "shopname": "Meet Telecom",
-      "address": "Shop 4, Ring Road",
-      "city": "Surat",
-      "state": "Gujarat",
-      "pincode": "395002",
-      "businessType": "Telecom Store"
-    },
-    "isAccepted": false,
-    "acceptedAt": null
-  },
-  "message": "Agent agreement details retrieved successfully",
-  "success": true
-}
-```
-
----
-
-### `POST /api/kyc/agreement/accept`
-
-Records the agent's explicit acceptance of the 10 clauses.
-
-#### Request Body
-
-```json
-{
-  "accepted": true,
-  "agreementCode": "AQUAPAY_AGENT_AGREEMENT",
-  "agreementVersion": "v1.0"
-}
-```
-
-#### Success Response (`200 OK`)
-
-```json
-{
-  "statusCode": 200,
-  "data": {
-    "accepted": true,
-    "agreementCode": "AQUAPAY_AGENT_AGREEMENT",
-    "agreementVersion": "v1.0",
-    "acceptedAt": "2026-11-03T05:40:00.000Z",
-    "steps_completed": 6
-  },
-  "message": "Agent agreement accepted successfully",
-  "success": true
-}
-```
+Submission and approval require current terms. Reviewed evidence failures use
+`409 KYC_EVIDENCE_REQUIRED` with `errors[0].reason` set to `REVIEW_REQUIRED`,
+`REVERIFICATION_REQUIRED`, `BANK_VERIFICATION_REQUIRED` or `AGREEMENT_REQUIRED`.
+Financial access retains the separate `403 FINANCIAL_KYC_REQUIRED` contract.

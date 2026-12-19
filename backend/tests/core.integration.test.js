@@ -30,6 +30,28 @@ test("hosted Express routes retain authentication, ownership and validation", as
   t.after(() => { process.env = previous; });
   const counter = t.mock.method(auth, "incrementRateLimitCounter", async () => 1);
   const register = t.mock.method(auth, "registerCustomer", async () => ({ id: "8" }));
+  const registrationToken = "a".repeat(43);
+
+t.mock.method(authService, "register", async () => ({
+  otpRequired: true,
+  registrationToken,
+  expiresIn: 300,
+  resendAfter: 30,
+  deliveryMode: "sms",
+}));
+
+t.mock.method(authService, "verifyRegistrationOtp", async ({ registrationToken: token, otp }) => {
+  assert.equal(token, registrationToken);
+  assert.equal(otp, "123456");
+
+  return auth.registerCustomer({
+    name: "Test Customer",
+    email: "customer@example.test",
+    mobile: "9876543210",
+    passwordHash: "synthetic-test-password-hash",
+    mobileVerified: true,
+  });
+});
   t.mock.method(auth, "getAdminAccess", async id => id === "1" ? "admin" : "customer");
   t.mock.method(auth, "isAdmin", async id => id === "1");
   t.mock.method(auth, "isUserActive", async id => id !== "3");
@@ -40,8 +62,17 @@ test("hosted Express routes retain authentication, ownership and validation", as
     beginTransaction() {}, rollback, release() {},
   }));
   const queries = [];
-  t.mock.method(pool, "execute", async (sql, args) => {
-    queries.push({ sql, args });
+const loginLogWrites = [];
+
+t.mock.method(pool, "execute", async (sql, args) => {
+  const query = { sql, args };
+
+  if (/^\s*INSERT\s+INTO\s+(login_logs|admin_activity_logs)\b/i.test(sql)) {
+  loginLogWrites.push(query);
+  return [[]];
+}
+
+  queries.push(query);
     if (sql.startsWith("SELECT u.id FROM users") && args[0] === "4") return [[{ id: "4" }]];
     if (sql.startsWith("WITH report_rows")) {
       return [[{ total: 0, successful: 0, pending: 0, failed: 0, totalPaise: "0" }]];
@@ -100,13 +131,43 @@ test("hosted Express routes retain authentication, ownership and validation", as
     name: "Test Customer", email: "customer@example.test", mobile: "9876543210",
     password: "SyntheticTestOnly123!",
   };
-  await request(400, "/auth/register", null, "POST", { ...signup, role_id: 1 });
-  await request(201, "/auth/register", null, "POST", signup);
-  assert.equal(register.mock.callCount(), 1);
-  const [record] = register.mock.calls[0].arguments;
-  assert.ok(record.passwordHash && record.passwordHash !== signup.password);
-  assert.equal(Object.hasOwn(record, "password"), false);
-  assert.ok(counter.mock.callCount() > 0);
+await request(400, "/auth/register", null, "POST", {
+  ...signup,
+  role_id: 1,
+});
+
+const registration = await request(
+  200,
+  "/auth/register",
+  null,
+  "POST",
+  signup
+);
+
+assert.equal(registration.data.otpRequired, true);
+assert.equal(registration.data.registrationToken, registrationToken);
+
+await request(
+  201,
+  "/auth/register/verify-otp",
+  null,
+  "POST",
+  {
+    registrationToken,
+    otp: "123456",
+  }
+);
+
+assert.equal(register.mock.callCount(), 1);
+
+const [record] = register.mock.calls[0].arguments;
+
+assert.ok(record.passwordHash);
+assert.equal(record.passwordHash, "synthetic-test-password-hash");
+assert.equal(Object.hasOwn(record, "password"), false);
+assert.equal(record.mobileVerified, true);
+
+assert.ok(counter.mock.callCount() > 0);
   await request(400, "/auth/change-password", "2", "POST", {});
   await request(400, "/auth/forgot-password", null, "POST", {});
   await request(400, "/auth/reset-password", null, "POST", {});
@@ -168,10 +229,25 @@ test("hosted Express routes retain authentication, ownership and validation", as
   await request(400, "/dmt/dev-payouts/18446744073709551615", "9007199254740993");
   assert.deepEqual(queries.at(-1).args, ["18446744073709551615", "9007199254740993"]);
   await request(403, "/dmt/dev-payouts/9", "1");
-  for (const { sql } of queries) {
-    assert.match(sql, /^\s*(SELECT\b|WITH report_rows)/i);
-    assert.doesNotMatch(sql, /\b(UPDATE|DELETE|INSERT|CALL|REPLACE)\b/i);
-  }
+  assert.ok(
+  loginLogWrites.length > 0,
+  "Login logging should write to login_logs"
+);
+
+assert.ok(
+  loginLogWrites.some(({ sql }) => /^\s*INSERT\s+INTO\s+login_logs\b/i.test(sql)),
+  "Login logging should write to login_logs"
+);
+
+assert.ok(
+  loginLogWrites.some(({ sql }) => /^\s*INSERT\s+INTO\s+admin_activity_logs\b/i.test(sql)),
+  "Admin activity logging should write to admin_activity_logs"
+);
+
+for (const { sql } of queries) {
+  assert.match(sql, /^\s*(SELECT\b|WITH report_rows)/i);
+  assert.doesNotMatch(sql, /\b(UPDATE|DELETE|INSERT|CALL|REPLACE)\b/i);
+}
   const count = queries.length;
   await request(404, "/admin/dmt-development-payouts/9/reconcile", "1", "POST", {});
   for (const path of ["/payments/add-money", "/payments/" + reference + "/refresh",
