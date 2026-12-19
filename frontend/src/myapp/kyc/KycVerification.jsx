@@ -235,8 +235,8 @@ export function KycVerificationPage() {
 
         setFormData((prev) => ({
           ...prev,
-          // Old acceptance rows do not make a reset Step 6 complete.
-          agreedTerms: state.completedSteps.includes(6),
+          agreedTerms: false,
+          currentAgreementAccepted: false,
         }));
         if (state.completedSteps.includes(2)) {
           await restoreVerifiedAadhaar(data.aadhaar, () => !cancelled);
@@ -516,12 +516,12 @@ export function KycVerificationPage() {
     }
 
     if (stepId !== 2) clearAadhaarReview();
-    setCurrentStep(stepId);
+    setCurrentStep(stepId === 7 && !formData.currentAgreementAccepted ? 6 : stepId);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   const handleSubmitApplication = async () => {
-    if (!formData.agreedTerms) {
+    if (!formData.currentAgreementAccepted) {
       toast.error("Please agree to the customer agreement before submitting.");
       return;
     }
@@ -548,6 +548,10 @@ export function KycVerificationPage() {
       toast.success("KYC Application submitted successfully.");
     } catch (err) {
       const parsed = parseApiError(err);
+      if (err.response?.data?.code === "AGREEMENT_VERSION_MISMATCH") {
+        setFormData((prev) => ({ ...prev, agreedTerms: false, currentAgreementAccepted: false }));
+        setCurrentStep(6);
+      }
       toast.error(parsed.message || "Submission failed. Please try again.");
     } finally {
       setIsSubmitting(false);
@@ -812,7 +816,7 @@ export function KycVerificationPage() {
                     <button
                       type="button"
                       onClick={handleSubmitApplication}
-                      disabled={isSubmitting || !formData.agreedTerms}
+                      disabled={isSubmitting || !formData.currentAgreementAccepted}
                       className="flex items-center space-x-2 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-medium px-7 py-2.5 rounded-xl shadow-xs transition disabled:opacity-50 cursor-pointer"
                     >
                       {isSubmitting ? (

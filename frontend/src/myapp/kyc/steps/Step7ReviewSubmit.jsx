@@ -228,7 +228,7 @@ export function Step7ReviewSubmit({
             <p>
               <span className="text-slate-500">Customer agreement:</span>{" "}
               <strong className="text-emerald-700">
-                {formData.agreedTerms ? "Accepted" : "Pending"}
+                {formData.currentAgreementAccepted ? "Accepted" : "Pending"}
               </strong>
             </p>
           </div>

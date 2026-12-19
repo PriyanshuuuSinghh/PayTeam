@@ -131,6 +131,8 @@ export function currentMediaState(uploadedTypes = [], isStep5Completed = false) 
 // Keep submission and progress consistent before rendering the wizard.
 export function interpretKycOverview(data, options) {
   const state = interpretKycStatus(data, options);
+  // A completed step may refer to older terms. Reload the current document before review.
+  if (state.view === "wizard" && state.currentStep === 7) state.currentStep = 6;
   const submission = data.submission ?? null;
   if (data.hasCase && (!submission || String(submission.status).toLowerCase() !== state.status)) {
     throw new Error("KYC review status changed while loading. Refresh to get the latest result.");

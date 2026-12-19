@@ -1,4 +1,4 @@
-import { getLiveKycConfig, requiresReviewedKyc } from "../liveKycConfig.js";
+import { requireCustomerAgreement, requiresReviewedKyc } from "../liveKycConfig.js";
 import { requireReviewEvidence } from "../financialEligibility.js";
 import agreementModel from "../agreement/agreement.model.js";
 import submissionModel from "./submission.model.js";
@@ -13,7 +13,7 @@ const STEP_NAMES = Object.freeze({
   3: "PAN Document Verification",
   4: "Bank Account Details",
   5: "Media Uploads (Shop image, Selfie, Video)",
-  6: "Agent Agreement Acceptance",
+  6: "Customer Agreement Acceptance",
   7: "Final Submission Confirmation",
 });
 
@@ -202,25 +202,16 @@ async function submitKycApplication(userId, { notes } = {}) {
       );
     }
 
-    const liveConfig = getLiveKycConfig();
-    if (liveConfig) {
-      const approved = liveConfig.agreement;
-      if (
-        !approved ||
-        !(await agreementModel.findAgreementAcceptance(
-          connection,
-          kycCase.id,
-          approved.code,
-          approved.version,
-        ))
-      ) {
-        throw new ApiError(
-          409,
-          "Accept the current approved PayTeam agreement before submission",
-          [],
-          "AGREEMENT_VERSION_MISMATCH",
-        );
-      }
+    const approved = requireCustomerAgreement();
+    if (!(await agreementModel.findAgreementAcceptance(
+      connection, kycCase.id, approved.code, approved.version,
+    ))) {
+      throw new ApiError(
+        409,
+        "Accept the current approved PayTeam agreement before submission",
+        [{ reason: "AGREEMENT_REQUIRED" }],
+        "AGREEMENT_VERSION_MISMATCH",
+      );
     }
 
     if (requiresReviewedKyc()) await requireReviewEvidence(connection, kycCase.id);

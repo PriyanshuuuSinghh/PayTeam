@@ -13,6 +13,7 @@ test("production requires a matching reviewed deployment, customer terms, SMS an
   const local = { APP_ENV: "development", NODE_ENV: "development" };
   const reviewed = load(local);
   assert.equal(reviewed.policy.aadhaarProvider, "idto_digilocker_v1_reviewed_provider_trust");
+  assert.deepEqual(reviewed.agreement, config.agreement);
   assert.deepEqual(reviewed.policy.acceptedAadhaarProviders, config.policy.acceptedAadhaarProviders);
   assert.throws(() => load({ ...local, IDTO_CLIENT_ID: "wrong" }));
   assert.throws(() => load({ ...local, IDTO_SKIP_XML_SIGNATURE_VERIFICATION: "true" }));
@@ -70,9 +71,7 @@ test("development uses built-in notices without an external file", () => {
     assert.equal(config[key], true);
     assert.match(config.disclosures[key], /Development test/);
   }
-  assert.equal(config.agreement.code, "PAYTEAM_DEVELOPMENT_KYC_ACKNOWLEDGEMENT");
-  assert.equal(config.agreement.version, "dev-v1");
-  assert.match(config.agreement.content, /not a production customer agreement/);
+  assert.equal(config.agreement, null);
   assert.match(config.mediaRetention, /Automatic deletion is not implemented/);
 });
 test("built-in notices do not bypass R2 credential requirements", () => {

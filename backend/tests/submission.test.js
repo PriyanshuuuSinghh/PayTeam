@@ -189,7 +189,7 @@ test("submission.service: submitKycApplication rejects when steps 1-6 are not co
       },
       (err) => {
         assert.equal(err.code, "INCOMPLETE_KYC_STEPS");
-        assert.match(err.message, /Agent Agreement Acceptance/);
+        assert.match(err.message, /Customer Agreement Acceptance/);
         return true;
       },
     );
@@ -203,7 +203,7 @@ test("submission.service: submitKycApplication rejects when steps 1-6 are not co
   }
 });
 
-test("submission.service: submitKycApplication transactionally submits when all steps 1-6 are completed", async () => {
+test("submission.service: submitKycApplication cannot submit completed steps without customer terms", async () => {
   const originalGetConnection = submissionModel.getConnection;
   const originalFindActiveUserForUpdate =
     submissionModel.findActiveUserForUpdate;
@@ -262,17 +262,11 @@ test("submission.service: submitKycApplication transactionally submits when all 
   };
 
   try {
-    const result = await submissionService.submitKycApplication(1, {
-      notes: "Submitted via portal",
-    });
-
-    assert.equal(result.alreadySubmitted, false);
-    assert.equal(result.status, "submitted");
-    assert.equal(result.steps_completed, 7);
-    assert.equal(committed, true);
-    assert.equal(caseSubmitted, true);
-    assert.equal(step7Completed, true);
-    assert.equal(historyInserted, true);
+    await assert.rejects(submissionService.submitKycApplication(1), { code: "AGREEMENT_NOT_CONFIGURED" });
+    assert.equal(committed, false);
+    assert.equal(caseSubmitted, false);
+    assert.equal(step7Completed, false);
+    assert.equal(historyInserted, false);
   } finally {
     submissionModel.getConnection = originalGetConnection;
     submissionModel.findActiveUserForUpdate = originalFindActiveUserForUpdate;

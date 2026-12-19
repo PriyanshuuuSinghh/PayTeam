@@ -83,21 +83,9 @@ async function findAgreementAcceptance(
     `SELECT id, case_id, agreement_code, agreement_version, accepted_at
        FROM agreement_acceptances
       WHERE case_id = ? AND HEX(agreement_code) = HEX(?) AND HEX(agreement_version) = HEX(?)
+        AND accepted_at <= CURRENT_TIMESTAMP
       LIMIT 1`,
     [caseId, agreementCode, agreementVersion],
-  );
-
-  return rows[0] || null;
-}
-
-async function findLatestAgreementAcceptance(db, caseId) {
-  const [rows] = await getDb(db).execute(
-    `SELECT id, case_id, agreement_code, agreement_version, accepted_at
-       FROM agreement_acceptances
-      WHERE case_id = ?
-      ORDER BY accepted_at DESC, id DESC
-      LIMIT 1`,
-    [caseId],
   );
 
   return rows[0] || null;
@@ -109,8 +97,7 @@ async function insertAgreementAcceptance(
 ) {
   const [result] = await getDb(connection).execute(
     `INSERT INTO agreement_acceptances (case_id, agreement_code, agreement_version, accepted_at)
-     VALUES (?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE accepted_at = VALUES(accepted_at)`,
+     VALUES (?, ?, ?, ?)`,
     [caseId, agreementCode, agreementVersion, acceptedAt],
   );
 
@@ -163,7 +150,6 @@ const agreementModel = {
   findCasesByUserId,
   findStepByCaseIdAndNumber,
   findAgreementAcceptance,
-  findLatestAgreementAcceptance,
   insertAgreementAcceptance,
   completeStep6,
   updateCompletedStepsCount,
@@ -177,7 +163,6 @@ export {
   findCasesByUserId,
   findStepByCaseIdAndNumber,
   findAgreementAcceptance,
-  findLatestAgreementAcceptance,
   insertAgreementAcceptance,
   completeStep6,
   updateCompletedStepsCount,
