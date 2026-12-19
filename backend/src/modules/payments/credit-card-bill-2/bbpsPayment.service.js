@@ -54,6 +54,10 @@ export function createBbpsPaymentService({
       });
       if (outcome.status === "SUCCESS")
         return await repository.settleSuccess(orderId, outcome);
+      // FAILED is an internal verified terminal result. The production Inspay
+      // adapter deliberately does not emit it until its contract is confirmed.
+      if (outcome.status === "FAILED")
+        return await repository.settleFailure(orderId, outcome);
     } catch {
       // The worker can reclaim the pending order. Never retry bill_pay or refund.
     }
@@ -180,7 +184,6 @@ export function createBbpsPaymentService({
       fetchHash: createHash("sha256")
         .update(String(snapshot.fetchId))
         .digest("hex"),
-      readProviderBalance: () => client.getBalancePaise(),
     });
     if (!claim.created) return projectBbpsOrder(claim.order);
     // The creator is the sole dispatcher, and only after the committed debit.
@@ -207,5 +210,18 @@ export function createBbpsPaymentService({
     return projectBbpsOrder(await repository.getOrder(userId, orderId));
   }
 
-  return Object.freeze({ pay, readOrder, reconcile, reconcileReference });
+  async function refreshAdminOrder(orderId) {
+    if (!uuid(orderId)) throw invalid();
+    const order = await repository.getAdminOrder(orderId);
+    if (!order) throw notFound();
+    await reconcile(order);
+    return projectBbpsOrder(await repository.getAdminOrder(orderId));
+  }
+
+  async function refundAdminOrder(adminId, orderId) {
+    if (!uuid(orderId)) throw invalid();
+    return projectBbpsOrder(await repository.refundFailed(orderId, adminId));
+  }
+
+  return Object.freeze({ pay, readOrder, reconcile, reconcileReference, refreshAdminOrder, refundAdminOrder });
 }

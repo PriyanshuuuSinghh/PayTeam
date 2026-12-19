@@ -74,7 +74,6 @@ function serviceFixture({
   s = snapshot(),
   outcome = { status: "UNKNOWN" },
   wallet = 2000000n,
-  provider = 3000000n,
   payError = false,
   reserveError = false,
   clock = 2000,
@@ -98,7 +97,6 @@ function serviceFixture({
     async reserve(details) {
       calls.push("reserve");
       if (row) return { created: false, order: row };
-      await details.readProviderBalance();
       if (reserveError) throw new Error("reserve failed");
       if (row) return { created: false, order: row };
       row = {
@@ -137,7 +135,7 @@ function serviceFixture({
   const client = {
     async getBalancePaise() {
       calls.push("providerBalance");
-      return provider;
+      throw new Error("Payment initiation must not query merchant balance");
     },
     async submitBillPayment(payload) {
       assert.ok(row, "order must already be committed");
@@ -247,6 +245,7 @@ test("debit commits before the one payment submission; timeout stays pending and
   assert.equal(first.customerPayable, "10100.00");
   assert.equal(first.coinsCredited, "0.000000");
   assert.ok(f.calls.indexOf("commit") < f.calls.indexOf("submit"));
+  assert.ok(!f.calls.includes("providerBalance"));
   assert.deepEqual(await f.service.pay("10", body, "test-key-1"), first);
   assert.deepEqual(await f.service.pay("10", body, "test-key-2"), first);
   await assert.rejects(
@@ -328,8 +327,6 @@ test("client submits only the documented payload; status adapter never trusts a 
 
 function repositoryFixture({
   wallet = { balance: "10200.00", locked: "100.00" },
-  providerBalance = 1001180n,
-  pending = [],
   active = false,
   failLedger = false,
   config = configuration,
@@ -360,8 +357,6 @@ function repositoryFixture({
       if (sql.includes("AND (idempotency_key=")) return [[]];
       if (sql.includes("active_card_binding="))
         return [active ? [{ id: "2" }] : []];
-      if (sql.includes("AS requiredPaise"))
-        return [pending.map((requiredPaise) => ({ requiredPaise }))];
       if (sql.includes("FROM users u JOIN kyc_cases")) return [[{ id: "10" }]];
       if (sql.includes("AS locked")) return [[wallet]];
       if (sql.includes("AS valid")) return [[{ valid: Number(valid) }]];
@@ -411,10 +406,6 @@ function repositoryFixture({
       requestId: orderId,
       fetchHash: "fetch-hash",
       validUntil: 120000,
-      readProviderBalance: async () => {
-        calls.push(["provider"]);
-        return providerBalance;
-      },
     });
   return { repository, calls, reserve };
 }
@@ -443,7 +434,7 @@ test("reservation locks wallet, debits principal plus scheme charge, and writes 
     f.calls.indexOf(ledger) < f.calls.findIndex(([sql]) => sql === "commit"),
   );
 });
-test("locked funds, provider pending commitments, active card, stale pricing and expiry cause no debit", async () => {
+test("locked funds, active card, stale pricing and expiry cause no debit", async () => {
   assert.deepEqual(availableMain({ balance: "10200.00", locked: "100.00" }), {
     balance: 1020000n,
     available: 1010000n,
@@ -452,11 +443,6 @@ test("locked funds, provider pending commitments, active card, stale pricing and
     [
       { wallet: { balance: "10200.00", locked: "100.01" } },
       "BBPS_INSUFFICIENT_WALLET",
-    ],
-    [{ providerBalance: 1001179n }, "BBPS_PROVIDER_FUNDS_UNAVAILABLE"],
-    [
-      { providerBalance: 1001180n, pending: ["1"] },
-      "BBPS_PROVIDER_FUNDS_UNAVAILABLE",
     ],
     [{ active: true }, "BBPS_ORDER_EXISTS"],
     [{ config: { ...configuration, versionId: "9" } }, "BBPS_QUOTE_CHANGED"],

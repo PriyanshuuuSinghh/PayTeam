@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
 import pool from "../../../config/db.js";
 import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import { resolveBbpsPricingOnConnection } from "./bbps.repository.js";
 import {
-  assertSufficientBalances,
+  assertSufficientCustomerBalance,
   quoteCreditCardBill,
 } from "./bbpsPricing.js";
 import { formatPaise, decimalToUnits } from "../money.js";
@@ -23,7 +24,7 @@ const conflict = (message, code) => new ApiError(409, message, [], code);
 const fields = `CAST(id AS CHAR) AS id, request_id, CAST(user_id AS CHAR) AS user_id, enquiry_id,
   idempotency_payload_hash, status, CAST(bill_paise AS CHAR) AS bill_paise,
   CAST(charge_paise AS CHAR) AS charge_paise, CAST(payable_paise AS CHAR) AS payable_paise,
-  CAST(coins_earned AS CHAR) AS coins_earned, provider_reference, provider_operator_reference, created_at, completed_at`;
+  CAST(coins_earned AS CHAR) AS coins_earned, provider_reference, provider_operator_reference, created_at, completed_at, failure_evidence_hash, refunded_at`;
 
 function walletPaise(value) {
   if (typeof value !== "string" || !/^\d{1,16}\.\d{2}$/.test(value))
@@ -67,7 +68,8 @@ export function projectBbpsOrder(row) {
     coinsCredited: row.status === "SUCCESS" ? row.coins_earned : "0.000000",
     bankReference:
       row.status === "SUCCESS" ? row.provider_operator_reference : null,
-    reconciliationRequired: row.status === "PENDING",
+    reconciliationRequired: row.status === "PENDING" || row.status === "FAILED",
+    refundedAt: row.refunded_at ?? null,
     createdAt: row.created_at,
     completedAt: row.completed_at,
   };
@@ -145,13 +147,11 @@ export function createBbpsOrdersRepository({
     enquiryId,
     requestId,
     fetchHash,
-    readProviderBalance,
     validUntil,
   }) {
     return transaction(async (conn) => {
-      // Serialise BBPS capacity checks across app instances using the existing
-      // master BBPS service row. The external balance read occurs BEFORE the
-      // customer wallet lock. Pending provider cost is reserved conservatively.
+      // Lock the service configuration while revalidating the customer.
+      // No provider I/O or merchant balance reservation belongs in this transaction.
       const service = await row(
         conn,
         "SELECT id FROM services WHERE code='BBPS' AND status=1 FOR UPDATE",
@@ -164,7 +164,7 @@ export function createBbpsOrdersRepository({
         assertIdempotencyPayloadMatches(old, payloadHash);
         return { created: false, order: old };
       }
-      // Reject a different enquiry for the same card before reading provider funds.
+      // Reject a different enquiry for the same card before debiting the wallet.
       const active = await row(
         conn,
         "SELECT id FROM bbps_orders WHERE user_id=? AND active_card_binding=? FOR UPDATE",
@@ -175,15 +175,6 @@ export function createBbpsOrdersRepository({
           "A payment for this card is pending. Check transaction history.",
           "BBPS_ORDER_EXISTS",
         );
-      const [pending] = await conn.execute(
-        `SELECT CAST(bill_paise+provider_fee_paise AS CHAR) AS requiredPaise
-         FROM bbps_orders WHERE status='PENDING' FOR SHARE`,
-      );
-      const reserved = pending.reduce(
-        (sum, r) => sum + BigInt(r.requiredPaise),
-        0n,
-      );
-      const providerBalance = await readProviderBalance();
       // Check existing customer authorization and current pricing again under lock.
       const account = await row(
         conn,
@@ -205,8 +196,8 @@ export function createBbpsOrdersRepository({
         await wallet(conn, userId, true),
       );
       const quote = snapshot.quote;
-      assertSufficientBalances(quote, available, providerBalance - reserved);
-      // Use database UTC, after all waiting and provider checks.
+      assertSufficientCustomerBalance(quote, available);
+      // Use database UTC, after all waiting and wallet checks.
       const beforeExpiry = await row(
         conn,
         "SELECT UTC_TIMESTAMP(3)<CAST(? AS DATETIME(3)) AS valid",
@@ -306,6 +297,8 @@ export function createBbpsOrdersRepository({
           );
         return order;
       }
+      if (order.status !== "PENDING")
+        throw conflict("Order is not pending", "BBPS_REFERENCE_CONFLICT");
       const debit = await row(
         conn,
         `SELECT CAST(amount AS CHAR) AS amount FROM wallet_ledger_entries
@@ -340,6 +333,72 @@ export function createBbpsOrdersRepository({
     });
   }
 
+  // Internal normalized evidence, not a client body or a webhook claim.
+  // The current Inspay adapter cannot establish final failure yet.
+  async function settleFailure(orderId, outcome) {
+    if (outcome?.status !== "FAILED" || outcome.orderId !== orderId ||
+        typeof outcome.amountPaise !== "bigint" ||
+        typeof outcome.evidenceReference !== "string" ||
+        !/^[A-Za-z0-9_.:/-]{1,128}$/.test(outcome.evidenceReference))
+      throw unavailable();
+    const evidence = createHash("sha256")
+      .update(JSON.stringify([orderId, outcome.amountPaise.toString(), outcome.evidenceReference]))
+      .digest("hex");
+    return transaction(async (conn) => {
+      const order = await findOrder(conn, orderId, undefined, true);
+      if (!order || BigInt(order.bill_paise) !== outcome.amountPaise) throw unavailable();
+      if (["FAILED", "REFUNDED"].includes(order.status) && order.failure_evidence_hash === evidence)
+        return order;
+      if (order.status !== "PENDING")
+        throw conflict("Provider outcome requires review", "BBPS_REFERENCE_CONFLICT");
+      await write(conn, `UPDATE bbps_orders SET status='FAILED',failure_evidence_hash=?,completed_at=UTC_TIMESTAMP(3)
+        WHERE id=? AND status='PENDING'`, [evidence, order.id]);
+      return findOrder(conn, orderId, undefined, true);
+    });
+  }
+
+  // Admin approval can only credit the exact original debit of a verified failure.
+  // No caller amount, manual status override, or implicit retry is accepted.
+  async function refundFailed(orderId, adminId) {
+    return transaction(async (conn) => {
+      const admin = await row(conn, `SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id
+        WHERE u.id=CAST(? AS UNSIGNED) AND u.status='active' AND r.slug='AD' FOR SHARE`, [adminId]);
+      if (!admin) throw new ApiError(403, "Admin access required", [], "FORBIDDEN");
+      const order = await findOrder(conn, orderId, undefined, true);
+      if (!order) throw new ApiError(404, "BBPS order not found", [], "NOT_FOUND");
+      if (order.status === "REFUNDED") return order;
+      if (order.status !== "FAILED" || !order.failure_evidence_hash)
+        throw conflict("A verified final failure is required before refund", "BBPS_REFUND_NOT_ALLOWED");
+      const { balance } = availableMain(await wallet(conn, order.user_id, true));
+      const debit = await row(conn, `SELECT CAST(id AS CHAR) AS id, CAST(amount AS CHAR) AS amount
+        FROM wallet_ledger_entries WHERE bbps_order_id=? AND user_id=? AND wallet_balance_type='MAIN'
+        AND entry_type='DEBIT' AND reason='BBPS_RESERVATION' FOR SHARE`, [order.id, order.user_id]);
+      const total = BigInt(order.payable_paise);
+      if (!debit || walletPaise(debit.amount) !== total) throw unavailable();
+      const original = await row(conn, `SELECT CAST(delta_paise AS CHAR) AS delta FROM payout_eligibility_events
+        WHERE user_id=? AND ledger_entry_id=? AND kind='MAIN_DEBIT' FOR SHARE`, [order.user_id, debit.id]);
+      if (!original || !/^-?\d+$/.test(original.delta)) throw unavailable();
+      const restored = -BigInt(original.delta);
+      if (restored < 0n || restored > total) throw unavailable();
+      const after = balance + total;
+      if (after > 999999999999999999n) throw unavailable();
+      await write(conn, `UPDATE user_wallets SET mainbalance=? WHERE user_id=CAST(? AS UNSIGNED)
+        AND mainbalance=CAST(? AS DECIMAL(18,2))`, [formatPaise(after), order.user_id, formatPaise(balance)]);
+      await write(conn, `INSERT INTO wallet_ledger_entries
+        (user_id,wallet_balance_type,entry_type,amount,balance_before,balance_after,bbps_order_id,related_entry_id,idempotency_key,reason)
+        VALUES (?,'MAIN','CREDIT',?,?,?,?,?,?,'BBPS_REFUND')`,
+        [order.user_id, formatPaise(total), formatPaise(balance), formatPaise(after), order.id, debit.id, `bbps:refund:${orderId}`]);
+      const credit = await row(conn, `SELECT CAST(id AS CHAR) AS id FROM wallet_ledger_entries
+        WHERE bbps_order_id=? AND user_id=? AND entry_type='CREDIT' FOR SHARE`, [order.id, order.user_id]);
+      if (!credit) throw unavailable();
+      await write(conn, `INSERT INTO payout_eligibility_events (user_id,kind,ledger_entry_id,delta_paise,event_key)
+        VALUES (?,'BBPS_REFUND',?,?,?)`, [order.user_id, credit.id, restored.toString(), `bbps-refund:${credit.id}`]);
+      await write(conn, `UPDATE bbps_orders SET status='REFUNDED',refunded_at=UTC_TIMESTAMP(3),refunded_by=?
+        WHERE id=? AND status='FAILED'`, [adminId, order.id]);
+      return findOrder(conn, orderId, undefined, true);
+    });
+  }
+
   return Object.freeze({
     findReplay: (userId, key, enquiryId) => lookup(db, userId, key, enquiryId),
     getOrder: (userId, orderId) => findOrder(db, orderId, userId),
@@ -349,6 +408,9 @@ export function createBbpsOrdersRepository({
     reserve,
     claimStatus,
     settleSuccess,
+    settleFailure,
+    refundFailed,
+    getAdminOrder: (orderId) => findOrder(db, orderId, undefined),
     async dueOrders() {
       const [rows] = await db.execute(`SELECT ${fields} FROM bbps_orders
         WHERE status='PENDING' AND next_status_at<=UTC_TIMESTAMP(3) ORDER BY next_status_at,id LIMIT 10`);

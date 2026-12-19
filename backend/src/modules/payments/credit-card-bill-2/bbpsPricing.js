@@ -65,11 +65,7 @@ export function quoteCreditCardBill(amount, configuration) {
   };
 }
 
-export function assertSufficientBalances(
-  quote,
-  availableCustomerPaise,
-  availableProviderPaise,
-) {
+export function assertSufficientCustomerBalance(quote, availableCustomerPaise) {
   if (
     typeof availableCustomerPaise !== "bigint" ||
     availableCustomerPaise < BigInt(quote.customerPayablePaise)
@@ -79,18 +75,6 @@ export function assertSufficientBalances(
       "Insufficient available main wallet balance",
       [],
       "BBPS_INSUFFICIENT_WALLET",
-    );
-  }
-  if (
-    typeof availableProviderPaise !== "bigint" ||
-    availableProviderPaise < BigInt(quote.providerRequiredPaise)
-  ) {
-    // Do not reveal the merchant wallet balance to the customer.
-    throw new ApiError(
-      503,
-      "Credit card payments are temporarily unavailable",
-      [],
-      "BBPS_PROVIDER_FUNDS_UNAVAILABLE",
     );
   }
 }

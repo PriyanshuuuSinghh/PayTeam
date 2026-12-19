@@ -158,3 +158,45 @@ test("published BBPS resolver uses the customer scheme, explicit live status and
   );
   assert.equal(resolved.pricing.charge.type, "flat");
 });
+
+test("admin BBPS actions require active admin and never accept amount or status overrides", async (t) => {
+  const { default: authModel } = await import("../src/modules/auth/auth.model.js");
+  const { createAdminReportsRouter } = await import("../src/modules/payments/reports/adminReports.routes.js");
+  t.mock.method(authModel, "getAdminAccess", async id => id === "1" ? "admin" : id === "2" ? "active" : "inactive");
+  const calls = [];
+  const app = express();
+  app.use(express.json());
+  app.use("/api/admin/reports", createAdminReportsRouter({
+    bbps: {
+      async refreshAdminOrder(id) { calls.push(["check", id]); return { orderId: id, status: "PENDING" }; },
+      async refundAdminOrder(admin, id) { calls.push(["refund", admin, id]); return { orderId: id, status: "REFUNDED" }; },
+    },
+  }));
+  app.use(notFound);
+  app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const orderId = "12345678-1234-4123-8123-123456789def";
+  async function post(action, id, body = {}) {
+    const token = id && jwt.sign({ sub: id, ver: 0 }, getAuthConfig().secret, {
+      issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: "1h",
+    });
+    return fetch(`http://127.0.0.1:${server.address().port}/api/admin/reports/bbps/${orderId}/${action}`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
+      body: JSON.stringify(body),
+    });
+  }
+  assert.equal((await post("refund")).status, 401);
+  assert.equal((await post("refund", "2")).status, 403);
+  assert.equal((await post("refund", "3")).status, 401);
+  assert.equal((await post("refund", "1", { amount: "1.00" })).status, 400);
+  assert.equal((await post("status", "1", { status: "FAILED" })).status, 400);
+  assert.deepEqual(calls, []);
+  const checked = await post("status", "1");
+  assert.equal(checked.status, 200);
+  assert.equal(checked.headers.get("cache-control"), "no-store");
+  assert.equal((await checked.json()).data.status, "PENDING");
+  assert.equal((await post("refund", "1")).status, 200);
+  assert.deepEqual(calls, [["check", orderId], ["refund", "1", orderId]]);
+});
