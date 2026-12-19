@@ -1,8 +1,8 @@
-﻿# PayTeam backend
+# PayTeam backend
 
-PayTeam's Node.js/Express API uses MySQL for account/KYC records and Redis for OTP challenges and rate limits. DigiLocker, PAN, and bank verification adapters use the existing IDTO integration. KYC media is stored through Cloudflare R2. AquaPay-specific source contracts remain reference material and require PayTeam approval before customer use.
+PayTeam's Node.js/Express API uses MySQL for customer, KYC and financial records, and Redis for browser sessions, OTP challenges and rate limits. DigiLocker, PAN, and bank verification adapters use the existing IDTO integration. KYC media is stored through Cloudflare R2. AquaPay-specific source contracts remain reference material and require PayTeam approval before customer use.
 
-The Aadhaar, PAN, bank, DigiLocker, and media HTTP routes are intentionally not mounted until PayTeam approves customer disclosures, provider permissions, and media retention rules. Their modules remain available for audit and tests. The agreement endpoints fail closed until approved PayTeam terms are configured.
+Live Aadhaar/DigiLocker, PAN, bank and media routes are gated by the reviewed KYC configuration in `src/modules/kyc/liveKycConfig.js`. Disabled operations return an explicit unavailable response; the live provider callback is not mounted when Aadhaar is disabled. Agreement acceptance requires configured, approved customer terms. See [live KYC configuration](docs/payteam-kyc-live-testing.md).
 
 ## Configuration
 
@@ -18,7 +18,24 @@ Provision a separate `payteam_*` database before migration. The migrations do no
 npm run migrate
 ```
 
-The default migration directory also contains the reviewed Add Money payment and scheme schema (`008`/`009`). Customer payment and scheme-manager routes are not registered; the only payment-related HTTP route is `POST /api/webhooks/nixasoft`, which fails closed without a real injected provider authenticator. Legacy prototype SQL remains under `database/future-migrations/` until PayTeam's B2C eligibility and product contracts are approved.
+The migration directory contains the customer, KYC, schemes, payments, payouts and BBPS schemas. Apply migrations to a dedicated database; do not modify already-applied migration files.
+
+## Module layout
+
+| Path | Responsibility |
+|---|---|
+| `src/app.js` | Express middleware and route registration |
+| `src/server.js` | Startup checks and background workers |
+| `src/modules/auth/` | Registration, OTP, password recovery and browser sessions |
+| `src/modules/users/` | Customer directory and profile operations |
+| `src/modules/kyc/` | Digital KYC and submission |
+| `src/modules/admin/` | Admin KYC, analytics, operations and security logs |
+| `src/modules/scheme-management/` | Published pricing, schemes and service availability |
+| `src/modules/payments/` | Pay-in, payout, BBPS, receipt and reporting services |
+| `src/middlewares/` | Authentication, authorization, rate limiting and errors |
+| `tests/` | Automated unit and opt-in integration tests |
+
+Route availability depends on deployment configuration. Customer payment reads and receipts are mounted independently of execution readiness. Provider writes, financial eligibility, admin catalogue/schemes and pricing preview operations are gated by their existing policies. The registered router composition in `src/app.js` is authoritative; do not use historical prototype routes as a live API inventory.
 
 ## Commands
 
@@ -29,4 +46,4 @@ The default migration directory also contains the reviewed Add Money payment and
 - `npm run migrate` — PayTeam database migrations.
 - `npm run bootstrap:admin` — [Provision the first Admin from a trusted shell](src/modules/admin/README.MD).
 
-OTP email/SMS delivery for KYC has not been approved or integrated. Development OTPs are logged locally; non-development KYC OTP requests fail closed. Review `docs/PAYTEAM_PHASE_0_AUDIT.md` before enabling any customer flow.
+KYC Step 1 uses the configured Mobiroute SMS sender when available and requires it for enabled production KYC. Development-only OTP behavior does not establish production approval. Review the current KYC policy and deployment configuration before enabling live operations.

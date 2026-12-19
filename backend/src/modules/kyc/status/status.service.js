@@ -1,3 +1,4 @@
+import { serviceUnavailable } from "../kyc.errors.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 import statusModel from "./status.model.js";
@@ -5,15 +6,6 @@ import logKycReadFailure from "../../../utils/logKycReadFailure.js";
 import { buildSubmissionStatus } from "../submission/submission.service.js";
 
 import { decryptIdentityPayload } from "../document-verification/shared/identityData.crypto.js";
-
-function serviceUnavailable() {
-  return new ApiError(
-    httpStatus.SERVICE_UNAVAILABLE,
-    "KYC service is temporarily unavailable",
-    [],
-    "SERVICE_UNAVAILABLE",
-  );
-}
 
 async function getKycStatus(userId, { includeSubmission = false } = {}) {
   let progress;

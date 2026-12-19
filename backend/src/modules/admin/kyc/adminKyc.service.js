@@ -1,3 +1,4 @@
+import { isIntegerInput } from "../../../utils/validationHelper.js";
 
 import adminKycModel, { findDirectorySelfies } from "./adminKyc.model.js";
 import ApiError from "../../../utils/ApiError.js";
@@ -57,13 +58,6 @@ function parsePositiveId(value, fieldName) {
   }
 
   return parsed;
-}
-
-// HTTP query values must be decimal strings; internal callers may use integers.
-function isIntegerInput(value) {
-  return typeof value === "number"
-    ? Number.isSafeInteger(value)
-    : typeof value === "string" && /^\d+$/.test(value);
 }
 
 async function getKycApplications({ status, view, page, limit, from, to, step, userId } = {}) {

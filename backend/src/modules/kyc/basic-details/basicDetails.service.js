@@ -1,3 +1,4 @@
+import { serviceUnavailable } from "../kyc.errors.js";
 import crypto from "node:crypto";
 import basicDetailsModel from "./basicDetails.model.js";
 import kycOtpStore from "./kycOtpStore.js";
@@ -14,15 +15,6 @@ import {
 } from "../../../utils/validationHelper.js";
 
 const BASIC_DETAILS_STEP = 1;
-
-function serviceUnavailable() {
-  return new ApiError(
-    httpStatus.SERVICE_UNAVAILABLE,
-    "KYC service is temporarily unavailable",
-    [],
-    "SERVICE_UNAVAILABLE",
-  );
-}
 
 function logDevelopmentFailure(operation, error) {
   if (!isDevelopmentEnvironment()) return;

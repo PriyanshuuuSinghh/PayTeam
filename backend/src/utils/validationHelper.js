@@ -1,3 +1,10 @@
+// Query parameters may be decimal strings; internal callers may use integers.
+function isIntegerInput(value) {
+  return typeof value === "number"
+    ? Number.isSafeInteger(value)
+    : typeof value === "string" && /^\d+$/.test(value);
+}
+
 function normalizeString(value) {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -79,6 +86,7 @@ function isValidPassword(value) {
 }
 
 export {
+  isIntegerInput,
   normalizeString,
   normalizeEmail,
   normalizeMobile,
@@ -93,6 +101,7 @@ export {
 };
 
 export default {
+  isIntegerInput,
   normalizeString,
   normalizeEmail,
   normalizeMobile,

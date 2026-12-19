@@ -131,7 +131,7 @@ async function start() {
       dmtPayoutWorker = createDmtPayoutWorker({ db: pool });
     }
     if (process.env.BBPS_STATUS_ENABLED === "true") {
-      const { createBbpsStatusWorker } = await import("./modules/payments/credit-card-bill-2/bbpsStatusWorker.js");
+      const { createBbpsStatusWorker } = await import("./modules/payments/bbps/bbpsStatusWorker.js");
       bbpsStatusWorker = createBbpsStatusWorker({ db: pool });
     }
     const server = app.listen(port, () => {

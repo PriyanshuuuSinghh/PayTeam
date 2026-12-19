@@ -33,7 +33,9 @@ npm run build
 | src/myapp/kyc/                                         | Seven-step verification wizard and step-specific logic.             |
 | src/myapp/services/add-money/                          | Gateway selection, server quotes, payment attempts and invoices.    |
 | src/myapp/services/payout/                             | Existing payout flow and invoices.                                  |
-| src/myapp/admin/                                       | Customer management, KYC review, schemes and admin analytics.       |
+| src/myapp/admin/                                       | Customer management, KYC review and admin analytics.       |
+| src/myapp/schemes/                                     | Admin scheme and pricing management.                               |
+| src/myapp/services/bbps/                               | BBPS credit card bill workflows.                                  |
 | src/myapp/dashboard/, wallet/, reports/, transactions/ | Customer financial views and feature APIs.                          |
 | src/hooks/useReadApi.js                                | Cancellable page-owned reads and refresh.                           |
 

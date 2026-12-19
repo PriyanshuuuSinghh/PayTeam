@@ -3,7 +3,7 @@ import {
   getPayinGateway,
 } from "../payments/payin/payinGateways.js";
 import { getServiceDefinition } from "../schemes/serviceCatalogue.js";
-import { BBPS_SERVICE_CODE } from "../payments/credit-card-bill-2/bbpsPricing.js";
+import { BBPS_SERVICE_CODE } from "../payments/bbps/bbpsPricing.js";
 import { DMT } from "./transferPricing.js";
 
 export const directServices = Object.freeze([DMT, BBPS_SERVICE_CODE]);

@@ -68,7 +68,7 @@ export function KycVerificationPage() {
   // Missing approved text is different from provider availability: never
   // request consent for a notice we cannot display.
   const hasDisclosure = (step) => Boolean(consentVersion && consent?.disclosures?.[step]);
-  const { user: storedUser, updateUser, logout } = useAuth();
+  const { user: storedUser, updateUser } = useAuth();
   const isAdmin = isAdminRole(storedUser);
 
   const [currentStep, setCurrentStep] = useState(1);
@@ -592,7 +592,6 @@ export function KycVerificationPage() {
         onRestart={handleRestartRejectedKyc}
         isRestarting={isRestarting}
         onRefresh={handleRefreshStatus}
-        onLogout={logout}
       />
     );
   }
@@ -775,8 +774,6 @@ export function KycVerificationPage() {
                   isRestartFlow={isRestartFlow}
                   formData={formData}
                   onEditStep={(stepId) => handleSelectStep(stepId)}
-                  onSubmitKyc={handleSubmitApplication}
-                  isSubmitting={isSubmitting}
                 />
               )}
             </div>

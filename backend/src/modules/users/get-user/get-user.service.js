@@ -1,3 +1,4 @@
+import { isIntegerInput } from "../../../utils/validationHelper.js";
 
 import getUserModel from "./get-user.model.js";
 import ApiError from "../../../utils/ApiError.js";
@@ -42,13 +43,6 @@ async function getActor(actorId) {
 
 function isAdmin(actor) {
   return Number(actor.role_id) === 1 || actor.role_slug === "AD";
-}
-
-// Query parameters arrive as strings; reject arrays, booleans and non-decimal values.
-function isIntegerInput(value) {
-  return typeof value === "number"
-    ? Number.isSafeInteger(value)
-    : typeof value === "string" && /^\d+$/.test(value);
 }
 
 async function getUsers(actorId, options = {}) {

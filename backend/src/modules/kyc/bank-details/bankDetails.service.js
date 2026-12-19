@@ -1,3 +1,4 @@
+import { serviceUnavailable } from "../kyc.errors.js";
 import { requiresReviewedKyc } from "../liveKycConfig.js";
 import bankDetailsModel from "./bankDetails.model.js";
 import {
@@ -113,15 +114,6 @@ async function verifyBankAccountWithIdto(bankDetails) {
     bankName,
     providerReference: result.tranx_id,
   };
-}
-
-function serviceUnavailable() {
-  return new ApiError(
-    httpStatus.SERVICE_UNAVAILABLE,
-    "KYC service is temporarily unavailable",
-    [],
-    "SERVICE_UNAVAILABLE",
-  );
 }
 
 function logKycFailure(operation, error) {
