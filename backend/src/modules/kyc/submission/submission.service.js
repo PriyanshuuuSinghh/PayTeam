@@ -1,3 +1,4 @@
+import { releaseConnection } from "../../../utils/releaseConnection.js";
 import { serviceUnavailable } from "../kyc.errors.js";
 import { requireCustomerAgreement, requiresReviewedKyc } from "../liveKycConfig.js";
 import { requireReviewEvidence } from "../financialEligibility.js";
@@ -17,23 +18,6 @@ const STEP_NAMES = Object.freeze({
   6: "Customer Agreement Acceptance",
   7: "Final Submission Confirmation",
 });
-
-async function releaseConnection(connection, rollback = false) {
-  if (!connection) return;
-
-  try {
-    if (rollback) {
-      await connection.rollback();
-    }
-    connection.release();
-  } catch (error) {
-    try {
-      connection.destroy();
-    } catch {
-      // Ignored
-    }
-  }
-}
 
 // Submission readiness projection for the combined overview.
 export function buildSubmissionStatus(kycCase, steps) {

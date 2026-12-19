@@ -1,5 +1,5 @@
 import { validateBasicDetails } from "./utils/validateBasicDetails.js";
-import React, { useState, useEffect, lazy, Suspense } from "react";
+import React, { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import { Send, ChevronRight, RefreshCw, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -342,6 +342,10 @@ export function KycVerificationPage() {
       });
     }
   };
+
+  const handleAgreementChange = useCallback((field, value) => {
+    setFormData((previous) => ({ ...previous, [field]: value }));
+  }, []);
 
   const validateStep1 = () => {
     const errors = validateBasicDetails(formData);
@@ -762,7 +766,7 @@ export function KycVerificationPage() {
                   <Step6Agreements
                     isStepCompleted={completedSteps.includes(6)}
                     formData={formData}
-                    onChange={handleChange}
+                    onChange={handleAgreementChange}
                     onNext={handleNextStep}
                     isSavingStep={isSavingStep}
                   />

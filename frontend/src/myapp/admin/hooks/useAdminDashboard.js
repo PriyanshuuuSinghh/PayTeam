@@ -1,6 +1,7 @@
 import { useMemo, useCallback } from "react";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { toast } from "sonner";
+import { customerDirectoryCsv } from "../utils/customerDirectoryCsv.js";
 import {
   fetchBackendUsers,
   setBackendUserStatus,
@@ -18,14 +19,14 @@ export function useAdminDashboard({
   const isCustomerDirectory = !metricParams;
   const normalizedStatus =
     statusFilter === "Active" ? "active" : statusFilter === "Inactive" ? "inactive" : "";
-  const directoryParams =
+  const directoryParams = useMemo(() =>
     metricParams ?? {
       customers: "directory",
       page,
       pageSize: 20,
       ...(memberSearch.trim() ? { search: memberSearch.trim() } : {}),
       ...(normalizedStatus ? { status: normalizedStatus } : {}),
-    };
+    }, [metricParams, page, memberSearch, normalizedStatus]);
   const directory = useReadApi({
     key: [
       "admin-directory",
@@ -121,39 +122,17 @@ export function useAdminDashboard({
           toast.error("No user data available to export");
           return;
         }
-        const keys = [
-          "id",
-          "name",
-          "email",
-          "mobile",
-          "role_name",
-          "shopname",
-          "city",
-          "state",
-          "status",
-        ];
-        const headers = [
-          "ID",
-          "Name",
-          "Email",
-          "Mobile",
-          "Role",
-          "Shop Name",
-          "City",
-          "State",
-          "Status",
-        ];
-        const rows = exportRows.map((u) =>
-          keys.map((k) => `"${String(u[k] || "").replace(/"/g, '""')}"`).join(","),
-        );
-        const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
-        const encodedUri = encodeURI(csvContent);
+        const url = URL.createObjectURL(new Blob([customerDirectoryCsv(exportRows)], { type: "text/csv;charset=utf-8" }));
         const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
-        link.setAttribute("download", `${filename}_${new Date().toISOString().slice(0, 10)}.csv`);
+        link.href = url;
+        link.download = `${filename}_${new Date().toISOString().slice(0, 10)}.csv`;
         document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+        try {
+          link.click();
+        } finally {
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 0);
+        }
         toast.success(`Exported ${filename}.csv with ${exportRows.length} real records`);
       } catch (err) {
         toast.error(err.message || "Failed to export customer directory");

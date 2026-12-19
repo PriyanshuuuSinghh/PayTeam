@@ -46,6 +46,7 @@ function WalletArtwork() {
 }
 
 export function AuthShell({ mode, verification = false, children }) {
+  const [year] = useState(() => new Date().getFullYear());
   return (
     <main className="pt-auth pt-live-gradient-host">
       <Velaris preset={verification ? "kyc" : "auth"} />
@@ -115,7 +116,7 @@ export function AuthShell({ mode, verification = false, children }) {
             )}
           </div>
           <footer className="pt-footer">
-            <span>© {new Date().getFullYear()} PayTeam</span>
+            <span>© {year} PayTeam</span>
             <span>
               <LockKeyhole size={14} /> Account security
             </span>

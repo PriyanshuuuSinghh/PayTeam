@@ -1,3 +1,5 @@
+import { csvCell } from "../../utils/csv.js";
+export { csvCell } from "../../utils/csv.js";
 import { gatewayName, invoiceMoney } from "../services/add-money/payinInvoice.js";
 
 const day = new Intl.DateTimeFormat("en-CA", {
@@ -58,12 +60,7 @@ export function walletDisplay(value) {
     tone: nonzero ? (match[1] ? "danger" : "success") : "neutral",
   };
 }
-// Protect spreadsheet users from formula execution via provider-controlled strings.
-export function csvCell(value) {
-  let text = String(value ?? "");
-  if (/^[\s\uFEFF]*[=+\-@]/.test(text) || /^[\t\r\n]/.test(text)) text = "'" + text;
-  return '"' + text.replaceAll('"', '""') + '"';
-}
+
 export function reportCsv(rows, includeWallet, includeCustomer = false) {
   const headers = [
     "Date & Time (IST)",

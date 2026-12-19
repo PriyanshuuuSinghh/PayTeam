@@ -13,6 +13,7 @@ export function Step3PanVerification({
   panError,
 }) {
   const [consent, setConsent] = useState(false);
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
   if (!enabled && !panVerified)
     return <KycUnavailable title="PAN verification" />;
   return (
@@ -84,7 +85,7 @@ export function Step3PanVerification({
             <input
               type="date"
               autoComplete="bday"
-              max={new Date().toISOString().slice(0, 10)}
+              max={today}
               value={formData.panDob || ""}
               onChange={(e) => onChange("panDob", e.target.value)}
               disabled={panLoading}

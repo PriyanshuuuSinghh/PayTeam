@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import FormDialog from "../../../components/workspace/FormDialog";
 
 export default function DmtRecipientForm({
@@ -15,6 +15,7 @@ export default function DmtRecipientForm({
   returnFocusRef,
 }) {
   const nameRef = useRef(null);
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const set = (key) => (event) =>
     onChange((current) => ({ ...current, mobile, [key]: event.target.value }));
   return (
@@ -99,7 +100,7 @@ export default function DmtRecipientForm({
             name="dateOfBirth"
             type="date"
             min="1000-01-01"
-            max={new Date().toISOString().slice(0, 10)}
+            max={today}
             value={values.dateOfBirth}
             onChange={set("dateOfBirth")}
             required

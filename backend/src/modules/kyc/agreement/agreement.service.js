@@ -1,25 +1,9 @@
+import { releaseConnection } from "../../../utils/releaseConnection.js";
 import { serviceUnavailable } from "../kyc.errors.js";
 import { requireCustomerAgreement } from "../liveKycConfig.js";
 import agreementModel from "./agreement.model.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
-
-async function releaseConnection(connection, rollback = false) {
-  if (!connection) return;
-
-  try {
-    if (rollback) {
-      await connection.rollback();
-    }
-    connection.release();
-  } catch (error) {
-    try {
-      connection.destroy();
-    } catch {
-      // Ignored
-    }
-  }
-}
 
 async function getAgreementDetails(userId) {
   const approved = requireCustomerAgreement();

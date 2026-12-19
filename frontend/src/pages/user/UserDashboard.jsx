@@ -23,7 +23,6 @@ import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import { resolveAddMoneyAvailability } from "../../myapp/services/add-money/addMoneyAvailability";
 import { TrendChart, MonthSummary } from "../../myapp/dashboard/DashboardCharts.jsx";
-export { smoothPath } from "../../myapp/dashboard/DashboardCharts.jsx";
 
 const serviceColors = { green: "#07934a", violet: "#7944e8", amber: "#b97800", aqua: "#007bda" };
 const quickServices = ["Mobile recharge", "DTH", "Electricity", "Water", "Broadband", "BBPS"].map(
