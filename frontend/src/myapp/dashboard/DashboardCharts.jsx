@@ -14,7 +14,7 @@ const money = new Intl.NumberFormat("en-IN", {
 const formatAmount = (value) => (value == null ? "—" : money.format(value));
 
 // Adapted from the supplied GlassyDashboard's midpoint cubic interpolation.
-export function smoothPath(points) {
+function smoothPath(points) {
   return points.reduce((path, [x, y], index) => {
     if (index === 0) return `M ${x} ${y}`;
     const [px, py] = points[index - 1];

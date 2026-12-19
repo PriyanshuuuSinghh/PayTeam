@@ -27,7 +27,8 @@ import {
   publishedQuoteMatches,
 } from "./publishedRates.js";
 import { GatewaySkeletonCards, GatewayRates } from "./GatewayCards.jsx";
-import { ReviewAmounts, PaymentInvoice, downloadReceipt } from "./PaymentInvoice.jsx";
+import { ReviewAmounts, PaymentInvoice } from "./PaymentInvoice.jsx";
+import { downloadReceipt } from "./downloadReceipt.js";
 import { readAttempts, readAttempt, rememberAttempt } from "./paymentAttempts.js";
 import { usePaymentDetails } from "./usePaymentDetails.js";
 import { usePaymentPreview } from "./usePaymentPreview.js";

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from "react";
+import { useReadApi } from "../../../hooks/useReadApi.js";
+import { useAuth } from "../../auth/useAuth.js";
 import { useSearchParams } from "react-router-dom";
 import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 import { readDmtPayout } from "./dmtApi";
@@ -6,38 +7,22 @@ import { dmtInvoiceMessage, dmtInvoiceStatus } from "./dmtInvoice";
 
 export default function DmtPayoutInvoicePage() {
   const [params] = useSearchParams();
+  const { user, sessionTag } = useAuth();
   const payoutId = params.get("payoutId");
   const developmentUnfunded = params.get("source") === "development";
-  const [payout, setPayout] = useState(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const load = useCallback(
-    async (signal) => {
-      if (!payoutId || !/^\d+$/.test(payoutId)) {
-        setError("A valid payout reference is required.");
-        return;
-      }
-      setBusy(true);
-      setError("");
-      try {
-        setPayout(await readDmtPayout(payoutId, signal, developmentUnfunded));
-      } catch (failure) {
-        if (!signal?.aborted)
-          setError(
-            failure?.response?.data?.message ||
-              "The payout record could not be loaded.",
-          );
-      } finally {
-        if (!signal?.aborted) setBusy(false);
-      }
-    },
-    [payoutId, developmentUnfunded],
-  );
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(controller.signal);
-    return () => controller.abort();
-  }, [load]);
+  const validReference = Boolean(payoutId && /^\d+$/.test(payoutId));
+  const receipt = useReadApi({
+    key: ["dmt-payout-invoice", user?.id, sessionTag, payoutId, developmentUnfunded],
+    enabled: validReference && Boolean(user?.id),
+    load: ({ signal }) => readDmtPayout(payoutId, signal, developmentUnfunded),
+  });
+  const payout = receipt.data;
+  const busy = receipt.fetching;
+  const error = !validReference
+    ? "A valid payout reference is required."
+    : receipt.error
+      ? receipt.error.response?.data?.message || "The payout record could not be loaded."
+      : "";
 
   return (
     <main className="gw-panel mx-auto max-w-2xl space-y-4 p-5">
@@ -98,7 +83,7 @@ export default function DmtPayoutInvoicePage() {
             className="ptg-pill"
             type="button"
             disabled={busy}
-            onClick={() => void load()}
+            onClick={() => void receipt.refresh()}
           >
             Refresh status
           </button>

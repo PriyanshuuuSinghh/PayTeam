@@ -9,8 +9,8 @@ import "../src/modules/auth/setupEnv.js";
 import authService from "../src/modules/auth/auth.service.js";
 import { getAuthConfig, JWT_AUDIENCE, JWT_ISSUER } from "../src/config/auth.js";
 import { errorHandler, notFound } from "../src/middlewares/error.middleware.js";
-import { createBbpsRouter } from "../src/modules/payments/credit-card-bill-2/bbps.routes.js";
-import { resolveBbpsPricing } from "../src/modules/payments/credit-card-bill-2/bbps.repository.js";
+import { createBbpsRouter } from "../src/modules/payments/bbps/bbps.routes.js";
+import { resolveBbpsPricing } from "../src/modules/payments/bbps/bbps.repository.js";
 import model from "../src/modules/scheme-management/schemeManagement.model.js";
 import pricingModel from "../src/modules/scheme-management/schemePricing.model.js";
 

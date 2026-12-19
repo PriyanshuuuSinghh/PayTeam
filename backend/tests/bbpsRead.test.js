@@ -3,8 +3,8 @@ import { test } from "node:test";
 import {
   assertBbpsCustomer,
   createBbpsService,
-} from "../src/modules/payments/credit-card-bill-2/bbps.service.js";
-import { requireBbpsPricing } from "../src/modules/payments/credit-card-bill-2/bbpsPricing.js";
+} from "../src/modules/payments/bbps/bbps.service.js";
+import { requireBbpsPricing } from "../src/modules/payments/bbps/bbpsPricing.js";
 
 const pricing = {
   charge: { type: "percentage", value: "1" },

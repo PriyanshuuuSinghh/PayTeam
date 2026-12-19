@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createAuditMonitor, retentionDays, riskLockNames, withRiskLocks } from "./securityLogs.reliability.js";
+import { createAuditMonitor, retentionDays, riskLockNames, withRiskLocks } from "../src/modules/admin/security-logs/securityLogs.reliability.js";
 
 const failedEvent = { status: "failed", stage: "outcome", userId: "7", ipAddress: "203.0.113.12" };
 const flush = () => new Promise(resolve => setImmediate(resolve));

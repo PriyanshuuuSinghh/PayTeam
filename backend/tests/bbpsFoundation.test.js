@@ -5,16 +5,16 @@ import {
   createInspayClient,
   normalizeCreditCardOperators,
   normalizeOrderStatus,
-} from "../src/modules/payments/credit-card-bill-2/inspay.client.js";
+} from "../src/modules/payments/bbps/inspay.client.js";
 import {
   CACHE_KEY,
   CACHE_TTL_SECONDS,
   createInspayOperatorCatalogue,
-} from "../src/modules/payments/credit-card-bill-2/inspayOperators.js";
+} from "../src/modules/payments/bbps/inspayOperators.js";
 import {
   assertSufficientBalances,
   quoteCreditCardBill,
-} from "../src/modules/payments/credit-card-bill-2/bbpsPricing.js";
+} from "../src/modules/payments/bbps/bbpsPricing.js";
 
 const credentials = { INSPAY_USERNAME: "test-user", INSPAY_TOKEN: "test-token" };
 const card = { mobile: "9876543210", card: "0008", opcode: "HDFCPIXEL", orderid: "TEST-1" };

@@ -13,7 +13,7 @@
     "migrate": "node database/migrate.js",
     "bootstrap:admin": "node scripts/bootstrap-admin.js",
     "digilocker:mock-cert": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/generate-digilocker-mock-certificate.ps1",
-    "test": "node --import ./src/modules/auth/setupEnv.js --test --test-timeout=30000 tests/*.test.js src/modules/auth/registrationOtp.test.js src/modules/admin/security-logs/*.test.js",
+    "test": "node --import ./src/modules/auth/setupEnv.js --test --test-timeout=30000 tests/*.test.js",
     "check:db": "node src/config/check-db-connection.js",
     "test:pg5-mysql": "node --test tests/pg5.mysql.integration.test.js",
     "check:r2": "node scripts/check-r2-connection.js"

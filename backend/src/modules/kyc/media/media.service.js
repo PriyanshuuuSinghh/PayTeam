@@ -1,3 +1,4 @@
+import { serviceUnavailable } from "../kyc.errors.js";
 ﻿import crypto from "node:crypto";
 import * as mediaModel from "./media.model.js";
 import { r2Storage } from "../../../config/r2.js";
@@ -22,15 +23,6 @@ const MEDIA_RULES = {
     maxSize: VIDEO_MAX_SIZE,
   },
 };
-
-function serviceUnavailable() {
-  return new ApiError(
-    httpStatus.SERVICE_UNAVAILABLE,
-    "KYC service is temporarily unavailable",
-    [],
-    "SERVICE_UNAVAILABLE",
-  );
-}
 
 function logMediaFailure(operation, error) {
   const details = {};

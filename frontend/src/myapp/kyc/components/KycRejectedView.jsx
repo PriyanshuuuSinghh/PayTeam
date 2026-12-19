@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 
 /**
- * Merchant-only rejection screen. Backend status is authoritative: no local
+ * Customer rejection screen. Backend status is authoritative: no local
  * "restart" until POST /kyc/media/restart confirms the transition to pending.
  */
 export function KycRejectedView({
@@ -21,7 +21,6 @@ export function KycRejectedView({
   isRestarting,
   onRestart,
   onRefresh,
-  onLogout,
 }) {
   const previousStepsVerified = [1, 2, 3, 4].every((step) =>
     completedSteps.includes(step),

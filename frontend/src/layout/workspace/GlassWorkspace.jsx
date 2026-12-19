@@ -49,7 +49,13 @@ export default function GlassWorkspace({
   useEffect(() => {
     if (!location.hash) return;
     const timer = window.setTimeout(() => {
-      const node = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      let target;
+      try {
+        target = decodeURIComponent(location.hash.slice(1));
+      } catch {
+        return;
+      }
+      const node = document.getElementById(target);
       node?.scrollIntoView({
         block: "nearest",
         inline: "nearest",

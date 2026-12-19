@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { captureAuthLocation, createLocationContext } from "./captureAuthLocation.js";
+import { captureAuthLocation, createLocationContext } from "../src/myapp/auth/captureAuthLocation.js";
 
 test("authentication location is approximate and permission is optional", async () => {
   const geolocation = { getCurrentPosition(success) { success({ coords: { latitude: 22.567891, longitude: 72.923456, accuracy: 12 } }); } };

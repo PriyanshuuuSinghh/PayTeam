@@ -4,8 +4,8 @@ import { once } from "node:events";
 import { test } from "node:test";
 import express from "express";
 import { errorHandler } from "../src/middlewares/error.middleware.js";
-import { createBbpsCallbackRouter } from "../src/modules/payments/credit-card-bill-2/bbpsCallback.routes.js";
-import { createInspayClient } from "../src/modules/payments/credit-card-bill-2/inspay.client.js";
+import { createBbpsCallbackRouter } from "../src/modules/payments/bbps/bbpsCallback.routes.js";
+import { createInspayClient } from "../src/modules/payments/bbps/inspay.client.js";
 import { createCallbackThrottle } from "../src/modules/payments/shared/callbackThrottle.js";
 
 const orderid = "01234567-89ab-4cde-8012-3456789abcde";

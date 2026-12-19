@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createBbpsPaymentService } from "../src/modules/payments/credit-card-bill-2/bbpsPayment.service.js";
+import { createBbpsPaymentService } from "../src/modules/payments/bbps/bbpsPayment.service.js";
 import {
   createBbpsOrdersRepository,
   availableMain,
-} from "../src/modules/payments/credit-card-bill-2/bbpsOrders.repository.js";
-import { createBbpsStatusWorker } from "../src/modules/payments/credit-card-bill-2/bbpsStatusWorker.js";
-import { readBbpsPaymentPolicy } from "../src/modules/payments/credit-card-bill-2/bbpsPaymentPolicy.js";
-import { bindBbpsCard } from "../src/modules/payments/credit-card-bill-2/bbps.service.js";
-import { quoteCreditCardBill } from "../src/modules/payments/credit-card-bill-2/bbpsPricing.js";
-import { createInspayClient } from "../src/modules/payments/credit-card-bill-2/inspay.client.js";
+} from "../src/modules/payments/bbps/bbpsOrders.repository.js";
+import { createBbpsStatusWorker } from "../src/modules/payments/bbps/bbpsStatusWorker.js";
+import { readBbpsPaymentPolicy } from "../src/modules/payments/bbps/bbpsPaymentPolicy.js";
+import { bindBbpsCard } from "../src/modules/payments/bbps/bbps.service.js";
+import { quoteCreditCardBill } from "../src/modules/payments/bbps/bbpsPricing.js";
+import { createInspayClient } from "../src/modules/payments/bbps/inspay.client.js";
 
 const secret = "a".repeat(64);
 const enquiryId = "12345678-1234-4123-8123-123456789abc";

@@ -4,8 +4,8 @@ import {
   getPayinGateway,
   independentGatewayReady,
 } from "../payments/payin/payinGateways.js";
-import { inspayConfigured } from "../payments/credit-card-bill-2/inspay.client.js";
-import { readBbpsPaymentPolicy } from "../payments/credit-card-bill-2/bbpsPaymentPolicy.js";
+import { inspayConfigured } from "../payments/bbps/inspay.client.js";
+import { readBbpsPaymentPolicy } from "../payments/bbps/bbpsPaymentPolicy.js";
 import { gatewayBlocker } from "./paymentGatewayAvailability.js";
 
 const ADD_MONEY = "ADD_MONEY";

@@ -12,12 +12,12 @@ export default function FormDialog({
   const ref = useRef(null);
   useEffect(() => {
     const element = ref.current;
+    const trigger = returnFocusRef?.current;
     element.showModal();
     initialFocusRef?.current?.focus({ preventScroll: true });
     return () => {
       element.close();
-      if (returnFocusRef?.current?.isConnected)
-        returnFocusRef.current.focus({ preventScroll: true });
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
     };
   }, [initialFocusRef, returnFocusRef]);
   return (

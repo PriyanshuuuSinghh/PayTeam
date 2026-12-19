@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { adminAction, approximateLocation, authenticationEvent, deviceDetails, observedIp, parseLogQuery, riskReason } from "./securityLogs.utils.js";
+import { adminAction, approximateLocation, authenticationEvent, deviceDetails, observedIp, parseLogQuery, riskReason } from "../src/modules/admin/security-logs/securityLogs.utils.js";
 
 test("authentication separates OTP events from terminal outcomes and allowlists failure text", () => {
   assert.equal(authenticationEvent("/login", 200).stage, "otp_request");
@@ -59,7 +59,7 @@ test("filters validate dates, IDs, page size and IST boundaries", () => {
 });
 
 test("reverse geocoding is opt-in, private, and uses only coarse coordinates", async () => {
-  const { resolveLocationNames } = await import("./reverseGeocode.js");
+  const { resolveLocationNames } = await import("../src/modules/admin/security-logs/reverseGeocode.js");
   const location = { latitude: 22.57, longitude: 72.92 };
   const env = { PAYTEAM_GEOCODER_APPROVED: "true", PAYTEAM_GEOCODER_URL: "https://geo.example.test/reverse" };
   let calls = 0;

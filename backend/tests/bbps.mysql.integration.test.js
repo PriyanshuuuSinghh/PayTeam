@@ -161,13 +161,13 @@ test(
     }
     defaultPool = (await import("../src/config/db.js")).default;
     const { createBbpsOrdersRepository } =
-      await import("../src/modules/payments/credit-card-bill-2/bbpsOrders.repository.js");
+      await import("../src/modules/payments/bbps/bbpsOrders.repository.js");
     const { createBbpsPaymentService } =
-      await import("../src/modules/payments/credit-card-bill-2/bbpsPayment.service.js");
+      await import("../src/modules/payments/bbps/bbpsPayment.service.js");
     const { createBbpsService } =
-      await import("../src/modules/payments/credit-card-bill-2/bbps.service.js");
+      await import("../src/modules/payments/bbps/bbps.service.js");
     const { resolveBbpsPricing } =
-      await import("../src/modules/payments/credit-card-bill-2/bbps.repository.js");
+      await import("../src/modules/payments/bbps/bbps.repository.js");
     const { createCustomerReportsReader, createAdminReportsReader } =
       await import("../src/modules/payments/reports/customerReports.js");
     await db.execute(

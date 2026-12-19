@@ -41,7 +41,7 @@ export function Step6Agreements({
     return () => {
       cancelled = true;
     };
-  }, [isStepCompleted]);
+  }, [isStepCompleted, onChange]);
   const confirmed = Boolean(isStepCompleted && document?.isAccepted);
   return (
     <section className="space-y-4">
