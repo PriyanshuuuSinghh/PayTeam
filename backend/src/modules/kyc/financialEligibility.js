@@ -13,7 +13,7 @@ import { PRODUCTION_PAN_PROVIDER, REVIEWED_PAN_PROVIDER } from "./document-verif
 async function assessEvidence(db, { userId, caseId }, policy) {
   const financial = userId !== undefined;
   const versions = policy.agreementVersions;
-  const cutoff = financial ? "k.reviewed_at" : "CURRENT_TIMESTAMP";
+  const cutoff = financial ? "k.reviewed_at" : "CURRENT_TIMESTAMP";    
   // DigiLocker stores milliseconds. Compare against the current instant and
   // the last representable second of the approval (reviewed_at is DATETIME).
   // Keep every evidence read inside the locking query. A non-locking subquery
@@ -96,6 +96,13 @@ async function assessEvidence(db, { userId, caseId }, policy) {
   return approval;
 }
 
+const evidenceMessages = {
+  REVIEW_REQUIRED: "Check case ownership and completion of all required KYC steps",
+  REVERIFICATION_REQUIRED: "Verified Aadhaar and PAN evidence from approved providers is required",
+  BANK_VERIFICATION_REQUIRED: "A verified bank account with a provider reference is required",
+  AGREEMENT_REQUIRED: "Valid acceptance of the current PayTeam customer agreement is required",
+};
+
 export async function requireReviewEvidence(db, caseId) {
   const config = getLiveKycConfig();
   if (!config?.policy)
@@ -106,7 +113,7 @@ export async function requireReviewEvidence(db, caseId) {
     agreementVersions: [config.agreement.version],
   });
   if (typeof evidence === "string")
-    throw new ApiError(409, "Current verified KYC evidence required", [], "KYC_EVIDENCE_REQUIRED");
+    throw new ApiError(409, evidenceMessages[evidence], [{ reason: evidence }], "KYC_EVIDENCE_REQUIRED");
   return evidence.review;
 }
 

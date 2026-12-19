@@ -48,11 +48,11 @@ function fixture({ verified = () => true, activePayoutReservations = [], startin
     }
     if (normalized.startsWith("SELECT CAST(w.mainbalance AS CHAR) AS balance")) {
       assert.deepEqual(args.slice(0, 2), [gatewayCode, "PG5_HOSTED_METHODS_V2"]);
-      assert.match(normalized, /p.user_id=u.id/);
-      assert.match(normalized, /p.status='SUCCESS'/);
-      assert.match(normalized, /p.reconciliation_required=0/);
-      assert.match(normalized, /='T_PLUS_1'/);
-      assert.match(normalized, /IN \('AWAITING_FUNDS','AWAITING_RELEASE'\)/);
+      assert.match(normalized, /p\.user_id\s*=\s*u\.id/);
+      assert.match(normalized, /p\.status\s*=\s*'SUCCESS'/);
+      assert.match(normalized, /p\.reconciliation_required\s*=\s*0/);
+      assert.match(normalized, /=\s*'T_PLUS_1'/);
+      assert.match(normalized, /IN\s*\('AWAITING_FUNDS'\s*,\s*'AWAITING_RELEASE'\)/);
       if (args[2] !== owner) return [[]];
       const p = state.payment;
       const outstanding = p?.status === "SUCCESS" && !Number(p.reconciliation_required) &&

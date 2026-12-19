@@ -125,6 +125,13 @@ async function updateUser({ actorId, targetUserId, fields }) {
           targetId,
           eventType: "contacts_changed",
         });
+      } else if (changed) {
+        // Non-contact profile writes need the same transactional audit evidence.
+        await recordAccountSecurityEvent(connection, {
+          actorId: actor.id,
+          targetId,
+          eventType: "profile_updated",
+        });
       }
     }
 

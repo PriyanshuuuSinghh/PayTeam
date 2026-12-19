@@ -153,14 +153,9 @@
 }
 .gw:not([data-theme="dark"]) :is(input, select, textarea) {
   border-color: rgba(132, 166, 218, 0.42);
-  background-color: rgba(255, 255, 255, 0.82);
+  background-color: transparent !important;
   color: var(--pt-theme-ink);
 }
-.gw:not([data-theme="dark"]) :is(input, select, textarea):focus-visible {
-  outline: 2px solid rgba(35, 111, 231, 0.42);
-  outline-offset: 2px;
-}
-
 /* Admin dashboard and operational modules share the same white/blue glass language. */
 .gw-admin-shell:not([data-theme="dark"]) > .gw-main:has(.analytics-page) {
   background: linear-gradient(

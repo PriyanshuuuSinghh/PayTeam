@@ -8,6 +8,8 @@ import { rateLimit } from "../../middlewares/authRateLimit.middleware.js";
 import adminAccountOtp from "./adminAccountOtp.routes.js";
 import {
   validateRegister,
+  validateRegistrationOtp,
+  validateResendRegistrationOtp,
   validateLoginOtp,
   validateResendLoginOtp,
   validateLogin,
@@ -24,6 +26,18 @@ router.post(
   rateLimit("register"),
   validateRegister,
   controller.register,
+);
+router.post(
+  "/register/verify-otp",
+  rateLimit("registrationOtp"),
+  validateRegistrationOtp,
+  controller.verifyRegistrationOtp,
+);
+router.post(
+  "/register/resend-otp",
+  rateLimit("registrationOtpResend"),
+  validateResendRegistrationOtp,
+  controller.resendRegistrationOtp,
 );
 router.post("/login", rateLimit("login"), validateLogin, controller.login);
 router.post(

@@ -1,0 +1,686 @@
+/* Payout-only refinements. Cards, buttons, dialogs and theme tokens are shared. */
+.pt-pay-payout-heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  padding: 2px 4px;
+}
+.pt-pay-payout-heading > div {
+  display: grid;
+  gap: 5px;
+}
+.pt-pay-payout-heading p {
+  color: var(--ptg-muted, #41597d);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Connected, non-interactive progress indicator. Reuse Add Money states. */
+.pt-pay-payout .pt-pay-wizard-progress {
+  width: min(100%, 620px);
+  max-width: 620px;
+  padding: 12px 0 8px;
+}
+.pt-pay-payout .pt-pay-wizard-progress ol {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+}
+.pt-pay-payout .pt-pay-wizard-progress li {
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 0;
+  text-align: center;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.pt-pay-payout .pt-pay-wizard-progress li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 19px;
+  left: calc(50% + 28px);
+  width: calc(100% - 56px);
+  height: 2px;
+  border-radius: 999px;
+  background: var(--ptg-line, #9eb8d8);
+}
+.pt-pay-payout .pt-pay-wizard-progress li[data-complete="true"]::after {
+  background: var(--ptg-accent, #1768d9);
+}
+.pt-pay-payout .pt-pay-wizard-progress li[data-active="true"] {
+  color: var(--ptg-accent);
+}
+.pt-pay-payout .pt-pay-wizard-number {
+  position: relative;
+  z-index: 1;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--ptg-rim);
+  background: var(--ptg-input);
+  box-shadow: var(--ptg-input-shadow);
+  color: var(--ptg-muted);
+}
+.pt-pay-payout .pt-pay-wizard-progress li[data-active="true"] .pt-pay-wizard-number {
+  background: var(--ptg-primary);
+  box-shadow: var(--ptg-primary-shadow);
+  color: white;
+}
+.pt-pay-payout .pt-pay-wizard-progress li[data-complete="true"] .pt-pay-wizard-number {
+  color: var(--ptg-accent);
+}
+
+/* Recipient entry: the field and primary action lead the hierarchy. */
+.pt-pay-payout .pt-pay-payout-card {
+  width: min(100%, 520px);
+  justify-self: center;
+  padding: clamp(18px, 3vw, 26px);
+  gap: 18px;
+}
+.pt-pay-payout-card .pt-pay-gateway-heading {
+  justify-content: center;
+  text-align: left;
+}
+.pt-pay-payout-intro {
+  width: min(100%, 440px);
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+}
+.pt-pay-payout-card .pt-pay-gateway-heading h2 {
+  font-size: 18px;
+  line-height: 1.35;
+  margin: 0;
+}
+.pt-pay-payout-form {
+  width: min(100%, 440px);
+  margin: 0 auto;
+}
+.pt-pay-payout-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 10px;
+}
+.pt-pay-payout-form label {
+  color: var(--ptg-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* One focus surface: remove the nested input's global outline/ring.
+   A contrasting border plus diffuse glow keeps keyboard focus visible. */
+.pt-pay-payout .pt-pay-input,
+.pt-pay-payout .pt-pay-payout-field {
+  min-height: 48px;
+  border: 1px solid var(--ptg-rim);
+  border-radius: 14px;
+  background: var(--ptg-input);
+  box-shadow: var(--ptg-input-shadow);
+  color: var(--ptg-ink);
+}
+.pt-pay-payout .pt-pay-payout-form .pt-pay-input {
+  min-height: 54px;
+  padding: 9px 14px;
+  gap: 10px;
+}
+.pt-pay-payout .pt-pay-payout-form .pt-pay-input input {
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--ptg-ink);
+  background: transparent;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+}
+.pt-pay-payout .pt-pay-payout-form .pt-pay-input input:focus {
+  outline: none !important;
+  box-shadow: none !important;
+  border: 0;
+}
+.pt-pay-payout .pt-pay-input:focus-within,
+.pt-pay-payout .pt-pay-payout-field:focus {
+  outline: none !important;
+  border-color: var(--ptg-accent);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--ptg-accent) 25%, transparent);
+}
+.pt-pay-payout .pt-pay-input:has(input[aria-invalid="true"]),
+.pt-pay-payout .pt-pay-payout-field[aria-invalid="true"] {
+  border-color: var(--payteam-error, #b94242);
+}
+.pt-pay-payout .pt-pay-input:has(input[aria-invalid="true"]):focus-within,
+.pt-pay-payout .pt-pay-payout-field[aria-invalid="true"]:focus {
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--payteam-error, #b94242) 25%, transparent);
+}
+.pt-pay-payout .pt-pay-input input::placeholder,
+.pt-pay-payout .pt-pay-payout-field::placeholder {
+  color: var(--ptg-muted);
+  opacity: 1;
+  font-weight: 450;
+}
+.pt-pay-payout-phone-icon,
+.pt-pay-payout-valid-icon {
+  flex: none;
+  color: var(--ptg-muted);
+}
+.pt-pay-payout .pt-pay-input:focus-within .pt-pay-payout-phone-icon,
+.pt-pay-payout .pt-pay-payout-valid-icon {
+  color: var(--ptg-accent);
+}
+.pt-pay-payout .pt-pay-input .pt-pay-payout-prefix {
+  flex: none;
+  padding-right: 10px;
+  border-right: 1px solid var(--ptg-rim);
+  color: var(--ptg-ink);
+  font-size: 14px;
+}
+.pt-pay-payout-form .pt-pay-payout-hint {
+  color: var(--ptg-muted);
+  font-size: 12px;
+}
+.pt-pay-payout-card #dmt-mobile-error {
+  color: var(--payteam-error, #b94242);
+  font-size: 13px;
+  text-align: center;
+}
+.pt-pay-payout-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+  margin-top: 8px;
+}
+.pt-pay-payout-actions > button {
+  min-width: 0;
+  min-height: 44px;
+  justify-content: center;
+}
+.pt-pay-payout .pt-pay-payout-clear {
+  border: 1px solid var(--ptg-rim);
+  border-radius: 13px;
+  background: var(--ptg-optical-raised);
+  color: var(--ptg-accent);
+  box-shadow: var(--ptg-tile-shadow);
+  font-size: 14px;
+  font-weight: 700;
+}
+.pt-pay-payout-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+
+/* Compact glass bank cards. Keep every existing action and status. */
+.pt-pay-payout .pt-pay-payout-banks {
+  width: min(100%, 1000px);
+  justify-self: center;
+  padding: clamp(16px, 2.4vw, 28px);
+}
+.pt-pay-payout-recipient,
+.pt-pay-payout-bank-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.pt-pay-payout-recipient {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--ptg-rim);
+}
+.pt-pay-payout-recipient-details,
+.pt-pay-payout-bank-heading > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.pt-pay-payout .pt-pay-payout-change,
+.pt-pay-payout .pt-pay-payout-add-bank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: none;
+}
+.pt-pay-payout-detail-label,
+.pt-pay-payout-account-details dt {
+  color: var(--ptg-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.pt-pay-payout-account-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 14px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.pt-pay-payout-account {
+  width: 100%;
+  max-width: 440px;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 20px;
+  border: 1px solid var(--ptg-rim);
+  background: var(--ptg-optical-raised);
+  box-shadow: 0 4px 12px #294b7f18;
+}
+.pt-pay-payout-account-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pt-pay-payout-account-heading > div {
+  flex: 1 1 130px;
+}
+.pt-pay-payout-account-heading h3 {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.pt-pay-payout-account-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  border: 1px solid var(--ptg-rim);
+  background: var(--ptg-input);
+  color: var(--ptg-accent);
+}
+.pt-pay-payout-account-heading .ptg-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  white-space: normal;
+}
+.pt-pay-payout-account-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+  margin: 0;
+  border-top: 1px solid var(--ptg-line, #b4c9e4);
+}
+.pt-pay-payout-account-details dd {
+  margin: 3px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 650;
+}
+.pt-pay-payout-bank-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+}
+.pt-pay-payout-bank-actions > button {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: normal;
+}
+.pt-pay-payout-account:focus-within {
+  border-color: var(--ptg-accent);
+}
+.pt-pay-payout .pt-pay-payout-raised {
+  background: var(--ptg-optical-raised);
+  box-shadow: var(--ptg-tile-shadow);
+  border: 1px solid var(--ptg-rim);
+}
+.pt-pay-payout .gw-form-dialog .pt-pay-payout-field {
+  margin-top: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pt-pay-payout .pt-pay-input,
+  .pt-pay-payout .pt-pay-payout-field,
+  .pt-pay-payout .pt-pay-wizard-progress li,
+  .pt-pay-payout .pt-pay-wizard-number,
+  .pt-pay-payout .pt-pay-payout-account,
+  .pt-pay-payout .pt-pay-wizard-progress li::after {
+    transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, color 180ms ease;
+  }
+  .pt-pay-payout-submit svg {
+    transition: transform 180ms ease;
+  }
+  .pt-pay-payout-submit:hover:not(:disabled) svg {
+    transform: translateX(3px);
+  }
+  .pt-pay-payout-spinner {
+    animation: pt-pay-payout-spin 800ms linear infinite;
+  }
+  @keyframes pt-pay-payout-spin {
+    to { transform: rotate(360deg); }
+  }
+}
+@media (hover: hover) {
+  .pt-pay-payout .pt-pay-payout-account:hover {
+    border-color: var(--ptg-accent);
+    box-shadow: 0 6px 18px #294b7f25;
+  }
+}
+@media (forced-colors: active) {
+  .pt-pay-payout .pt-pay-input:focus-within,
+  .pt-pay-payout .pt-pay-payout-field:focus {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+}
+@media (max-width: 640px) {
+  .pt-pay-payout-heading {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .pt-pay-payout .pt-pay-wizard-progress li {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .pt-pay-payout .pt-pay-wizard-progress li:not(:last-child)::after {
+    left: calc(50% + 24px);
+    width: calc(100% - 48px);
+  }
+  .pt-pay-payout .pt-pay-payout-card {
+    padding: 18px;
+  }
+  .pt-pay-payout-actions {
+    gap: 8px;
+  }
+}
+@media (max-width: 360px) {
+  .pt-pay-payout-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Compact payout dialogs. The full confirmation review keeps its wider layout. */
+.pt-pay-payout .gw-form-dialog.gw-wide:has(> .pt-pay-payout-prepare) {
+  width: min(480px, calc(100vw - 24px));
+  border-radius: 22px;
+}
+.pt-pay-payout .gw-form-dialog:has(> .pt-pay-payout-add-drawer) {
+  scroll-padding-bottom: 100px;
+}
+.pt-pay-payout .pt-pay-payout-prepare,
+.pt-pay-payout .pt-pay-payout-add-drawer {
+  display: grid;
+  gap: 16px;
+  padding: clamp(15px, 2.5vw, 22px);
+  align-content: start;
+}
+.pt-pay-payout .pt-pay-payout-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  margin: 0;
+}
+.pt-pay-payout-dialog-heading h2 {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.pt-pay-payout-dialog-bank,
+.pt-pay-payout-drawer-recipient {
+  border: 1px solid var(--ptg-rim);
+  border-radius: 16px;
+  background: var(--ptg-input);
+  padding: 12px;
+}
+.pt-pay-payout-dialog-bank {
+  display: grid;
+  gap: 12px;
+}
+.pt-pay-payout-dialog-bank .pt-pay-payout-account-icon {
+  width: 42px;
+  height: 42px;
+}
+.pt-pay-payout-dialog-bank .pt-pay-payout-account-details {
+  padding-top: 10px;
+  gap: 12px;
+}
+.pt-pay-payout-drawer-recipient {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.pt-pay-payout-drawer-recipient .pt-pay-payout-account-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+}
+.pt-pay-payout-drawer-recipient .pt-pay-payout-recipient-details {
+  flex: 1 1 120px;
+  gap: 2px;
+}
+.pt-pay-payout-drawer-recipient .pt-pay-payout-change {
+  min-height: 36px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.pt-pay-payout-prepare-form,
+.pt-pay-payout-dialog-section,
+.pt-pay-payout-drawer-form,
+.pt-pay-payout-drawer-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.pt-pay-payout-dialog-section h3,
+.pt-pay-payout-drawer-form h3 {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.pt-pay-payout-drawer-form {
+  border-top: 1px solid var(--ptg-line, #b4c9e4);
+  padding-top: 13px;
+}
+.pt-pay-payout-dialog-field,
+.pt-pay-payout-bank-selector {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.pt-pay-payout-dialog-field > :is(label, span:first-child),
+.pt-pay-payout-bank-selector > label:first-child {
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ptg-ink);
+}
+.pt-pay-payout .pt-pay-payout-dialog-help,
+.pt-pay-payout .pt-pay-payout-dialog-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ptg-muted);
+}
+.pt-pay-payout .pt-pay-payout-dialog-error {
+  color: var(--payteam-error, #b94242);
+}
+.pt-pay-payout-icon-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.pt-pay-payout-icon-field > svg,
+.pt-pay-payout-rupee {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  transform: translateY(-50%);
+  z-index: 1;
+  pointer-events: none;
+  color: var(--ptg-muted);
+}
+.pt-pay-payout-icon-field:focus-within > svg,
+.pt-pay-payout-icon-field:focus-within > .pt-pay-payout-rupee {
+  color: var(--ptg-accent);
+}
+.pt-pay-payout .gw-form-dialog .pt-pay-payout-icon-field > .pt-pay-payout-field {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 0;
+  padding: 10px 12px 10px 39px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.pt-pay-payout .gw-form-dialog .pt-pay-payout-icon-field > select {
+  padding-right: 24px;
+}
+.pt-pay-payout .gw-form-dialog .pt-pay-payout-amount-field > .pt-pay-payout-field {
+  min-height: 61px;
+  padding-left: 46px;
+  font-size: 25px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pt-pay-payout-rupee {
+  font-size: 20px;
+  font-weight: 650;
+  padding-right: 8px;
+  border-right: 1px solid var(--ptg-line, #b4c9e4);
+}
+.pt-pay-payout .gw-form-dialog .pt-pay-payout-readonly > .pt-pay-payout-field {
+  background: color-mix(in srgb, var(--payteam-field) 52%, transparent);
+  box-shadow: none;
+}
+.pt-pay-payout .gw-form-dialog .pt-pay-payout-readonly > .pt-pay-payout-field:focus {
+  border-color: var(--ptg-accent);
+}
+.pt-pay-payout-dialog-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 10px;
+}
+.pt-pay-payout .pt-pay-payout-dialog-actions > button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 0;
+  padding-inline: 10px;
+  border-radius: 13px;
+  white-space: normal;
+}
+.pt-pay-payout-drawer-footer {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  display: grid;
+  gap: 7px;
+  padding: 4px 0 0;
+  border: 0;
+  background: transparent;
+}
+@media (max-width: 360px) {
+  .pt-pay-payout-dialog-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
+
+/* Secondary shortcuts, aligned to the primary form card without heavy shadows. */
+.pt-pay-payout-recent {
+  width: min(100%, 520px);
+  justify-self: center;
+  display: grid;
+  gap: 8px;
+}
+.pt-pay-payout .pt-pay-payout-recent h2 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding-inline: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--ptg-muted);
+}
+.pt-pay-payout-recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 9px;
+  border: 1px solid var(--ptg-rim);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--payteam-field) 30%, transparent);
+}
+.pt-pay-payout-recent-list > li + li {
+  border-top: 1px solid var(--ptg-line);
+}
+.pt-pay-payout .pt-pay-payout-recent-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 5px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ptg-muted);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.pt-pay-payout-recent-row:focus-visible {
+  outline-offset: -2px;
+}
+.pt-pay-payout .pt-pay-payout-recent-row:hover:not(:disabled) {
+  background: var(--payteam-selection);
+  filter: none;
+}
+.pt-pay-payout-recent-initials {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ptg-input);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ptg-muted);
+}
+.pt-pay-payout-recent-details {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.pt-pay-payout-recent-name {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ptg-ink);
+}
+.pt-pay-payout-recent-number {
+  font-size: 12px;
+  color: var(--ptg-muted);
+}
+.pt-pay-payout-recent-row > svg {
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pt-pay-payout-recent-row {
+    transition: background-color 160ms ease;
+  }
+}

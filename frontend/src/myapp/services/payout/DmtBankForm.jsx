@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { CreditCard, Landmark, Plus, UserRound } from "lucide-react";
 import DmtBankSelector from "./DmtBankSelector";
 import { dmtBankFieldErrors } from "./dmtJourney";
 
@@ -60,17 +61,23 @@ export default function DmtBankForm({
 
   return (
     <section
-      className="ptg-dialog-inner space-y-4"
+      className="ptg-dialog-inner pt-pay-payout-add-drawer"
       aria-labelledby={`${id}-title`}
     >
-      <h2 id={`${id}-title`} className="text-xl font-semibold">
-        Add bank
-      </h2>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-current/15 bg-[var(--payteam-field)] p-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--payteam-muted)]">
-            Adding a bank to
-          </p>
+      <header className="pt-pay-payout-dialog-heading">
+        <span className="pt-pay-payout-account-icon" aria-hidden="true">
+          <Landmark size={24} strokeWidth={1.7} />
+        </span>
+        <h2 id={`${id}-title`} className="text-xl font-semibold">
+          Add bank
+        </h2>
+      </header>
+      <div className="pt-pay-payout-drawer-recipient">
+        <span className="pt-pay-payout-account-icon" aria-hidden="true">
+          <UserRound size={20} />
+        </span>
+        <div className="pt-pay-payout-recipient-details">
+          <p className="pt-pay-payout-detail-label">Adding bank to</p>
           {recipientDetails && (
             <p className="break-words font-semibold">
               {recipientDetails.fullName}
@@ -81,73 +88,81 @@ export default function DmtBankForm({
           </p>
         </div>
         <button
-          className="ptg-pill shrink-0"
+          className="ptg-pill pt-pay-payout-change"
+          aria-label="Change recipient"
           type="button"
           disabled={busy}
           onClick={onChangeRecipient}
         >
-          Change recipient
+          Change
         </button>
       </div>
-      <DmtBankSelector
-        selected={bank}
-        onSelect={setBank}
-        field={field}
-        disabled={busy}
-        inputRef={bankSearchRef}
-      />
+      <section className="pt-pay-payout-dialog-section">
+        <h3>Bank details</h3>
+        <DmtBankSelector
+          selected={bank}
+          onSelect={setBank}
+          field={field}
+          disabled={busy}
+          inputRef={bankSearchRef}
+        />
+      </section>
       <form
-        className="space-y-4 border-t border-current/15 pt-4"
+        className="pt-pay-payout-drawer-form"
         aria-busy={busy}
         onSubmit={(event) => {
           event.preventDefault();
           if (!blocker && !busy) onSave(details);
         }}
       >
-        <div className="grid gap-4">
+        <h3>Account details</h3>
+        <div className="pt-pay-payout-drawer-fields">
           {inputs.map(({ name, label, value, change, maxLength }, index) => {
             const invalid = showError(name);
-            const help = index === 0 ? `${id}-holder-help` : undefined;
             return (
-              <div key={name}>
+              <div key={name} className="pt-pay-payout-dialog-field">
                 <label
                   className="block text-sm font-semibold"
                   htmlFor={`${id}-${name}`}
                 >
                   {label}
                 </label>
-                <input
-                  id={`${id}-${name}`}
-                  name={name}
-                  className={field}
-                  value={value}
-                  maxLength={maxLength}
-                  type={index === 0 ? "text" : "password"}
-                  inputMode={index === 0 ? undefined : "numeric"}
-                  autoComplete="off"
-                  disabled={busy}
-                  required
-                  aria-invalid={invalid || undefined}
-                  aria-describedby={
-                    [help, invalid ? `${id}-${name}-error` : undefined]
-                      .filter(Boolean)
-                      .join(" ") || undefined
-                  }
-                  onChange={(event) => change(event.target.value)}
-                  onBlur={() =>
-                    setTouched((previous) => ({ ...previous, [name]: true }))
-                  }
-                />
-                {index === 0 && (
-                  <p id={help} className="text-sm text-[var(--payteam-muted)]">
-                    The entered name is provisional. Accepting the provider’s
-                    verified name replaces it.
-                  </p>
-                )}
+                <div className="pt-pay-payout-icon-field">
+                  {index === 0 ? (
+                    <UserRound size={17} aria-hidden="true" />
+                  ) : (
+                    <CreditCard size={17} aria-hidden="true" />
+                  )}
+                  <input
+                    id={`${id}-${name}`}
+                    name={name}
+                    className={field}
+                    value={value}
+                    maxLength={maxLength}
+                    type={index === 0 ? "text" : "password"}
+                    placeholder={
+                      index === 0
+                        ? "Enter account holder name"
+                        : index === 1
+                          ? "Enter account number"
+                          : "Re-enter account number"
+                    }
+                    inputMode={index === 0 ? undefined : "numeric"}
+                    autoComplete="off"
+                    disabled={busy}
+                    required
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={invalid ? `${id}-${name}-error` : undefined}
+                    onChange={(event) => change(event.target.value)}
+                    onBlur={() =>
+                      setTouched((previous) => ({ ...previous, [name]: true }))
+                    }
+                  />
+                </div>
                 {invalid && (
                   <p
                     id={`${id}-${name}-error`}
-                    className="mt-1 text-sm text-[var(--payteam-error)]"
+                    className="pt-pay-payout-dialog-error"
                     aria-live="polite"
                   >
                     {errors[name]}
@@ -165,33 +180,38 @@ export default function DmtBankForm({
             {error}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="submit"
-            className={primary}
-            disabled={busy || Boolean(blocker)}
-            aria-describedby={
-              blocker
-                ? inlineBlocker
-                  ? `${id}-${blockedField}-error`
-                  : `${id}-blocker`
-                : undefined
-            }
-          >
-            {busy ? "Saving bank…" : "Save bank"}
-          </button>
-          <button
-            type="button"
-            className="ptg-pill"
-            disabled={busy}
-            onClick={onBack}
-          >
-            Cancel
-          </button>
+        <div className="pt-pay-payout-drawer-footer">
+          <div className="pt-pay-payout-dialog-actions">
+            <button
+              type="button"
+              className="ptg-pill"
+              disabled={busy}
+              onClick={onBack}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={primary}
+              disabled={busy || Boolean(blocker)}
+              aria-describedby={
+                blocker
+                  ? inlineBlocker
+                    ? `${id}-${blockedField}-error`
+                    : `${id}-blocker`
+                  : undefined
+              }
+            >
+              <Plus size={16} aria-hidden="true" />
+              {busy ? "Saving bank…" : "Save bank"}
+            </button>
+          </div>
           {blocker && !inlineBlocker && (
             <p
               id={`${id}-blocker`}
-              className="text-sm text-[var(--payteam-muted)]"
+              className={
+                blockedField === "bankId" ? "sr-only" : "pt-pay-payout-dialog-help"
+              }
             >
               {blocker}
             </p>

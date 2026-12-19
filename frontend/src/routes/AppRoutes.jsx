@@ -28,6 +28,7 @@ const Analytics = lazy(loadAdminAnalytics);
 const AdminReportsPage = lazy(
   () => import("../myapp/admin/components/AdminReportsPage"),
 );
+const LoginLogsPage = lazy(() => import("../myapp/admin/login-logs/LoginLogsPage"));
 const DmtPayoutReconciliationPage = lazy(
   () => import("../myapp/admin/components/DmtPayoutReconciliationPage"),
 );
@@ -296,6 +297,8 @@ export function AppRoutes() {
         >
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminOverview />} />
+          <Route path="login-logs" element={<LoginLogsPage />} />
+          <Route path="activity-logs" element={<LoginLogsPage mode="admin" />} />
           <Route path="reports" element={<AdminReportsPage report="all" />} />
           <Route path="reports/pg" element={<AdminReportsPage report="pg" />} />
           <Route

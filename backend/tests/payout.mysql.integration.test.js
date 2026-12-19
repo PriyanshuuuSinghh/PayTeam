@@ -36,12 +36,14 @@ const dmtDevelopmentPayoutMigration = "039_dmt_development_unfunded_payouts.sql"
 const dmtDevelopmentBudgetMigration = "040_dmt_development_payout_budget.sql";
 const dmtRequestClaimsMigration = "041_dmt_payout_request_claims.sql";
 const dmtAdminReconciliationMigration = "042_dmt_payout_admin_reconciliation.sql";
-const bbpsMigrations = [
+const laterMigrations = [
   "047_bbps_credit_card_catalogue.sql",
   "048_bbps_payment_orders.sql",
   "049_bbps_wallet_ledger_source.sql",
   "050_bbps_coin_ledger_source.sql",
   "051_service_catalogue_defaults.sql",
+  "052_security_logs.sql",
+  "053_security_log_hardening.sql",
 ];
 const dmtBankRetriesMigration = "043_dmt_bank_verification_retries.sql";
 
@@ -2351,7 +2353,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       assert.deepEqual(ranUpgrade.stdout.match(/^Applying .*\.sql\.\.\.$/gm),
         [dmtOperatorMigration, accountVerificationMigration, savedRecipientMigration, verificationWorkflowMigration,
           catalogueDestinationMigration, verificationAcceptanceMigration, recipientRegistrationMigration, feeIndependentVerificationMigration,
-          savedBankIdentityMigration, liveAvailabilityMigration, verificationWalletChargeMigration, verificationLedgerSourceMigration, dmtPayoutDispatchMigration, dmtDevelopmentPayoutMigration, dmtDevelopmentBudgetMigration, dmtRequestClaimsMigration, dmtAdminReconciliationMigration, dmtBankRetriesMigration, ...bbpsMigrations]
+          savedBankIdentityMigration, liveAvailabilityMigration, verificationWalletChargeMigration, verificationLedgerSourceMigration, dmtPayoutDispatchMigration, dmtDevelopmentPayoutMigration, dmtDevelopmentBudgetMigration, dmtRequestClaimsMigration, dmtAdminReconciliationMigration, dmtBankRetriesMigration, ...laterMigrations]
           .map(file => `Applying ${file}...`));
       const [repairedCatalogue] = await readCatalogue();
       const [publishedAfter] = await readPublished();
@@ -2458,7 +2460,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       assert.deepEqual(run.stdout.match(/^Applying .*\.sql\.\.\.$/gm),
         [savedRecipientMigration, verificationWorkflowMigration, catalogueDestinationMigration, verificationAcceptanceMigration,
           recipientRegistrationMigration, feeIndependentVerificationMigration, savedBankIdentityMigration, liveAvailabilityMigration,
-          verificationWalletChargeMigration, verificationLedgerSourceMigration, dmtPayoutDispatchMigration, dmtDevelopmentPayoutMigration, dmtDevelopmentBudgetMigration, dmtRequestClaimsMigration, dmtAdminReconciliationMigration, dmtBankRetriesMigration, ...bbpsMigrations]
+          verificationWalletChargeMigration, verificationLedgerSourceMigration, dmtPayoutDispatchMigration, dmtDevelopmentPayoutMigration, dmtDevelopmentBudgetMigration, dmtRequestClaimsMigration, dmtAdminReconciliationMigration, dmtBankRetriesMigration, ...laterMigrations]
           .map(file => `Applying ${file}...`));
       const [[saved]] = await connection.query("SELECT * FROM dmt_saved_recipient_numbers WHERE id=5");
       assert.deepEqual(saved, { id: "5", payer_id: "2", number_fingerprint: "a".repeat(64) });
@@ -2533,7 +2535,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       assert.equal(run.status, 0, run.stderr);
       assert.deepEqual(run.stdout.match(/^Applying .*\.sql\.\.\.$/gm),
         [feeIndependentVerificationMigration, savedBankIdentityMigration, liveAvailabilityMigration, verificationWalletChargeMigration,
-          verificationLedgerSourceMigration, dmtPayoutDispatchMigration, dmtDevelopmentPayoutMigration, dmtDevelopmentBudgetMigration, dmtRequestClaimsMigration, dmtAdminReconciliationMigration, dmtBankRetriesMigration, ...bbpsMigrations].map(file => `Applying ${file}...`));
+          verificationLedgerSourceMigration, dmtPayoutDispatchMigration, dmtDevelopmentPayoutMigration, dmtDevelopmentBudgetMigration, dmtRequestClaimsMigration, dmtAdminReconciliationMigration, dmtBankRetriesMigration, ...laterMigrations].map(file => `Applying ${file}...`));
       const upgraded = createMysqlPaymentRepository(pool, { accountVerificationExecution: {
         eligible: () => true,
         adapter: {
@@ -2602,7 +2604,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       assert.equal(firstRun.status, 0, firstRun.stderr);
       assert.deepEqual(firstRun.stdout.match(/^Applying .*\.sql\.\.\.$/gm),
         [savedBankIdentityMigration, liveAvailabilityMigration, verificationWalletChargeMigration, verificationLedgerSourceMigration,
-          dmtPayoutDispatchMigration, dmtDevelopmentPayoutMigration, dmtDevelopmentBudgetMigration, dmtRequestClaimsMigration, dmtAdminReconciliationMigration, dmtBankRetriesMigration, ...bbpsMigrations].map(file => `Applying ${file}...`));
+          dmtPayoutDispatchMigration, dmtDevelopmentPayoutMigration, dmtDevelopmentBudgetMigration, dmtRequestClaimsMigration, dmtAdminReconciliationMigration, dmtBankRetriesMigration, ...laterMigrations].map(file => `Applying ${file}...`));
       const secondRun = runMigration();
       assert.equal(secondRun.status, 0, secondRun.stderr);
       assert.doesNotMatch(secondRun.stdout, /^Applying /m);

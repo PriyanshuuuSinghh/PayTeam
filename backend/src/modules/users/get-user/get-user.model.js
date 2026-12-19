@@ -1,8 +1,22 @@
-
 import pool from "../../../config/db.js";
+import { formatPaise } from "../../payments/money.js";
+import { pendingSettlementPaise } from "../../payments/payin/pendingSettlement.js";
+const settlement = pendingSettlementPaise();
+const WALLET_FIELDS = `
+    w.mainbalance AS main_wallet_balance,
+    w.pgbalance AS pg_wallet_balance,
+    ${settlement.sql} AS settlement_paise`;
 
-const USER_PROJECTION = `
-  SELECT
+function formatWallet(row) {
+  if (row.main_wallet_balance == null) return null;
+  return {
+    main_wallet: row.main_wallet_balance,
+    pg_wallet: row.pg_wallet_balance,
+    settlement_wallet: formatPaise(row.settlement_paise),
+  };
+}
+
+const USER_FIELDS = `
     u.id,
     u.name,
     u.email,
@@ -25,19 +39,28 @@ const USER_PROJECTION = `
     k.steps_completed AS kyc_steps_completed,
     k.business_type AS kyc_business_type,
     u.created_at,
-    u.updated_at
+    u.updated_at`;
+const USER_JOINS = `
   FROM users u
   JOIN roles r ON r.id = u.role_id
   LEFT JOIN companies c ON c.id = u.company_id
   LEFT JOIN users p ON p.id = u.parent_id
-  LEFT JOIN user_wallets w ON w.user_id = u.id
   LEFT JOIN kyc_cases k ON k.user_id = u.id
 `;
+
+const USER_PROJECTION = `SELECT ${USER_FIELDS} ${USER_JOINS}`;
+const WALLET_JOIN = "LEFT JOIN user_wallets w ON w.user_id = u.id";
 
 function formatUserRow(row) {
   if (!row) return null;
 
   const user = { ...row };
+  if (Object.hasOwn(row, "main_wallet_balance")) {
+    user.wallet = formatWallet(row);
+    delete user.pg_wallet_balance;
+    delete user.settlement_paise;
+    delete user.main_wallet_balance;
+  }
 
   delete user.kyc_case_id;
   delete user.kyc_status;
@@ -69,12 +92,14 @@ async function findActorRole(actorId) {
   return rows[0] || null;
 }
 
-// Get all users (Admin view) with optional KYC status filter.
 // Get all users (Admin view) with optional KYC status and search filters.
 async function findAllUsers(options = {}) {
-  let query = USER_PROJECTION;
+  const directory = options.customers === "directory";
+  let query = directory
+    ? `SELECT ${USER_FIELDS}, ${WALLET_FIELDS} ${USER_JOINS} ${WALLET_JOIN}`
+    : USER_PROJECTION;
   const conditions = [];
-  const params = [];
+  const params = directory ? [...settlement.params] : [];
 
   if (options.customers) conditions.push("r.slug = 'US'");
   if (options.customers === "active") conditions.push("u.status = 'active'");
@@ -195,10 +220,8 @@ async function findAllUsersPaginated(options = {}) {
      FROM users u JOIN roles r ON r.id = u.role_id${countKycJoin}${where}`,
     params,
   );
-  // Preserve every existing response field; the wallet join contributes none.
-  const projection = USER_PROJECTION.replace("LEFT JOIN user_wallets w ON w.user_id = u.id", "");
   const pageQuery = pool.execute(
-    `${projection}${where}
+    `${USER_PROJECTION}${where}
      ORDER BY u.created_at ASC, u.id ASC
      LIMIT ? OFFSET ?`,
     [...params, limit, offset],
@@ -240,20 +263,39 @@ async function findAllUsersPaginated(options = {}) {
   };
 }
 
-async function findCustomerById(userId) {
-  const adminProfileProjection = USER_PROJECTION.replace(
-    "u.updated_at",
-    "u.updated_at, u.last_login_at, w.mainbalance AS main_wallet_balance",
-  );
+// Read only the requested page after Redis. A missing wallet is not a zero balance.
+async function attachDirectoryWallets(page) {
+  if (!page.items.length) return page;
+  const ids = page.items.map(user => String(user.id));
   const [rows] = await pool.execute(
-    `${adminProfileProjection}
+    `SELECT u.id, ${WALLET_FIELDS}
+     FROM users u
+     JOIN roles r ON r.id = u.role_id
+     JOIN user_wallets w ON w.user_id = u.id
+     WHERE r.slug = 'US' AND u.id IN (${ids.map(() => "?").join(", ")})`,
+    [...settlement.params, ...ids],
+  );
+  const wallets = new Map(rows.map(row => [String(row.id), formatWallet(row)]));
+  return {
+    ...page,
+    items: page.items.map(user => ({ ...user, wallet: wallets.get(String(user.id)) ?? null })),
+  };
+}
+
+async function findCustomerById(userId) {
+  const [rows] = await pool.execute(
+    `SELECT ${USER_FIELDS}, u.last_login_at, ${WALLET_FIELDS}
+     ${USER_JOINS} ${WALLET_JOIN}
      WHERE u.id = ? AND r.slug = 'US'
      LIMIT 1`,
-    [userId],
+    [...settlement.params, userId],
   );
 
   const user = formatUserRow(rows[0]);
-  if (user?.kyc && rows[0]?.kyc_case_id) user.kyc.case_id = rows[0].kyc_case_id;
+  if (!user) return null;
+  // Preserve the existing profile field for older clients.
+  user.main_wallet_balance = rows[0].main_wallet_balance;
+  if (user.kyc) user.kyc.case_id = rows[0].kyc_case_id;
   return user;
 }
 
@@ -309,6 +351,7 @@ export {
   findUsersInDescendantScope,
   findAllUsers,
   findAllUsersPaginated,
+  attachDirectoryWallets,
   findCustomerById,
   findChildrenByParentId,
   findChildByIdAndParentId,
@@ -320,6 +363,7 @@ export default {
   findUsersInDescendantScope,
   findAllUsers,
   findAllUsersPaginated,
+  attachDirectoryWallets,
   findCustomerById,
   findChildrenByParentId,
   findChildByIdAndParentId,

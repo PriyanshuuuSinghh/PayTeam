@@ -60,9 +60,14 @@ async function getUsers(actorId, options = {}) {
   let page;
   let pageSize;
   if (pageRequested) {
-    if (!actorIsAdmin) {
-      throw new ApiError(httpStatus.FORBIDDEN, "Admin access required for paginated directory", [], "FORBIDDEN");
-    }
+  if (!actorIsAdmin) {
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      "Admin access required for paginated directory",
+      [],
+      "FORBIDDEN",
+    );
+  }
     page = Number(options.page);
     pageSize = options.pageSize === undefined ? 20 : Number(options.pageSize);
     if (
@@ -109,7 +114,19 @@ async function getUsers(actorId, options = {}) {
     if (options.roleId || !["directory", "active", "signups"].includes(options.customers)) {
       throw new ApiError(400, "Invalid customer record filter", [], "VALIDATION_ERROR");
     }
-    if (options.customers === "directory") userOptions.roleId = 2;
+    if (options.customers === "directory") {
+  // Require both admin role ID and admin role slug for wallet access.
+  if (Number(actor.role_id) !== 1 || actor.role_slug !== "AD") {
+    throw new ApiError(
+      httpStatus.FORBIDDEN,
+      "Admin access required",
+      [],
+      "FORBIDDEN",
+    );
+  }
+
+  userOptions.roleId = 2;
+}
     if (options.customers === "signups") userOptions.metricWindow = parseMetricRecordWindow(options.from, options.to);
   }
 
@@ -158,7 +175,7 @@ async function getUsers(actorId, options = {}) {
     sort: "created_at_asc",
   };
 
-  return loadCachedPage({
+  const result = await loadCachedPage({
     scope: { actorId: actor.id, roleId: actor.role_id },
     filters,
     page,
@@ -169,6 +186,9 @@ async function getUsers(actorId, options = {}) {
       pageSize,
     }),
   });
+  return options.customers === "directory"
+    ? getUserModel.attachDirectoryWallets(result)
+    : result;
 }
 
 // The route has already authenticated an active administrator.

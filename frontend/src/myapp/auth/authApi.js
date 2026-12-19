@@ -1,4 +1,8 @@
 import api from "../../api/axios";
+import { createLocationContext } from "./captureAuthLocation.js";
+
+const loginLocation = createLocationContext();
+const registrationLocation = createLocationContext();
 
 /**
  * Shared Backend Authentication API Service
@@ -9,16 +13,51 @@ import api from "../../api/axios";
  * - POST /api/auth/reset-password
  */
 
+function readRegistrationChallenge(response) {
+  const challenge = response.data?.data;
+  if (response.status !== 200 || response.data?.success !== true ||
+      challenge?.otpRequired !== true ||
+      !/^[A-Za-z0-9_-]{43}$/.test(challenge.registrationToken || "") ||
+      !Number.isFinite(challenge.expiresIn) || challenge.expiresIn <= 0 ||
+      !Number.isFinite(challenge.resendAfter) || challenge.resendAfter < 0) {
+    throw new Error("Invalid registration challenge");
+  }
+  return challenge;
+}
+
 export const registerCustomer = async (details) => {
-  const response = await api.post("/auth/register", details);
-  return response.data;
+  const locationFields = await registrationLocation.capture();
+  const challenge = readRegistrationChallenge(await api.post("/auth/register", {
+    ...details, ...locationFields,
+  }));
+  registrationLocation.bind(challenge.registrationToken, locationFields);
+  return challenge;
 };
+
+export const verifyRegistrationOtp = async ({ registrationToken, otp }) => {
+  const response = await api.post("/auth/register/verify-otp", {
+    registrationToken, otp, ...registrationLocation.read(registrationToken),
+  });
+  if (response.status !== 201 || response.data?.success !== true || !response.data?.data?.id) {
+    throw new Error("Account creation was not confirmed");
+  }
+  registrationLocation.clear(registrationToken);
+  return response.data.data;
+};
+
+export const resendRegistrationOtp = async (registrationToken) =>
+  readRegistrationChallenge(await api.post("/auth/register/resend-otp", {
+    registrationToken, ...registrationLocation.read(registrationToken),
+  }));
 
 export const getCurrentUser = async ({ restoreSession = false, signal } = {}) =>
   (await api.get("/auth/me", { payteamRestoreSession: restoreSession, signal })).data;
 
 export const requestLoginOtp = async ({ identifier, password }) => {
-  const { data: response } = await api.post("/auth/login", { identifier, password });
+  const locationFields = await loginLocation.capture();
+  const { data: response } = await api.post("/auth/login", {
+    identifier, password, ...locationFields,
+  });
   const challenge = response?.data;
   if (
     !response?.success ||
@@ -27,6 +66,7 @@ export const requestLoginOtp = async ({ identifier, password }) => {
   ) {
     throw new Error("Invalid login challenge");
   }
+  loginLocation.bind(challenge.loginToken, locationFields);
   return challenge;
 };
 
@@ -34,9 +74,11 @@ export const verifyLoginOtp = async ({ loginToken, otp }) => {
   const response = await api.post("/auth/login/verify-otp", {
     loginToken,
     otp,
+    ...loginLocation.read(loginToken),
   });
   if (!response.data?.success)
     throw new Error(response.data?.message || "OTP verification failed");
+  loginLocation.clear(loginToken);
 };
 
 export async function reportActivity(ageMs) {
@@ -50,7 +92,9 @@ export const logoutBrowser = async () => {
 };
 
 export const resendLoginOtp = async (loginToken) => {
-  const response = await api.post("/auth/login/resend-otp", { loginToken });
+  const response = await api.post("/auth/login/resend-otp", {
+    loginToken, ...loginLocation.read(loginToken),
+  });
   if (!response.data?.success || !response.data?.data?.loginToken)
     throw new Error(response.data?.message || "OTP resend failed");
   return response.data.data;
@@ -91,6 +135,8 @@ export const changePassword = async ({
 
 export default {
   registerCustomer,
+  verifyRegistrationOtp,
+  resendRegistrationOtp,
   verifyLoginOtp,
   resendLoginOtp,
   getCurrentUser,

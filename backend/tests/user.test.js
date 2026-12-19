@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../src/modules/auth/setupEnv.js";
+import { gatewayCodes } from "../src/modules/payments/payin/payinGateways.js";
+import { HOSTED_POLICY } from "../src/modules/payments/payin/checkoutPolicy.js";
 import {
   normalizeMobile,
   isValidMobile,
@@ -192,18 +194,23 @@ test("customer detail model restricts the SQL to US and preserves the profile pr
     pool.execute = async (sql, params) => {
       calls++;
       assert.match(sql, /WHERE u\.id = \? AND r\.slug = 'US'/);
-      assert.deepEqual(params, [99]);
+      assert.deepEqual(params, [...gatewayCodes, HOSTED_POLICY, 99]);
       assert.match(sql, /w\.mainbalance AS main_wallet_balance/);
       assert.doesNotMatch(sql, /password_hash|WITH RECURSIVE/);
       return [[{ id: 99, role_slug: "US", parent_id: null, kyc_case_id: 7,
         kyc_status: "approved", kyc_steps_completed: 7, kyc_business_type: "Sole Proprietorship",
-        main_wallet_balance: "10.00" }]];
+        main_wallet_balance: "10.00", pg_wallet_balance: "0.00", settlement_paise: "305" }]];
     };
     const customer = await model.findCustomerById(99);
     assert.equal(calls, 1);
     assert.equal(customer.kyc.case_id, 7);
     assert.equal(customer.kyc.status, "approved");
     assert.equal(customer.main_wallet_balance, "10.00");
+    assert.deepEqual(customer.wallet, {
+      main_wallet: "10.00", pg_wallet: "0.00", settlement_wallet: "3.05",
+    });
+    assert.equal(customer.pg_wallet_balance, undefined);
+    assert.equal(customer.settlement_paise, undefined);
     assert.equal(customer.kyc_case_id, undefined);
   } finally {
     pool.execute = original;
@@ -514,4 +521,37 @@ test("legacy account creation and descendant-role endpoints are no longer regist
   const { default: reads } = await import("../src/modules/users/get-user/get-user.routes.js");
   assert.ok(!users.stack.some(layer => layer.route?.path === "/" && layer.route.methods.post));
   assert.ok(!reads.stack.some(layer => layer.route?.path === "/roles/descendants"));
+});
+
+test("customer directory requires an active AD role before reading wallets", async (t) => {
+  const model = (await import("../src/modules/users/get-user/get-user.model.js")).default;
+  const { getUsers } = await import("../src/modules/users/get-user/get-user.service.js");
+  const actor = t.mock.method(model, "findActorRole", async () => null);
+  t.mock.method(model, "findAllUsers", () => assert.fail("unexpected directory read"));
+  t.mock.method(model, "attachDirectoryWallets", () => assert.fail("unexpected wallet read"));
+
+  await assert.rejects(getUsers(7, { customers: "directory" }), { statusCode: 401 });
+  for (const role of [{ role_id: 2, role_slug: "US" }, { role_id: 1, role_slug: "US" }]) {
+    actor.mock.mockImplementation(async () => ({ id: 7, ...role }));
+    await assert.rejects(getUsers(7, { customers: "directory" }), { statusCode: 403 });
+    await assert.rejects(getUsers(7, { customers: "directory", page: "1" }), { statusCode: 403 });
+  }
+});
+
+test("only the admin customer directory selects balances on unpaginated reads", async (t) => {
+ const pool = (await import("../src/config/db.js")).default;
+const { findAllUsers, findChildrenByParentId } = await import("../src/modules/users/get-user/get-user.model.js");
+  t.mock.method(pool, "execute", async (sql, params) => {
+    if (sql.includes("user_wallets")) {
+      assert.match(sql, /r.slug = 'US'/);
+      assert.deepEqual(params, [...gatewayCodes, HOSTED_POLICY, 2]);
+      return [[{ id: 4, main_wallet_balance: "0.00", pg_wallet_balance: "1.21", settlement_paise: "0" }]];
+    }
+    return [[{ id: 4 }]];
+  });
+  const [customer] = await findAllUsers({ customers: "directory", roleId: 2 });
+  assert.deepEqual(customer.wallet, { main_wallet: "0.00", pg_wallet: "1.21", settlement_wallet: "0.00" });
+  assert.equal(customer.main_wallet_balance, undefined);
+  assert.equal((await findAllUsers())[0].wallet, undefined);
+  assert.equal((await findChildrenByParentId(1))[0].wallet, undefined);
 });

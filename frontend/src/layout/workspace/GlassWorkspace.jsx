@@ -1,15 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
-import { ArrowUpRight, ChartNoAxesCombined, Search, UserRound } from "lucide-react";
 import SeamlessBack from "./SeamlessBack";
 import { useAuth } from "../../myapp/auth/useAuth.js";
 import { useTheme } from "../../context/ThemeContext";
 import { isCustomerKycPath } from "../../myapp/kyc/utils/kycAccess";
-import { adminNavigationGroups } from "../../menu-items/admin.js";
-import { customerLinks } from "../../menu-items/customer.js";
-import { services } from "../../myapp/services/serviceCatalog.js";
-import { customerReportPages } from "../../myapp/reports/reportPages";
 import Velaris from "../../components/common/Velaris";
 import { selectWorkspacePreset } from "../../components/common/velarisRenderer";
 import WorkspaceDialog from "./WorkspaceDialog";
@@ -35,9 +30,7 @@ export default function GlassWorkspace({
   const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [dialog, setDialog] = useState("");
-  const [search, setSearch] = useState("");
   const base = admin ? "/admin" : "/user";
-  const links = admin ? [] : customerLinks;
   const adminPath = location.pathname.toLowerCase().replace(/\/+$/, "");
   const overview = location.pathname === base + "/dashboard";
   const customerKycPage = !admin && isCustomerKycPath(location.pathname);
@@ -50,57 +43,8 @@ export default function GlassWorkspace({
       !paymentParams.get("requestId") &&
       paymentParams.get("history") !== "1") ||
       normalizedPath === "/user/payments/invoice");
-  const searchItems =
-    customerKycPage || dialog !== "search"
-      ? []
-      : admin
-        ? [
-            ...adminNavigationGroups.flatMap(({ items }) =>
-              items.map(({ label, path, icon, unavailable }) => ({
-                label,
-                to: path,
-                icon,
-                locked: unavailable,
-              })),
-            ),
-            { label: "Reports", to: "/admin/reports", icon: ChartNoAxesCombined },
-            { label: "My profile", to: "/admin/profile", icon: UserRound },
-          ]
-        : [
-            ...links.filter((link) => link.to !== "/user/reports"),
-            ...customerReportPages.map((page) => ({ ...page, icon: ChartNoAxesCombined })),
-            ...services
-              .filter(({ name }) => name !== "Wallet")
-              .map(({ name, icon }) => ({
-                label: name,
-                to: name === "BBPS" ? "/user/payments/bbps" : base + "/dashboard#service-" + encodeURIComponent(name),
-                icon,
-                locked: name !== "BBPS" || !customerKycApproved,
-              })),
-          ];
-  const results = searchItems.filter((item) =>
-    item.label.toLowerCase().includes(search.trim().toLowerCase()),
-  );
-  function openSearch() {
-    if (customerKycPage) return;
-    setSearch("");
-    setDialog("search");
-  }
   useEffect(() => {
-    if (customerKycPage) {
-      setDialog("");
-      setSearch("");
-      return;
-    }
-    const onKey = (event) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setSearch("");
-        setDialog("search");
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    if (customerKycPage) setDialog("");
   }, [customerKycPage]);
   useEffect(() => {
     if (!location.hash) return;
@@ -192,7 +136,7 @@ export default function GlassWorkspace({
         toggleTheme={toggleTheme}
         logout={admin ? adminLogout : logout}
         openMenu={() => setDialog("nav")}
-        openSearch={openSearch}
+        customerKycApproved={customerKycApproved}
       />
       <main className="gw-main" id="workspace-main" ref={mainRef}>
         {admin ? (
@@ -270,30 +214,6 @@ export default function GlassWorkspace({
                     <AdminSignOut logout={adminLogout} />
                   </div>
                 )}
-              </WorkspaceDialog>
-            )}
-            {dialog === "search" && (
-              <WorkspaceDialog key="search" title="Search workspace" close={() => setDialog("")}>
-                <label className="gw-search-input">
-                  <Search size={18} />
-                  <input
-                    autoFocus
-                    aria-label="Search pages and services"
-                    placeholder="Search pages and services"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                  />
-                </label>
-                <div className="gw-results">
-                  {results.map(({ label, to, icon: Icon, locked }) => (
-                    <Link to={to} key={label} onClick={() => setDialog("")}>
-                      <Icon size={17} />
-                      {label}
-                      <small>{locked ? "Unavailable" : <ArrowUpRight size={14} />}</small>
-                    </Link>
-                  ))}
-                  {!results.length && <p>No matching pages or services.</p>}
-                </div>
               </WorkspaceDialog>
             )}
           </AnimatePresence>

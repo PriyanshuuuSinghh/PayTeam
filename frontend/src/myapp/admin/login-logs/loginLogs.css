@@ -1,0 +1,148 @@
+/* Shared report surfaces and controls supply the existing PayTeam theme. */
+.pt-security-logs .pt-log-status {
+  display: inline-flex;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.pt-security-logs .pt-log-status.is-success {
+  color: var(--payteam-success);
+  background: var(--payteam-success-bg);
+}
+.pt-security-logs .pt-log-status.is-failed {
+  color: var(--payteam-error);
+  background: var(--payteam-error-bg);
+}
+.pt-security-logs .pt-log-risk {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--payteam-pending);
+  white-space: normal;
+}
+.pt-security-logs .pt-log-risk svg { flex: none; }
+.pt-security-logs .pt-log-customer {
+  color: var(--payteam-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pt-security-logs .pt-log-history {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  color: var(--payteam-muted);
+  font-size: 13px;
+}
+.pt-security-logs .pt-filters[hidden] { display: none; }
+.pt-security-logs .pt-table { min-width: 860px; }
+.pt-security-logs .pt-table td { vertical-align: top; white-space: normal; }
+.pt-security-logs .pt-toolbar > label:first-child { flex-direction: row; align-items: center; }
+.pt-security-logs .pt-toolbar .pt-search { flex: 1 1 220px; }
+.pt-security-logs .pt-button.pt-primary { width: auto; padding-inline: 18px; }
+.pt-security-logs .pt-toolbar { justify-content: flex-start; }
+.pt-security-logs .pt-actions { margin-inline-start: auto; }
+.gw.gw-admin-shell .gw-internal .pt-security-logs .pt-toolbar .pt-search input {
+  background: transparent;
+  box-shadow: none;
+  color: var(--pt-ink);
+}
+
+/* Keep the address in the record visible, including local connections. */
+.pt-security-logs .pt-table .pt-log-address :is(span, small) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.pt-log-address svg { flex: none; color: var(--pt-muted); }
+.pt-log-address bdi { max-width: 30ch; font-variant-numeric: tabular-nums; }
+.pt-security-logs .pt-table .pt-log-address small { font-size: 13px; line-height: 1.45; }
+
+.pt-security-logs .pt-audit { padding: 11px 15px; font-size: 13px; }
+.pt-audit :is(.pt-audit-bar, .pt-audit-title, .pt-audit-summary, .pt-audit-tools, .pt-audit-notes) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.pt-audit .pt-audit-bar { gap: 12px 20px; }
+.pt-audit .pt-audit-title { gap: 9px; }
+.pt-security-logs .pt-audit h2 { font-size: 15px; letter-spacing: -0.02em; }
+.pt-audit-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--payteam-selection);
+  color: var(--payteam-link);
+}
+.pt-audit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pt-muted);
+  background: var(--pt-surface);
+}
+.pt-audit-badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pt-audit-badge[data-tone="ok"] { color: var(--payteam-success); background: var(--payteam-success-bg); }
+.pt-audit-badge[data-tone="error"] { color: var(--payteam-error); background: var(--payteam-error-bg); }
+.pt-audit-badge[data-tone="warning"] { color: var(--payteam-pending); background: var(--payteam-pending-bg); }
+.pt-audit .pt-audit-summary {
+  gap: 6px 18px;
+  padding-inline-start: 20px;
+  border-inline-start: 1px solid var(--payteam-line);
+  font-variant-numeric: tabular-nums;
+  color: var(--pt-muted);
+}
+.pt-audit-summary b { color: var(--pt-ink); margin-inline-end: 2px; }
+.pt-audit .pt-audit-tools { margin-inline-start: auto; gap: 8px; }
+.pt-audit-tools small { color: var(--pt-muted); font-size: 12px; margin-inline-end: 6px; }
+.pt-audit .pt-button { min-height: 32px; padding: 6px 9px; }
+.pt-audit .pt-button:hover:not(:disabled) { color: var(--payteam-link); border-color: var(--payteam-focus); }
+.pt-audit [aria-expanded="true"] svg { transform: rotate(180deg); }
+.pt-audit-details {
+  margin-block-start: 11px;
+  padding-block-start: 12px;
+  border-top: 1px solid var(--payteam-line);
+}
+.pt-audit-details dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.pt-audit-details dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--payteam-subtle) 75%, transparent);
+}
+.pt-audit-details dd { margin: 0; font-weight: 750; font-size: 16px; overflow-wrap: anywhere; }
+.pt-audit .pt-audit-notes {
+  justify-content: space-between;
+  margin: 11px 0 2px;
+  color: var(--pt-muted);
+  font-size: 12px;
+}
+@container (max-width: 960px) {
+  .pt-audit .pt-audit-summary { order: 1; width: 100%; padding: 0; border: 0; }
+}
+@container (max-width: 680px) {
+  .pt-audit .pt-audit-tools { width: 100%; margin: 0; }
+  .pt-audit-tools small { flex: 1; }
+  .pt-audit .pt-audit-summary { order: 0; }
+  .pt-audit-details dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pt-security-logs .pt-actions { margin-inline-start: 0; }
+}
