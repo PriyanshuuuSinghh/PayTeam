@@ -371,12 +371,18 @@ test("bcrypt configuration is consistent across Admin creation and public regist
   const previousEnv = {
     APP_ENV: process.env.APP_ENV,
     NODE_ENV: process.env.NODE_ENV,
+    DB_HOST: process.env.DB_HOST,
+    PAYTEAM_REGISTRATION_CONSOLE_OTP: process.env.PAYTEAM_REGISTRATION_CONSOLE_OTP,
+    MOBIROUTE_REGISTRATION_TEMPLATE_ID: process.env.MOBIROUTE_REGISTRATION_TEMPLATE_ID,
+    MOBIROUTE_REGISTRATION_OTP_TEMPLATE: process.env.MOBIROUTE_REGISTRATION_OTP_TEMPLATE,
   };
 
   Object.assign(process.env, {
     APP_ENV: "development",
-    NODE_ENV: "development",
+    NODE_ENV: "development", DB_HOST: "127.0.0.1", PAYTEAM_REGISTRATION_CONSOLE_OTP: "true",
   });
+  delete process.env.MOBIROUTE_REGISTRATION_TEMPLATE_ID;
+  delete process.env.MOBIROUTE_REGISTRATION_OTP_TEMPLATE;
 
   t.after(() => {
     for (const [key, value] of Object.entries(previousEnv)) {

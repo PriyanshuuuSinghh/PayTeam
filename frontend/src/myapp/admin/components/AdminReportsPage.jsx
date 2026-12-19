@@ -4,7 +4,7 @@ import api from "../../../api/axios";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { useAuth } from "../../auth/useAuth.js";
 import { invoiceMoney } from "../../services/add-money/payinInvoice.js";
-import { reportDate, reportStatus, transactionDetail, reportCsv } from "../../reports/reportFormatting.js";
+import { reportDate, reportStatus, transactionDetail, walletDisplay, reportCsv } from "../../reports/reportFormatting.js";
 import {
   BarChart3,
   Check,
@@ -55,8 +55,8 @@ const columns = [
   "Date & Time",
   "Customer",
   "Service",
-  "Transaction Details",
-  "Reference Details",
+  "PayTeam & provider reference",
+  "Bank reference & method",
   "Amount",
   "Status",
 ];
@@ -89,7 +89,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
   const rows = data?.available ? data.rows : [];
   const maxPage = Math.max(1, Math.ceil((stats?.total ?? 0) / pageSize));
   const change = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
-  const tableColumns = includeWallet ? [...columns, "Wallet"] : columns;
+  const tableColumns = includeWallet ? [...columns, "Posted wallet change"] : columns;
   const today = analyticsToday();
   return (
     <section className="pt-panel pt-report-panel" aria-label="Transaction report">
@@ -225,6 +225,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
               <tbody>
                 {rows.map(row => {
                   const [date, time] = reportDate(row.createdAt);
+                  const wallet = walletDisplay(row.walletDelta);
                   return (
                     <tr key={row.kind + "-" + row.id}>
                                             <td><strong>{date}</strong><small>{time} IST</small></td>
@@ -237,7 +238,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
                       <td><strong>UTR: {row.bankReference || "—"}</strong><small>Method: {row.paymentMethod || "—"}</small></td>
                       <td>{invoiceMoney(row.amount)}</td>
                       <td data-tone={row.status === "SUCCESS" ? "success" : row.status === "FAILED" ? "danger" : "warning"}>{reportStatus(row)}</td>
-                      {includeWallet && <td data-tone={row.mainWalletBalance == null ? "warning" : "success"}>{row.mainWalletBalance == null ? "Not available" : invoiceMoney(row.mainWalletBalance)}</td>}
+                      {includeWallet && <td data-tone={wallet.tone}>{wallet.text}</td>}
                     </tr>
                   );
                 })}
