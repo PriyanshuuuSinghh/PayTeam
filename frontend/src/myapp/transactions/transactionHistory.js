@@ -1,4 +1,4 @@
-import { dmtInvoicePath } from "../services/payout/dmtInvoice.js";
+import { dmtInvoicePath } from "../services/payout/transaction/dmtInvoice.js";
 import {
   gatewayName,
   invoicePath,

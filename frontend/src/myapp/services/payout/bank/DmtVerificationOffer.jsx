@@ -1,6 +1,6 @@
 import { useRef } from "react";
-import FormDialog from "../../../components/workspace/FormDialog";
-import { formatDmtPaise } from "./dmtJourney";
+import FormDialog from "../../../../components/workspace/FormDialog";
+import { formatDmtPaise } from "../utils/dmtFormatters";
 
 export default function DmtVerificationOffer({
   bank,

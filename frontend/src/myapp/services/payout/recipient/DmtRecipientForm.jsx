@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import FormDialog from "../../../components/workspace/FormDialog";
+import FormDialog from "../../../../components/workspace/FormDialog";
 
 export default function DmtRecipientForm({
   mobile,

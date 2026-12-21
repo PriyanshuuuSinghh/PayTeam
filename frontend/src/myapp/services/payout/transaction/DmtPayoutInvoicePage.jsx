@@ -1,8 +1,8 @@
-import { useReadApi } from "../../../hooks/useReadApi.js";
-import { useAuth } from "../../auth/useAuth.js";
+import { useReadApi } from "../../../../hooks/useReadApi.js";
+import { useAuth } from "../../../auth/useAuth.js";
 import { useSearchParams } from "react-router-dom";
-import SeamlessBack from "../../../layout/workspace/SeamlessBack";
-import { readDmtPayout } from "./dmtApi";
+import SeamlessBack from "../../../../layout/workspace/SeamlessBack";
+import { readDmtPayout } from "../dmtApi";
 import { dmtInvoiceMessage, dmtInvoiceStatus } from "./dmtInvoice";
 
 export default function DmtPayoutInvoicePage() {

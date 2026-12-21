@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { CreditCard, Landmark, Plus, UserRound } from "lucide-react";
 import DmtBankSelector from "./DmtBankSelector";
-import { dmtBankFieldErrors } from "./dmtJourney";
+import { dmtBankFieldErrors } from "../utils/dmtValidation";
 
 export default function DmtBankForm({
   onSave,
