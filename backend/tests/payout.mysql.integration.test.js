@@ -44,6 +44,7 @@ const laterMigrations = [
   "051_service_catalogue_defaults.sql",
   "052_security_logs.sql",
   "053_security_log_hardening.sql",
+  "054_dmt_v3_recipients.sql",
 ];
 const dmtBankRetriesMigration = "043_dmt_bank_verification_retries.sql";
 
@@ -138,6 +139,19 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   const unconfiguredRepository = createMysqlPaymentRepository(db);
   const fixtureProofs = new Map();
   await seedWallets(db);
+  await t.test("V3 recipient registration is concurrent and payer scoped", async () => {
+    const { recipientRepository } = await import("../src/modules/payments/payout/v3/recipient.repository.js");
+    const contacts = recipientRepository(db);
+    const input = { recipientNumber: "0123456789", fullName: "Sample Recipient" };
+    const [first, retry] = await Promise.all([contacts.register(2, input), contacts.register(2, input)]);
+    assert.deepEqual(first, retry);
+    assert.equal(first.recipientNumber, input.recipientNumber);
+    assert.equal(await contacts.byId(3, first.recipientId), null);
+    assert.equal(await contacts.byNumber(3, input.recipientNumber), null);
+    const other = await contacts.register(3, input);
+    assert.notEqual(other.recipientId, first.recipientId);
+    assert.deepEqual(await contacts.byId(2, first.recipientId), first);
+  });
   await db.query("UPDATE user_wallets SET mainbalance = 0");
   await db.query("INSERT INTO scheme_versions (id, scheme_id, version_number, created_by) VALUES (1, 1, 1, 2)");
   const { PAYIN_OPERATOR_CODES } = await import("../src/modules/schemes/serviceCatalogue.js");
