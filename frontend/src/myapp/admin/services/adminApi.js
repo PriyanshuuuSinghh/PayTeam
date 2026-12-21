@@ -1,6 +1,7 @@
 import api from "../../../api/axios";
 import { getCurrentUser } from "../../auth/authApi.js";
 import { isAdminRole } from "../../../constants/roles";
+import { validateDashboardSummary } from "../components/dashboardFinancialModel.js";
 
 /**
  * Admin Authentication & Backend-Backed API Service
@@ -20,6 +21,11 @@ export const fetchBackendUsers = async (params = {}, { signal } = {}) => {
   const response = await api.get("/users", { params, signal });
   return response.data;
 };
+
+export async function fetchDashboardSummary(signal) {
+  const { data } = await api.get("/admin/dashboard-summary", { signal });
+  return validateDashboardSummary(data?.data);
+}
 
 export async function fetchAccountSummary(signal) {
   const { data } = await api.get("/admin/account-summary", { signal });
