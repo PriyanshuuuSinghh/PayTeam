@@ -4,15 +4,10 @@ import { parsePaise } from "../money.js";
 const disabled = () =>
   new ApiError(503, "BBPS payment is not enabled", [], "BBPS_PAYMENT_DISABLED");
 
-// This release cannot settle terminal failures or refund them safely. Do not
-// permit a real debit merely because someone changes environment variables.
-const TERMINAL_FAILURE_CONTRACT_IMPLEMENTED = false;
-
-// Explicit opt-in, with confirmed full-bill limits and provider fetch validity.
-// Do not infer a live contract from the catalogue or a successful bill fetch.
+// Default off: explicitly approve dispatch only on an authorized test or released deployment.
+// The local enquiry window is provisional until the provider confirms its validity.
 export function readBbpsPaymentPolicy(env = process.env) {
   if (
-    !TERMINAL_FAILURE_CONTRACT_IMPLEMENTED ||
     env.BBPS_READ_ENABLED !== "true" ||
     env.BBPS_PAYMENT_ENABLED !== "true" ||
     env.BBPS_STATUS_ENABLED !== "true" ||
@@ -24,6 +19,8 @@ export function readBbpsPaymentPolicy(env = process.env) {
     const maximum = parsePaise(env.BBPS_MAX_BILL_AMOUNT);
     const fetchSeconds = Number(env.BBPS_PROVIDER_FETCH_VALIDITY_SECONDS);
     if (
+      minimum < 10000n ||
+      maximum > 5000000n ||
       minimum > maximum ||
       !Number.isInteger(fetchSeconds) ||
       fetchSeconds < 1 ||

@@ -1,8 +1,8 @@
 import { createHmac, randomUUID } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
-import { quoteCreditCardBill } from "./bbpsPricing.js";
+import { quoteCreditCardBill, quoteBbpsAmount } from "./bbpsPricing.js";
 import { formatPaise } from "../money.js";
-import { bbpsPaymentAvailable } from "./bbpsPaymentPolicy.js";
+import { readBbpsPaymentPolicy } from "./bbpsPaymentPolicy.js";
 
 const FETCH_TTL_SECONDS = 300;
 const FETCH_COOLDOWN_SECONDS = 15;
@@ -65,6 +65,7 @@ export function createBbpsService({
   env = process.env,
   requestId = randomUUID,
   now = Date.now,
+  readPolicy = readBbpsPaymentPolicy,
 }) {
   function assertEnabled() {
     if (env.BBPS_READ_ENABLED !== "true") throw unavailable();
@@ -74,6 +75,41 @@ export function createBbpsService({
     assertEnabled();
     await resolvePricing(userId);
     return { operators: await catalogue.list() };
+  }
+
+  function publicQuote(quote) {
+    return {
+      billAmount: formatPaise(quote.billPaise),
+      serviceCharge: formatPaise(quote.serviceChargePaise),
+      customerPayable: formatPaise(quote.customerPayablePaise),
+      coinsEarned: quote.coinsEarned,
+    };
+  }
+
+  async function quoteAmount(userId, body) {
+    assertEnabled();
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        Object.keys(body).length !== 2 ||
+        typeof body.enquiryId !== "string" ||
+        !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(body.enquiryId) ||
+        typeof body.amount !== "string")
+      throw new ApiError(400, "Invalid payment details", [], "BBPS_INPUT_INVALID");
+    const policy = readPolicy(env);
+    let snapshot;
+    try {
+      const redis = await getRedisClient();
+      snapshot = JSON.parse(await redis.get(`${keyPrefix}:bbps:enquiry:${userId}:${body.enquiryId}`));
+    } catch {
+      throw unavailable();
+    }
+    if (!snapshot || snapshot.ownerId !== String(userId) ||
+        !snapshot.pricing || !snapshot.outstandingPaise ||
+        !Number.isFinite(snapshot.fetchedAt) ||
+        !Number.isFinite(Date.parse(snapshot.expiresAt)) ||
+        now() >= Math.min(Date.parse(snapshot.expiresAt), snapshot.fetchedAt + policy.fetchSeconds * 1000))
+      throw new ApiError(409, "Bill enquiry expired. Fetch the bill again.", [], "BBPS_ENQUIRY_EXPIRED");
+    const quote = quoteBbpsAmount(snapshot, body.amount, policy);
+    return { quote: publicQuote(quote), panRequired: BigInt(quote.billPaise) >= 5000000n };
   }
 
   async function fetchBill(userId, body) {
@@ -111,13 +147,34 @@ export function createBbpsService({
     const enquiryId = requestId();
     const fetchedAt = now();
     const bill = await client.fetchBill({ ...input, orderid: enquiryId });
-    // The provider amount, not the browser, drives the quote. Zero balance
-    // has no payable amount. No minimum/partial payment policy is inferred.
+    // The provider amount establishes the outstanding cap. The customer can select a smaller principal.
     const quote =
       bill.billAmount === "0.00"
         ? null
         : quoteCreditCardBill(bill.billAmount, configuration.pricing);
-    const expiresAt = new Date(now() + FETCH_TTL_SECONDS * 1000).toISOString();
+    // The clock starts before contacting Inspay, not when its response arrives.
+    // A configured shorter provider window must also be reflected in the quote.
+    let validitySeconds = FETCH_TTL_SECONDS;
+    let paymentLimits = null;
+    const outstandingPaise = quote?.billPaise;
+    if (quote) {
+      try {
+        const policy = readPolicy(env);
+        validitySeconds = Math.min(FETCH_TTL_SECONDS, policy.fetchSeconds);
+        const outstanding = BigInt(outstandingPaise);
+        const maximum = outstanding < policy.maximum ? outstanding : policy.maximum;
+        if (maximum >= policy.minimum) {
+          paymentLimits = { minimum: formatPaise(policy.minimum), maximum: formatPaise(maximum) };
+        }
+      } catch {
+        // Bill fetching remains available while live payment is disabled.
+      }
+    }
+    const expiryMs = fetchedAt + validitySeconds * 1000;
+    const remainingSeconds = Math.ceil((expiryMs - now()) / 1000);
+    const expiresAt = new Date(expiryMs).toISOString();
+    if (quote && remainingSeconds < 1)
+      throw new ApiError(409, "Bill enquiry expired. Fetch the bill again.", [], "BBPS_ENQUIRY_EXPIRED");
     if (quote) {
       const binding = bindBbpsCard(secret, userId, input);
       // The provider reference remains server-side and is consumed once durably.
@@ -130,6 +187,8 @@ export function createBbpsService({
         versionId: configuration.versionId,
         operatorId: configuration.operatorId,
         quote,
+        outstandingPaise,
+        pricing: configuration.pricing,
         fetchedAt,
         expiresAt,
       };
@@ -139,7 +198,7 @@ export function createBbpsService({
           JSON.stringify(snapshot),
           {
             NX: true,
-            EX: FETCH_TTL_SECONDS,
+            EX: remainingSeconds,
           },
         );
         if (saved !== "OK") throw unavailable();
@@ -157,20 +216,12 @@ export function createBbpsService({
         billAmount: bill.billAmount,
         minimumDue: bill.minimum_due,
       },
-      quote: quote
-        ? {
-            billAmount: formatPaise(quote.billPaise),
-            serviceCharge: formatPaise(quote.serviceChargePaise),
-            customerPayable: formatPaise(quote.customerPayablePaise),
-            coinsEarned: quote.coinsEarned,
-          }
-        : null,
-      paymentAvailable: Boolean(
-        quote && bbpsPaymentAvailable(env, quote.billPaise),
-      ),
-      panRequired: Boolean(quote && BigInt(quote.billPaise) >= 5000000n),
+      quote: quote && !paymentLimits ? publicQuote(quote) : null,
+      paymentLimits,
+      paymentAvailable: Boolean(quote && paymentLimits && now() < expiryMs),
+      panRequired: false,
     };
   }
 
-  return Object.freeze({ listOperators, fetchBill });
+  return Object.freeze({ listOperators, fetchBill, quoteAmount });
 }

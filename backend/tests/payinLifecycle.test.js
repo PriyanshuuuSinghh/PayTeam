@@ -165,7 +165,8 @@ function fixture({ verified = () => true, activePayoutReservations = [], startin
       return [{affectedRows:1}];
     }
     if (normalized.startsWith("UPDATE payment_transactions SET status = ?, provider_response")) {
-      Object.assign(state.payment, { status: args[0], reconciliation_required: 0 });
+      const reconciliation = normalized.includes("reconciliation_required = ?") ? args[2] : 0;
+      Object.assign(state.payment, { status: args[0], reconciliation_required: reconciliation });
       return [{ affectedRows: 1 }];
     }
     throw Error(`Unexpected SQL: ${normalized}`);
@@ -481,7 +482,10 @@ test("PENDING settlement amount is not proof of success; no wallet credit",async
   const f=fixture({availableFunding:"0",status:"PENDING"});
   const quote=await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
   await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
-  assert.equal((await f.service.refresh({userId,requestId})).status,"PENDING");
+  const pending = await f.service.refresh({userId,requestId});
+  assert.equal(pending.status,"PENDING");
+  assert.equal(pending.reconciliation_required,false);
+  assert.equal(pending.canResumeCheckout,true);
   assert.equal(f.state().balance,"10.00"); assert.equal(f.state().ledger.length,0); assert.equal(f.state().fundingEvents.length,0);
 });
 
@@ -959,6 +963,21 @@ test("synthetic Silver status responses select immutable prices without maps and
         await assert.rejects(f.service.refresh({ userId, requestId }), { code: "PG5_RECONCILIATION_REQUIRED" });
         assert.equal(f.state().payment.status, "PENDING");
         assert.equal(f.repository.awaitingClearing(f.state().payment), false);
+        assert.equal(f.state().ledger.length, 0);
+        assert.equal(f.state().coins.length, 0);
+        // A subsequent PENDING response cannot erase the uncertainty or
+        // expose the saved checkout again after a possibly completed payment.
+        await f.repository.applyVerifiedStatus(userId, requestId, {
+          ...evidence, amount: input.amount, status: "PENDING",
+        });
+        const held = await f.service.getStatus({ userId, requestId });
+        assert.equal(held.reconciliation_required, true);
+        assert.equal(held.canResumeCheckout, false);
+        const replay = await f.service.initiate({
+          ...input, idempotencyKey, pricingFingerprint: quote.pricingFingerprint,
+        });
+        assert.equal(replay.payment_url, null);
+        assert.equal(replay.canResumeCheckout, false);
         assert.equal(f.state().ledger.length, 0);
         assert.equal(f.state().coins.length, 0);
         continue;

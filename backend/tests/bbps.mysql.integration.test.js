@@ -307,7 +307,7 @@ test(
           customerName: "Fixture",
           billDate: "2026-12-01",
           billDueDate: "2026-12-25",
-          billAmount: "1000.00",
+          billAmount: "2000.00",
           minimum_due: "50.00",
         };
       },
@@ -339,6 +339,7 @@ test(
     const read = createBbpsService({
       ...common,
       resolvePricing: async (userId) => resolveBbpsPricing(userId),
+      readPolicy: () => ({ minimum: 10000n, maximum: 5000000n, fetchSeconds: 300 }),
     });
     // Only test-injected policy allows dispatch; no real network function is called.
     const pay = createBbpsPaymentService({
@@ -352,10 +353,12 @@ test(
     });
     const card = { opcode: "TEST", mobile: "9999999999", card: "0012" };
     const quote = await read.fetchBill("102", card);
-    const payload = { ...card, enquiryId: quote.enquiryId };
-    assert.equal(quote.quote.billAmount, "1000.00");
-    assert.equal(quote.quote.serviceCharge, "50.00");
-    assert.equal(quote.quote.customerPayable, "1050.00");
+    const selected = await read.quoteAmount("102", { enquiryId: quote.enquiryId, amount: "1000.00" });
+    const payload = { ...card, enquiryId: quote.enquiryId, amount: selected.quote.billAmount, expectedCustomerPayable: selected.quote.customerPayable };
+    assert.equal(quote.bill.billAmount, "2000.00");
+    assert.equal(selected.quote.billAmount, "1000.00");
+    assert.equal(selected.quote.serviceCharge, "50.00");
+    assert.equal(selected.quote.customerPayable, "1050.00");
     await db.execute(
       "UPDATE user_wallets SET lockamount=950.01 WHERE user_id=102",
     );
@@ -372,6 +375,36 @@ test(
     assert.equal(untouched.balance, "2000.00");
     assert.equal(providerBalance, 300000n);
     assert.equal(sends, 0);
+
+    // The wallet row was populated without any genuine settlement ledger.
+    // A real provider request must not be made even with sufficient displayed funds.
+    await assert.rejects(pay.pay("102", payload, "key-inflated-wallet"), {
+      code: "PAYOUT_ELIGIBILITY_INCOMPLETE",
+    });
+    assert.equal(sends, 0);
+    assert.equal(checks, 0);
+    const [[rejected]] = await db.execute("SELECT COUNT(*) AS count FROM bbps_orders");
+    assert.equal(Number(rejected.count), 0);
+    const [[unchanged]] = await db.execute("SELECT CAST(mainbalance AS CHAR) AS balance FROM user_wallets WHERE user_id=102");
+    assert.equal(unchanged.balance, "2000.00");
+
+    // Synthetic settlement evidence in the disposable database only.
+    async function seedProvenFunds(userId, provenPaise) {
+      const [funding] = await db.execute(`INSERT INTO payment_transactions
+        (request_id,idempotency_key,idempotency_payload_hash,user_id,scheme_id,scheme_version_id,gateway_code,
+         requested_amount_paise,payable_amount_paise,wallet_credit_paise,status,charge_snapshot,calculation_snapshot,created_at)
+        VALUES (?,?,?, ?,1,101,'SILVER_PG_5',200000,200000,200000,'SUCCESS','{}','{}','2020-01-01')`,
+        [`fixture-funding-${userId}`, `fixture-funding-${userId}`, "b".repeat(64), userId]);
+      const [fundingLedger] = await db.execute(`INSERT INTO wallet_ledger_entries
+        (user_id,wallet_balance_type,entry_type,amount,balance_before,balance_after,payment_id,idempotency_key,reason)
+        VALUES (?,'MAIN','CREDIT',2000,0,2000,?,?,'ADD_MONEY_SETTLEMENT')`,
+        [userId, funding.insertId, `fixture-funding-ledger-${userId}`]);
+      await db.execute(`INSERT INTO payout_eligibility_events
+        (user_id,kind,ledger_entry_id,delta_paise,event_key,evidence_hash,proven_paise,policy_version)
+        VALUES (?,'GRANT',?,?,?,?,?,'fixture')`,
+        [userId, fundingLedger.insertId, provenPaise, `fixture-proof-${userId}`, (userId === "102" ? "c" : "d").repeat(64), provenPaise]);
+    }
+    await seedProvenFunds("102", 200000);
 
     // Let the transaction contend using different idempotency keys for one enquiry.
     const results = await Promise.allSettled([
@@ -515,18 +548,7 @@ test(
 
     // Provider-side insufficient funds is not a PayTeam precheck. A real debit
     // is recorded and an unverified failure stays pending.
-    // Seed the second customer's original synthetic 2,000 balance with a
-    // posted MAIN principal credit and 50,000 paise of proven eligibility.
-    const [funding] = await db.execute(`INSERT INTO payment_transactions
-      (request_id,idempotency_key,idempotency_payload_hash,user_id,scheme_id,scheme_version_id,gateway_code,
-       requested_amount_paise,payable_amount_paise,wallet_credit_paise,status,charge_snapshot,calculation_snapshot,created_at)
-      VALUES ('fixture-funding','fixture-funding',?,103,1,101,'SILVER_PG_5',200000,200000,200000,'SUCCESS','{}','{}','2020-01-01')`, ["b".repeat(64)]);
-    const [fundingLedger] = await db.execute(`INSERT INTO wallet_ledger_entries
-      (user_id,wallet_balance_type,entry_type,amount,balance_before,balance_after,payment_id,idempotency_key,reason)
-      VALUES (103,'MAIN','CREDIT',2000,0,2000,?,'fixture-funding-ledger','ADD_MONEY_SETTLEMENT')`, [funding.insertId]);
-    await db.execute(`INSERT INTO payout_eligibility_events
-      (user_id,kind,ledger_entry_id,delta_paise,event_key,evidence_hash,proven_paise,policy_version)
-      VALUES (103,'GRANT',?,50000,'fixture-proof',?,50000,'fixture')`, [fundingLedger.insertId, "c".repeat(64)]);
+    await seedProvenFunds("103", 105000);
     const { readPayoutEligibility } = await import("../src/modules/payments/payout/payoutEligibility.js");
     async function readEligibility(mainPaise) {
       const connection = await db.getConnection();
@@ -541,11 +563,11 @@ test(
     }
     const initialEligibility = await readEligibility(200000n);
     assert.equal(initialEligibility.complete, true);
-    assert.equal(initialEligibility.available, 50000n);
+    assert.equal(initialEligibility.available, 105000n);
     providerBalance = 101179n;
     status = { status: "UNKNOWN" };
     const otherQuote = await read.fetchBill("103", card);
-    const other = await pay.pay("103", { ...card, enquiryId: otherQuote.enquiryId }, "key-other-user");
+    const other = await pay.pay("103", { ...card, enquiryId: otherQuote.enquiryId, amount: "1000.00", expectedCustomerPayable: "1050.00" }, "key-other-user");
     assert.equal(other.status, "PENDING");
     assert.equal(sends, 2);
     assert.equal(providerBalance, 101179n);
@@ -578,10 +600,10 @@ test(
     const [[proof]] = await db.execute(`SELECT CAST(e.delta_paise AS CHAR) AS restored, CAST(b.refunded_by AS CHAR) AS adminId
       FROM payout_eligibility_events e JOIN wallet_ledger_entries l ON l.id=e.ledger_entry_id
       JOIN bbps_orders b ON b.id=l.bbps_order_id WHERE b.request_id=? AND e.kind='BBPS_REFUND'`, [other.orderId]);
-    assert.deepEqual(proof, { restored: "50000", adminId: "101" });
+    assert.deepEqual(proof, { restored: "105000", adminId: "101" });
     const restored = await readEligibility(200000n);
     assert.equal(restored.complete, true);
-    assert.equal(restored.available, 50000n);
+    assert.equal(restored.available, 105000n);
     const failedReport = await reader({ userId: "103", report: "all", query });
     assert.equal(failedReport.rows[0].rawStatus, "REFUNDED");
     assert.equal(failedReport.rows[0].customerPayable, "1050.00");

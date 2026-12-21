@@ -222,3 +222,23 @@ test("₹1000 bill with 5% scheme charge debits exactly ₹1050, not ₹1061.80"
   assert.doesNotThrow(() => assertSufficientCustomerBalance(quote, 105000n));
   assert.throws(() => assertSufficientCustomerBalance(quote, 104999n), { code: "BBPS_INSUFFICIENT_WALLET" });
 });
+
+
+test("matching terminal failed order is evidence; missing, mismatched and ambiguous failures are not", async () => {
+  // Synthetic identifiers and amount; same shape as the confirmed provider response.
+  const failure = { status: "Failure", orderid: "TEST-1", txid: "TX-FAILED", amount: 100, opid: "" };
+  const expected = { status: "FAILED", orderId: "TEST-1", amountPaise: 10000n, evidenceReference: "TX-FAILED" };
+  assert.deepEqual(await mockClient(failure).getOrderStatus({ orderid: "TEST-1", amountPaise: 10000n }), expected);
+  assert.deepEqual(normalizeOrderStatus({ ...failure, amount: "100.00" }, "TEST-1", 10000n), expected);
+  for (const response of [
+    { status: "Failure", message: "Order ID not found" },
+    { ...failure, message: "Order ID not found" },
+    { ...failure, orderid: "OTHER" },
+    { ...failure, amount: 101 },
+    { ...failure, txid: "" },
+    { ...failure, txid: undefined },
+    { ...failure, opid: "OP-1" },
+    { ...failure, opid: undefined },
+    { ...failure, status: "Pending" },
+  ]) assert.deepEqual(normalizeOrderStatus(response, "TEST-1", 10000n), { status: "UNKNOWN" });
+});

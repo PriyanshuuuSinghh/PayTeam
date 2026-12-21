@@ -8,6 +8,7 @@ import {
   quoteCreditCardBill,
 } from "./bbpsPricing.js";
 import { formatPaise, decimalToUnits } from "../money.js";
+import { readPayoutEligibility, requirePayoutEligibility } from "../payout/payoutEligibility.js";
 import {
   assertIdempotencyPayloadMatches,
   hashIdempotencyPayload,
@@ -197,6 +198,11 @@ export function createBbpsOrdersRepository({
       );
       const quote = snapshot.quote;
       assertSufficientCustomerBalance(quote, available);
+      // Use the same proven funds as payout, under the MAIN wallet lock.
+      // A manually edited balance or disputed ledger must never fund a bill.
+      const eligibility = await readPayoutEligibility(conn, userId, balance);
+      requirePayoutEligibility(eligibility);
+      assertSufficientCustomerBalance(quote, eligibility.available);
       // Use database UTC, after all waiting and wallet checks.
       const beforeExpiry = await row(
         conn,

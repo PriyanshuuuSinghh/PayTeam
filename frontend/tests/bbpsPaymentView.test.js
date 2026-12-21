@@ -1,16 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBbpsAttempt, definiteBbpsRejection, validBbpsReceipt } from "../src/myapp/services/bbps/bbpsPaymentView.js";
+import { createBbpsAttempt, definiteBbpsRejection, validBbpsReceipt, canReviewBbpsAmount, normalizeBbpsAmount } from "../src/myapp/services/bbps/bbpsPaymentView.js";
 
 const quote = { billAmount: "1000.00", serviceCharge: "50.00", customerPayable: "1050.00" };
 const enquiryId = "12345678-1234-4123-8123-123456789abc";
 const orderId = "12345678-1234-4123-8123-123456789def";
 const result = { quote, enquiryId, expiresAt: "2030-01-01T00:00:00Z", paymentAvailable: true };
-const input = { result, opcode: "TEST", mobile: "9999999999", card: "0012", key: "stable-attempt", now: 1000 };
+const input = { result, amount: "1000", opcode: "TEST", mobile: "9999999999", card: "0012", key: "stable-attempt", now: 1000 };
 
-test("payment requires server availability and an unexpired quote; no amount is submitted", () => {
+test("payment requires server availability and an unexpired quote matching the selected amount", () => {
   assert.deepEqual(createBbpsAttempt(input), {
-    key: "stable-attempt", body: { enquiryId, opcode: "TEST", mobile: "9999999999", card: "0012" },
+    key: "stable-attempt", body: { enquiryId, opcode: "TEST", mobile: "9999999999", card: "0012", amount: "1000.00", expectedCustomerPayable: "1050.00" },
   });
   for (const value of [{ ...result, paymentAvailable: false }, { ...result, paymentAvailable: undefined }, { ...result, expiresAt: "1970-01-01" }, { ...result, quote: null }])
     assert.equal(createBbpsAttempt({ ...input, result: value }), null);
@@ -38,4 +38,15 @@ test("receipt must match the reviewed amounts and requested order; unknown outco
   assert.equal(validBbpsReceipt({ ...receipt, status: "REFUNDED" }, orderId, quote), true);
   assert.equal(validBbpsReceipt({ ...receipt, status: "UNKNOWN" }, orderId, quote), false);
   assert.equal(validBbpsReceipt(null), false);
+});
+
+test("changed amounts require a newly reviewed quote and obey the displayed bounds", () => {
+  assert.equal(createBbpsAttempt({ ...input, amount: "100" }), null);
+  assert.equal(normalizeBbpsAmount("100.1"), "100.10");
+  assert.equal(normalizeBbpsAmount("100.001"), null);
+  const limits = { minimum: "100.00", maximum: "42574.59" };
+  assert.equal(canReviewBbpsAmount("100", limits), true);
+  assert.equal(canReviewBbpsAmount("42574.59", limits), true);
+  assert.equal(canReviewBbpsAmount("42574.60", limits), false);
+  assert.equal(canReviewBbpsAmount("99.99", limits), false);
 });

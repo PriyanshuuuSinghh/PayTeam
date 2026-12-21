@@ -1,8 +1,23 @@
 // The server owns pricing, eligibility and the final payment status.
-export function createBbpsAttempt({ result, opcode, mobile, card, pan, key, now = Date.now() }) {
+// Compare canonical decimal strings without floating-point rounding.
+export function normalizeBbpsAmount(value) {
+  if (typeof value !== "string" || !/^(?:0|[1-9]\d{0,4})(?:\.\d{1,2})?$/.test(value)) return null;
+  const [whole, fraction = ""] = value.split(".");
+  return whole + "." + fraction.padEnd(2, "0");
+}
+
+export function canReviewBbpsAmount(amount, limits) {
+  const normalized = normalizeBbpsAmount(amount);
+  if (!normalized || !limits) return false;
+  const value = Number(normalized);
+  return value >= Number(limits.minimum) && value <= Number(limits.maximum);
+}
+
+export function createBbpsAttempt({ result, amount, opcode, mobile, card, pan, key, now = Date.now() }) {
   if (
     result?.paymentAvailable !== true || !result.quote || !result.enquiryId ||
     !(Date.parse(result.expiresAt) > now) ||
+    normalizeBbpsAmount(amount) !== result.quote.billAmount ||
     !/^\d{10}$/.test(mobile) || !/^\d{4}$/.test(card) ||
     !opcode || !key ||
     (result.panRequired && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan))
@@ -11,6 +26,7 @@ export function createBbpsAttempt({ result, opcode, mobile, card, pan, key, now 
     key,
     body: {
       enquiryId: result.enquiryId, opcode, mobile, card,
+      amount: result.quote.billAmount, expectedCustomerPayable: result.quote.customerPayable,
       ...(result.panRequired ? { pan } : {}),
     },
   };
@@ -20,11 +36,11 @@ export function createBbpsAttempt({ result, opcode, mobile, card, pan, key, now 
 // After an ambiguous response even these errors cannot prove no order exists.
 export function definiteBbpsRejection(code) {
   const messages = {
-    BBPS_INSUFFICIENT_WALLET: "Insufficient available main wallet balance.",
+    BBPS_INSUFFICIENT_WALLET: "Insufficient available main wallet balance. Choose a lower amount or add funds.",
     BBPS_PAYMENT_DISABLED: "Payment is not currently enabled.",
     BBPS_ENQUIRY_EXPIRED: "Bill enquiry expired. Fetch the bill again.",
     BBPS_QUOTE_CHANGED: "Pricing has changed. Fetch the bill again.",
-    BBPS_AMOUNT_UNSUPPORTED: "This bill is outside the supported payment limits.",
+    BBPS_AMOUNT_UNSUPPORTED: "Choose an amount within the supported payment limits.",
     BBPS_INPUT_INVALID: "Review the payment details and fetch the bill again.",
     BBPS_OPERATOR_INVALID: "This issuer is no longer available.",
     FINANCIAL_KYC_REQUIRED: "Complete KYC approval before using BBPS.",

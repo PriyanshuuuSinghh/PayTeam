@@ -2,9 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
 import { buildBillPaymentRequest } from "./inspay.client.js";
 import { bindBbpsCard } from "./bbps.service.js";
+import { quoteBbpsAmount } from "./bbpsPricing.js";
 import { readBbpsPaymentPolicy } from "./bbpsPaymentPolicy.js";
 import { projectBbpsOrder } from "./bbpsOrders.repository.js";
-import { formatPaise } from "../money.js";
+import { formatPaise, parsePaise } from "../money.js";
 import {
   assertIdempotencyPayloadMatches,
   hashIdempotencyPayload,
@@ -54,8 +55,8 @@ export function createBbpsPaymentService({
       });
       if (outcome.status === "SUCCESS")
         return await repository.settleSuccess(orderId, outcome);
-      // FAILED is an internal verified terminal result. The production Inspay
-      // adapter deliberately does not emit it until its contract is confirmed.
+      // FAILED is an independently verified terminal result from Inspay.
+      // Refunds still require explicit admin approval of the original debit.
       if (outcome.status === "FAILED")
         return await repository.settleFailure(orderId, outcome);
     } catch {
@@ -77,7 +78,7 @@ export function createBbpsPaymentService({
       typeof body !== "object" ||
       Array.isArray(body) ||
       Object.keys(body).some(
-        (k) => !["enquiryId", "opcode", "mobile", "card", "pan"].includes(k),
+        (k) => !["enquiryId", "opcode", "mobile", "card", "pan", "amount", "expectedCustomerPayable"].includes(k),
       ) ||
       !uuid(body.enquiryId) ||
       typeof body.opcode !== "string" ||
@@ -100,9 +101,21 @@ export function createBbpsPaymentService({
         "BBPS_PAYMENT_DISABLED",
       );
     const binding = bindBbpsCard(secret, userId, body);
+    // Legacy clients may recover an old receipt but cannot create another debit without a reviewed amount.
+    const legacy = body.amount === undefined && body.expectedCustomerPayable === undefined;
+    let amount, expectedPayable;
+    if (!legacy) {
+      try {
+        amount = formatPaise(parsePaise(body.amount));
+        expectedPayable = formatPaise(parsePaise(body.expectedCustomerPayable));
+      } catch {
+        throw invalid();
+      }
+    }
     const payloadHash = hashIdempotencyPayload({
       enquiryId: body.enquiryId,
       binding,
+      ...(legacy ? {} : { amount, expectedPayable }),
     });
     // A duplicate can recover the stored receipt even if Redis lost the quote,
     // payment is currently disabled, or the enquiry has expired.
@@ -116,6 +129,7 @@ export function createBbpsPaymentService({
       return projectBbpsOrder(old);
     }
 
+    if (legacy) throw invalid();
     const policy = readPolicy(env);
     let snapshot;
     try {
@@ -133,7 +147,7 @@ export function createBbpsPaymentService({
       snapshot.ownerId !== String(userId) ||
       snapshot.opcode !== body.opcode ||
       snapshot.binding !== binding ||
-      !snapshot.quote ||
+      !snapshot.pricing || !snapshot.outstandingPaise ||
       !Number.isFinite(snapshot.fetchedAt)
     )
       throw expired();
@@ -142,14 +156,11 @@ export function createBbpsPaymentService({
       snapshot.fetchedAt + policy.fetchSeconds * 1000,
     );
     if (!Number.isFinite(validUntil) || now() >= validUntil) throw expired();
-    const amountPaise = BigInt(snapshot.quote.billPaise);
-    if (amountPaise < policy.minimum || amountPaise > policy.maximum)
-      throw new ApiError(
-        409,
-        "Bill amount is outside the configured payment limits",
-        [],
-        "BBPS_AMOUNT_UNSUPPORTED",
-      );
+    const quote = quoteBbpsAmount(snapshot, amount, policy);
+    if (formatPaise(quote.customerPayablePaise) !== expectedPayable)
+      throw new ApiError(409, "Pricing changed. Review the payment amount again.", [], "BBPS_QUOTE_CHANGED");
+    snapshot = { ...snapshot, quote };
+    const amountPaise = BigInt(quote.billPaise);
     // Validate all payment fields (including PAN at 50k) before checking or moving money.
     const orderId = requestId();
     const payload = buildBillPaymentRequest({
@@ -165,13 +176,22 @@ export function createBbpsPaymentService({
     if (
       (await repository.availableWallet(userId)) <
       BigInt(snapshot.quote.customerPayablePaise)
-    )
+    ) {
+      // Another request may have committed the same debit between our first
+      // replay lookup and this balance read. Recover that order instead of
+      // misreporting insufficient funds for an already accepted payment.
+      const concurrent = await repository.findReplay(userId, idempotencyKey, body.enquiryId);
+      if (concurrent) {
+        assertIdempotencyPayloadMatches(concurrent, payloadHash);
+        return projectBbpsOrder(concurrent);
+      }
       throw new ApiError(
         409,
         "Insufficient available main wallet balance",
         [],
         "BBPS_INSUFFICIENT_WALLET",
       );
+    }
 
     const claim = await repository.reserve({
       userId,
@@ -195,7 +215,11 @@ export function createBbpsPaymentService({
       /* reconciliation only */
     }
     try {
-      return projectBbpsOrder(await reconcile(claim.order));
+      const reconciled = await reconcile(claim.order);
+      // A concurrent worker may have settled the order while our claim was
+      // unavailable. Prefer the durable receipt over the stale reservation.
+      if (reconciled.status !== "PENDING") return projectBbpsOrder(reconciled);
+      return projectBbpsOrder((await repository.getOrder(userId, orderId)) ?? reconciled);
     } catch {
       return projectBbpsOrder(claim.order);
     }

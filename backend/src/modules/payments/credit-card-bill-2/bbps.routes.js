@@ -95,6 +95,12 @@ export function createBbpsRouter({ service, paymentService } = {}) {
     }),
   );
   router.post(
+    "/quote",
+    asyncHandler(async (req, res) => {
+      res.json(new ApiResponse(200, await getService().quoteAmount(req.user.id, req.body)));
+    }),
+  );
+  router.post(
     "/bill-pay",
     asyncHandler(async (req, res) => {
       res.json(

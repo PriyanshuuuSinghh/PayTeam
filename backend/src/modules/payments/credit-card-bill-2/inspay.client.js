@@ -112,18 +112,32 @@ export function buildBillPaymentRequest(input) {
   };
 }
 
-// A status lookup failure (including Order ID not found) does not prove a
-// failed payment. Do not authorize a refund or a new submission from it.
+// A lookup failure is not a failed transaction. Require the authenticated
+// status response to identify the exact stored order, amount and transaction.
+// The observed final Failure response has an empty operator reference.
 export function normalizeOrderStatus(response, expectedOrderId, expectedAmountPaise) {
-  if (response?.status !== "Success") return { status: "UNKNOWN" };
+  if (!["Success", "Failure"].includes(response?.status)) return { status: "UNKNOWN" };
   try {
     if (response.orderid !== expectedOrderId ||
         moneyPaise(response.amount) !== expectedAmountPaise) {
       return { status: "UNKNOWN" };
     }
+    const reference = providerId(response.txid);
+    if (response.status === "Failure") {
+      // Only the confirmed failed-order shape is evidence. Missing orders,
+      // contradictory success references and incomplete responses stay pending.
+      if (response.opid !== "" || response.message === "Order ID not found")
+        return { status: "UNKNOWN" };
+      return {
+        status: "FAILED",
+        orderId: expectedOrderId,
+        amountPaise: expectedAmountPaise,
+        evidenceReference: reference,
+      };
+    }
     return {
       status: "SUCCESS",
-      providerReference: providerId(response.txid),
+      providerReference: reference,
       providerOperatorReference: providerId(response.opid),
     };
   } catch {

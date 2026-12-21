@@ -78,3 +78,18 @@ export function assertSufficientCustomerBalance(quote, availableCustomerPaise) {
     );
   }
 }
+
+// Price the customer's selected principal, never the fetched outstanding balance.
+// The bill's minimum due is informational; the platform minimum is independent.
+export function quoteBbpsAmount(snapshot, amount, policy) {
+  let paise;
+  try {
+    paise = parsePaise(amount);
+  } catch {
+    throw new ApiError(400, "Enter a valid payment amount", [], "BBPS_INPUT_INVALID");
+  }
+  const outstanding = BigInt(snapshot.outstandingPaise);
+  if (paise < policy.minimum || paise > policy.maximum || paise > outstanding)
+    throw new ApiError(409, "Payment amount is outside the allowed range", [], "BBPS_AMOUNT_UNSUPPORTED");
+  return quoteCreditCardBill(amount, snapshot.pricing);
+}

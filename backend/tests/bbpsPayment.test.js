@@ -6,15 +6,16 @@ import {
   availableMain,
 } from "../src/modules/payments/credit-card-bill-2/bbpsOrders.repository.js";
 import { createBbpsStatusWorker } from "../src/modules/payments/credit-card-bill-2/bbpsStatusWorker.js";
-import { readBbpsPaymentPolicy } from "../src/modules/payments/credit-card-bill-2/bbpsPaymentPolicy.js";
+import { readBbpsPaymentPolicy, bbpsPaymentAvailable } from "../src/modules/payments/credit-card-bill-2/bbpsPaymentPolicy.js";
 import { bindBbpsCard } from "../src/modules/payments/credit-card-bill-2/bbps.service.js";
 import { quoteCreditCardBill } from "../src/modules/payments/credit-card-bill-2/bbpsPricing.js";
 import { createInspayClient } from "../src/modules/payments/credit-card-bill-2/inspay.client.js";
+import { hashIdempotencyPayload } from "../src/modules/payments/paymentIdempotency.js";
 
 const secret = "a".repeat(64);
 const enquiryId = "12345678-1234-4123-8123-123456789abc";
 const orderId = "12345678-1234-4123-8123-123456789def";
-const body = { enquiryId, opcode: "TEST", mobile: "9999999999", card: "0012" };
+const body = { enquiryId, opcode: "TEST", mobile: "9999999999", card: "0012", amount: "10000.00", expectedCustomerPayable: "10100.00" };
 const pricing = {
   charge: { type: "percentage", value: "1" },
   cashback: { type: "disabled" },
@@ -37,6 +38,8 @@ const snapshot = (amount = "10000") => ({
   versionId: "5",
   operatorId: "6",
   quote: quoteCreditCardBill(amount, pricing),
+  outstandingPaise: quoteCreditCardBill(amount, pricing).billPaise,
+  pricing,
   fetchedAt: 1000,
   expiresAt: new Date(301000).toISOString(),
 });
@@ -45,8 +48,8 @@ const env = {
   BBPS_PAYMENT_ENABLED: "true",
   BBPS_STATUS_ENABLED: "true",
   BBPS_PAYMENT_CONTRACT_CONFIRMED: "true",
-  BBPS_MIN_BILL_AMOUNT: "1",
-  BBPS_MAX_BILL_AMOUNT: "100000",
+  BBPS_MIN_BILL_AMOUNT: "100",
+  BBPS_MAX_BILL_AMOUNT: "50000",
   BBPS_PROVIDER_FETCH_VALIDITY_SECONDS: "120",
   BBPS_FETCH_BINDING_SECRET: secret,
   INSPAY_USERNAME: "mock",
@@ -76,8 +79,11 @@ function serviceFixture({
   wallet = 2000000n,
   payError = false,
   reserveError = false,
+  concurrentDebit = false,
+  concurrentSettlement = false,
   clock = 2000,
   policy = () => ({ minimum: 100n, maximum: 10000000n, fetchSeconds: 120 }),
+  paymentEnv = env,
 } = {}) {
   const calls = [];
   let row,
@@ -92,6 +98,20 @@ function serviceFixture({
     },
     async availableWallet() {
       calls.push("wallet");
+      if (concurrentDebit) {
+        row = {
+          ...makeRow(s),
+          idempotency_key: "test-key-1",
+          enquiry_id: enquiryId,
+          idempotency_payload_hash: hashIdempotencyPayload({
+            enquiryId,
+            binding: s.binding,
+            amount: body.amount,
+            expectedPayable: body.expectedCustomerPayable,
+          }),
+        };
+        return 0n;
+      }
       return wallet;
     },
     async reserve(details) {
@@ -100,7 +120,7 @@ function serviceFixture({
       if (reserveError) throw new Error("reserve failed");
       if (row) return { created: false, order: row };
       row = {
-        ...makeRow(s),
+        ...makeRow(details.snapshot),
         idempotency_key: details.idempotencyKey,
         enquiry_id: details.enquiryId,
         idempotency_payload_hash: details.payloadHash,
@@ -143,15 +163,20 @@ function serviceFixture({
       assert.equal(payload.fetch_id, "fetch-1");
       assert.equal(
         payload.amount,
-        (Number(s.quote.billPaise) / 100).toFixed(2),
+        (Number(row.bill_paise) / 100).toFixed(2),
       );
       calls.push("submit");
+      if (concurrentSettlement) {
+        statusClaimed = true;
+        row = { ...row, status: "SUCCESS", provider_reference: "tx-1",
+          provider_operator_reference: "bank-1" };
+      }
       if (payError) throw new Error("timeout");
     },
     async getOrderStatus(input) {
       assert.deepEqual(input, {
         orderid: orderId,
-        amountPaise: BigInt(s.quote.billPaise),
+        amountPaise: BigInt(row.bill_paise),
       });
       calls.push("status");
       return outcome;
@@ -160,7 +185,7 @@ function serviceFixture({
   const service = createBbpsPaymentService({
     repository,
     client,
-    env,
+    env: paymentEnv,
     catalogue: {
       async requireOperator() {
         calls.push("operator");
@@ -188,19 +213,62 @@ function serviceFixture({
   };
 }
 
-test("real dispatch is blocked even with every payment flag and limit configured", async () => {
-  assert.throws(() => readBbpsPaymentPolicy(env), {
-    code: "BBPS_PAYMENT_DISABLED",
+test("payment policy requires every explicit opt-in and valid provider configuration", async () => {
+  for (const overrides of [
+    { BBPS_READ_ENABLED: "false" },
+    { BBPS_PAYMENT_ENABLED: "false" },
+    { BBPS_STATUS_ENABLED: "false" },
+    { BBPS_PAYMENT_CONTRACT_CONFIRMED: "false" },
+    { BBPS_MIN_BILL_AMOUNT: "99.99" },
+    { BBPS_MAX_BILL_AMOUNT: "50000.01" },
+    { BBPS_MIN_BILL_AMOUNT: "200", BBPS_MAX_BILL_AMOUNT: "100" },
+    { BBPS_PROVIDER_FETCH_VALIDITY_SECONDS: "0" },
+    { BBPS_FETCH_BINDING_SECRET: "" },
+    { INSPAY_USERNAME: "" },
+    { INSPAY_TOKEN: "" },
+  ]) {
+    assert.throws(() => readBbpsPaymentPolicy({ ...env, ...overrides }), {
+      code: "BBPS_PAYMENT_DISABLED",
+    });
+  }
+  const f = serviceFixture({
+    policy: readBbpsPaymentPolicy,
+    paymentEnv: { ...env, BBPS_PAYMENT_ENABLED: "false" },
   });
-  const f = serviceFixture({ policy: readBbpsPaymentPolicy });
   await assert.rejects(f.service.pay("10", body, "test-key-1"), {
     code: "BBPS_PAYMENT_DISABLED",
   });
   assert.deepEqual(f.calls, ["replay"]);
 });
+
+test("explicitly enabled configuration permits mock dispatch only inside configured bounds", async () => {
+  assert.deepEqual(readBbpsPaymentPolicy(env), {
+    minimum: 10000n, maximum: 5000000n, fetchSeconds: 120,
+  });
+  assert.equal(readBbpsPaymentPolicy({
+    ...env, BBPS_PROVIDER_FETCH_VALIDITY_SECONDS: "600",
+  }).fetchSeconds, 300);
+  assert.equal(bbpsPaymentAvailable(env, 9999n), false);
+  assert.equal(bbpsPaymentAvailable(env, 10000n), true);
+  assert.equal(bbpsPaymentAvailable(env, 5000000n), true);
+  assert.equal(bbpsPaymentAvailable(env, 5000001n), false);
+  assert.equal(bbpsPaymentAvailable({ ...env, BBPS_PAYMENT_ENABLED: "false" }, 10000n), false);
+  const restricted = serviceFixture({
+    policy: readBbpsPaymentPolicy,
+    paymentEnv: { ...env, BBPS_MAX_BILL_AMOUNT: "100" },
+  });
+  await assert.rejects(restricted.service.pay("10", body, "test-key-1"), {
+    code: "BBPS_AMOUNT_UNSUPPORTED",
+  });
+  assert.ok(!restricted.calls.includes("wallet"));
+  assert.ok(!restricted.calls.includes("submit"));
+  const enabled = serviceFixture({ policy: readBbpsPaymentPolicy });
+  assert.equal((await enabled.service.pay("10", body, "test-key-1")).status, "PENDING");
+  assert.equal(enabled.calls.filter((call) => call === "submit").length, 1);
+});
 test("pay checks owner binding, input, expiry, and limits before wallet or provider", async () => {
   for (const modified of [
-    { ...body, amount: "1" },
+    { ...body, amount: "bad" },
     { ...body, card: "1234567890123456" },
     { ...body, pan: "bad" },
   ]) {
@@ -221,7 +289,7 @@ test("pay checks owner binding, input, expiry, and limits before wallet or provi
     assert.ok(!f.calls.includes("wallet"));
   }
   const f = serviceFixture({ s: snapshot("50000") });
-  await assert.rejects(f.service.pay("10", body, "test-key-1"), {
+  await assert.rejects(f.service.pay("10", { ...body, amount: "50000.00", expectedCustomerPayable: "50500.00" }, "test-key-1"), {
     code: "BBPS_INPUT_INVALID",
   });
   assert.ok(!f.calls.includes("providerBalance"));
@@ -327,6 +395,9 @@ test("client submits only the documented payload; status adapter never trusts a 
 
 function repositoryFixture({
   wallet = { balance: "10200.00", locked: "100.00" },
+  ledger = [{ id: "1", entry_type: "CREDIT", reason: "ADD_MONEY_SETTLEMENT", before_paise: "0", after_paise: "1020000", payment_id: "1" }],
+  events = [{ kind: "GRANT", ledger_entry_id: "1", delta_paise: "1020000" }],
+  paymentSnapshot = snapshot(),
   active = false,
   failLedger = false,
   config = configuration,
@@ -359,6 +430,8 @@ function repositoryFixture({
         return [active ? [{ id: "2" }] : []];
       if (sql.includes("FROM users u JOIN kyc_cases")) return [[{ id: "10" }]];
       if (sql.includes("AS locked")) return [[wallet]];
+      if (sql.includes("FROM wallet_ledger_entries l FORCE INDEX")) return [ledger];
+      if (sql.includes("FROM payout_eligibility_events")) return [events];
       if (sql.includes("AS valid")) return [[{ valid: Number(valid) }]];
       if (sql.startsWith("INSERT INTO bbps_orders"))
         return [{ affectedRows: 1 }];
@@ -401,7 +474,7 @@ function repositoryFixture({
       userId: "10",
       idempotencyKey: "test-key-1",
       payloadHash: "hash",
-      snapshot: snapshot(),
+      snapshot: paymentSnapshot,
       enquiryId,
       requestId: orderId,
       fetchHash: "fetch-hash",
@@ -455,6 +528,27 @@ test("locked funds, active card, stale pricing and expiry cause no debit", async
     assert.ok(!f.calls.some(([sql]) => sql.startsWith("UPDATE user_wallets")));
   }
 });
+test("BBPS rejects fabricated, unproven and disputed MAIN funds before any order or debit", async () => {
+  const cases = [
+    [
+      { wallet: { balance: "195.00", locked: "0.00" }, paymentSnapshot: snapshot("100"), ledger: [], events: [] },
+      "PAYOUT_ELIGIBILITY_INCOMPLETE",
+    ],
+    [{ events: [] }, "BBPS_INSUFFICIENT_WALLET"],
+    [{ events: [{ kind: "GRANT", ledger_entry_id: "1", delta_paise: "1000000" }] }, "BBPS_INSUFFICIENT_WALLET"],
+    [{ events: [{ kind: "REVOKE", ledger_entry_id: "1", delta_paise: "0" }] }, "PAYOUT_ELIGIBILITY_DISPUTED"],
+  ];
+  for (const [opts, code] of cases) {
+    const f = repositoryFixture(opts);
+    await assert.rejects(f.reserve(), { code });
+    const sql = f.calls.map(([statement]) => statement);
+    assert.ok(sql.indexOf("rollback") > sql.findIndex(statement => statement.includes("FROM payout_eligibility_events")));
+    assert.ok(sql.findIndex(statement => statement.includes("AS locked") && statement.includes("FOR UPDATE")) <
+      sql.findIndex(statement => statement.includes("FROM wallet_ledger_entries l FORCE INDEX")));
+    assert.ok(!sql.some(statement => /^(INSERT|UPDATE) /.test(statement)));
+    assert.ok(!sql.includes("commit"));
+  }
+});
 test("ledger error rolls back debit transaction and cannot authorize dispatch", async () => {
   const f = repositoryFixture({ failLedger: true });
   await assert.rejects(f.reserve(), { code: "BBPS_ORDER_UNAVAILABLE" });
@@ -485,4 +579,52 @@ test("status settlement checks actual debit and credits Coins once in the same t
       sql.startsWith("INSERT INTO coin_ledger_entries"),
     ),
   );
+});
+
+test("concurrent debit with an insufficient remaining wallet recovers the original order", async () => {
+  const f = serviceFixture({ concurrentDebit: true });
+  const receipt = await f.service.pay("10", body, "test-key-1");
+  assert.equal(receipt.orderId, orderId);
+  assert.equal(receipt.status, "PENDING");
+  assert.equal(f.calls.filter((call) => call === "replay").length, 2);
+  assert.ok(!f.calls.includes("reserve"));
+  assert.ok(!f.calls.includes("submit"));
+});
+
+test("payment response reads the durable receipt if another worker settled the order", async () => {
+  const f = serviceFixture({ concurrentSettlement: true });
+  const receipt = await f.service.pay("10", body, "test-key-1");
+  assert.equal(receipt.status, "SUCCESS");
+  assert.equal(receipt.bankReference, "bank-1");
+  assert.equal(f.calls.filter((call) => call === "submit").length, 1);
+  assert.ok(!f.calls.includes("status"));
+});
+
+test("partial payment charges, dispatch, reconciliation and replay use selected principal", async () => {
+  const f = serviceFixture({ outcome: success, policy: readBbpsPaymentPolicy });
+  const partial = { ...body, amount: "100.00", expectedCustomerPayable: "101.00" };
+  const receipt = await f.service.pay("10", partial, "partial-key");
+  assert.equal(receipt.billAmount, "100.00");
+  assert.equal(receipt.serviceCharge, "1.00");
+  assert.equal(receipt.customerPayable, "101.00");
+  assert.equal(receipt.coinsCredited, "50.000000");
+  assert.equal(receipt.status, "SUCCESS");
+  assert.deepEqual(await f.service.pay("10", partial, "partial-key"), receipt);
+  await assert.rejects(f.service.pay("10", { ...partial, amount: "200.00", expectedCustomerPayable: "202.00" }, "partial-key"), { code: "IDEMPOTENCY_KEY_REUSED" });
+  assert.equal(f.calls.filter(x => x === "submit").length, 1);
+});
+
+test("unsupported amount, altered payable or missing review cannot debit or dispatch", async () => {
+  for (const [overrides, code] of [
+    [{ amount: "99.99", expectedCustomerPayable: "100.99" }, "BBPS_AMOUNT_UNSUPPORTED"],
+    [{ amount: "10000.01", expectedCustomerPayable: "10100.01" }, "BBPS_AMOUNT_UNSUPPORTED"],
+    [{ amount: "50000.01", expectedCustomerPayable: "50500.01" }, "BBPS_AMOUNT_UNSUPPORTED"],
+    [{ amount: "100.00", expectedCustomerPayable: "100.00" }, "BBPS_QUOTE_CHANGED"],
+    [{ amount: undefined, expectedCustomerPayable: undefined }, "BBPS_INPUT_INVALID"],
+  ]) {
+    const f = serviceFixture({ policy: readBbpsPaymentPolicy });
+    await assert.rejects(f.service.pay("10", { ...body, ...overrides }, "test-key-1"), { code });
+    assert.ok(!f.calls.includes("wallet"));
+    assert.ok(!f.calls.includes("submit"));
+  }
 });

@@ -45,6 +45,10 @@ test("BBPS HTTP reads are authenticated, KYC-gated and no-store; payment routes 
           calls.push(["list", id]);
           return { operators: [] };
         },
+        async quoteAmount(id, body) {
+          calls.push(["quote", id, body]);
+          return { quote: { billAmount: body.amount } };
+        },
         async fetchBill(id, body) {
           calls.push(["fetch", id, body]);
           return { paymentAvailable: false };
@@ -88,6 +92,9 @@ test("BBPS HTTP reads are authenticated, KYC-gated and no-store; payment routes 
   const bill = await request("/bill-fetch", "2", body);
   assert.equal(bill.status, 200);
   assert.equal((await bill.json()).data.paymentAvailable, false);
+  const quoteBody = { enquiryId: "test", amount: "100.00" };
+  assert.equal((await request("/quote", "3", quoteBody)).status, 403);
+  assert.equal((await request("/quote", "2", quoteBody)).status, 200);
   assert.equal((await request("/bill-pay", "3", {})).status, 403);
   assert.equal((await request("/bill-pay", "2", {}, "test-key-1")).status, 200);
   assert.equal((await request("/orders/test", "1")).status, 403);
@@ -96,6 +103,7 @@ test("BBPS HTTP reads are authenticated, KYC-gated and no-store; payment routes 
   assert.deepEqual(calls, [
     ["list", "2"],
     ["fetch", "2", body],
+    ["quote", "2", quoteBody],
     ["pay", "2", {}, "test-key-1"],
     ["order", "2", "test", undefined],
     ["order", "2", "test", { refresh: true }],
