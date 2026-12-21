@@ -18,6 +18,7 @@ import {
   getAddMoneySummary,
   getUnresolvedAddMoneyRequests,
 } from "./analytics/analytics.service.js";
+import { getDashboardSummary } from "./dashboard/dashboard.service.js";
 import { createDevelopmentPayoutService } from "../payments/payout/dmtDevelopmentPayout.js";
 import { configuredDmtPayoutProvider } from "../payments/payout/dmtPayoutExecution.js";
 import { configuredDmtPayoutPolicy } from "../payments/payout/dmtPayoutPolicy.js";
@@ -35,6 +36,21 @@ const listDmtReconciliation = createDmtReconciliationQueue();
 router.use((_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
+});
+
+
+router.get("/dashboard-summary", requireActiveAdmin, async (_req, res, next) => {
+  try {
+    const data = await getDashboardSummary();
+    data.system = {
+      apiLatency: requestLatency.snapshot(),
+      idtoErrors: getIdtoErrors(),
+      healthScope: "process-local rolling telemetry; not uptime monitoring",
+    };
+    res.json(new ApiResponse(200, data));
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.get("/account-summary", requireActiveAdmin, async (_req, res, next) => {
