@@ -4,7 +4,7 @@ import {
   dmtInvoiceMessage,
   dmtInvoicePath,
   dmtInvoiceStatus,
-} from "../src/myapp/services/payout/dmtInvoice.js";
+} from "../src/myapp/services/payout/transaction/dmtInvoice.js";
 
 test("invoice path encodes the record ID and never invents a paid status", () => {
   assert.equal(

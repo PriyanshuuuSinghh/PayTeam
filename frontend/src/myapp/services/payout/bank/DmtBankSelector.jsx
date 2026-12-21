@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Lock, Search } from "lucide-react";
-import { searchBanks } from "./dmtApi";
-import { dmtError } from "./dmtJourney";
+import { searchBanks } from "../dmtApi";
+import { dmtError } from "../utils/dmtErrors";
 
 export default function DmtBankSelector({
   selected,

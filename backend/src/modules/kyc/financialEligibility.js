@@ -19,6 +19,7 @@ async function assessEvidence(db, { userId, caseId }, policy) {
   // Keep every evidence read inside the locking query. A non-locking subquery
   // can establish a stale snapshot before concurrent quote confirmations serialize.
   const [rows] = await db.execute(
+    
     `SELECT v.verification_type AS kind, CAST(u.id AS CHAR) AS ownerId, v.provider, CAST(i.verification_id AS CHAR) AS identityId,
             v.verified_at <= ${cutoff} AS timely, b.case_id IS NOT NULL AS bankVerified,
             a.agreement_version AS agreementVersion, dev.case_id IS NOT NULL AS testAgreement,

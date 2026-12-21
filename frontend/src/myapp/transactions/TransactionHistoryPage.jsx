@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../../api/axios";
 import { useAuth } from "../auth/useAuth.js";
-import { formatDmtPaise } from "../services/payout/dmtJourney";
+import { formatDmtPaise } from "../services/payout/utils/dmtFormatters";
 import { mapTransactionRow } from "./transactionHistory";
 
 const firstPage = { offset: 0, previous: null };

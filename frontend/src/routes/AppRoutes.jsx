@@ -55,7 +55,7 @@ const DmtPayoutPage = lazy(
   () => import("../myapp/services/payout/DmtPayoutPage"),
 );
 const DmtPayoutInvoicePage = lazy(
-  () => import("../myapp/services/payout/DmtPayoutInvoicePage"),
+  () => import("../myapp/services/payout/transaction/DmtPayoutInvoicePage"),
 );
 const TransactionHistoryPage = lazy(
   () => import("../myapp/transactions/TransactionHistoryPage"),
