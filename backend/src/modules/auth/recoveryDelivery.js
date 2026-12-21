@@ -43,10 +43,9 @@ function validBaseUrl({ httpsOnly = false } = {}) {
 }
 
 function isConfigured(type) {
-  if (type === "mobile" && hasMobiroutePurposeConfig("recovery")) {
-    if (!validBaseUrl({ httpsOnly: true })) return false;
+  if (type === "mobile") {
     try {
-      createMobirouteOtpSender({ purpose: "recovery" });
+      createMobirouteOtpSender({ purpose: "recoveryOtp" });
       return true;
     } catch {
       return false;
@@ -59,11 +58,13 @@ function isConfigured(type) {
 function usesDevelopmentConsole(type) {
   if (!isDevelopmentEnvironment()) return false;
   if (type !== "mobile") return true;
-  return (
+  // A partially configured provider must fail closed, not print OTPs.
+  return !hasMobiroutePurposeConfig("recoveryOtp") &&
     !hasMobiroutePurposeConfig("recovery") &&
-    !process.env.AUTH_RECOVERY_SMS_URL?.trim() &&
-    !process.env.AUTH_RECOVERY_SMS_API_KEY?.trim()
-  );
+    !["MOBIROUTE_API_URL", "MOBIROUTE_USERNAME", "MOBIROUTE_PASSWORD",
+      "MOBIROUTE_API_KEY", "MOBIROUTE_TYPE", "MOBIROUTE_SENDER_ID",
+      "MOBIROUTE_ENTITY_ID", "AUTH_RECOVERY_SMS_URL", "AUTH_RECOVERY_SMS_API_KEY"]
+      .some((key) => process.env[key]?.trim());
 }
 
 async function send(type, payload) {
@@ -94,19 +95,18 @@ async function sendPasswordReset({ destination, type, token, otp }) {
   if (!isConfigured(type))
     throw new Error("Password recovery delivery is not configured");
 
+  if (type === "mobile") {
+    await createMobirouteOtpSender({ purpose: "recoveryOtp" })({
+      mobile: destination,
+      otp,
+    });
+    return;
+  }
   const resetUrl = new URL(
     "/reset-password",
     process.env.AUTH_RECOVERY_BASE_URL,
   );
   resetUrl.searchParams.set("token", token);
-  if (type === "mobile" && hasMobiroutePurposeConfig("recovery")) {
-    await createMobirouteOtpSender({ purpose: "recovery" })({
-      mobile: destination,
-      otp,
-      resetUrl: resetUrl.toString(),
-    });
-    return;
-  }
   const message =
     type === "email"
       ? {

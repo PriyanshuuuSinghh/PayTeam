@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 
 import app from "../src/app.js";
 import pool from "../src/config/db.js";

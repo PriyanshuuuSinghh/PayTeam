@@ -16,4 +16,4 @@ See [read APIs](./get-user/README.md) and [updates](./update-user/README.md). Pa
 
 The directory's existing compatibility filters are unchanged pending its separate review. No database tables or historical records are removed.
 
-Run `node --import ./src/modules/auth/setupEnv.js --test tests/user.test.js tests/update-user.test.js` from backend.
+Run `node --import ./tests/setupEnv.js --test tests/user.test.js tests/update-user.test.js` from backend.

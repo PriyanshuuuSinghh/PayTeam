@@ -1,9 +1,9 @@
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
-import { productionEnv, documentFixture } from "../src/modules/kyc/productionKyc.fixture.js";
+import { productionEnv, documentFixture } from "./fixtures/productionKyc.fixture.js";
 import { requireFinancialKyc, requireReviewEvidence } from "../src/modules/kyc/financialEligibility.js";
 import { createPayinRepository } from "../src/modules/payments/payin/payin.repository.js";
 import { createPayinLifecycle } from "../src/modules/payments/payin/payinLifecycle.service.js";

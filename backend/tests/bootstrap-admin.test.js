@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { PassThrough, Readable } from "node:stream";
 import { test } from "node:test";
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 import * as inquirer from "@inquirer/prompts";
 import bcrypt from "bcryptjs";
 import pool from "../src/config/db.js";

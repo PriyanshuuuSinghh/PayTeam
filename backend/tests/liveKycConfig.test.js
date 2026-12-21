@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readLiveKycConfig, getKycConsent } from "../src/modules/kyc/liveKycConfig.js";
-import { productionEnv, documentFixture } from "../src/modules/kyc/productionKyc.fixture.js";
+import { productionEnv, documentFixture } from "./fixtures/productionKyc.fixture.js";
 
 test("production requires a matching reviewed deployment, customer terms, SMS and private media", () => {
   const load = (overrides = {}, fields = {}) => readLiveKycConfig(

@@ -48,7 +48,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
   t.after(() => db.end());
 
   // Use synthetic settings. Never inherit configured provider credentials.
-  await import("../src/modules/auth/setupEnv.js");
+  await import("./setupEnv.js");
   Object.assign(process.env, {
     DB_HOST: options.host, DB_PORT: String(port), DB_USER: "root",
     DB_PASSWORD: "s06-fixture-password", DB_NAME: "payteam_kyc", DB_SSL_CA: "",
@@ -160,9 +160,9 @@ test("S06 migrations and account security routes on disposable MySQL", {
     assert.equal(result.body.message, recoveryMessage);
     assert.match(result.body.data.resetToken, /^[A-Za-z0-9_-]{43}$/);
     if (!delivered) return null;
-    assert.equal(result.body.data.resetToken, delivered.token);
+    assert.equal(Object.hasOwn(delivered, "token"), false);
     assert.equal(delivered.type, "mobile");
-    return { token: delivered.token, otp: delivered.otp };
+    return { token: result.body.data.resetToken, otp: delivered.otp };
   }
   const consume = (credential, newPassword = "Replacement-fixture-password") =>
     request("/auth/reset-password", { body: { ...credential, password: newPassword } });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 import { createPayinRepository } from "../src/modules/payments/payin/payin.repository.js";
 import { createPayinService, applicableStandardRates } from "../src/modules/payments/payin/payin.service.js";
 import { gatewayCodes, getPayinGateway } from "../src/modules/payments/payin/payinGateways.js";

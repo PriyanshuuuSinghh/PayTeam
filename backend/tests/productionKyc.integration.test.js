@@ -1,4 +1,4 @@
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import auth from "../src/modules/auth/auth.model.js";
 import admin from "../src/modules/admin/kyc/adminKyc.model.js";
 import agreements from "../src/modules/kyc/agreement/agreement.model.js";
 import submission from "../src/modules/kyc/submission/submission.model.js";
-import { productionEnv, documentFixture } from "../src/modules/kyc/productionKyc.fixture.js";
+import { productionEnv, documentFixture } from "./fixtures/productionKyc.fixture.js";
 
 test("hosted KYC enforces consent, current terms, customer and admin roles and audited review", async t => {
   const previous = process.env;

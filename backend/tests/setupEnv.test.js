@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 // --import accepts a module URL; native Windows paths are parsed as c: URLs.
-const setup = new URL("../src/modules/auth/setupEnv.js", import.meta.url).href;
+const setup = new URL("./setupEnv.js", import.meta.url).href;
 const run = (extra, script) => spawnSync(process.execPath, [
   "--import", setup, "--input-type=module", "-e", script,
 ], {

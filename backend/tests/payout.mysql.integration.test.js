@@ -69,7 +69,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   skip: !executable || !fixtureRoot ? "set PAYOUT_TEST_MYSQLD and PAYOUT_TEST_FIXTURE_ROOT" : false,
   timeout: 180_000,
 }, async t => {
-  await import("../src/modules/auth/setupEnv.js");
+  await import("./setupEnv.js");
   const dataDir = await mkdtemp(join(fixtureRoot, "payout-mysql-"));
   const initialized = spawnSync(executable, [
     "--no-defaults", "--initialize-insecure", "--innodb-buffer-pool-size=32M",

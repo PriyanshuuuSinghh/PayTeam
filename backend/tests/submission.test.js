@@ -1,4 +1,4 @@
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 
 import test from "node:test";
 import assert from "node:assert/strict";

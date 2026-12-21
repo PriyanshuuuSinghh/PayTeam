@@ -7,7 +7,8 @@ import {
 } from "../../utils/validationHelper.js";
 
 // Keep the token format consistent across request validation, rate limiting and storage.
-export const LOGIN_TOKEN_PATTERN = /^([1-9]\d{0,19})\.([A-Za-z0-9_-]{43})$/;
+import { LOGIN_TOKEN_PATTERN } from "./loginOtpToken.js";
+export { LOGIN_TOKEN_PATTERN };
 
 export function isValidLoginToken(value) {
   return typeof value === "string" && LOGIN_TOKEN_PATTERN.test(value);
@@ -194,6 +195,16 @@ function validateForgotPassword(req, res, next) {
   return next();
 }
 
+function validateRecoveryOtp(req, res, next) {
+  const body = bodyObject(req);
+  if (!isValidRegistrationToken(body.token) || !isValidOtp(body.otp) ||
+      rejectUnknownKeys(body, ["token", "otp"])) {
+    return next(new ApiError(400, "A valid recovery token and 6-digit OTP are required", "VALIDATION_ERROR"));
+  }
+  req.validatedBody = { token: body.token, otp: body.otp };
+  return next();
+}
+
 function validateResetPassword(req, res, next) {
   const body = bodyObject(req);
   const config = getAuthConfig();
@@ -284,6 +295,7 @@ export {
   validateResendLoginOtp,
   validateLogin,
   validateForgotPassword,
+  validateRecoveryOtp,
   validateResetPassword,
   validateChangePassword,
 };
@@ -295,6 +307,7 @@ export default {
   validateResendLoginOtp,
   validateLogin,
   validateForgotPassword,
+  validateRecoveryOtp,
   validateResetPassword,
   validateChangePassword,
 };

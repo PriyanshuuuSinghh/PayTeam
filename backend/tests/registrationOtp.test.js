@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import "./setupEnv.js";
 import bcrypt from "bcryptjs";
-import authModel from "./auth.model.js";
-import authService from "./auth.service.js";
-import registrationOtpStore from "./registrationOtpStore.js";
-import { validateRegistrationOtp, validateResendRegistrationOtp } from "./auth.validator.js";
+import authModel from "../src/modules/auth/auth.model.js";
+import authService from "../src/modules/auth/auth.service.js";
+import registrationOtpStore from "../src/modules/auth/registrationOtpStore.js";
+import { validateRegistrationOtp, validateResendRegistrationOtp } from "../src/modules/auth/auth.validator.js";
 
 const details = {
   name: "Example Customer",

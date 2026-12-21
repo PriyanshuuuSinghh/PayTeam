@@ -9,7 +9,9 @@ function point(u, v) {
   return [radius * Math.cos(u), radius * Math.sin(u), profile * Math.sin(v)];
 }
 
+let cachedMesh;
 function mesh() {
+  if (cachedMesh) return cachedMesh;
   const vertices = [],
     indices = [];
   const around = 192,
@@ -38,10 +40,11 @@ function mesh() {
       }
     }
   }
-  return {
+  cachedMesh = {
     vertices: new Float32Array(vertices),
     indices: new Uint16Array(indices),
   };
+  return cachedMesh;
 }
 
 const vertexSource = `
@@ -151,81 +154,26 @@ export default function WalletSculpture() {
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let gl;
-    try {
-      gl = canvas.getContext("webgl", {
-        alpha: true,
-        antialias: true,
-        powerPreference: "low-power",
-      });
-    } catch {
-      return; // Browser or device policy blocked WebGL; keep the fallback.
+    let dispose;
+    let cancelled = false;
+    let idle;
+    function initialize() {
+      if (cancelled) return;
+      dispose = mountSculpture(canvas);
     }
-    if (!gl) return;
-    let renderer = createRenderer(gl);
-    if (!renderer) return;
-    let frame = 0,
-      previous = 0,
-      lastDraw = 0,
-      angle = -0.3;
-    let visible = true;
-    const render = () => {
-      if (!renderer) return;
-      renderer.draw(angle);
-      canvas.dataset.ready = "true";
-    };
-    const tick = (now) => {
-      if (previous)
-        angle += (Math.min(now - previous, 100) * 2 * Math.PI) / 42000;
-      previous = now;
-      if (now - lastDraw >= 48) {
-        render();
-        lastDraw = now;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (typeof window.requestIdleCallback === "function") {
+        idle = window.requestIdleCallback(initialize, { timeout: 1000 });
+      } else {
+        initialize();
       }
-      frame = requestAnimationFrame(tick);
-    };
-    const update = () => {
-      cancelAnimationFrame(frame);
-      previous = 0;
-      if (renderer && visible && !document.hidden && !motion.matches) {
-        frame = requestAnimationFrame(tick);
-      }
-    };
-    const observer =
-      typeof IntersectionObserver === "function"
-        ? new IntersectionObserver(([entry]) => {
-            visible = entry.isIntersecting;
-            update();
-          })
-        : null;
-    observer?.observe(canvas);
-    const onLost = (event) => {
-      event.preventDefault();
-      cancelAnimationFrame(frame);
-      renderer = null;
-      delete canvas.dataset.ready;
-    };
-    const onRestored = () => {
-      renderer = createRenderer(gl);
-      render();
-      update();
-    };
-    canvas.addEventListener("webglcontextlost", onLost);
-    canvas.addEventListener("webglcontextrestored", onRestored);
-    motion.addEventListener("change", update);
-    document.addEventListener("visibilitychange", update);
-    render();
-    update();
+    }, 250);
     return () => {
-      cancelAnimationFrame(frame);
-      observer?.disconnect();
-      canvas.removeEventListener("webglcontextlost", onLost);
-      canvas.removeEventListener("webglcontextrestored", onRestored);
-      motion.removeEventListener("change", update);
-      document.removeEventListener("visibilitychange", update);
-      renderer?.dispose();
-      delete canvas.dataset.ready;
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback?.(idle);
+      dispose?.();
     };
   }, []);
   return (
@@ -234,4 +182,83 @@ export default function WalletSculpture() {
       <canvas ref={ref} width={384} height={384} />
     </div>
   );
+}
+
+function mountSculpture(canvas) {
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let gl;
+  try {
+    gl = canvas.getContext("webgl", {
+      alpha: true,
+      antialias: true,
+      powerPreference: "low-power",
+    });
+  } catch {
+    return; // Browser or device policy blocked WebGL; keep the fallback.
+  }
+  if (!gl) return;
+  let renderer = createRenderer(gl);
+  if (!renderer) return;
+  let frame = 0,
+    previous = 0,
+    lastDraw = 0,
+    angle = -0.3;
+  let visible = true;
+  const render = () => {
+    if (!renderer) return;
+    renderer.draw(angle);
+    canvas.dataset.ready = "true";
+  };
+  const tick = (now) => {
+    if (previous)
+      angle += (Math.min(now - previous, 100) * 2 * Math.PI) / 42000;
+    previous = now;
+    if (now - lastDraw >= 48) {
+      render();
+      lastDraw = now;
+    }
+    frame = requestAnimationFrame(tick);
+  };
+  const update = () => {
+    cancelAnimationFrame(frame);
+    previous = 0;
+    if (renderer && visible && !document.hidden && !motion.matches) {
+      frame = requestAnimationFrame(tick);
+    }
+  };
+  const observer =
+    typeof IntersectionObserver === "function"
+      ? new IntersectionObserver(([entry]) => {
+          visible = entry.isIntersecting;
+          update();
+        })
+      : null;
+  observer?.observe(canvas);
+  const onLost = (event) => {
+    event.preventDefault();
+    cancelAnimationFrame(frame);
+    renderer = null;
+    delete canvas.dataset.ready;
+  };
+  const onRestored = () => {
+    renderer = createRenderer(gl);
+    render();
+    update();
+  };
+  canvas.addEventListener("webglcontextlost", onLost);
+  canvas.addEventListener("webglcontextrestored", onRestored);
+  motion.addEventListener("change", update);
+  document.addEventListener("visibilitychange", update);
+  render();
+  update();
+  return () => {
+    cancelAnimationFrame(frame);
+    observer?.disconnect();
+    canvas.removeEventListener("webglcontextlost", onLost);
+    canvas.removeEventListener("webglcontextrestored", onRestored);
+    motion.removeEventListener("change", update);
+    document.removeEventListener("visibilitychange", update);
+    renderer?.dispose();
+    delete canvas.dataset.ready;
+  };
 }

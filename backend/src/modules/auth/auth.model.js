@@ -5,6 +5,7 @@ import ApiError from "../../utils/ApiError.js";
 import { getAuthConfig } from "../../config/auth.js";
 import { requireDefaultScheme } from "../scheme-management/schemeResolution.js";
 import { createLoginOtpStore } from "./loginOtpStore.js";
+import { persistLoginMobileVerification } from "./loginMobileVerification.js";
 
 const SAFE_USER_FIELDS = `u.id, u.name AS name, u.email, u.mobile,
   u.role_id, u.company_id, u.parent_id AS parent_id, u.status,
@@ -51,7 +52,7 @@ async function findUserByIdentifier(identifier, type) {
 
 async function findLoginAccountById(userId) {
   const [rows] = await pool.execute(
-    `SELECT id, role_id, mobile, password_hash, token_version, status FROM users WHERE id = ? LIMIT 1`,
+    `SELECT id, role_id, mobile, password_hash, token_version, status, mobile_verified_at FROM users WHERE id = ? LIMIT 1`,
     [userId],
   );
   return rows[0] || null;
@@ -377,6 +378,22 @@ export async function recordAccountSecurityEvent(
   );
 }
 
+// One issuance budget per account, shared by email and mobile lookups.
+async function reserveRecoveryIssue(connection, userId) {
+  const config = getAuthConfig();
+  const policy = config.rateLimits.forgotPassword;
+  const windowMs = policy.windowSeconds * 1000;
+  const start = Math.floor(Date.now() / windowMs) * windowMs;
+  const sqlDate = (ms) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
+  const key = crypto.createHmac("sha256", config.secret)
+    .update(`payteam:password-reset:issue-account:${userId}`).digest("hex");
+  const count = await incrementRateLimitCounter(
+    key, sqlDate(start), sqlDate(start + windowMs * 2), connection,
+  );
+  return Number.isSafeInteger(Number(count)) && Number(count) > 0 &&
+    Number(count) <= policy.identifier;
+}
+
 async function createPasswordReset({
   userId,
   channel,
@@ -396,6 +413,10 @@ async function createPasswordReset({
       recoveryDestination(account, channel) !== destination ||
       account.token_version !== version
     ) {
+      await connection.commit();
+      return null;
+    }
+    if (!(await reserveRecoveryIssue(connection, userId))) {
       await connection.commit();
       return null;
     }
@@ -526,6 +547,7 @@ const authModel = {
   updatePasswordHash,
   findUserByIdentifier,
   findLoginAccountById,
+  markLoginMobileVerified: (account) => persistLoginMobileVerification(pool, account),
   checkRegistrationDuplicate,
   registerCustomer,
   findActiveUserById,

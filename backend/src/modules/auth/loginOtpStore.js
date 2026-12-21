@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { normalizeMobile } from "../../utils/validationHelper.js";
-import { LOGIN_TOKEN_PATTERN } from "./auth.validator.js";
+import { LOGIN_TOKEN_PATTERN } from "./loginOtpToken.js";
 
 const TTL_SECONDS = 300;
 const MAX_ATTEMPTS = 5;
@@ -35,14 +35,21 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
   function generateOtp() {
     return String(randomInt(0, 1_000_000)).padStart(6, "0");
   }
-  function destinationHash(user) {
-    return hmac("destination", normalizeMobile(user.mobile));
+  // Keep the existing hash for console/legacy challenges. SMS delivery has a
+  // separately keyed binding, so a console or pre-upgrade OTP can authenticate
+  // as before but can never establish mobile ownership for recovery.
+  function destinationHash(user, deliveryMode) {
+    return hmac(deliveryMode === "sms" ? "destination-sms" : "destination",
+      normalizeMobile(user.mobile));
+  }
+  function matchesSmsAccount(user, challenge) {
+    return user.token_version === challenge.token_version_snapshot &&
+      equalHash(challenge.destination_hash, destinationHash(user, "sms"));
   }
   function matchesAccount(user, challenge) {
-    return (
-      user.token_version === challenge.token_version_snapshot &&
-      equalHash(challenge.destination_hash, destinationHash(user))
-    );
+    return matchesSmsAccount(user, challenge) ||
+      (user.token_version === challenge.token_version_snapshot &&
+        equalHash(challenge.destination_hash, destinationHash(user)));
   }
 
   async function withChallenge(parsed, operation) {
@@ -71,7 +78,7 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
     }
   }
 
-  async function issue(user) {
+  async function issue(user, { deliveryMode } = {}) {
     const loginToken = `${user.id}.${crypto.randomBytes(32).toString("base64url")}`;
     const { tokenHash } = parseToken(loginToken);
     const otp = generateOtp();
@@ -91,7 +98,7 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
       [
         user.id,
         tokenHash,
-        destinationHash(user),
+        destinationHash(user, deliveryMode),
         hashOtp(loginToken, otp),
         user.token_version,
         MAX_ATTEMPTS,
@@ -139,7 +146,7 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
     });
   }
 
-  async function resend(loginToken, user) {
+  async function resend(loginToken, user, { deliveryMode } = {}) {
     const parsed = parseToken(loginToken);
     if (!parsed || parsed.userId !== String(user.id)) return null;
     return withChallenge(parsed, async (connection, row) => {
@@ -156,16 +163,16 @@ function createLoginOtpStore({ db, secret, randomInt = crypto.randomInt }) {
       } while (equalHash(row.otp_hash, hashOtp(loginToken, otp)));
       await connection.execute(
         `UPDATE auth_otp_challenges
-            SET otp_hash = ?, resend_count = resend_count + 1,
+            SET otp_hash = ?, destination_hash = ?, resend_count = resend_count + 1,
                 delivery_attempted_at = UTC_TIMESTAMP(3), delivered_at = NULL
           WHERE id = ?`,
-        [hashOtp(loginToken, otp), row.id],
+        [hashOtp(loginToken, otp), destinationHash(user, deliveryMode), row.id],
       );
       return { loginToken, otp, expiresIn: Number(row.ttl) };
     });
   }
 
-  return { issue, confirmDelivery, verify, resend, parseToken, matchesAccount };
+  return { issue, confirmDelivery, verify, resend, parseToken, matchesAccount, matchesSmsAccount };
 }
 
 export {

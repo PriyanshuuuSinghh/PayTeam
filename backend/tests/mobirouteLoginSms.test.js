@@ -60,15 +60,8 @@ test("recovery requires its own approved template with one code and one HTTPS re
   }
 });
 
-test("explicit mobile recovery settings use MobiRoute in development without a console fallback", async (t) => {
-  const settings = {
-    ...env,
-    APP_ENV: "development",
-    NODE_ENV: "development",
-    AUTH_RECOVERY_BASE_URL: "https://app.example.test",
-    MOBIROUTE_RECOVERY_TEMPLATE_ID: "recovery-id",
-    MOBIROUTE_RECOVERY_OTP_TEMPLATE: "Reset here: {{RESET_URL}}. Code: {{OTP}}",
-  };
+test("mobile recovery reuses the shared template even in development without a reset URL", async (t) => {
+  const settings = { ...env, APP_ENV: "development", NODE_ENV: "development" };
   for (const [name, value] of Object.entries(settings)) {
     const previous = process.env[name];
     process.env[name] = value;
@@ -79,29 +72,19 @@ test("explicit mobile recovery settings use MobiRoute in development without a c
   }
   const log = t.mock.method(console, "info", () => {});
   const request = t.mock.method(globalThis, "fetch", async (url) => {
-    assert.equal(url.searchParams.get("templateId"), "recovery-id");
-    assert.equal(
-      url.searchParams.get("message"),
-      "Reset here: https://app.example.test/reset-password?token=fixture. Code: 000123",
-    );
+    assert.equal(url.searchParams.get("templateId"), env.MOBIROUTE_TEMPLATE_ID);
+    assert.equal(url.searchParams.get("message"), "Your code is 000123.\n\nPayTeam");
+    assert.equal(url.searchParams.get("message").includes("reset-password"), false);
     return new Response("SUCCESS|fixture-reference");
   });
-  const payload = {
-    type: "mobile",
-    destination: message.mobile,
-    token: "fixture",
-    otp: message.otp,
-  };
+  const payload = { type: "mobile", destination: message.mobile, otp: message.otp };
   assert.equal(recoveryDelivery.isConfigured("mobile"), true);
   assert.equal(recoveryDelivery.usesDevelopmentConsole("mobile"), false);
   await recoveryDelivery.sendPasswordReset(payload);
-  process.env.MOBIROUTE_RECOVERY_OTP_TEMPLATE = "";
+  process.env.MOBIROUTE_OTP_TEMPLATE = "";
   assert.equal(recoveryDelivery.isConfigured("mobile"), false);
   assert.equal(recoveryDelivery.usesDevelopmentConsole("mobile"), false);
-  await assert.rejects(
-    recoveryDelivery.sendPasswordReset(payload),
-    /delivery is not configured/,
-  );
+  await assert.rejects(recoveryDelivery.sendPasswordReset(payload), /delivery is not configured/);
   assert.equal(request.mock.callCount(), 1);
   assert.equal(log.mock.callCount(), 0);
 });

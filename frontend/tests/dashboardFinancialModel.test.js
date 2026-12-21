@@ -144,7 +144,7 @@ test("refunded and reconciliation counts are subsets, not additional pie segment
   });
   validateDashboardSummary(data);
   const gradient = dashboardDonut(dashboardOutcomes(t), t.total);
-  assert.match(gradient, /#1760b5bb 0% 30%/);
+  assert.match(gradient, /#0751b5bb 0% 30%/);
   assert.match(gradient, /#ce788dbb 50% 80%/);
   assert.match(gradient, /#666cc1bb 90% 100%$/);
   assert.doesNotMatch(gradient, /#b29ad8/);
@@ -225,7 +225,7 @@ test("ocean blue and ice blue donut segments preserve a 50/50 outcome split", ()
   assert.deepEqual(
     outcomes.map(({ key, color }) => [key, color]),
     [
-      ["successful", "#1760b5"],
+      ["successful", "#0751b5"],
       ["unresolved", "#7dcdeb"],
       ["failed", "#ce788d"],
       ["cancelled", "#879db4"],
@@ -235,6 +235,6 @@ test("ocean blue and ice blue donut segments preserve a 50/50 outcome split", ()
   );
   assert.equal(
     dashboardDonut(outcomes, 2),
-    "#1760b5bb 0% 50%, #7dcdebbb 50% 100%",
+    "#0751b5bb 0% 50%, #7dcdebbb 50% 100%",
   );
 });

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import RouteSkeleton from "../../../routes/RouteSkeleton.jsx";
 import {
   CalendarDays,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
   dashboardWalletDistribution,
   formatDashboardPaise,
 } from "./dashboardFinancialModel.js";
+import { dashboardErrorMessage } from "./dashboardReadState.js";
 import WalletSculpture from "./WalletSculpture.jsx";
 import "./operationsOverview.css";
 
@@ -504,6 +506,7 @@ export function OperationsOverview() {
   const day = useKycReviewDay();
   const result = useAdminMetric("dashboard-summary", fetchDashboardSummary, {
     params: { day },
+    reuseInFlight: true,
   });
   const [mode, setMode] = useState("volume");
   const data = result.data;
@@ -531,19 +534,18 @@ export function OperationsOverview() {
               onClick={result.retry}
             >
               <RefreshCw size={15} aria-hidden="true" />
-              {result.fetching ? "Refreshing…" : "Refresh data"}
+              {result.fetching
+                ? data ? "Refreshing…" : "Loading…"
+                : result.failed ? "Retry" : "Refresh data"}
             </button>
           </div>
         </header>
-        {result.failed && (
+        {result.failed && !result.fetching && (
           <div className="read-state glass" role="alert">
-            Could not refresh dashboard.
+            {dashboardErrorMessage(result.error)}
             {data
               ? " Showing the last successful response (stale)."
-              : " No financial data is available."}{" "}
-            <button type="button" onClick={result.retry}>
-              Retry
-            </button>
+              : " No financial data is available."}
           </div>
         )}
         {data ? (
@@ -557,13 +559,9 @@ export function OperationsOverview() {
               setMode={setMode}
             />
           </div>
-        ) : (
-          !result.failed && (
-            <div className="read-state glass" role="status">
-              {result.loading ? "Loading dashboard…" : "Dashboard unavailable"}
-            </div>
-          )
-        )}
+        ) : result.fetching ? (
+          <RouteSkeleton message="Loading page…" />
+        ) : null}
         <footer className="footer">
           <span>
             {result.at

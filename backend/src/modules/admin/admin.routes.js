@@ -19,6 +19,7 @@ import {
   getUnresolvedAddMoneyRequests,
 } from "./analytics/analytics.service.js";
 import { getDashboardSummary } from "./dashboard/dashboard.service.js";
+import { createDashboardTiming } from "./dashboard/dashboardTiming.js";
 import { createDevelopmentPayoutService } from "../payments/payout/dmtDevelopmentPayout.js";
 import { configuredDmtPayoutProvider } from "../payments/payout/dmtPayoutExecution.js";
 import { configuredDmtPayoutPolicy } from "../payments/payout/dmtPayoutPolicy.js";
@@ -39,19 +40,32 @@ router.use((_req, res, next) => {
 });
 
 
-router.get("/dashboard-summary", requireActiveAdmin, async (_req, res, next) => {
-  try {
-    const data = await getDashboardSummary();
-    data.system = {
-      apiLatency: requestLatency.snapshot(),
-      idtoErrors: getIdtoErrors(),
-      healthScope: "process-local rolling telemetry; not uptime monitoring",
-    };
-    res.json(new ApiResponse(200, data));
-  } catch (error) {
-    next(error);
-  }
-});
+// Keep the existing authorization gate; time it independently from the query.
+router.get(
+  "/dashboard-summary",
+  (_req, res, next) => {
+    res.locals.dashboardTiming = createDashboardTiming();
+    next();
+  },
+  requireActiveAdmin,
+  async (_req, res, next) => {
+    const timing = res.locals.dashboardTiming;
+    timing.authorized(res);
+    try {
+      const data = await getDashboardSummary();
+      timing.summaryFinished(res);
+      data.system = {
+        apiLatency: requestLatency.snapshot(),
+        idtoErrors: getIdtoErrors(),
+        healthScope: "process-local rolling telemetry; not uptime monitoring",
+      };
+      res.json(new ApiResponse(200, data));
+    } catch (error) {
+      timing.summaryFinished(res);
+      next(error);
+    }
+  },
+);
 
 router.get("/account-summary", requireActiveAdmin, async (_req, res, next) => {
   try {

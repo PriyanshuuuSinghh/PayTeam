@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 import pool from "../src/config/db.js";
 import { r2Storage } from "../src/config/r2.js";
 import { gatewayCodes } from "../src/modules/payments/payin/payinGateways.js";

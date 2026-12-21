@@ -1,34 +1,26 @@
 import pool from "../../../config/db.js";
 import { getKolkataDayWindow } from "../../../utils/metricRecordWindow.js";
 
-function toCount(value) {
-  return Number(value ?? 0);
-}
-
-function toRate(successful, failed) {
-  const resolved = successful + failed;
-  return resolved > 0 ? Number(((successful / resolved) * 100).toFixed(2)) : null;
-}
-
-async function getCustomerSummary(db) {
-  const [[row]] = await db.execute(
-    `SELECT
+// Each aggregate returns exactly one row, even for an empty cohort. Combining
+// these independent reads avoids seven round trips, six simultaneous pool
+// leases and cross-statement snapshot skew without changing their predicates.
+export const dashboardQueryParts = [
+  {
+    key: "customers",
+    columns: "total active".split(" "),
+    daily: false,
+    sql: `SELECT
        COUNT(*) AS total,
        COUNT(CASE WHEN u.status = 'active' THEN 1 END) AS active
      FROM users u
      JOIN roles r ON r.id = u.role_id
      WHERE r.slug = 'US'`,
-  );
-
-  return {
-    total: toCount(row.total),
-    active: toCount(row.active),
-  };
-}
-
-async function getWalletSummary(start, end, db) {
-  const [[balance]] = await db.execute(
-    `SELECT
+  },
+  {
+    key: "balance",
+    columns: "total_balance main_balance pg_balance qr_balance settlement_balance locked_amount missing_wallets".split(" "),
+    daily: false,
+    sql: `SELECT
        CAST(COALESCE(SUM(
          w.mainbalance + w.pgbalance + w.qrbalance + w.settlementwallet
        ), 0.00) AS CHAR) AS total_balance,
@@ -42,10 +34,12 @@ async function getWalletSummary(start, end, db) {
      JOIN roles r ON r.id = u.role_id
      LEFT JOIN user_wallets w ON w.user_id = u.id
      WHERE r.slug = 'US'`,
-  );
-
-  const [[movement]] = await db.execute(
-    `SELECT
+  },
+  {
+    key: "movement",
+    columns: "credits debits adjustments".split(" "),
+    daily: true,
+    sql: `SELECT
        CAST(COALESCE(SUM(CASE
          WHEN entry_type IN ('CREDIT', 'CASHBACK') THEN amount ELSE 0 END
        ), 0.00) AS CHAR) AS credits,
@@ -62,9 +56,127 @@ async function getWalletSummary(start, end, db) {
        AND le.wallet_balance_type = 'MAIN'
        AND le.created_at >= FROM_UNIXTIME(?)
        AND le.created_at < FROM_UNIXTIME(?)`,
-    [start, end],
-  );
+  },
+  {
+    key: "addMoney",
+    columns: "total successful failed reversed unresolved reconciliation_required volume_paise".split(" "),
+    daily: true,
+    sql: `SELECT
+       COUNT(*) AS total,
+       COUNT(CASE WHEN status = 'SUCCESS' AND reconciliation_required = 0 THEN 1 END) AS successful,
+       COUNT(CASE WHEN status = 'FAILED' AND reconciliation_required = 0 THEN 1 END) AS failed,
+       COUNT(CASE WHEN status = 'REVERSED' AND reconciliation_required = 0 THEN 1 END) AS reversed,
+       COUNT(CASE WHEN status IN ('INITIATED', 'PENDING')
+         OR reconciliation_required = 1 THEN 1 END) AS unresolved,
+       COUNT(CASE WHEN reconciliation_required = 1 THEN 1 END) AS reconciliation_required,
+       CAST(COALESCE(SUM(payable_amount_paise), 0) AS CHAR) AS volume_paise
+     FROM payment_transactions
+     WHERE initiated_at >= FROM_UNIXTIME(?) AND initiated_at < FROM_UNIXTIME(?)`,
+  },
+  {
+    key: "bbps",
+    columns: "total successful failed refunded unresolved volume_paise".split(" "),
+    daily: true,
+    sql: `SELECT
+       COUNT(*) AS total,
+       COUNT(CASE WHEN status = 'SUCCESS' THEN 1 END) AS successful,
+       COUNT(CASE WHEN status = 'FAILED' THEN 1 END) AS failed,
+       COUNT(CASE WHEN status = 'REFUNDED' THEN 1 END) AS refunded,
+       COUNT(CASE WHEN status = 'PENDING' THEN 1 END) AS unresolved,
+       CAST(COALESCE(SUM(payable_paise), 0) AS CHAR) AS volume_paise
+     FROM bbps_orders
+     WHERE created_at >= FROM_UNIXTIME(?) AND created_at < FROM_UNIXTIME(?)`,
+  },
+  // Confirmation atomically persists DMT dispatch details and the original MAIN
+  // debit. Finalization consumes or releases that hold; it never removes the
+  // original debit. Do not require a currently held reservation or net debit.
+  {
+    key: "dmt",
+    columns: "total successful failed cancelled unresolved reconciliation_required volume_paise".split(" "),
+    daily: true,
+    sql: `SELECT
+       COUNT(*) AS total,
+       COUNT(CASE WHEN status = 'SUCCESS' AND reconciliation_required = 0 THEN 1 END) AS successful,
+       COUNT(CASE WHEN status = 'FAILED' AND reconciliation_required = 0 THEN 1 END) AS failed,
+       COUNT(CASE WHEN status = 'CANCELLED' AND reconciliation_required = 0 THEN 1 END) AS cancelled,
+       COUNT(CASE WHEN status IN ('PENDING', 'UNKNOWN')
+         OR reconciliation_required = 1 THEN 1 END) AS unresolved,
+       COUNT(CASE WHEN reconciliation_required = 1 THEN 1 END) AS reconciliation_required,
+       CAST(COALESCE(SUM(amount_paise), 0) AS CHAR) AS volume_paise
+     FROM payouts p
+     WHERE p.created_at >= FROM_UNIXTIME(?) AND p.created_at < FROM_UNIXTIME(?)
+       AND p.beneficiary_gateway = 'PAYTEAM_LOCAL_BANK'
+       AND EXISTS (
+         SELECT 1 FROM dmt_payout_dispatch_details d
+         WHERE d.payout_id = p.id AND d.user_id = p.user_id
+       )
+       AND EXISTS (
+         SELECT 1 FROM wallet_ledger_entries le
+         WHERE le.payout_id = p.id AND le.user_id = p.user_id
+           AND le.wallet_balance_type = 'MAIN'
+           AND le.entry_type = 'DEBIT' AND le.reason = 'PAYOUT_DEBIT'
+           AND le.amount * 100 = p.total_debit_paise
+       )`,
+  },
+  {
+    key: "kyc",
+    columns: "pending under_review".split(" "),
+    daily: false,
+    sql: `SELECT
+       COUNT(CASE WHEN kc.status = 'submitted' THEN 1 END) AS pending,
+       COUNT(CASE WHEN kc.status = 'under_review' THEN 1 END) AS under_review
+     FROM kyc_cases kc
+     JOIN users u ON u.id = kc.user_id
+     JOIN roles r ON r.id = u.role_id
+     WHERE r.slug = 'US'`,
+  },
+];
 
+const dashboardSql =
+  "SELECT " +
+  dashboardQueryParts
+    .flatMap(({ key, columns }) =>
+      columns.map((column) => `${key}.${column} AS ${key}_${column}`),
+    )
+    .join(", ") +
+  "\nFROM " +
+  dashboardQueryParts
+    .map(({ key, sql }) => `(${sql}) AS ${key}`)
+    .join("\nCROSS JOIN ");
+
+async function getDashboardRows(db, start, end) {
+  const params = dashboardQueryParts.flatMap((part) =>
+    part.daily ? [start, end] : [],
+  );
+  const [[row]] = await db.execute(dashboardSql, params);
+  if (!row) throw new Error("Dashboard aggregate returned no row");
+  return Object.fromEntries(
+    dashboardQueryParts.map(({ key, columns }) => [
+      key,
+      Object.fromEntries(
+        columns.map((column) => [column, row[`${key}_${column}`]]),
+      ),
+    ]),
+  );
+}
+
+function toCount(value) {
+  return Number(value ?? 0);
+}
+
+function toRate(successful, failed) {
+  const resolved = successful + failed;
+  return resolved > 0 ? Number(((successful / resolved) * 100).toFixed(2)) : null;
+}
+
+function getCustomerSummary(row) {
+  return {
+    total: toCount(row.total),
+    active: toCount(row.active),
+  };
+}
+
+function getWalletSummary(balance, movement) {
   return {
     totalBalance: Number(balance.missing_wallets) === 0
       ? balance.total_balance
@@ -94,22 +206,7 @@ async function getWalletSummary(start, end, db) {
   };
 }
 
-async function getAddMoneySummary(start, end, db) {
-  const [[row]] = await db.execute(
-    `SELECT
-       COUNT(*) AS total,
-       COUNT(CASE WHEN status = 'SUCCESS' AND reconciliation_required = 0 THEN 1 END) AS successful,
-       COUNT(CASE WHEN status = 'FAILED' AND reconciliation_required = 0 THEN 1 END) AS failed,
-       COUNT(CASE WHEN status = 'REVERSED' AND reconciliation_required = 0 THEN 1 END) AS reversed,
-       COUNT(CASE WHEN status IN ('INITIATED', 'PENDING')
-         OR reconciliation_required = 1 THEN 1 END) AS unresolved,
-       COUNT(CASE WHEN reconciliation_required = 1 THEN 1 END) AS reconciliation_required,
-       CAST(COALESCE(SUM(payable_amount_paise), 0) AS CHAR) AS volume_paise
-     FROM payment_transactions
-     WHERE initiated_at >= FROM_UNIXTIME(?) AND initiated_at < FROM_UNIXTIME(?)`,
-    [start, end],
-  );
-
+function getAddMoneySummary(row) {
   const successful = toCount(row.successful);
   const failed = toCount(row.failed);
   const reversed = toCount(row.reversed);
@@ -129,20 +226,7 @@ async function getAddMoneySummary(start, end, db) {
   };
 }
 
-async function getBbpsSummary(start, end, db) {
-  const [[row]] = await db.execute(
-    `SELECT
-       COUNT(*) AS total,
-       COUNT(CASE WHEN status = 'SUCCESS' THEN 1 END) AS successful,
-       COUNT(CASE WHEN status = 'FAILED' THEN 1 END) AS failed,
-       COUNT(CASE WHEN status = 'REFUNDED' THEN 1 END) AS refunded,
-       COUNT(CASE WHEN status = 'PENDING' THEN 1 END) AS unresolved,
-       CAST(COALESCE(SUM(payable_paise), 0) AS CHAR) AS volume_paise
-     FROM bbps_orders
-     WHERE created_at >= FROM_UNIXTIME(?) AND created_at < FROM_UNIXTIME(?)`,
-    [start, end],
-  );
-
+function getBbpsSummary(row) {
   const successful = toCount(row.successful);
   const failed = toCount(row.failed);
   const refunded = toCount(row.refunded);
@@ -161,37 +245,7 @@ async function getBbpsSummary(start, end, db) {
   };
 }
 
-async function getDmtSummary(start, end, db) {
-  // Confirmation atomically persists DMT dispatch details and the original MAIN
-  // debit. Finalization consumes or releases that hold; it never removes the
-  // original debit. Do not require a currently held reservation or net debit.
-  const [[row]] = await db.execute(
-    `SELECT
-       COUNT(*) AS total,
-       COUNT(CASE WHEN status = 'SUCCESS' AND reconciliation_required = 0 THEN 1 END) AS successful,
-       COUNT(CASE WHEN status = 'FAILED' AND reconciliation_required = 0 THEN 1 END) AS failed,
-       COUNT(CASE WHEN status = 'CANCELLED' AND reconciliation_required = 0 THEN 1 END) AS cancelled,
-       COUNT(CASE WHEN status IN ('PENDING', 'UNKNOWN')
-         OR reconciliation_required = 1 THEN 1 END) AS unresolved,
-       COUNT(CASE WHEN reconciliation_required = 1 THEN 1 END) AS reconciliation_required,
-       CAST(COALESCE(SUM(amount_paise), 0) AS CHAR) AS volume_paise
-     FROM payouts p
-     WHERE p.created_at >= FROM_UNIXTIME(?) AND p.created_at < FROM_UNIXTIME(?)
-       AND p.beneficiary_gateway = 'PAYTEAM_LOCAL_BANK'
-       AND EXISTS (
-         SELECT 1 FROM dmt_payout_dispatch_details d
-         WHERE d.payout_id = p.id AND d.user_id = p.user_id
-       )
-       AND EXISTS (
-         SELECT 1 FROM wallet_ledger_entries le
-         WHERE le.payout_id = p.id AND le.user_id = p.user_id
-           AND le.wallet_balance_type = 'MAIN'
-           AND le.entry_type = 'DEBIT' AND le.reason = 'PAYOUT_DEBIT'
-           AND le.amount * 100 = p.total_debit_paise
-       )`,
-    [start, end],
-  );
-
+function getDmtSummary(row) {
   const successful = toCount(row.successful);
   const failed = toCount(row.failed);
 
@@ -211,17 +265,7 @@ async function getDmtSummary(start, end, db) {
   };
 }
 
-async function getKycSummary(db) {
-  const [[row]] = await db.execute(
-    `SELECT
-       COUNT(CASE WHEN kc.status = 'submitted' THEN 1 END) AS pending,
-       COUNT(CASE WHEN kc.status = 'under_review' THEN 1 END) AS under_review
-     FROM kyc_cases kc
-     JOIN users u ON u.id = kc.user_id
-     JOIN roles r ON r.id = u.role_id
-     WHERE r.slug = 'US'`,
-  );
-
+function getKycSummary(row) {
   return {
     pending: toCount(row.pending),
     underReview: toCount(row.under_review),
@@ -233,21 +277,13 @@ async function getKycSummary(db) {
 export async function getDashboardSummary({ now = Date.now() / 1000, db = pool } = {}) {
   const { start, end } = getKolkataDayWindow(now);
 
-  const [
-    customers,
-    wallet,
-    addMoney,
-    bbps,
-    dmt,
-    kyc,
-  ] = await Promise.all([
-    getCustomerSummary(db),
-    getWalletSummary(start, end, db),
-    getAddMoneySummary(start, end, db),
-    getBbpsSummary(start, end, db),
-    getDmtSummary(start, end, db),
-    getKycSummary(db),
-  ]);
+  const rows = await getDashboardRows(db, start, end);
+  const customers = getCustomerSummary(rows.customers);
+  const wallet = getWalletSummary(rows.balance, rows.movement);
+  const addMoney = getAddMoneySummary(rows.addMoney);
+  const bbps = getBbpsSummary(rows.bbps);
+  const dmt = getDmtSummary(rows.dmt);
+  const kyc = getKycSummary(rows.kyc);
 
   const services = [addMoney, bbps, dmt];
   const totalTransactions = services.reduce((sum, item) => sum + item.total, 0);

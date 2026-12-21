@@ -5,12 +5,13 @@ import { createLatestRead } from "./latestRead.js";
 import { subscribeAdminRead } from "./adminRefresh.js";
 export { refreshAdminData } from "./adminRefresh.js";
 
-export function useReadApi({ key, load, enabled = true, group }) {
+export function useReadApi({ key, load, enabled = true, group, reuseInFlight = false }) {
   const identity = JSON.stringify(key);
   const [reader] = useState(createLatestRead);
   const [result, setResult] = useState(null);
   const loadRef = useRef(load);
   const activeIdentity = useRef(null);
+  const activeRevision = useRef(null);
 
   useEffect(() => {
     loadRef.current = load;
@@ -21,6 +22,8 @@ export function useReadApi({ key, load, enabled = true, group }) {
       return Promise.resolve({ aborted: true });
     }
     const revision = getSessionRevision();
+    const replace = !reuseInFlight || activeRevision.current !== revision;
+    activeRevision.current = revision;
 
     setResult((previous) => ({
       ...(previous?.identity === identity ? previous : { identity }),
@@ -47,9 +50,10 @@ export function useReadApi({ key, load, enabled = true, group }) {
             };
           });
         },
+        { replace },
       )
       .then((next) => (revision === getSessionRevision() ? next : { aborted: true }));
-  }, [enabled, identity, reader]);
+  }, [enabled, identity, reader, reuseInFlight]);
 
   useEffect(() => {
     if (!enabled) {
@@ -63,6 +67,7 @@ export function useReadApi({ key, load, enabled = true, group }) {
 
     return () => {
       activeIdentity.current = null;
+      activeRevision.current = null;
       reader.cancel();
       unsubscribe();
     };

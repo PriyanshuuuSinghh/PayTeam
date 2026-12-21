@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { test } from "node:test";
 
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -25,6 +25,7 @@ import {
   validateResendLoginOtp,
   validateLogin,
   validateForgotPassword,
+  validateRecoveryOtp,
   validateResetPassword,
   validateChangePassword,
 } from "../src/modules/auth/auth.validator.js";
@@ -86,7 +87,7 @@ function mockLoginOtp(t) {
     if (match) otp = match[1];
   });
   const challenges = {
-    async issue(user) {
+    async issue(user, { deliveryMode } = {}) {
       const loginToken = `${user.id}.${crypto.randomBytes(32).toString("base64url")}`;
       const record = {
         loginToken,
@@ -95,6 +96,7 @@ function mockLoginOtp(t) {
         userId: String(user.id),
         version: user.token_version,
         mobile: user.mobile,
+        deliveryMode,
       };
       records.set(loginToken, record);
       return record;
@@ -111,13 +113,17 @@ function mockLoginOtp(t) {
         user.token_version === record.version && user.mobile === record.mobile
       );
     },
-    async resend(loginToken, user) {
+    matchesSmsAccount(user, record) {
+      return record.deliveryMode === "sms" && this.matchesAccount(user, record);
+    },
+    async resend(loginToken, user, { deliveryMode } = {}) {
       const record = records.get(loginToken);
       if (!record || !this.matchesAccount(user, record)) return null;
       Object.assign(record, {
         otp: "234567",
         expiresIn: 240,
         delivered: false,
+        deliveryMode,
       });
       return record;
     },
@@ -605,6 +611,52 @@ test("configured login SMS uses the registered number and confirms the challenge
       ["919876543210", "Your code is 123456."],
     ],
   );
+});
+
+test("successful real SMS login records the current mobile once; development OTP and stale challenges do not", async (t) => {
+  mockLoginOtp(t);
+  const account = activeUser({
+    mobile: "+919876543210", mobile_verified_at: null,
+    password_hash: await bcrypt.hash("correct-password", 4),
+  });
+  t.mock.method(authModel, "findUserByIdentifier", async () => ({ ...account }));
+  t.mock.method(authModel, "findLoginAccountById", async () => ({ ...account }));
+  t.mock.method(authModel, "findActiveUserById", async () => ({ ...account }));
+  const mark = t.mock.method(authModel, "markLoginMobileVerified", async (verified) => {
+    assert.equal(verified.mobile, account.mobile);
+    assert.equal(verified.token_version, account.token_version);
+    account.mobile_verified_at = new Date();
+    return true;
+  });
+  const input = { identifier: account.email, type: "email", password: "correct-password" };
+  const verify = (challenge, otp = "123456") =>
+    authService.verifyLoginOtp({ loginToken: challenge.loginToken, otp }, { browser: true });
+  const consoleChallenge = await authService.login(input);
+  await verify(consoleChallenge);
+  assert.equal(mark.mock.callCount(), 0);
+
+  const smsEnv = {
+    MOBIROUTE_API_URL: "https://sms.example.test/domestic/sendsms/bulksms.php",
+    MOBIROUTE_USERNAME: "fixture-user", MOBIROUTE_PASSWORD: "fixture-password",
+    MOBIROUTE_TYPE: "TEXT", MOBIROUTE_SENDER_ID: "SENDER",
+    MOBIROUTE_ENTITY_ID: "entity", MOBIROUTE_TEMPLATE_ID: "template",
+    MOBIROUTE_OTP_TEMPLATE: "Your code is {{OTP}}.",
+  };
+  Object.assign(process.env, smsEnv);
+  t.after(() => { for (const key of Object.keys(smsEnv)) delete process.env[key]; });
+  t.mock.method(globalThis, "fetch", async () => new Response("SUCCESS|fixture"));
+  const stale = await authService.login(input);
+  account.mobile = "+919876543211";
+  account.token_version++;
+  await assert.rejects(verify(stale), { code: "INVALID_LOGIN_OTP" });
+  assert.equal(mark.mock.callCount(), 0);
+  const valid = await authService.login(input);
+  await assert.rejects(verify(valid, "111111"), { code: "INVALID_LOGIN_OTP" });
+  assert.equal(mark.mock.callCount(), 0);
+  await verify(valid);
+  assert.equal(mark.mock.callCount(), 1);
+  await verify(await authService.login(input));
+  assert.equal(mark.mock.callCount(), 1);
 });
 
 test("admin OTP cannot authenticate a blocked account", async (t) => {
@@ -1136,7 +1188,8 @@ test("forgot password stays generic and stores no token without an approved prov
       type: "email",
     });
     assert.match(result.message, /If the account exists/);
-    assert.equal(JSON.stringify(result).includes("token"), false);
+    assert.deepEqual(Object.keys(result), ["message", "resetToken"]);
+    assert.match(result.resetToken, /^[A-Za-z0-9_-]{43}$/);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     recoveryDelivery.isConfigured = originalConfigured;
@@ -1172,17 +1225,18 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
       identifier: "user@example.com",
       type: "email",
     });
-    assert.equal(delivered.token.length, 43);
+    assert.match(result.resetToken, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(Object.hasOwn(delivered, "token"), false);
     assert.equal(
       stored.tokenHash,
-      crypto.createHash("sha256").update(delivered.token).digest("hex"),
+      crypto.createHash("sha256").update(result.resetToken).digest("hex"),
     );
     assert.equal(
       stored.otpHash,
       crypto
         .createHmac("sha256", getAuthConfig().secret)
         .update(
-          `payteam:password-reset:otp:${delivered.token}:${delivered.otp}`,
+          `payteam:password-reset:otp:${result.resetToken}:${delivered.otp}`,
         )
         .digest("hex"),
     );
@@ -1193,8 +1247,8 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
     assert.equal(delivered.type, stored.channel);
     assert.equal(stored.version, 0);
     assert.match(delivered.otp, /^\d{6}$/);
-    assert.equal(JSON.stringify(result).includes(delivered.token), false);
-    assert.equal(JSON.stringify(result).includes(delivered.otp), false);
+    assert.deepEqual(Object.keys(result), ["message", "resetToken"]);
+    assert.equal(Object.hasOwn(result, "otp"), false);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     recoveryDelivery.isConfigured = originalConfigured;
@@ -1225,7 +1279,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
       type: "email",
     });
 
-    assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
+    assert.match(result.resetToken, /^[A-Za-z0-9_-]{43}$/);
     assert.match(result.message, /If the account exists/);
     assert.equal(Object.hasOwn(result, "otp"), false);
     assert.equal(terminal.length, 1);
@@ -1235,7 +1289,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
       stored.tokenHash,
       crypto
         .createHash("sha256")
-        .update(result.developmentResetToken)
+        .update(result.resetToken)
         .digest("hex"),
     );
     assert.equal(
@@ -1243,13 +1297,13 @@ test("development recovery returns only the reset token and logs only the OTP", 
       crypto
         .createHmac("sha256", getAuthConfig().secret)
         .update(
-          `payteam:password-reset:otp:${result.developmentResetToken}:${otp}`,
+          `payteam:password-reset:otp:${result.resetToken}:${otp}`,
         )
         .digest("hex"),
     );
-    assert.equal(JSON.stringify(result).includes(otp), false);
+    assert.equal(Object.hasOwn(result, "otp"), false);
     assert.equal(
-      terminal.join(" ").includes(result.developmentResetToken),
+      terminal.join(" ").includes(result.resetToken),
       false,
     );
   } finally {
@@ -1305,15 +1359,8 @@ test("either recovery lookup stays generic for accounts without an eligible veri
         assert.match(result.message, /If the account exists/);
         message ??= result.message;
         assert.equal(result.message, message);
-        if (environment === "development") {
-          assert.deepEqual(Object.keys(result), [
-            "message",
-            "developmentResetToken",
-          ]);
-          assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
-        } else {
-          assert.deepEqual(Object.keys(result), ["message"]);
-        }
+        assert.deepEqual(Object.keys(result), ["message", "resetToken"]);
+        assert.match(result.resetToken, /^[A-Za-z0-9_-]{43}$/);
       }
     }
   }
@@ -1322,7 +1369,7 @@ test("either recovery lookup stays generic for accounts without an eligible veri
   assert.equal(deliver.mock.callCount(), 0);
 });
 
-test("production recovery delivers credentials without returning or logging either one", async () => {
+test("production recovery returns only the browser challenge and never logs the OTP", async () => {
   const previousNodeEnv = process.env.APP_ENV;
   const originalConfigured = recoveryDelivery.isConfigured;
   const originalSend = recoveryDelivery.sendPasswordReset;
@@ -1345,11 +1392,11 @@ test("production recovery delivers credentials without returning or logging eith
       identifier: "user@example.com",
       type: "email",
     });
-    assert.equal(Object.hasOwn(result, "developmentResetToken"), false);
-    assert.equal(JSON.stringify(result).includes(delivered.token), false);
-    assert.equal(JSON.stringify(result).includes(delivered.otp), false);
+    assert.match(result.resetToken, /^[A-Za-z0-9_-]{43}$/);
+    assert.deepEqual(Object.keys(result), ["message", "resetToken"]);
+    assert.equal(Object.hasOwn(result, "otp"), false);
     assert.deepEqual(terminal, []);
-    assert.match(delivered.token, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(Object.hasOwn(delivered, "token"), false);
     assert.match(delivered.otp, /^\d{6}$/);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
@@ -1421,17 +1468,16 @@ test("production recovery delivery requires secure provider URLs and never logs 
   }
 });
 
-test("mobile recovery submits through its own adapter and keeps acceptance, rejection and timeout responses generic", async (t) => {
+test("MobiRoute recovery accepts only confirmed delivery and returns independent decoys on failure", async (t) => {
   const env = {
-    APP_ENV: "test",
-    NODE_ENV: "test",
-    AUTH_RECOVERY_BASE_URL: "https://app.example.test",
-    AUTH_RECOVERY_SMS_URL: "https://recovery.example.test/send",
-    AUTH_RECOVERY_SMS_API_KEY: "unit-provider-key",
+    APP_ENV: "test", NODE_ENV: "test",
+    MOBIROUTE_API_URL: "https://sms.example.test/domestic/sendsms/bulksms.php",
+    MOBIROUTE_USERNAME: "fixture-user", MOBIROUTE_PASSWORD: "fixture-password",
+    MOBIROUTE_TYPE: "TEXT", MOBIROUTE_SENDER_ID: "SENDER",
+    MOBIROUTE_ENTITY_ID: "entity", MOBIROUTE_TEMPLATE_ID: "shared",
+    MOBIROUTE_OTP_TEMPLATE: "Code {{OTP}}",
   };
-  const previous = Object.fromEntries(
-    Object.keys(env).map((key) => [key, process.env[key]]),
-  );
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
   t.after(() => {
     for (const [key, value] of Object.entries(previous)) {
@@ -1441,95 +1487,134 @@ test("mobile recovery submits through its own adapter and keeps acceptance, reje
   });
   const account = activeUser({ mobile: "+919876543210" });
   t.mock.method(authModel, "findUserByIdentifier", async () => account);
-  const issue = t.mock.method(
-    authModel,
-    "createPasswordReset",
-    async () => new Date(),
-  );
-  const invalidate = t.mock.method(
-    authModel,
-    "invalidatePasswordReset",
-    async () => {},
-  );
+  const issue = t.mock.method(authModel, "createPasswordReset", async () => new Date());
+  const invalidate = t.mock.method(authModel, "invalidatePasswordReset", async () => {});
   let outcome = "accepted";
-  t.mock.method(globalThis, "fetch", async (_url, options) => {
-    assert.equal(options.method, "POST");
-    const body = JSON.parse(options.body);
-    assert.equal(body.to, account.mobile);
-    assert.match(body.message, /\/reset-password\?token=/);
-    assert.match(body.message, /Verification code: \d{6}$/);
-    if (outcome === "timeout")
-      throw new DOMException("synthetic timeout", "TimeoutError");
-    return new Response(null, { status: outcome === "accepted" ? 204 : 502 });
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.method, "GET");
+    assert.equal(url.searchParams.get("mobile"), "919876543210");
+    assert.equal(url.searchParams.get("templateId"), "shared");
+    assert.match(url.searchParams.get("message"), /^Code \d{6}$/);
+    if (outcome === "timeout") throw new DOMException("synthetic timeout", "TimeoutError");
+    return new Response(outcome === "accepted" ? "SUCCESS|ref" : "FAILED");
   });
-  const accepted = await authService.forgotPassword({
-    identifier: account.mobile,
-    type: "mobile",
-  });
-  assert.deepEqual(Object.keys(accepted), ["message"]);
+  const request = () => authService.forgotPassword({ identifier: account.mobile, type: "mobile" });
+  const accepted = await request();
+  assert.deepEqual(Object.keys(accepted), ["message", "resetToken"]);
+  assert.equal(crypto.createHash("sha256").update(accepted.resetToken).digest("hex"),
+    issue.mock.calls.at(-1).arguments[0].tokenHash);
   assert.equal(invalidate.mock.callCount(), 0);
   for (outcome of ["rejected", "timeout"]) {
-    assert.deepEqual(
-      await authService.forgotPassword({
-        identifier: account.mobile,
-        type: "mobile",
-      }),
-      accepted,
-    );
-    assert.equal(
-      invalidate.mock.calls.at(-1).arguments[0],
-      issue.mock.calls.at(-1).arguments[0].tokenHash,
-    );
+    const failed = await request();
+    assert.equal(failed.message, accepted.message);
+    assert.deepEqual(Object.keys(failed), Object.keys(accepted));
+    const realHash = issue.mock.calls.at(-1).arguments[0].tokenHash;
+    assert.equal(invalidate.mock.calls.at(-1).arguments[0], realHash);
+    assert.notEqual(crypto.createHash("sha256").update(failed.resetToken).digest("hex"), realHash);
   }
   assert.equal(invalidate.mock.callCount(), 2);
 });
 
-test("forgot-password controller exposes the reset token only in development", async () => {
+test("forgot-password controller returns a no-store challenge in every environment", async (t) => {
   const previousNodeEnv = process.env.APP_ENV;
-  const originalForgotPassword = authService.forgotPassword;
-  authService.forgotPassword = async () => ({
+  t.after(() => { process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv; });
+  t.mock.method(authService, "forgotPassword", async () => ({
     message: "If the account exists, instructions will be sent.",
-    developmentResetToken: "A".repeat(43),
-  });
-  const invokeController = async () => {
+    resetToken: "A".repeat(43),
+  }));
+  for (const environment of ["development", "production"]) {
+    process.env.APP_ENV = process.env.NODE_ENV = environment;
     const response = {
-      status(statusCode) {
-        this.statusCode = statusCode;
-        return this;
-      },
-      json(body) {
-        this.body = body;
-        return this;
-      },
+      set(name, value) { assert.equal(name, "Cache-Control"); assert.equal(value, "no-store"); return this; },
+      status(statusCode) { this.statusCode = statusCode; return this; },
+      json(body) { this.body = body; return this; },
     };
-    await authController.forgotPassword(
-      { validatedBody: {} },
-      response,
-      (error) => {
-        throw error;
-      },
-    );
-    return response;
-  };
-
-  try {
-    process.env.APP_ENV = process.env.NODE_ENV = "development";
-    const developmentResponse = await invokeController();
-    assert.equal(developmentResponse.body.data.resetToken, "A".repeat(43));
-
-    process.env.APP_ENV = process.env.NODE_ENV = "production";
-    const productionResponse = await invokeController();
-    assert.equal(productionResponse.body.data, null);
-    assert.equal(
-      JSON.stringify(productionResponse.body).includes("A".repeat(43)),
-      false,
-    );
-    process.env.APP_ENV = "development";
-    assert.equal((await invokeController()).body.data, null);
-  } finally {
-    process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
-    authService.forgotPassword = originalForgotPassword;
+    await authController.forgotPassword({ validatedBody: {} }, response, error => { throw error; });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(response.body.data, { resetToken: "A".repeat(43) });
   }
+});
+
+test("recovery routes accept identifier first and require OTP only on verification", async (t) => {
+  const token = "A".repeat(43);
+  const issue = t.mock.method(authService, "forgotPassword", async (input) => {
+    assert.deepEqual(input, { identifier: "user@example.com", type: "email" });
+    return { message: "Recovery requested", resetToken: token };
+  });
+  const verify = t.mock.method(authService, "verifyRecoveryOtp", async (input) => {
+    assert.deepEqual(input, { token, otp: "012345" });
+    return { message: "Verification code confirmed" };
+  });
+  t.mock.method(pool, "execute", async (sql) => {
+    if (sql.includes("INSERT INTO auth_rate_limits")) return [{ affectedRows: 1 }];
+    if (sql.includes("SELECT request_count FROM auth_rate_limits")) return [[{ request_count: 1 }]];
+    throw new Error("Unexpected query");
+  });
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await new Promise((resolve, reject) => {
+      server.once("listening", resolve);
+      server.once("error", reject);
+    });
+    const base = `http://127.0.0.1:${server.address().port}/api/auth`;
+    const post = (path, body) => fetch(base + path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const issued = await post("/forgot-password", { identifier: "user@example.com" });
+    assert.equal(issued.status, 200);
+    assert.equal((await issued.json()).data.resetToken, token);
+    assert.equal(issue.mock.callCount(), 1);
+    assert.equal(verify.mock.callCount(), 0);
+    const missingOtp = await post("/forgot-password/verify-otp", { token });
+    assert.equal(missingOtp.status, 400);
+    await missingOtp.json();
+    assert.equal(verify.mock.callCount(), 0);
+    const valid = await post("/forgot-password/verify-otp", { token, otp: "012345" });
+    assert.equal(valid.status, 200);
+    assert.equal((await valid.json()).success, true);
+    assert.equal(verify.mock.callCount(), 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("recovery OTP validation rejects malformed credentials and password fields", () => {
+  const token = "A".repeat(43);
+  const valid = { token, otp: "012345" };
+  for (const body of [valid, { ...valid, otp: "12345" }, { ...valid, token: "short" }, { ...valid, password: "password123" }]) {
+    const req = { body };
+    let error;
+    validateRecoveryOtp(req, {}, (err) => { error = err; });
+    if (body === valid) assert.deepEqual(req.validatedBody, valid);
+    else assert.equal(error?.code, "VALIDATION_ERROR");
+  }
+});
+
+test("recovery OTP verification does not consume credentials or permit a stale reset", async (t) => {
+  const token = "A".repeat(43);
+  const otp = "012345";
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const otpHash = crypto.createHmac("sha256", getAuthConfig().secret)
+    .update(`payteam:password-reset:otp:${token}:${otp}`).digest("hex");
+  let valid = true;
+  const check = t.mock.method(authModel, "checkPasswordResetCredentials", async (input) => {
+    assert.equal(input.tokenHash, tokenHash);
+    assert.match(input.attemptBucketHash, /^[a-f0-9]{64}$/);
+    return valid && input.otpHash === otpHash;
+  });
+  const consume = t.mock.method(authModel, "consumePasswordReset", async () => {
+    throw new Error("Verification must not consume or modify credentials");
+  });
+  await assert.rejects(authService.verifyRecoveryOtp({ token, otp: "999999" }), { code: "INVALID_RESET_CREDENTIALS" });
+  await assert.rejects(authService.verifyRecoveryOtp({ token, otp: "1" }), { code: "INVALID_RESET_CREDENTIALS" });
+  assert.deepEqual(await authService.verifyRecoveryOtp({ token, otp }), { message: "Verification code confirmed" });
+  assert.equal(check.mock.callCount(), 2);
+  assert.equal(consume.mock.callCount(), 0);
+  valid = false;
+  await assert.rejects(authService.resetPassword({ token, otp, password: "new-password" }), { code: "INVALID_RESET_CREDENTIALS" });
+  assert.equal(consume.mock.callCount(), 0);
 });
 
 test("reset validates before hashing and only one concurrent request consumes a token", async (t) => {
@@ -1766,7 +1851,9 @@ test("password-reset transaction failures roll back and release the connection",
     },
     async execute(sql) {
       calls.push(sql.startsWith("INSERT") ? "insert" : "execute");
-      if (sql.startsWith("INSERT")) throw new Error("simulated insert failure");
+      if (sql.startsWith("INSERT INTO auth_password_reset_tokens")) throw new Error("simulated insert failure");
+      if (sql.startsWith("INSERT INTO auth_rate_limits")) return [{ affectedRows: 1 }];
+      if (sql.includes("SELECT request_count")) return [[{ request_count: 1 }]];
       if (sql.includes("FROM users WHERE id = ? FOR UPDATE"))
         return [[activeUser()]];
       return [[], []];
@@ -1797,6 +1884,8 @@ test("password-reset transaction failures roll back and release the connection",
     assert.deepEqual(calls, [
       "begin",
       "execute",
+      "insert",
+      "execute",
       "execute",
       "insert",
       "rollback",
@@ -1805,6 +1894,38 @@ test("password-reset transaction failures roll back and release the connection",
   } finally {
     pool.getConnection = originalGetConnection;
   }
+});
+
+test("account recovery issuance budget denies excess requests without invalidating an existing challenge", async (t) => {
+  const previousLimit = process.env.AUTH_RECOVERY_IDENTIFIER_LIMIT;
+  process.env.AUTH_RECOVERY_IDENTIFIER_LIMIT = "5";
+  t.after(() => {
+    if (previousLimit === undefined) delete process.env.AUTH_RECOVERY_IDENTIFIER_LIMIT;
+    else process.env.AUTH_RECOVERY_IDENTIFIER_LIMIT = previousLimit;
+  });
+  const buckets = [];
+  let commits = 0;
+  t.mock.method(pool, "getConnection", async () => ({
+    beginTransaction: async () => {},
+    execute: async (sql, params) => {
+      if (sql.includes("FROM users WHERE id = ? FOR UPDATE")) return [[activeUser()]];
+      if (sql.startsWith("INSERT INTO auth_rate_limits")) { buckets.push(params[0]); return [{ affectedRows: 1 }]; }
+      if (sql.includes("SELECT request_count")) return [[{ request_count: 6 }]];
+      assert.fail("a denied issuance must not invalidate or insert a reset token");
+    },
+    commit: async () => { commits++; },
+    rollback: async () => assert.fail("unexpected rollback"),
+    release: () => {},
+  }));
+  for (const channel of ["email", "mobile"]) {
+    assert.equal(await authModel.createPasswordReset({
+      userId: activeUser().id, channel, destination: activeUser()[channel], version: activeUser().token_version,
+      tokenHash: "a".repeat(64), otpHash: "b".repeat(64), ttlMinutes: 15, otpTtlMinutes: 5,
+    }), null);
+  }
+  assert.equal(buckets.length, 2);
+  assert.equal(buckets[0], buckets[1]);
+  assert.equal(commits, 2);
 });
 
 test("rate limiting blocks excess identifiers and fails closed when storage is unavailable", async () => {

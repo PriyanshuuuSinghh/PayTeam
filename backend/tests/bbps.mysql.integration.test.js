@@ -26,7 +26,7 @@ test(
     timeout: 180000,
   },
   async (t) => {
-    await import("../src/modules/auth/setupEnv.js");
+    await import("./setupEnv.js");
     const dir = await mkdtemp(join(fixtureRoot, "bbps-mysql-"));
     const init = spawnSync(
       executable,

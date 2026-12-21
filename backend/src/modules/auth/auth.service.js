@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import authModel from "./auth.model.js";
 import recoveryDelivery from "./recoveryDelivery.js";
+import { issuePasswordRecovery, hashRecoveryOtp } from "./passwordRecoveryChallenge.js";
 import ApiError from "../../utils/ApiError.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../config/auth.js";
 import { normalizeMobile } from "../../utils/validationHelper.js";
@@ -17,16 +18,8 @@ const DUMMY_PASSWORD_HASH = bcrypt.hashSync(
   AUTH_CONFIG.bcryptSaltRounds,
 );
 
-const RECOVERY_MESSAGE =
-  "If the account exists and recovery delivery is available, instructions will be sent.";
-
-const RESET_OTP_TTL_MINUTES = 5;
-
 function hashResetOtp(token, otp) {
-  return crypto
-    .createHmac("sha256", AUTH_CONFIG.secret)
-    .update(`payteam:password-reset:otp:${token}:${otp}`)
-    .digest("hex");
+  return hashRecoveryOtp(AUTH_CONFIG.secret, token, otp);
 }
 
 function resetOtpAttemptBucket(tokenHash) {
@@ -217,7 +210,7 @@ async function login({ identifier, type, password }) {
     throw authFailure();
   const sender = await withAuthDependency(getLoginOtpSender);
   const store = authModel.getLoginOtpStore();
-  const challenge = await withAuthDependency(() => store.issue(user));
+  const challenge = await withAuthDependency(() => store.issue(user, { deliveryMode: sender.deliveryMode }));
   return deliverLoginChallenge(store, sender, user, challenge);
 }
 
@@ -242,6 +235,9 @@ async function verifyLoginOtp({ loginToken, otp }, { browser = false } = {}) {
   const version = account.token_version;
   if (!Number.isInteger(version) || version < 0 || version > 0xffffffff)
     throw invalidLoginOtp();
+  if (!account.mobile_verified_at && store.matchesSmsAccount(account, verified)) {
+    await withAuthDependency(() => authModel.markLoginMobileVerified(account));
+  }
   const user = await withAuthDependency(() =>
     authModel.findActiveUserById(verified.userId, version, {
       includeProfile: !browser,
@@ -273,7 +269,7 @@ async function resendLoginOtp({ loginToken }) {
     throw invalidLoginOtp();
   const sender = await withAuthDependency(getLoginOtpSender);
   const challenge = await withAuthDependency(() =>
-    store.resend(loginToken, user),
+    store.resend(loginToken, user, { deliveryMode: sender.deliveryMode }),
   );
   if (!challenge) throw invalidLoginOtp();
   if (challenge.rateLimited)
@@ -315,70 +311,37 @@ async function getCurrentUser(userId, version) {
   return safeUser(user);
 }
 
-async function forgotPassword({ identifier, type = "email" }) {
-  const channel = "mobile";
-  const localDevelopment = recoveryDelivery.usesDevelopmentConsole(channel);
-  const genericResponse = (token) => ({
-    message: RECOVERY_MESSAGE,
-    ...(localDevelopment && {
-      developmentResetToken:
-        token ?? crypto.randomBytes(32).toString("base64url"),
-    }),
-  });
+async function forgotPassword(input) {
+  return withAuthDependency(() => issuePasswordRecovery(input, {
+    config: getAuthConfig(),
+    canDeliver: () => recoveryDelivery.usesDevelopmentConsole("mobile") ||
+      recoveryDelivery.isConfigured("mobile"),
+    findAccount: (...args) => authModel.findUserByIdentifier(...args),
+    createReset: (payload) => authModel.createPasswordReset(payload),
+    sendOtp: (payload) => recoveryDelivery.sendPasswordReset(payload),
+    invalidateReset: (hash) => authModel.invalidatePasswordReset(hash),
+  }));
+}
 
-  // In development, recoveryDelivery logs the OTP locally.
-  // In other environments, a configured provider is required.
-  if (!localDevelopment && !recoveryDelivery.isConfigured(channel)) {
-    return genericResponse();
+// This check does not authorize a password change or consume the challenge.
+// The final reset still verifies and consumes both credentials transactionally.
+async function verifyRecoveryOtp({ token, otp }) {
+  if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token) ||
+      typeof otp !== "string" || !/^\d{6}$/.test(otp)) {
+    throw new ApiError(400, "Invalid or expired password reset credentials", "INVALID_RESET_CREDENTIALS");
   }
-
-  const user = await withAuthDependency(() =>
-    authModel.findUserByIdentifier(identifier, type),
-  );
-
-  if (user?.status !== "active" || !user.mobile || !user.mobile_verified_at) {
-    return genericResponse();
-  }
-  const destination = user.mobile;
-
-  const config = getAuthConfig();
-
-  const token = crypto.randomBytes(32).toString("base64url");
-
-  const otp = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
-
   const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-
-  const otpHash = hashResetOtp(token, otp);
-
-  const expiresAt = await withAuthDependency(() =>
-    authModel.createPasswordReset({
-      userId: user.id,
-      channel,
-      destination,
-      version: user.token_version,
+  const valid = await withAuthDependency(() =>
+    authModel.checkPasswordResetCredentials({
       tokenHash,
-      otpHash,
-      ttlMinutes: config.resetTokenTtlMinutes,
-      otpTtlMinutes: RESET_OTP_TTL_MINUTES,
+      otpHash: hashResetOtp(token, otp),
+      attemptBucketHash: resetOtpAttemptBucket(tokenHash),
     }),
   );
-  if (!expiresAt) return genericResponse();
-
-  try {
-    await recoveryDelivery.sendPasswordReset({
-      destination,
-      type: channel,
-      token,
-      otp,
-      expiresAt,
-    });
-  } catch {
-    await authModel.invalidatePasswordReset(tokenHash).catch(() => {});
-    return genericResponse();
+  if (!valid) {
+    throw new ApiError(400, "Invalid or expired password reset credentials", "INVALID_RESET_CREDENTIALS");
   }
-
-  return genericResponse(token);
+  return { message: "Verification code confirmed" };
 }
 
 async function resetPassword({ token, otp, password }) {
@@ -527,6 +490,7 @@ const authService = {
   resendLoginOtp,
   getCurrentUser,
   forgotPassword,
+  verifyRecoveryOtp,
   resetPassword,
   changePassword,
 };
@@ -540,6 +504,7 @@ export {
   resendLoginOtp,
   getCurrentUser,
   forgotPassword,
+  verifyRecoveryOtp,
   resetPassword,
   changePassword,
 };

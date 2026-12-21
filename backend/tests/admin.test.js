@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 import bcrypt from "bcryptjs";
 import pool from "../src/config/db.js";
 import { getAuthConfig } from "../src/config/auth.js";

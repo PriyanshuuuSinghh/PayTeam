@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import "../../auth/setupEnv.js";
-import { createSecurityAudit } from "./securityLogs.middleware.js";
-import { listSecurityLogs, writeLoginLog, readSecurityLogHealth } from "./securityLogs.model.js";
-import { parseLogQuery } from "./securityLogs.utils.js";
-import { lookupCity } from "./reverseGeocode.js";
-import { createAuditMonitor } from "./securityLogs.reliability.js";
+import "./setupEnv.js";
+import { createSecurityAudit } from "../src/modules/admin/security-logs/securityLogs.middleware.js";
+import { listSecurityLogs, writeLoginLog, readSecurityLogHealth } from "../src/modules/admin/security-logs/securityLogs.model.js";
+import { parseLogQuery } from "../src/modules/admin/security-logs/securityLogs.utils.js";
+import { lookupCity } from "../src/modules/admin/security-logs/reverseGeocode.js";
+import { createAuditMonitor } from "../src/modules/admin/security-logs/securityLogs.reliability.js";
 
 function request(path, body, method = "POST", user) {
   const req = { path, body, method, user, ip: "203.0.113.12", get: () => "Mozilla Windows Chrome/120" };

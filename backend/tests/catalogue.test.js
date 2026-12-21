@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { test } from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
-import "../src/modules/auth/setupEnv.js";
+import "./setupEnv.js";
 import { getAuthConfig, JWT_AUDIENCE, JWT_ISSUER } from "../src/config/auth.js";
 import { errorHandler, notFound } from "../src/middlewares/error.middleware.js";
 import authModel from "../src/modules/auth/auth.model.js";

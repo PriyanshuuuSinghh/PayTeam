@@ -1,10 +1,30 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getDashboardSummary } from "../src/modules/admin/dashboard/dashboard.service.js";
+import { dashboardQueryParts, getDashboardSummary } from "../src/modules/admin/dashboard/dashboard.service.js";
+
+// A fake database returns the named aggregate fields in a single response.
+function mockBatch(parts, onExecute = () => {}) {
+  return {
+    async execute(sql, params) {
+      onExecute(sql, params);
+      const row = {};
+      let offset = 0;
+      for (const part of dashboardQueryParts) {
+        assert.ok(sql.includes(`(${part.sql}) AS ${part.key}`));
+        const values = part.daily ? params.slice(offset, offset += 2) : [];
+        const [[aggregate]] = await parts.execute(part.sql, values);
+        for (const column of part.columns) row[`${part.key}_${column}`] = aggregate[column];
+      }
+      assert.equal(offset, params.length);
+      return [[row]];
+    },
+  };
+}
 
 test("dashboard uses scoped customer, wallet and funded payout queries", async () => {
   const queries = [];
-  const db = {
+  const roundTrips = [];
+  const db = mockBatch({
     async execute(sql, params = []) {
       queries.push({ sql, params });
       if (sql.includes("LEFT JOIN user_wallets")) return [[{
@@ -32,7 +52,7 @@ test("dashboard uses scoped customer, wallet and funded payout queries", async (
       if (sql.includes("FROM users u")) return [[{ total: 10, active: 8 }]];
       throw new Error("Unexpected query: " + sql);
     },
-  };
+  }, (sql, params) => roundTrips.push({ sql, params }));
 
   // 2026-12-21 06:30 UTC = 2026-12-21 12:00 IST.
   const result = await getDashboardSummary({
@@ -98,11 +118,16 @@ test("dashboard uses scoped customer, wallet and funded payout queries", async (
   assert.match(kyc.sql, /kc\.status = 'submitted'/);
   assert.doesNotMatch(kyc.sql, /IN \('pending', 'submitted'\)/);
   assert.equal(queries.length, 7);
+  assert.equal(roundTrips.length, 1);
+  assert.equal((roundTrips[0].sql.match(/CROSS JOIN/g) || []).length, 6);
+  assert.deepEqual(roundTrips[0].params,
+    Array.from({ length: 4 }, () => [result.window.start, result.window.end]).flat());
+
 });
 
 test("dashboard rate is null for unresolved or cancelled-only attempts; BBPS-only success counts", async () => {
   let bbpsSuccess = false;
-  const db = {
+  const db = mockBatch({
     async execute(sql) {
       if (sql.includes("FROM payment_transactions")) return [[{
         total: 1, unresolved: 1, reconciliation_required: 1, volume_paise: "9007199254740993",
@@ -117,7 +142,7 @@ test("dashboard rate is null for unresolved or cancelled-only attempts; BBPS-onl
       if (sql.includes("LEFT JOIN user_wallets")) return [[{ missing_wallets: 1 }]];
       return [[{}]];
     },
-  };
+  });
   const first = await getDashboardSummary({ db });
   assert.equal(first.transactions.successRate, null);
   assert.equal(first.transactions.failedPayments, 0);
@@ -158,6 +183,11 @@ test("dashboard SQL classifies funded DMT lifecycle, flagged outcomes and BBPS r
           created_at INTEGER);
         CREATE TABLE users (id INTEGER, role_id INTEGER, status TEXT);
         CREATE TABLE roles (id INTEGER, slug TEXT);
+        CREATE TABLE user_wallets (user_id INTEGER, mainbalance NUMERIC,
+          pgbalance NUMERIC, qrbalance NUMERIC, settlementwallet NUMERIC, lockamount NUMERIC);
+        CREATE TABLE kyc_cases (user_id INTEGER, status TEXT);
+        INSERT INTO user_wallets VALUES (1,100,20,5,0,0);
+        INSERT INTO kyc_cases VALUES (1,'submitted');
         INSERT INTO roles VALUES (1,'US'), (2,'AD');
         INSERT INTO users VALUES (1,1,'active'), (2,2,'active');
       `);
@@ -206,14 +236,18 @@ test("dashboard SQL classifies funded DMT lifecycle, flagged outcomes and BBPS r
       ledger.run(null,1,"PG","CREDIT","OTHER",1000,start);
       ledger.run(null,2,"MAIN","CREDIT","OTHER",1000,start);
       ledger.run(null,1,"MAIN","CREDIT","OTHER",1000,end);
+      let reads = 0;
       const db = {
         async execute(sql, params = []) {
-          if (sql.includes("LEFT JOIN user_wallets")) return [[{ missing_wallets: 0 }]];
-          if (sql.includes("FROM kyc_cases")) return [[{}]];
+          reads++;
           return [[fixture.prepare(sql).get(...params)]];
         },
       };
       const result = await getDashboardSummary({ now, db });
+      assert.equal(reads, 1);
+      assert.deepEqual(result.customers, { total: 1, active: 1 });
+      assert.equal(Number(result.wallet.totalBalance), 125);
+      assert.equal(result.kyc.pending, 1);
       const [addMoney, bills, dmt] = result.transactions.services;
       assert.deepEqual([addMoney.total,addMoney.successful,addMoney.failed,
         addMoney.reversed,addMoney.unresolved,addMoney.reconciliationRequired], [8,1,1,1,5,4]);
@@ -234,3 +268,13 @@ test("dashboard SQL classifies funded DMT lifecycle, flagged outcomes and BBPS r
       fixture.close();
     }
   });
+
+test("a failed batch propagates the real database error, never a partial summary", async () => {
+  const failure = new Error("simulated database unavailable");
+  let attempts = 0;
+  await assert.rejects(getDashboardSummary({ db: { async execute() {
+    attempts++;
+    throw failure;
+  } } }), error => error === failure);
+  assert.equal(attempts, 1);
+});

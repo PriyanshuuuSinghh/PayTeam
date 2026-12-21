@@ -13,6 +13,7 @@ import {
   verifyLoginOtp,
   resendLoginOtp,
 } from "../../myapp/auth/authApi.js";
+import { preloadAdminPage } from "../../myapp/admin/adminPageLoaders.js";
 import { useAuth } from "../../myapp/auth/useAuth.js";
 import { isAdminRole, isNormalUserRole } from "../../constants/roles";
 import { canOpenCustomerDashboard } from "../../myapp/kyc/utils/kycAccess";
@@ -117,6 +118,7 @@ export const LoginPage = () => {
         "Could not verify the authenticated account. Sign in again.",
       );
     }
+    if (isAdminRole(verifiedUser)) preloadAdminPage("/admin/dashboard");
     toast.success("Signed in successfully.");
     setOtp("");
     setSuccessRoute(routeFor(verifiedUser));

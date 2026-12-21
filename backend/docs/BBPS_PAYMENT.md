@@ -42,7 +42,7 @@ The feature branch does not contain other integration branch migrations 044–04
 From backend/:
 
 ```powershell
-node --import ./src/modules/auth/setupEnv.js --test tests/bbpsFoundation.test.js tests/bbpsRead.test.js tests/bbpsRoutes.test.js tests/bbpsPayment.test.js
+node --import ./tests/setupEnv.js --test tests/bbpsFoundation.test.js tests/bbpsRead.test.js tests/bbpsRoutes.test.js tests/bbpsPayment.test.js
 npm test
 ```
 
