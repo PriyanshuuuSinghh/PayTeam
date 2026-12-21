@@ -1,3 +1,6 @@
+import pool from "../../../config/db.js";
+import { recipientRepository } from "./v3/recipient.repository.js";
+import { recipientController } from "./v3/recipient.controller.js";
 import { Router } from "express";
 import { requireCurrentUser } from "../../../middlewares/auth.middleware.js";
 import ApiError from "../../../utils/ApiError.js";
@@ -16,6 +19,7 @@ export function createDmtCustomerRouter({
   repository = createMysqlPaymentRepository(undefined, {
     accountVerificationExecution: approvedDmtNixasoftExecution,
   }),
+  v3Repository = recipientRepository(pool),
   catalogue = getBankCatalogue,
   startVerification = Boolean(approvedDmtNixasoftExecution),
   payoutRepositoryForMode = (mode) =>
@@ -53,6 +57,11 @@ export function createDmtCustomerRouter({
       const data = await handler(req, req.user.id);
       res.status(status).json(new ApiResponse(status, data));
     });
+
+  const contacts = recipientController(v3Repository);
+  router.post("/v3/recipients/lookup", checkRecipientDiscovery, send(contacts.lookup));
+  router.get("/v3/recipients/:recipientId", checkRecipientDiscovery, send(contacts.read));
+  router.post("/v3/recipients", requireCustomerFinancialKyc, send(contacts.register));
 
   router.get("/dev-payouts/:payoutId", send((req, userId) =>
     readDevelopmentReceipt({ userId, payoutId: req.params.payoutId }),
