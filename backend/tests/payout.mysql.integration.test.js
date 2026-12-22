@@ -44,6 +44,8 @@ const laterMigrations = [
   "051_service_catalogue_defaults.sql",
   "052_security_logs.sql",
   "053_security_log_hardening.sql",
+  "054_bbps_failure_refunds.sql",
+  "055_bbps_refund_eligibility.sql",
 ];
 const dmtBankRetriesMigration = "043_dmt_bank_verification_retries.sql";
 
