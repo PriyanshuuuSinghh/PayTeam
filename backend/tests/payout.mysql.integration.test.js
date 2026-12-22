@@ -49,6 +49,20 @@ const laterMigrations = [
 ];
 const dmtBankRetriesMigration = "043_dmt_bank_verification_retries.sql";
 
+// The MySQL job uses disposable SQL and synthetic provider HTTP. Keep the
+// production health implementation while isolating its Redis dependency.
+async function fixtureGatewayHealth() {
+  const { createGatewayHealth } = await import("../src/modules/payments/payin/gatewayHealth.js");
+  const store = new Map();
+  return createGatewayHealth(async () => ({
+    get: async key => store.get(key) ?? null,
+    set: async (key, value) => {
+      store.set(key, value);
+      return "OK";
+    },
+  }), () => "payteam-mysql-test");
+}
+
 async function fixturePayoutPolicy(db, versionId = "1") {
   const [[mapping]] = await db.query(`SELECT CAST(s.id AS CHAR) AS serviceId, CAST(o.id AS CHAR) AS operatorId
     FROM services s CROSS JOIN operators o WHERE s.code = 'Payout' AND o.code = 'UPI'`);
@@ -247,7 +261,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       return Response.json({ statuscode: "TXN", order_id: "fixture-order-" + sent.length, amount: body.amount,
         payment_link: "https://checkout.example.test/pay/" + sent.length });
     });
-    const service = createPayinService(db, { env });
+    const service = createPayinService(db, { env, health: await fixtureGatewayHealth() });
     const userId = "2";
     const gateways = await service.listGateways({ userId });
     assert.deepEqual(gateways.map(item => item.gatewayCode), [gatewayCode]);
@@ -442,7 +456,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         return Response.json({ statuscode: "TXN", amount: body.amount, order_id: evidence.orderId,
           payment_link: "https://checkout.example.test/" + body.requestId });
       });
-      const service = createPayinService(db, { env });
+      const service = createPayinService(db, { env, health: await fixtureGatewayHealth() });
       const payins = createPayinRepository(db, { env, gatewayCode });
       for (const settlementType of ["INSTANT", "T_PLUS_1"]) {
         const instant = settlementType === "INSTANT";
@@ -1148,8 +1162,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       assert.equal(review.changes.find(row => row.serviceName === "DMT").changes.filter(change => change.operatorId).length, 4);
       assert.equal((await manager.getSchemeService(schemeId, identity.uuid)).publishedStatus, 1);
       const live = (await manager.listServiceIdentities(schemeId, { limit: "50" })).items.find(row => row.uuid === identity.uuid);
-      assert.equal(live.liveStatus, 0);
-      await manager.setServiceAvailability(schemeId, identity.uuid, { status: 1, revision: live.statusRevision }, "2");
+      assert.equal(live.liveStatus, 1);
       return identity;
     }
     try {
@@ -1178,7 +1191,8 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       }, "2");
       await publish(another.id, another.initialVersion.id);
       await manager.setSchemeStatus(another.id, "2", {}, 1);
-      await manager.setServiceAvailability(another.id, otherIdentity.uuid, { status: 1, revision: otherIdentity.statusRevision }, "2");
+      const clonedLive = (await manager.listServiceIdentities(another.id, { limit: "50" })).items.find(row => row.uuid === otherIdentity.uuid);
+      assert.equal(clonedLive.liveStatus, 1);
       assert.equal((await transfer.resolvePublishedTransferPricing(db, "1", request)).pricingSubtotalPaise, "11500");
       assert.equal((await transfer.resolvePublishedTransferPricing(db, another.id, request)).pricingSubtotalPaise, "13000");
       assert.equal((await transfer.resolvePublishedTransferPricing(db, "1", { service: "ACCOUNT_VERIFY" })).chargePaise, "400");
@@ -1205,7 +1219,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         assert.deepEqual(retained, addMoney);
         const [events] = await db.execute(`SELECT action FROM scheme_audit_events
           WHERE scheme_id=? AND scheme_version_id IS NULL AND action='LIVE_SERVICE_STATUS_CHANGED' ORDER BY id`, [target]);
-        assert.deepEqual(events.map(event => event.action), ["LIVE_SERVICE_STATUS_CHANGED", "LIVE_SERVICE_STATUS_CHANGED", "LIVE_SERVICE_STATUS_CHANGED"]);
+        assert.deepEqual(events.map(event => event.action), ["LIVE_SERVICE_STATUS_CHANGED", "LIVE_SERVICE_STATUS_CHANGED"]);
       });
 
       const { createPayoutService } = await import("../src/modules/payments/payout/payout.service.js");
