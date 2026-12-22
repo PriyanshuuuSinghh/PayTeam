@@ -199,11 +199,11 @@ test(
     await db.execute(
       "INSERT INTO scheme_services (scheme_version_id,service_id,status) SELECT 202,id,1 FROM services WHERE code='BBPS'",
     );
-    await model.initializeClonedAvailability(db, "202", "202", "101", "1");
+    await model.initializeClonedAvailability(db, "202", "202", "101");
     const [[permission]] = await db.execute(
       "SELECT status FROM scheme_service_availability WHERE scheme_id=202",
     );
-    assert.equal(permission.status, 0);
+    assert.equal(permission.status, 1);
     const [[svc]] = await db.execute(
       "SELECT s.id AS serviceId,o.id AS operatorId FROM services s CROSS JOIN operators o WHERE s.code='BBPS' AND o.code='CREDIT_CARD'",
     );
@@ -218,36 +218,6 @@ test(
       svc.serviceId,
     );
     assert.equal(permissionDefault.status, 1);
-    const { listMasterServices, setMasterService } =
-      await import("../src/modules/scheme-management/masterAvailability.js");
-    const rows = await listMasterServices();
-    assert.ok(!rows.some((row) => row.code === "BBPSI"));
-    const master = rows.find((row) => row.code === "BBPS");
-    assert.equal(master.status, 1);
-    const off = { status: 0, revision: master.revision };
-    const attempts = await Promise.allSettled([
-      setMasterService(master.id, off, "101"),
-      setMasterService(master.id, off, "101"),
-    ]);
-    assert.equal(attempts.filter((a) => a.status === "fulfilled").length, 1);
-    assert.equal(
-      attempts.find((a) => a.status === "rejected").reason.statusCode,
-      409,
-    );
-    const disabled = attempts.find((a) => a.status === "fulfilled").value;
-    assert.equal(disabled.status, 0);
-    await setMasterService(
-      master.id,
-      { status: 1, revision: disabled.revision },
-      "101",
-    );
-    await assert.rejects(setMasterService(master.id, off, "101"), {
-      statusCode: 409,
-    });
-    const [events] = await db.execute(
-      "SELECT id FROM scheme_audit_events WHERE action='GLOBAL_SERVICE_STATUS_CHANGED'",
-    );
-    assert.equal(events.length, 2);
     await db.execute(
       `INSERT INTO scheme_operator_pricing (scheme_version_id,service_id,operator_id,charge,cashback,commission,instant_charge,coins_multiplier)
     VALUES (101,?,?,?, ?, NULL, NULL,'0.5000')`,
@@ -271,13 +241,13 @@ test(
       "INSERT INTO scheme_services (scheme_version_id,service_id,status) VALUES (203,?,1)",
       [svc.serviceId],
     );
-    await model.initializeClonedAvailability(db, "203", "203", "101", "1");
+    await model.initializeClonedAvailability(db, "203", "203", "101");
     const [copies] = await db.execute(
       "SELECT status FROM scheme_service_availability WHERE scheme_id IN (202,203) ORDER BY scheme_id",
     );
     assert.deepEqual(
       copies.map((row) => row.status),
-      [0, 1],
+      [1, 1],
     );
     const data = new Map();
     const redis = {

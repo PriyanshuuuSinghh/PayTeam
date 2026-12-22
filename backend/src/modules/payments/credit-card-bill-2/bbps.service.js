@@ -108,6 +108,9 @@ export function createBbpsService({
         !Number.isFinite(Date.parse(snapshot.expiresAt)) ||
         now() >= Math.min(Date.parse(snapshot.expiresAt), snapshot.fetchedAt + policy.fetchSeconds * 1000))
       throw new ApiError(409, "Bill enquiry expired. Fetch the bill again.", [], "BBPS_ENQUIRY_EXPIRED");
+    const current = await resolvePricing(userId);
+    if (["schemeId", "versionId", "operatorId"].some(key => current[key] !== snapshot[key]))
+      throw new ApiError(409, "Bill pricing changed. Fetch the bill again.", [], "BBPS_ENQUIRY_EXPIRED");
     const quote = quoteBbpsAmount(snapshot, body.amount, policy);
     return { quote: publicQuote(quote), panRequired: BigInt(quote.billPaise) >= 5000000n };
   }

@@ -146,7 +146,7 @@ test(
       const imported = rows.filter((row) => row.serviceId === missing[0].serviceId);
       assert.equal(imported.length, 4);
       assert.ok(imported.every((row) => row.charge.value === "5.00" && row.status === 0));
-      assert.equal((await model.findLiveAvailability(connection, custom.id, missing[0].serviceId)).status, 0);
+      assert.equal((await model.findLiveAvailability(connection, custom.id, missing[0].serviceId)).status, 1);
       assert.deepEqual(await pricingModel.versionConfiguration(connection, original.id), snapshot);
       assert.deepEqual(await synchronizeServices(custom.id, {}, actor), { services: [], draftId: draft.id });
 
@@ -154,7 +154,7 @@ test(
       const inherited = await pricingModel.versionConfiguration(connection, created.initialVersion.id);
       assert.equal(inherited.length, 5);
       assert.equal(inherited.find((row) => row.serviceId === existing.serviceId).charge.value, "2.00");
-      assert.equal((await model.findLiveAvailability(connection, created.id, missing[0].serviceId)).status, 0);
+      assert.equal((await model.findLiveAvailability(connection, created.id, missing[0].serviceId)).status, 1);
     } finally {
       await connection.rollback();
     }

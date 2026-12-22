@@ -1,3 +1,7 @@
+import { requireCustomerFinancialKyc } from "../../kyc/financialEligibility.js";
+import { customerDmtEnabled } from "../../scheme-management/transferPricing.service.js";
+import { serviceIntegration } from "../../scheme-management/serviceIntegration.js";
+import { resolveBbpsPricing } from "../credit-card-bill-2/bbps.repository.js";
 import { Router } from "express";
 import pool from "../../../config/db.js";
 import { getRedisClient } from "../../../config/redis.js";
@@ -118,6 +122,21 @@ function createPayinRouter({
       res.status(200).json(new ApiResponse(200, data));
     }),
   );
+
+  router.get("/customer/services", requireCustomerFinancialKyc, asyncHandler(async (req, res) => {
+    const userId = req.user.id;
+    // A missing configuration for one service must not hide a healthy sibling.
+    const [money, bill, transfer] = await Promise.allSettled([
+      !readOnly && service.listGateways({ userId }),
+      serviceIntegration("BBPS").paymentConfigured && resolveBbpsPricing(userId),
+      process.env.NIXASOFT_DMT_PAYOUT_ENABLED === "true" && customerDmtEnabled(pool, userId),
+    ]);
+    res.json(new ApiResponse(200, {
+      addMoney: Boolean(money.value?.length),
+      bbps: Boolean(bill.value),
+      payout: transfer.value === true,
+    }));
+  }));
 
   router.get(
     "/customer/activity",
