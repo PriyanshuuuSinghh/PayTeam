@@ -13,9 +13,9 @@ export default function PricingPublicationDialog({
   publish,
 }) {
   return (
-    <FormDialog title="Review scheme publication" wide close={requestClose}>
+    <FormDialog title="Review pricing changes" wide close={requestClose}>
       <div className="scheme-manager__surface scheme-service-modal">
-        <h2 className="text-lg font-semibold">Review scheme publication</h2>
+        <h2 className="text-lg font-semibold">Review pricing changes</h2>
         {review.fetching && !review.data && (
           <p role="status">Loading publication review…</p>
         )}
@@ -56,7 +56,7 @@ export default function PricingPublicationDialog({
             }
             onClick={publish}
           >
-            Confirm publication
+            {review.data?.serviceName ? "Publish this service" : "Publish entire draft"}
           </button>
         </div>
       </div>

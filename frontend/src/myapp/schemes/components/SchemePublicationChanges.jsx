@@ -6,8 +6,9 @@ export default function SchemePublicationChanges({ review }) {
   return (
     <>
       <p className="text-sm">
-        Publishing records the changes below for the entire scheme. Only
-        approved operators can be used by customers.
+        {review.serviceName
+          ? `Only ${review.serviceName} will be published. Other edits stay in draft.`
+          : "Review all draft changes for this scheme."}
       </p>
       {review.changes.length ? (
         <ul className="space-y-3">

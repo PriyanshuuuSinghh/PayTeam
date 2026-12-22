@@ -18,6 +18,7 @@ import {
   Check,
   X,
 } from "lucide-react";
+import { useCustomerServices } from "../../myapp/services/useCustomerServices.js";
 import { services } from "../../myapp/services/serviceCatalog.js";
 import { count } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
@@ -125,6 +126,7 @@ function KycNotice({ kyc, retryKyc }) {
 // Financial view model is deliberately separated from the visual layer so a future
 // authorized read-only API can supply real values without changing the layout.
 export function DashboardContent({
+  available = {},
   financials = unavailableFinancials,
   kyc,
   retryKyc,
@@ -249,7 +251,7 @@ export function DashboardContent({
             </button>
           </header>
           <div className="ptg-service-grid">
-            <button
+            {available.addMoney && <button
               id="service-Add Money"
               type="button"
               className="ptg-service"
@@ -257,12 +259,12 @@ export function DashboardContent({
             >
               <Plus aria-hidden="true" style={{ color: serviceColors.aqua }} />
               <span>Add Money</span>
-            </button>
-            <Link id="service-Payout" className="ptg-service" to="/user/payments/dmt">
+            </button>}
+            {available.payout && <Link id="service-Payout" className="ptg-service" to="/user/payments/dmt">
               <ArrowUpRight aria-hidden="true" style={{ color: serviceColors.green }} />
               <span>Payout</span>
-            </Link>
-            {quickServices.map(({ name, icon: Icon, color }) => (
+            </Link>}
+            {quickServices.filter(item => item.name !== "BBPS" || available.bbps).map(({ name, icon: Icon, color }) => (
               <button
                 key={name}
                 id={"service-" + name}
@@ -395,6 +397,7 @@ export default function UserDashboard() {
         ? "approved"
         : result.data?.status || "error";
   const kyc = { status };
+  const available = useCustomerServices(status === "approved");
   const navigate = useNavigate();
   const [action, setAction] = useState(null);
   const summary = result.summary;
@@ -445,6 +448,7 @@ export default function UserDashboard() {
   return (
     <>
       <DashboardContent
+        available={available}
         financials={financials}
         kyc={kyc}
         retryKyc={result.refresh}
@@ -476,7 +480,7 @@ export default function UserDashboard() {
               </>
             ) : action.kind === "services" ? (
               <div className="ptg-dialog-list">
-                {services.map(({ name, icon: Icon, color }) => (
+                {services.filter(item => item.name !== "BBPS" || available.bbps).map(({ name, icon: Icon, color }) => (
                   <button
                     key={name}
                     type="button"
