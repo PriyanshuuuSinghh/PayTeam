@@ -31,9 +31,13 @@ test("analytics summary denies unauthenticated and non-admin callers", async (t)
     "getAdminAccess",
     async (id) => ({ 1: "admin", 2: "active", 3: "inactive" })[id],
   );
-  t.mock.method(pool, "execute", async () => [[]]);
+  t.mock.method(pool, "execute", async sql => {
+    if(sql.startsWith("WITH credits")) return [[{kind:"total",coins:"0",customers:0,transactions:0}]];
+    if(sql.includes("LEFT JOIN grouped ON 1=1")) return [[{total:0,active:0,pending:0,under_review:0,service:null}]];
+    return [[]];
+  });
 
-  function request(id, { expiresIn = "1h", search = "", path = "" } = {}) {
+  function request(id, { expiresIn = "1h", search = "", path = "", endpoint = "analytics-summary" } = {}) {
     const token =
       id &&
       jwt.sign({ ver: 0 }, getAuthConfig().secret, {
@@ -43,7 +47,7 @@ test("analytics summary denies unauthenticated and non-admin callers", async (t)
         expiresIn,
       });
     return fetch(
-      `http://127.0.0.1:${server.address().port}/api/admin/analytics-summary${path}${search}`,
+      `http://127.0.0.1:${server.address().port}/api/admin/${endpoint}${path}${search}`,
       {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       },
@@ -107,4 +111,25 @@ test("analytics summary denies unauthenticated and non-admin callers", async (t)
     hasMore: false,
     requests: [],
   });
+  const intelligence = { endpoint: "analytics-intelligence", search: "?view=overview" };
+  assert.equal((await request(undefined, intelligence)).status, 401);
+  assert.equal((await request("2", intelligence)).status, 403);
+  const report = await request("1", intelligence);
+  assert.equal(report.status, 200);
+  assert.equal(report.headers.get("Cache-Control"), "no-store");
+  assert.equal((await report.json()).data.totals.current.attempts, 0);
+  assert.equal((await request("1", { ...intelligence, search: "?view=invalid" })).status, 400);
+  const rewards={...intelligence,search:"?view=rewards"};
+  assert.equal((await request(undefined,rewards)).status,401);
+  assert.equal((await request("2",rewards)).status,403);
+  assert.equal((await (await request("1",rewards)).json()).data.coins,"0.000000");
+  const dashboard={endpoint:"dashboard-activity"};
+  assert.equal((await request(undefined,dashboard)).status,401);
+  assert.equal((await request("2",dashboard)).status,403);
+  const activity=await request("1",dashboard);
+  assert.equal(activity.status,200);
+  assert.equal(activity.headers.get("Cache-Control"),"no-store");
+  assert.equal("wallet" in (await activity.json()).data,false);
+  assert.equal((await request("1",{...dashboard,search:"?startDate=2026-01-01"})).status,400);
+
 });

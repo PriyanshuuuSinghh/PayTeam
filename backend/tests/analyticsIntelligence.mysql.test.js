@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { getDashboardActivity } from "../src/modules/admin/dashboard/dashboardActivity.service.js";
+import { getAnalyticsIntelligence } from "../src/modules/admin/analytics/intelligence.service.js";
+
+// Run against the operator's configured MySQL database only when explicitly
+// requested. No fixtures, migrations, payment requests or writes are performed.
+test("Analytics views execute against configured MySQL", {
+  skip: process.env.PAYTEAM_ANALYTICS_MYSQL_TEST !== "1",
+}, async (t) => {
+  const { default: pool } = await import("../src/config/db.js");
+  t.after(() => pool.end());
+  const now = Date.now() / 1000;
+  for (const view of ["overview", "payments", "customers", "financials", "explore", "rewards"]) {
+    const start = performance.now();
+    const result = await getAnalyticsIntelligence({ view }, { now, db: pool });
+    assert.equal(result.view, view);
+    assert.equal(result.window.timezone, "Asia/Kolkata");
+    t.diagnostic(view + ": " + Math.round(performance.now() - start) + " ms");
+    if (result.totals?.current) {
+      const m = result.totals.current;
+      assert.equal(m.attempts, m.successful + m.failed + m.reversed + m.refunded + m.cancelled + m.unresolved);
+    }
+    if (result.funnel) {
+      assert.ok(result.funnel.every((step, i) => i === 0 || step.count <= result.funnel[i-1].count));
+    }
+  }
+  const start = performance.now();
+  const dashboard=await getDashboardActivity({}, {now,db:pool});
+  assert.equal(dashboard.window.timezone,"Asia/Kolkata");
+  assert.equal("wallet" in dashboard,false);
+  assert.equal(dashboard.transactions.total,dashboard.transactions.attempts);
+  t.diagnostic("dashboard activity: "+Math.round(performance.now()-start)+" ms");
+});

@@ -18,6 +18,8 @@ import {
   getAddMoneySummary,
   getUnresolvedAddMoneyRequests,
 } from "./analytics/analytics.service.js";
+import { getAnalyticsIntelligence } from "./analytics/intelligence.service.js";
+import { getDashboardActivity } from "./dashboard/dashboardActivity.service.js";
 import { getDashboardSummary } from "./dashboard/dashboard.service.js";
 import { createDashboardTiming } from "./dashboard/dashboardTiming.js";
 import { createDevelopmentPayoutService } from "../payments/payout/dmtDevelopmentPayout.js";
@@ -67,6 +69,14 @@ router.get(
   },
 );
 
+router.get("/dashboard-activity", requireActiveAdmin, async (req, res, next) => {
+  try {
+    res.json(new ApiResponse(200, await getDashboardActivity(req.query)));
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.get("/account-summary", requireActiveAdmin, async (_req, res, next) => {
   try {
     const data = await getAccountSummary();
@@ -105,6 +115,15 @@ router.get("/platform-health", requireActiveAdmin, (_req, res) => {
       idtoErrors: getIdtoErrors(),
     }),
   );
+});
+
+router.get("/analytics-intelligence", requireActiveAdmin, async (req, res, next) => {
+  try {
+    const data = await getAnalyticsIntelligence(req.query);
+    res.json(new ApiResponse(200, data));
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.get("/analytics-summary", requireActiveAdmin, async (req, res, next) => {
