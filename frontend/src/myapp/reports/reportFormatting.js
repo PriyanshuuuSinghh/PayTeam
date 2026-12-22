@@ -43,6 +43,8 @@ export function reportDate(value) {
 export const transactionDetail = (row) =>
   row.kind === "pg" ? gatewayName(row.gateway) : row.kind === "bbps" ? "Inspay" : "Bank transfer";
 export function reportStatus(row) {
+  if (row.kind === "bbps" && row.rawStatus === "REFUNDED") return "Refunded";
+  if (row.kind === "bbps" && row.rawStatus === "FAILED") return "Failed · awaiting refund";
   if (row.status === "SUCCESS") return "Successful";
   if (row.rawStatus === "REVERSED") return "Reversed";
   if (row.rawStatus === "CANCELLED") return "Cancelled";

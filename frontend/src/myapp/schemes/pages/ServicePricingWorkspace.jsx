@@ -134,7 +134,7 @@ export default function ServicePricingWorkspace({
               disabled={disabled || (!dirty && service.version?.status !== "draft")}
               onClick={() => dirty ? save() : openPublication()}
             >
-              Save &amp; Publish
+              Save &amp; Publish This Service
             </button>
           )}
         </div>

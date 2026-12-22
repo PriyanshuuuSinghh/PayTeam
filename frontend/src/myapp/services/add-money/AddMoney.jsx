@@ -222,9 +222,11 @@ function PaymentWorkspace({ owner, customer }) {
       }
     }
     refreshRates.current = load;
+    window.addEventListener("focus", load);
     void load();
     return () => {
       controller.abort();
+      window.removeEventListener("focus", load);
       refreshRates.current = null;
       ratesBusy.current = false;
     };
@@ -381,6 +383,11 @@ function PaymentWorkspace({ owner, customer }) {
         value = await initiatePayment(next);
       } catch (failure) {
         const payload = failure?.response?.data;
+        if (sameSession(session) && (payload?.reason === "SERVICE_REJECTED" || payload?.code === "PG5_UNAVAILABLE")) {
+          setGateways(items => items?.filter(item => item.gatewayCode !== next.gatewayCode) ?? []);
+          setQuote(null);
+          setGatewayCode("");
+        }
         if (
           sameSession(session) &&
           payload?.code === "PG5_RECONCILIATION_REQUIRED" &&
