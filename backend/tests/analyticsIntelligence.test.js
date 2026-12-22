@@ -67,7 +67,7 @@ test("ageing uses exact arithmetic and flags stay separate", () => {
   assert.equal(f.reconciliationCount,2);
   assert.equal(f.contributionAvailable,false);
 });
-test("each view runs one parameterized read, no execution/provider operations, empty metrics valid",async()=>{
+test("each view runs bounded parameterized reads, no execution/provider operations, empty metrics valid",async()=>{
   for(const view of ["overview","payments","customers","financials","explore"]){
     let calls=0;
     const data=await getAnalyticsIntelligence({view},{now,db:{execute:async(sql,params)=>{
@@ -78,7 +78,7 @@ test("each view runs one parameterized read, no execution/provider operations, e
       assert.ok(params.every(p=>typeof p==="string"));
       return [[]];
     }}});
-    assert.equal(calls,1);
+    assert.equal(calls,view==="overview"?2:1);
     assert.equal(data.view,view);
     assert.equal(data.window.timezone,"Asia/Kolkata");
   }

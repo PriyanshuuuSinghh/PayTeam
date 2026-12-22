@@ -23,12 +23,16 @@ export const dmtOutcome = `CASE WHEN p.reconciliation_required = 1 OR p.status I
   WHEN p.status = 'CANCELLED' THEN 'cancelled' ELSE 'failed' END`;
 
 // Caller supplies a trusted SQL predicate builder, never request text.
-export function transactionCohort(where) {
+export function payinCohort(where) {
   return `
     SELECT 'Add Money' AS service, p.gateway_code AS gateway, p.user_id,
       p.initiated_at AS initiated, ${payinOutcome} AS outcome,
       p.wallet_credit_paise AS principal, p.payable_amount_paise AS attempted, p.reconciliation_required AS flagged
-    FROM payment_transactions p WHERE (${where("p.initiated_at")}) AND ${addMoneyEvidence}
+    FROM payment_transactions p WHERE (${where("p.initiated_at")}) AND ${addMoneyEvidence}`;
+}
+
+export function transactionCohort(where) {
+  return `${payinCohort(where)}
     UNION ALL
     SELECT 'BBPS', NULL, p.user_id, p.created_at, ${bbpsOutcome}, p.bill_paise, p.payable_paise, 0
     FROM bbps_orders p WHERE ${where("p.created_at")}

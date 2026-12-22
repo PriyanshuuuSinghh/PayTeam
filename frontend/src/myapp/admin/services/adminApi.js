@@ -108,7 +108,7 @@ function isDailyBucket(bucket) {
 
 export async function fetchAnalyticsIntelligence(signal, params) {
   const { data } = await api.get("/admin/analytics-intelligence", { signal, params });
-  return validateIntelligence(data?.data, params.view);
+  return validateIntelligence(data?.data, params.view, params.gateway ?? null);
 }
 
 export async function fetchAnalyticsSummary(signal, params) {

@@ -16,7 +16,9 @@ const emptyFields = {
 const input =
   "w-full rounded-xl border border-current/20 bg-[var(--payteam-field)] px-3 py-2.5";
 
-export default function DmtPayoutReconciliationPage() {
+export default function DmtPayoutReconciliationPage({ embedded = false } = {}) {
+  const Container = embedded ? 'section' : 'main';
+  const Heading = embedded ? 'h2' : 'h1';
   const { sessionTag } = useAuth();
   const [rows, setRows] = useState([]);
   const [nextOffset, setNextOffset] = useState(null);
@@ -92,10 +94,10 @@ export default function DmtPayoutReconciliationPage() {
   }
 
   return (
-    <main className="gw-panel mx-auto max-w-6xl space-y-5 p-5">
+    <Container className={embedded ? "pt-panel ops-dmt-panel space-y-5" : "gw-panel mx-auto max-w-6xl space-y-5 p-5"}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">DMT payout reconciliation</h1>
+          <Heading className="text-xl font-semibold">DMT payout reconciliation</Heading>
           <p className="text-sm">
             Check each request in the NixaSoft dashboard before recording its
             final outcome.
@@ -321,6 +323,6 @@ export default function DmtPayoutReconciliationPage() {
           </form>
         </section>
       )}
-    </main>
+    </Container>
   );
 }

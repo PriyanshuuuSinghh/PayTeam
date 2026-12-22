@@ -1,5 +1,9 @@
+import { analyticsGateways } from "./gatewayScope.js";
 import { validRewards } from "./rewardsModel.js";
-export const tabs = ["overview", "payments", "customers", "financials", "explore", "rewards"];
+export const tabs = ["overview", "transactions", "growth", "settlements", "rewards"];
+const legacy = { payments:"transactions", explore:"transactions", customers:"growth", financials:"settlements" };
+export const analyticsView = value => tabs.includes(value) ? value : Object.hasOwn(legacy, value) ? legacy[value] : "overview";
+const apiViews = [...tabs, ...Object.keys(legacy)];
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const amount = n => typeof n === "string" && /^\d+$/.test(n);
 const rate = n => n === null || (Number.isFinite(n) && n >= 0 && n <= 100);
@@ -11,26 +15,39 @@ const pair = p => metric(p?.current) && metric(p?.previous);
 const list = (v, check) => Array.isArray(v) && v.every(check);
 const named = v => typeof v?.name === "string";
 const countRow = v => named(v) && integer(v.count);
-export function validateIntelligence(data, view) {
-  const valid = data?.view === view && tabs.includes(view) && data.window?.timezone === "Asia/Kolkata"
-    && Number.isFinite(Date.parse(data.asOf)) && ["startDate","endDate"].every(k => /^\d{4}-\d{2}-\d{2}$/.test(data.window[k]))
-    && (view === "overview" || view === "explore"
-      ? pair(data.totals) && list(data.services, v => named(v) && pair(v)) && list(data.gateways, v => named(v) && pair(v))
-        && ["hour","day"].includes(data.trend?.unit) && list(data.trend.buckets, pair)
-        && data.heatmap?.length === 7 && list(data.heatmap, r => r.length === 24 && list(r, n => n === null || integer(n)))
-        && list(data.insights, v => typeof v.title === "string" && typeof v.detail === "string")
-      : view === "payments"
-        ? fields(data.totals, ["attempts","successful","failed","reversed","unresolved","flagged"], integer)
-          && rate(data.successRate) && list(data.funnel, countRow) && list(data.failures, countRow)
-          && list(data.gateways, g => named(g) && fields(g, ["attempts","successful","failed","reversed","unresolved","flagged","latencyCount"], integer)
-            && rate(g.successRate) && amount(g.successfulPrincipalPaise) && (g.medianSeconds === null || Number.isFinite(g.medianSeconds)))
-        : view === "customers"
-          ? fields(data, ["transacting","firstTime","returning","multiService"], integer) && rate(data.returningShare)
-            && list(data.cohorts, c => typeof c.date === "string" && integer(c.customers) && c.weeks?.length === 5 && list(c.weeks, v => v === null || (integer(v.count) && rate(v.rate) && typeof v.partial === "boolean")))
-          : view === "rewards" ? validRewards(data)
-          : fields(data, ["postedPrincipalPaise","awaitingPrincipalPaise","aged24hPrincipalPaise"], amount)
-            && fields(data, ["awaitingCount","reconciliationCount","unclassifiedCount"], integer)
-            && list(data.buckets, v => countRow(v) && amount(v.amountPaise)));
+const activityValid = data => pair(data.totals) && list(data.services, v => named(v) && pair(v)) && list(data.gateways, v => named(v) && pair(v))
+  && ["hour","day"].includes(data.trend?.unit) && list(data.trend.buckets, pair)
+  && data.heatmap?.length === 7 && list(data.heatmap, r => r.length === 24 && list(r, n => n === null || integer(n)))
+  && list(data.insights, v => typeof v.title === "string" && typeof v.detail === "string");
+const paymentsValid = data => !!data && fields(data.totals, ["attempts","successful","failed","reversed","unresolved","flagged"], integer)
+  && rate(data.successRate) && list(data.funnel, countRow) && list(data.failures, countRow)
+  && list(data.gateways, g => named(g) && fields(g, ["attempts","successful","failed","reversed","unresolved","flagged","latencyCount"], integer)
+    && rate(g.successRate) && amount(g.successfulPrincipalPaise) && (g.medianSeconds === null || Number.isFinite(g.medianSeconds)));
+const financialsValid = data => fields(data, ["postedPrincipalPaise","awaitingPrincipalPaise","aged24hPrincipalPaise"], amount)
+  && fields(data, ["awaitingCount","reconciliationCount","unclassifiedCount"], integer)
+  && list(data.buckets, v => countRow(v) && amount(v.amountPaise));
+const isoDate = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const growthValid = data => fields(data.funnel, ["registered","submitted","approved","firstPayment"], integer)
+  && data.funnel.firstPayment <= data.funnel.approved && data.funnel.approved <= data.funnel.submitted && data.funnel.submitted <= data.funnel.registered
+  && integer(data.previousRegistrations) && list(data.days, d => isoDate(d.date) && integer(d.current) && integer(d.previous))
+  && data.days.reduce((n,d)=>n+d.current,0) === data.funnel.registered
+  && data.days.reduce((n,d)=>n+d.previous,0) === data.previousRegistrations;
+export function validateIntelligence(data, view, gateway = null) {
+  const gatewayRows = rows => gateway ? list(rows, r => r.name === gateway) && rows.length === 1
+    : Array.isArray(rows) && analyticsGateways.every(code => rows.some(r => r.name === code));
+  const valid = data?.view === view && (data.gateway ?? null) === gateway && apiViews.includes(view) && data.window?.timezone === "Asia/Kolkata"
+    && Number.isFinite(Date.parse(data.asOf)) && ["startDate","endDate"].every(k => isoDate(data.window[k]))
+    && (view === "transactions" || view === "overview" ? activityValid(data) && paymentsValid(data.paymentDetails)
+        && gatewayRows(data.gateways) && gatewayRows(data.paymentDetails.gateways)
+        && (!gateway || (data.services.length === 1 && data.services[0].name === "Add Money"))
+      : view === "explore" ? activityValid(data)
+      : view === "payments" ? paymentsValid(data)
+      : view === "growth" ? growthValid(data)
+      : view === "customers" ? fields(data, ["transacting","firstTime","returning","multiService"], integer) && rate(data.returningShare)
+        && list(data.cohorts, c => typeof c.date === "string" && integer(c.customers) && c.weeks?.length === 5 && list(c.weeks, v => v === null || (integer(v.count) && rate(v.rate) && typeof v.partial === "boolean")))
+      : view === "rewards" ? validRewards(data)
+      : financialsValid(data) && (view !== "settlements" || (list(data.daily, d => isoDate(d.date) && amount(d.amountPaise))
+          && data.daily.reduce((n,d)=>n+BigInt(d.amountPaise),0n) === BigInt(data.postedPrincipalPaise))));
   if (!valid) throw new Error("Invalid analytics intelligence response");
   return data;
 }
@@ -46,6 +63,6 @@ export function percentOf(value, maximum) {
 }
 export function compareCsv(rows) {
   const quote = v => '"' + String(v ?? "").replace(/^[\s]*[=+\-@\t\r]/, m => "'" + m).replace(/"/g, '""') + '"';
-  return [["Group","Current attempts","Previous attempts","Current successful principal (paise)","Previous successful principal (paise)","Current resolved success rate (%)","Previous resolved success rate (%)"],
+  return [["Group","Current transactions initiated","Previous transactions initiated","Current successful transaction amount (paise)","Previous successful transaction amount (paise)","Current payment success rate (%)","Previous payment success rate (%)"],
     ...rows.map(r => [r.name,r.current.attempts,r.previous.attempts,r.current.successfulPrincipalPaise,r.previous.successfulPrincipalPaise,r.current.successRate,r.previous.successRate])].map(r => r.map(quote).join(",")).join("\r\n");
 }

@@ -1,8 +1,32 @@
-import { Card, Stat, Donut, number, percent } from "./Primitives.jsx";
-export function Customers({data}) {
+import { Card, Counter, number, percent } from "./Primitives.jsx";
+import { TimeChart, dateRow } from "./Chart.jsx";
+
+const steps = [
+  ["registered","Registered"],
+  ["submitted","KYC submitted"],
+  ["approved","KYC approved"],
+  ["firstPayment","First successful transaction"],
+];
+export function CustomerGrowth({data}) {
+  const {funnel:f,previousRegistrations:p}=data;
+  const change=p?percent((Math.abs(f.registered-p)/p)*100):null;
   return <>
-    <div className="ai-stats"><Stat accent title="Transacting customers" value={data.transacting} detail="Distinct users with successful attempts"/><Stat title="First-time customers" value={data.firstTime} detail="First successful initiation in period"/><Stat title="Returning customers" value={data.returning} detail="Successful activity before period"/><Stat title="Multi-service customers" value={data.multiService} detail="Used two or more services successfully"/></div>
-    <div className="ai-grid"><Card title="Returning customer share" detail="Of customers transacting in selected period"><Donut count={data.returning} total={data.transacting} label="Returning"/><div className="ai-between"><span>First-time: {number(data.firstTime)}</span><span>Returning: {number(data.returning)}</span></div></Card><Card title="Service adoption" detail="Successful activity across distinct services"><Donut count={data.multiService} total={data.transacting} label="Multi-service"/><div className="ai-between"><span>One service: {number(data.transacting-data.multiService)}</span><span>Multiple: {number(data.multiService)}</span></div></Card></div>
-    <Card title="Weekly retention cohorts" detail="Five Monday-aligned cohorts ending at the selected cutoff · latest successful outcomes"><div className="ai-scroll"><table className="ai-cohorts"><thead><tr><th>First week (IST)</th><th>Customers</th>{Array.from({length:5},(_,i)=><th key={i}>Week {i}</th>)}</tr></thead><tbody>{data.cohorts.map(c=><tr key={c.date}><th>{c.date}</th><td>{number(c.customers)}</td>{c.weeks.map((w,i)=><td key={i}><span className="ai-retention" style={w?{"--intensity":0.12+(w.rate??0)/100*0.66}:{}} title={w?number(w.count)+" returning in this relative week": "Not observed / no cohort"}>{w?percent(w.rate)+(w.partial?"*":""):"—"}</span></td>)}</tr>)}</tbody></table></div><small className="ai-note">* Last observed week may be partial. — means no cohort or an unobserved week. This is retrospective, not a historical snapshot.</small></Card>
+    <Card title="New customers" info="New customer registrations compared with the previous period of equal elapsed duration.">
+      <div className="ai-chart-head"><strong><Counter value={f.registered}/></strong>{p>0&&<span className="ai-growth-chip" data-tone={f.registered>p?"up":f.registered<p?"down":"neutral"}>{(f.registered>p?"↑ ":f.registered<p?"↓ ":"")+change+" vs previous"}</span>}<span>Previous: {number(p)}</span></div>
+      <TimeChart rows={data.days.map(d=>dateRow(d.date,d.current,d.previous))} format={number} previous label="New customer registrations"/>
+    </Card>
+    <div className="ai-grid">
+      <Card title="Customer onboarding funnel" info="Current progress of customers registered in the selected dates. KYC submitted includes submitted, under review, approved and rejected. First successful transaction counts currently approved customers with a recorded successful transaction after registration.">
+        {steps.map(([key,label])=><div key={key} className="ai-funnel-step"><div className="ai-between"><span>{label}</span><b>{number(f[key])} {f.registered>0&&<small>· {percent(f[key]/f.registered*100)}</small>}</b></div><div className="ai-track"><div style={{width:(f.registered?f[key]/f.registered*100:0)+"%"}}/></div></div>)}
+      </Card>
+      <Card title="Where customers need help" info="Non-overlapping groups of customers registered in the selected dates. Current progress includes activity after the selected dates; not a historical snapshot.">
+        <div className="ai-bottlenecks">{[
+          ["KYC not submitted",f.registered-f.submitted],
+          ["KYC not approved",f.submitted-f.approved],
+          ["Approved but no successful transaction",f.approved-f.firstPayment],
+        ].map(([label,n])=><div className="ai-between" key={label}><span>{label}</span><strong>{number(n)}</strong></div>)}</div>
+        {!f.registered&&<p className="ai-note">No customers registered during these dates.</p>}
+      </Card>
+    </div>
   </>;
 }

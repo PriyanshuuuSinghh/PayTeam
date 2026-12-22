@@ -1,6 +1,7 @@
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  RefreshCw, CalendarDays, Activity, CreditCard, Users, Wallet, BarChart3, Coins,
+  RefreshCw, CalendarDays, Activity, Users, Wallet, Coins, LayoutGrid, CreditCard,
 } from "lucide-react";
 import { useAdminMetric } from "../hooks/useAdminMetric";
 import { useKycReviewDay } from "../hooks/useKycReviewDay";
@@ -8,33 +9,40 @@ import { fetchAnalyticsIntelligence } from "../services/adminApi";
 import {
   analyticsToday, formatAnalyticsPeriod, formatAnalyticsTime, readAnalyticsRange,
 } from "./analyticsDateRange";
+import { ReportFilter } from "./ReportFilter.jsx";
 import { DateRange } from "./analytics/DateRange.jsx";
-import { Overview, Explore } from "./analytics/Activity.jsx";
-import { Payments } from "./analytics/Payments.jsx";
-import { Customers } from "./analytics/Customers.jsx";
+import { Overview, Transactions } from "./analytics/Activity.jsx";
+import { CustomerGrowth } from "./analytics/Customers.jsx";
 import { Rewards } from "./analytics/Rewards.jsx";
-import { Financials } from "./analytics/Financials.jsx";
-import { tabs } from "./analytics/model.js";
+import { Settlements } from "./analytics/Financials.jsx";
+import { sampleAnalytics } from "./analytics/sampleData.js";
+import { analyticsGateways, gatewayLabel, selectedGateway, supportsGatewayFilter } from "./analytics/gatewayScope.js";
+import { analyticsView, tabs } from "./analytics/model.js";
 import "./analytics.css";
 import "./analyticsIntelligence.css";
+import "./reportControls.css";
 
 const views = {
-  overview: Overview, payments: Payments, customers: Customers,
-  financials: Financials, explore: Explore, rewards: Rewards,
+  overview: Overview, transactions: Transactions, growth: CustomerGrowth, settlements: Settlements, rewards: Rewards,
 };
-const icons = [Activity, CreditCard, Users, Wallet, BarChart3, Coins];
+const icons = [LayoutGrid, Activity, Users, Wallet, Coins];
+const labels = ["Overview", "Transactions", "Customer Growth", "Settlements", "Rewards"];
 
 export default function Analytics() {
   const [search, setSearch] = useSearchParams();
+  const [sample, setSample] = useState(false);
   const today = analyticsToday(new Date(useKycReviewDay()));
-  const view = tabs.includes(search.get("view")) ? search.get("view") : "overview";
+  const view = analyticsView(search.get("view"));
+  const gateway = selectedGateway(view, search.get("gateway"));
   const applied = readAnalyticsRange(search, today);
   const range = applied ?? { startDate: today, endDate: today };
   const metric = useAdminMetric("analytics-intelligence", fetchAnalyticsIntelligence, {
-    params: { view, ...range },
-    reuseInFlight: true,
+    params: { view, ...range, ...(gateway ? { gateway } : {}) },
+    reuseInFlight: true, enabled: !sample,
   });
   const View = views[view];
+  const preview = useMemo(() => sample ? sampleAnalytics(view, range, gateway) : null, [sample, view, gateway, range.startDate, range.endDate]);
+  const data = sample ? preview : metric.data;
 
   function update(values) {
     const next = new URLSearchParams(search);
@@ -51,22 +59,28 @@ export default function Analytics() {
 
   return (
     <section className="analytics-page ai-page" aria-labelledby="analytics-heading">
-      <header className="analytics-page-heading">
+      <header className="analytics-page-heading pt-report-heading">
         <h1 id="analytics-heading">Analytics</h1>
         <div className="ai-heading">
-          <div className="ai-controls">
-            <span className="ai-period">
+          <div className="ai-controls pt-report-toolbar">
+            <span className="pt-report-control pt-report-period">
               <CalendarDays size={15} aria-hidden="true"/>
               {formatAnalyticsPeriod(range)} · IST
             </span>
             <DateRange today={today} applied={applied} onApply={setRange}/>
-            {applied && <button className="ai-button" onClick={() => setRange()}>Today</button>}
-            <button className="ai-button" disabled={metric.fetching} onClick={metric.retry}>
+            {supportsGatewayFilter(view)&&<ReportFilter label="Payment gateway" icon={CreditCard}
+              value={gateway??""} options={[{value:"",label:"All PGs"},...analyticsGateways.map(code=>({value:code,label:gatewayLabel(code)}))]}
+              onChange={code=>update({gateway:code||null})}/>}
+            {applied && <button className="pt-report-control" onClick={() => setRange()}>Today</button>}
+            <button type="button" className="pt-report-control" aria-pressed={sample} onClick={() => setSample(!sample)}>
+              {sample ? "Show live data" : "Show sample data"}
+            </button>
+            <button className="pt-report-control pt-report-action" disabled={sample || metric.fetching} onClick={metric.retry}>
               <RefreshCw size={15} aria-hidden="true" className={metric.fetching ? "ai-spin" : ""}/>
-              Refresh
+              Refresh data
             </button>
           </div>
-          {metric.data && (
+          {!sample && metric.data && (
             <small>
               Updated <time dateTime={metric.data.asOf}>{formatAnalyticsTime(metric.data.asOf)} IST</time>
             </small>
@@ -78,13 +92,15 @@ export default function Analytics() {
           const Icon = icons[i];
           return (
             <button key={tab} aria-current={view === tab ? "page" : undefined}
-              onClick={() => update({ view: tab })}>
-              <Icon size={17} aria-hidden="true"/>{tab}
+              onClick={() => update({ view: tab, ...(supportsGatewayFilter(tab)?{}:{gateway:null}) })}>
+              <Icon size={17} aria-hidden="true"/>{labels[i]}
             </button>
           );
         })}
       </nav>
-      {metric.failed && (
+      {gateway&&<p className="ai-scope-label"><strong>{gatewayLabel(gateway)}</strong> · Add Money only</p>}
+      {sample && <div className="ai-sample-banner" role="status"><strong>Sample data</strong><span>Simulated full-day figures · Not live transactions</span></div>}
+      {!sample && metric.failed && (
         <div role="alert" className="ai-glass ai-error">
           {metric.data
             ? "Refresh failed; showing the last available result."
@@ -92,15 +108,13 @@ export default function Analytics() {
           <button className="ai-button" onClick={metric.retry} disabled={metric.fetching}>Retry</button>
         </div>
       )}
-      <div className="ai-content" aria-busy={metric.fetching} key={view}>
-        {metric.loading && !metric.data ? (
-          <div className="ai-stats" role="status" aria-label="Loading analytics">
-            {Array.from({ length: 4 }, (_, i) => <div key={i} className="ai-glass ai-skeleton"/>)}
-          </div>
-        ) : metric.data ? <View data={metric.data}/> : null}
+      <div className="ai-content" aria-busy={!sample && metric.fetching} key={view + sample + (gateway??"")}>
+        {!sample && metric.loading && !data ? (
+          <div className="ai-glass ai-skeleton ai-chart-skeleton" role="status" aria-label="Loading analytics"/>
+        ) : data ? <View data={data} sample={sample}/> : null}
       </div>
       <footer className="ai-footer">
-        Asia/Kolkata · INR · Latest recorded outcomes for the selected initiation cohort unless stated otherwise
+        Asia/Kolkata · All amounts in INR
       </footer>
     </section>
   );

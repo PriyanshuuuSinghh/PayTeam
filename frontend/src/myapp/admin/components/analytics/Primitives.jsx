@@ -1,3 +1,4 @@
+import { Info } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { formatInrPaise } from "../analyticsChartModel.js";
 import { percentOf } from "./model.js";
@@ -28,8 +29,8 @@ export function Counter({ value, currency = false, formatter }) {
   const format=formatter??(currency?money:number);
   return <span aria-label={format(target)}>{format(shown)}</span>;
 }
-export function Card({ title, detail, children, className = "" }) {
-  return <section className={"ai-glass "+className}><header><h2>{title}</h2>{detail && <p>{detail}</p>}</header>{children}</section>;
+export function Card({ title, detail, info, action, children, className = "" }) {
+  return <section className={"ai-glass "+className}><header className="ai-card-head"><div><h2>{title}</h2>{detail && <p>{detail}</p>}</div><div className="ai-card-actions">{action}{info&&<details className="ai-info"><summary aria-label={"About "+title}><Info size={17} aria-hidden="true"/></summary><div className="ai-info-pop">{info}</div></details>}</div></header>{children}</section>;
 }
 export function Stat({ title, value, currency, detail, text, accent }) {
   return <section className={"ai-glass ai-stat "+(accent?"ai-accent":"")}><span>{title}</span><strong>{text ?? <Counter value={value} currency={currency}/>}</strong><small>{detail}</small></section>;

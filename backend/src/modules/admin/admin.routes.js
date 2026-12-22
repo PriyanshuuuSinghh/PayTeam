@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { createAdminOperationsRouter } from "./operations/operations.routes.js";
 import adminKycRoutes from "./kyc/adminKyc.routes.js";
 import adminReportsRoutes from "../payments/reports/adminReports.routes.js";
 import securityLogsRoutes from "./security-logs/securityLogs.routes.js";
@@ -249,6 +250,7 @@ router.get(
 // Admin KYC routes
 router.use("/kyc", adminKycRoutes);
 router.use("/reports", adminReportsRoutes);
+router.use("/operations", createAdminOperationsRouter());
 
 router.use(securityLogsRoutes);
 

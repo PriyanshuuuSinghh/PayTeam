@@ -1,0 +1,156 @@
+/* Dashboard and Analytics share the existing workspace's Manrope and theme
+   tokens. The controls don't introduce a new palette or font family. */
+.pt-fin-dashboard,
+.ai-page {
+  font-family: inherit;
+}
+.pt-fin-dashboard :is(button,input,select,textarea),
+.ai-page :is(button,input,select,textarea),
+.pt-fin-dashboard svg text,
+.ai-page svg text {
+  font-family: inherit;
+}
+.pt-fin-dashboard .page-head.pt-report-heading,
+.ai-page .analytics-page-heading.pt-report-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 18px;
+}
+.pt-fin-dashboard .pt-report-heading h1,
+.ai-page .pt-report-heading h1 {
+  margin: 0;
+  font-family: inherit;
+  font-size: clamp(26px,2.5vw,34px);
+  font-weight: 730;
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+.pt-fin-dashboard .phead h2,
+.ai-page .ai-card-head h2 {
+  font-size: 19px;
+  font-weight: 730;
+  line-height: 1.25;
+  letter-spacing: -.035em;
+}
+.pt-fin-dashboard .actions.pt-report-toolbar,
+.ai-page .ai-controls.pt-report-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.pt-report-control,
+.pt-fin-dashboard .pt-report-control,
+.ai-page .pt-report-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  max-width: 100%;
+  padding: 9px 13px;
+  border: 1px solid var(--payteam-border);
+  border-radius: 12px;
+  background: var(--button, var(--payteam-control));
+  color: var(--payteam-text);
+  box-shadow: inset 0 1px 1px #ffffff28, 0 3px 10px #315c9112;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.ai-page .ai-heading { min-width:0; max-width:100%; }
+.pt-report-control svg { flex: none; }
+.pt-report-control.pt-report-period { color: var(--payteam-muted); }
+.pt-report-control.pt-report-action,
+.pt-report-control[aria-pressed="true"],
+.pt-report-control[data-popup-open] {
+  color: var(--payteam-link);
+  border-color: color-mix(in srgb,var(--payteam-link) 22%,var(--payteam-border));
+  background: var(--payteam-selection);
+}
+button.pt-report-control:not(:disabled):hover {
+  background: var(--payteam-selection);
+  border-color: color-mix(in srgb,var(--payteam-link) 24%,var(--payteam-border));
+}
+.pt-report-control:disabled { opacity: .55; cursor: default; }
+.pt-report-control:focus-visible,
+.pt-report-popover :focus-visible {
+  outline: 2px solid var(--payteam-focus);
+  outline-offset: 2px;
+}
+.pt-report-chevron { color: var(--payteam-muted); transition: transform .22s ease; }
+.pt-report-control[aria-expanded="true"] .pt-report-chevron { transform: rotate(180deg); }
+.pt-report-positioner { z-index: 50; }
+
+/* Popovers are portaled outside .gw, so explicitly reuse its verified font.
+   The shared PayTeam surface tokens also support the existing dark theme. */
+.pt-report-popover {
+  color: var(--payteam-text);
+  background: var(--payteam-surface);
+  border: 1px solid var(--payteam-border);
+  border-radius: 14px;
+  box-shadow: var(--payteam-panel-shadow, 0 10px 32px #172d4e24);
+  font: 400 14px/1.4 "Manrope Variable", sans-serif;
+  letter-spacing: -.013em;
+  transform-origin: var(--transform-origin, top right);
+  animation: pt-report-open .18s ease-out both;
+}
+.analytics-range-popup.pt-report-popover { border-radius:14px; }
+.pt-report-popover :is(button,input,label,select) { font-family: inherit; }
+.pt-report-options {
+  width: max(210px,var(--anchor-width,0px));
+  max-width: calc(100vw - 24px);
+  padding: 7px;
+}
+.pt-report-popover-title {
+  margin: 4px 8px 7px;
+  color: var(--payteam-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.pt-report-option-list { display: grid; gap: 3px; }
+.pt-report-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  padding: 8px 10px;
+  color: var(--payteam-text);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+.pt-report-option:hover { background: var(--payteam-subtle); }
+.pt-report-option[aria-pressed="true"] {
+  color: var(--payteam-link);
+  background: var(--payteam-selection);
+  border-color: var(--payteam-border);
+  font-weight: 700;
+}
+@keyframes pt-report-open {
+  from { opacity: 0; transform: translateY(-4px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@container (max-width:720px) {
+  .pt-fin-dashboard .actions.pt-report-toolbar,
+  .ai-page .ai-controls.pt-report-toolbar { justify-content: flex-start; }
+  .ai-page .ai-heading { justify-items: start; max-width:100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .pt-report-popover,.pt-report-control,.pt-report-chevron { animation:none; transition:none; }
+}

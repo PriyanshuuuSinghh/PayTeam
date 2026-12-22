@@ -2,14 +2,15 @@ import { bounds, addMoneyEvidence } from "./cohort.js";
 import { sqlTime } from "./window.js";
 import { count, ratio, paise } from "./metrics.js";
 
-const GATEWAYS = ["SILVER_PG_1", "SILVER_PG_2", "SILVER_PG_3", "SILVER_PG_5", "PREMIUM_PG_3"];
+import { ANALYTICS_GATEWAYS } from "./gatewayScope.js";
 const counters = ["attempts", "successful", "failed", "reversed", "unresolved", "flagged",
   "ordered", "verified", "credited", "initiationRejected", "providerFailed", "otherFailed", "latencyCount"];
 
-export function summarizePayments(rows) {
-  const gateways = new Map(GATEWAYS.map(name => [name, { name, ...Object.fromEntries(counters.map(k => [k, 0])), successRate: null, medianSeconds: null, successfulPrincipalPaise: "0" }]));
+export function summarizePayments(rows, gateway = null) {
+  const gateways = new Map((gateway ? [gateway] : ANALYTICS_GATEWAYS).map(name => [name, { name, ...Object.fromEntries(counters.map(k => [k, 0])), successRate: null, medianSeconds: null, successfulPrincipalPaise: "0" }]));
   const sums = Object.fromEntries(counters.map(k => [k, 0]));
   for (const row of rows) {
+    if (gateway && row.gateway !== gateway) throw new Error("Unexpected gateway scope");
     const values = Object.fromEntries(counters.map(k => [k, count(row[k])]));
     if (values.attempts !== values.successful + values.failed + values.reversed + values.unresolved ||
         values.flagged > values.unresolved || values.credited > values.verified ||
@@ -54,7 +55,7 @@ export async function readPayments(db, w) {
       CASE WHEN p.reconciliation_required = 0 AND p.status IN ('SUCCESS','FAILED','REVERSED')
         THEN TIMESTAMPDIFF(MICROSECOND, p.initiated_at,
           CASE WHEN p.status = 'REVERSED' THEN p.reversed_at ELSE p.completed_at END) / 1000000 END AS seconds
-    FROM payment_transactions p WHERE ${bounds("p.initiated_at")} AND ${addMoneyEvidence}
+    FROM payment_transactions p WHERE ${bounds("p.initiated_at")} AND ${addMoneyEvidence}${w.gateway ? " AND p.gateway_code = ?" : ""}
   ), ranked AS (
     SELECT gateway, seconds, ROW_NUMBER() OVER (PARTITION BY gateway ORDER BY seconds) AS rn,
       COUNT(*) OVER (PARTITION BY gateway) AS n FROM evidence WHERE seconds >= 0
@@ -77,6 +78,6 @@ export async function readPayments(db, w) {
     FROM evidence GROUP BY gateway
   ) SELECT totals.*, latencies.medianSeconds, COALESCE(latencies.latencyCount,0) AS latencyCount
       FROM totals LEFT JOIN latencies ON totals.gateway=latencies.gateway`,
-    [sqlTime(w.start), sqlTime(w.cutoff)]);
-  return summarizePayments(rows);
+    [sqlTime(w.start), sqlTime(w.cutoff), ...(w.gateway ? [w.gateway] : [])]);
+  return summarizePayments(rows, w.gateway);
 }

@@ -1262,7 +1262,6 @@
 .pt-fin-dashboard .volume-service { display:grid; gap:7px; margin-bottom:14px; }
 .pt-fin-dashboard .volume-service-label { display:flex; justify-content:space-between; flex-wrap:wrap; gap:5px; font-size:13px; }
 .pt-fin-dashboard .volume-service-label strong { font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.pt-fin-dashboard .dashboard-date-select { color:var(--fin-ink); cursor:pointer; max-width:100%; }
 .pt-fin-dashboard .dashboard-range { display:flex; flex-wrap:wrap; align-items:end; gap:10px; padding:14px; }
 .pt-fin-dashboard .dashboard-range label { display:grid; gap:5px; font-size:12px; color:var(--fin-muted); }
 .pt-fin-dashboard .dashboard-range input { padding:8px; border:1px solid var(--payteam-line); border-radius:10px; color:var(--fin-ink); background:var(--payteam-surface); }
@@ -1281,3 +1280,15 @@
 
 .pt-fin-dashboard .actions { flex-wrap:wrap; justify-content:flex-end; }
 @container (max-width:720px) { .pt-fin-dashboard .actions { justify-content:flex-start; } }
+
+/* Give the service breakdown its own visible heading above the first row. */
+.pt-fin-dashboard .wallet-rest > .wallet-heading {
+  margin-bottom: 16px;
+}
+.pt-fin-dashboard .wallet-rest > .wallet-heading h3 {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.pt-fin-dashboard .dashboard-sample-banner { display:flex; align-items:center; flex-wrap:wrap; gap:8px 13px; padding:9px 15px; border:1px solid #77aad69c; border-radius:12px; background:#78b5e420; font-size:12px; }

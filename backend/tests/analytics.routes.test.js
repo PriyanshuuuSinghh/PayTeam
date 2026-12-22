@@ -119,6 +119,22 @@ test("analytics summary denies unauthenticated and non-admin callers", async (t)
   assert.equal(report.headers.get("Cache-Control"), "no-store");
   assert.equal((await report.json()).data.totals.current.attempts, 0);
   assert.equal((await request("1", { ...intelligence, search: "?view=invalid" })).status, 400);
+  for(const view of ["transactions","growth","settlements"]){
+    const options={...intelligence,search:"?view="+view};
+    assert.equal((await request(undefined,options)).status,401);
+    assert.equal((await request("2",options)).status,403);
+    const result=await request("1",options);
+    assert.equal(result.status,200);
+    assert.equal(result.headers.get("Cache-Control"),"no-store");
+    assert.equal((await result.json()).data.view,view);
+  }
+  const scoped={...intelligence,search:"?view=overview&gateway=SILVER_PG_2"};
+  assert.equal((await request(undefined,scoped)).status,401);
+  assert.equal((await request("2",scoped)).status,403);
+  const scopedReport=await request("1",scoped);
+  assert.equal(scopedReport.status,200);
+  assert.equal((await scopedReport.json()).data.gateway,"SILVER_PG_2");
+  assert.equal((await request("1",{...intelligence,search:"?view=growth&gateway=SILVER_PG_2"})).status,400);
   const rewards={...intelligence,search:"?view=rewards"};
   assert.equal((await request(undefined,rewards)).status,401);
   assert.equal((await request("2",rewards)).status,403);

@@ -6,6 +6,7 @@ import { isIP } from "node:net";
 
 import healthRoutes from "./routes/health.routes.js";
 import adminRoutes from "./modules/admin/admin.routes.js";
+import { createCustomerOperationsRouter } from "./modules/admin/operations/operations.routes.js";
 import { securityAudit } from "./modules/admin/security-logs/securityLogs.middleware.js";
 import { measureApiLatency } from "./modules/admin/platformHealth/requestLatency.js";
 import userRoutes from "./modules/users/user.routes.js";
@@ -63,6 +64,7 @@ app.use("/api/kyc", kycRoutes);
 app.use("/api/dmt", createDmtCustomerRouter());
 app.use("/api/bbps", createBbpsRouter());
 app.use("/api/customer/reports", createCustomerReportsRouter());
+app.use("/api/customer/operations", createCustomerOperationsRouter());
 app.use("/api/payments/transactions", createTransactionHistoryRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);

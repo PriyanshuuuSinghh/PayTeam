@@ -27,19 +27,19 @@ export function DateRange({ today, applied, onApply }) {
 
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
-      <Popover.Trigger className="analytics-filter">
+      <Popover.Trigger className="pt-report-control pt-report-filter">
         <CalendarDays aria-hidden="true" size={15} />
         <span>Date range</span>
-        <ChevronDown aria-hidden="true" size={14} />
+        <ChevronDown aria-hidden="true" size={14} className="pt-report-chevron" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
           align="start"
           sideOffset={8}
           collisionPadding={12}
-          className="z-50"
+          className="pt-report-positioner"
         >
-          <Popover.Popup className="analytics-range-popup">
+          <Popover.Popup className="analytics-range-popup pt-report-popover">
             <Popover.Title className="text-sm font-semibold">
               Date range
             </Popover.Title>

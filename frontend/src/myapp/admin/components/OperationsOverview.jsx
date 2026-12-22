@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import RouteSkeleton from "../../../routes/RouteSkeleton.jsx";
 import {
   CalendarDays,
@@ -25,10 +25,14 @@ import {
 import { dashboardErrorMessage } from "./dashboardReadState.js";
 import { analyticsToday, formatAnalyticsPeriod } from "./analyticsDateRange.js";
 import { presetRange, analyticsRangeError } from "./dashboardActivityModel.js";
+import { sampleDashboard } from "./analytics/sampleData.js";
 import { formatCoins } from "./analytics/rewardsModel.js";
 import { volumeDelta } from "./analyticsChartModel.js";
+import { TimeChart, dateRow } from "./analytics/Chart.jsx";
+import { ReportFilter } from "./ReportFilter.jsx";
 import WalletSculpture from "./WalletSculpture.jsx";
 import "./operationsOverview.css";
+import "./reportControls.css";
 
 const percent = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 const formatRate = (value) =>
@@ -114,13 +118,11 @@ function TransactionVolume({ transactions, window }) {
 
 function DailyTrend({ days }) {
   const [mode,setMode]=useState("successfulPrincipalPaise");
-  const max=days.reduce((n,d)=>BigInt(d[mode])>n?BigInt(d[mode]):n,0n);
-  const x=i=>42+i*590/Math.max(1,days.length-1);
-  const y=d=>158-dashboardRatio(d[mode],max)*1.3;
-  const points=days.map((d,i)=>[x(i),y(d)]);
-  const path=points.map((p,i)=>(i?"L":"M")+p.join(" ")).join(" ");
-  const area=points.length?path+" L"+points.at(-1)[0]+" 158 L"+points[0][0]+" 158 Z":"";
-  const fmt=d=>mode==="attempts"?count.format(d.attempts):formatDashboardPaise(d.successfulPrincipalPaise);
+  const rows=days.map(d=>{
+    const row=dateRow(d.date,d[mode]);
+    return {...row,fullLabel:row.fullLabel+(d.partial?" (partial)":"")};
+  });
+  const fmt=mode==="attempts"?value=>count.format(value):formatDashboardPaise;
   return <article className="glass panel enter daily-trend" aria-labelledby="fin-trend">
     <header className="phead"><div><h2 id="fin-trend">Daily transaction trend</h2><p className="subtitle">Initiated transactions by IST date · last day may be partial</p></div>
       <div className="switch" role="group" aria-label="Daily trend measure">
@@ -128,16 +130,8 @@ function DailyTrend({ days }) {
         <button type="button" aria-pressed={mode==="attempts"} onClick={()=>setMode("attempts")}>Attempts</button>
       </div>
     </header>
-    {days.length?<svg viewBox="0 0 650 190" className="daily-trend-chart" role="img" aria-label="Daily trend; exact values available below">
-      <defs><linearGradient id="fin-daily-area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#5ab9ee" stopOpacity=".45"/><stop offset="100%" stopColor="#8bd5f7" stopOpacity=".05"/></linearGradient></defs>
-      {[28,71,114,158].map(v=><line key={v} x1="42" x2="632" y1={v} y2={v} stroke="currentColor" opacity=".15" strokeDasharray="4 4"/>)}
-      <path d={area} fill="url(#fin-daily-area)"/><path d={path} fill="none" stroke="#237dcc" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-      {days.map((d,i)=><g key={d.date}><circle cx={x(i)} cy={y(d)} r="3.5" stroke="#237dcc" strokeWidth="2" fill="#e8f8ff"><title>{d.date+" · "+fmt(d)}</title></circle>
-        {(i===0||i===days.length-1||i%Math.ceil(days.length/7)===0)&&<text x={x(i)} y="180" textAnchor="middle" fontSize="10" fill="currentColor">{d.date.slice(5)}</text>}
-      </g>)}
-      <text x="38" y="18" textAnchor="start" fontSize="10" fill="currentColor">{mode==="attempts"?count.format(max):formatDashboardPaise(max)}</text>
-    </svg>:<p className="note">No elapsed time in the selected period.</p>}
-    <details className="daily-values"><summary>Daily values</summary><div className="daily-table"><table><thead><tr><th>Date</th><th>Successful principal</th><th>Attempts</th><th>Day-over-day volume</th></tr></thead><tbody>{days.map((d,i)=><tr key={d.date}><th>{d.date}{d.partial?" (partial)":""}</th><td>{formatDashboardPaise(d.successfulPrincipalPaise)}</td><td>{count.format(d.attempts)}</td><td>{d.partial||!i||!BigInt(days[i-1].successfulPrincipalPaise)?"—":volumeDelta(d.successfulPrincipalPaise,days[i-1].successfulPrincipalPaise).text}</td></tr>)}</tbody></table></div></details>
+    <TimeChart key={mode} rows={rows} format={fmt} label="Daily transaction trend"/>
+    <details className="daily-values"><summary>Daily values</summary><div className="daily-table"><table><thead><tr><th>Date</th><th>Successful principal</th><th>Attempts</th><th>Day-over-day volume</th></tr></thead><tbody>{days.map((d,i)=><tr key={d.date}><th>{formatAnalyticsPeriod({startDate:d.date,endDate:d.date})}{d.partial?" (partial)":""}</th><td>{formatDashboardPaise(d.successfulPrincipalPaise)}</td><td>{count.format(d.attempts)}</td><td>{d.partial||!i||!BigInt(days[i-1].successfulPrincipalPaise)?"—":volumeDelta(d.successfulPrincipalPaise,days[i-1].successfulPrincipalPaise).text}</td></tr>)}</tbody></table></div></details>
   </article>;
 }
 
@@ -438,16 +432,18 @@ export function DashboardFinancialContent({ data, mode, setMode }) {
 
 export function OperationsOverview() {
   const today = analyticsToday(new Date(useKycReviewDay()));
+  const [sample,setSample]=useState(false);
   const [preset,setPreset]=useState("today");
   const [custom,setCustom]=useState(null);
   const [draft,setDraft]=useState(null);
   const [rangeError,setRangeError]=useState("");
   const range=presetRange(preset,today,custom);
   const result=useAdminMetric("dashboard-summary", fetchDashboardActivity, {
-    params: range, reuseInFlight:true,
+    params: range, reuseInFlight:true, enabled:!sample,
   });
   const [mode,setMode]=useState("volume");
-  const data=result.data;
+  const preview=useMemo(()=>sample?sampleDashboard(range):null,[sample,range.startDate,range.endDate]);
+  const data=sample?preview:result.data;
   const date=formatAnalyticsPeriod(range);
   function changePreset(value) {
     setRangeError("");
@@ -466,12 +462,12 @@ export function OperationsOverview() {
       <section
         className="pt-fin-dashboard"
         aria-labelledby="fin-heading"
-        aria-busy={result.fetching}
+        aria-busy={!sample&&result.fetching}
       >
-        <header className="page-head">
+        <header className="page-head pt-report-heading">
           <h1 id="fin-heading">Dashboard</h1>
-          <div className="actions">
-            <span className="date">
+          <div className="actions pt-report-toolbar">
+            <span className="pt-report-control pt-report-period">
               <CalendarDays size={15} aria-hidden="true" />
               {date} · IST
             </span>
@@ -481,11 +477,14 @@ export function OperationsOverview() {
               <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
               <option value="custom">Custom range</option>
             </select>
-            {preset==="custom"&&!draft&&<button type="button" className="replay" onClick={()=>changePreset("custom")}>Edit range</button>}
+            {preset==="custom"&&!draft&&<button type="button" className="pt-report-control" onClick={()=>changePreset("custom")}>Edit range</button>}
+            <button type="button" className="pt-report-control" aria-pressed={sample} onClick={()=>setSample(!sample)}>
+              {sample?"Show live data":"Show sample data"}
+            </button>
             <button
-              className="replay"
+              className="pt-report-control pt-report-action"
               type="button"
-              disabled={result.fetching}
+              disabled={sample||result.fetching}
               onClick={result.retry}
             >
               <RefreshCw size={15} aria-hidden="true" />
@@ -497,11 +496,12 @@ export function OperationsOverview() {
         </header>
         {draft&&<form className="glass dashboard-range" onSubmit={applyRange}>
           {["startDate","endDate"].map((key,i)=><label key={key}>{i?"End date":"Start date"}<input type="date" max={today} required value={draft[key]} onChange={e=>setDraft({...draft,[key]:e.target.value})}/></label>)}
-          <button className="replay" type="submit">Apply range</button>
-          <button className="replay" type="button" onClick={()=>setDraft(null)}>Cancel</button>
+          <button className="pt-report-control pt-report-action" type="submit">Apply range</button>
+          <button className="pt-report-control" type="button" onClick={()=>setDraft(null)}>Cancel</button>
           {rangeError&&<span role="alert">{rangeError}</span>}
         </form>}
-        {result.failed && !result.fetching && (
+        {sample&&<div className="dashboard-sample-banner" role="status"><strong>Sample data</strong><span>Simulated full-day figures · Not live transactions</span></div>}
+        {!sample && result.failed && !result.fetching && (
           <div className="read-state glass" role="alert">
             {dashboardErrorMessage(result.error)}
             {data
@@ -512,7 +512,7 @@ export function OperationsOverview() {
         {data ? (
           <div
             className="financial-body anim"
-            key={result.at?.getTime() ?? data.window.start}
+            key={sample?"sample-"+range.startDate+"-"+range.endDate:(result.at?.getTime() ?? data.window.start)}
           >
             <DashboardFinancialContent
               data={data}
@@ -525,7 +525,7 @@ export function OperationsOverview() {
         ) : null}
         <footer className="footer">
           <span>
-            {result.at
+            {!sample && result.at
               ? (result.stale ? "Stale · " : "") +
                 "Updated " +
                 refreshTimeFormat.format(result.at) +
