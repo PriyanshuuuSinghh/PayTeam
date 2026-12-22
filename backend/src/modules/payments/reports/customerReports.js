@@ -86,7 +86,7 @@ function createReportsReader({ db, gatewayCodes }, admin) {
     if (pg) {
       sources.push(`SELECT 'pg' AS kind, p.id, p.user_id, p.request_id AS requestId,
         p.gateway_code AS gateway, p.provider_order_id AS providerReference, p.utr AS bankReference,
-        p.payment_method AS paymentMethod, p.payable_amount_paise AS amountPaise, p.created_at AS createdAt,
+        p.payment_method AS paymentMethod, p.payable_amount_paise AS amountPaise, NULL AS bbpsPayablePaise, p.created_at AS createdAt,
         CAST(p.status AS CHAR) AS rawStatus, p.reconciliation_required AS needsReconciliation,
         CASE WHEN p.status IN ('FAILED','REVERSED') THEN 'FAILED'
              WHEN p.status='SUCCESS' AND p.reconciliation_required=0 THEN 'SUCCESS' ELSE 'PENDING' END AS status,
@@ -97,7 +97,7 @@ function createReportsReader({ db, gatewayCodes }, admin) {
     if (payout) {
       sources.push(`SELECT 'payout' AS kind, p.id, p.user_id, p.request_id AS requestId,
         p.beneficiary_gateway AS gateway, p.provider_reference AS providerReference, NULL AS bankReference,
-        NULL AS paymentMethod, p.amount_paise AS amountPaise, p.created_at AS createdAt,
+        NULL AS paymentMethod, p.amount_paise AS amountPaise, NULL AS bbpsPayablePaise, p.created_at AS createdAt,
         CAST(p.status AS CHAR) AS rawStatus, p.reconciliation_required AS needsReconciliation,
         CASE WHEN p.status IN ('FAILED','CANCELLED') THEN 'FAILED'
              WHEN p.status='SUCCESS' AND p.reconciliation_required=0 THEN 'SUCCESS' ELSE 'PENDING' END AS status,
@@ -108,9 +108,9 @@ function createReportsReader({ db, gatewayCodes }, admin) {
     if (bbps) {
       sources.push(`SELECT 'bbps' AS kind, p.id, p.user_id, p.request_id AS requestId,
         'Inspay' AS gateway, p.provider_reference AS providerReference, p.provider_operator_reference AS bankReference,
-        'Main Wallet' AS paymentMethod, p.bill_paise AS amountPaise, p.created_at AS createdAt,
-        CAST(p.status AS CHAR) AS rawStatus, (p.status='PENDING') AS needsReconciliation,
-        CAST(p.status AS CHAR) AS status, 'Credit Card Bill Payment' AS service${customerColumns}
+        'Main Wallet' AS paymentMethod, p.bill_paise AS amountPaise, p.payable_paise AS bbpsPayablePaise, p.created_at AS createdAt,
+        CAST(p.status AS CHAR) AS rawStatus, (p.status IN ('PENDING','FAILED')) AS needsReconciliation,
+        CASE WHEN p.status='REFUNDED' THEN 'FAILED' ELSE CAST(p.status AS CHAR) END AS status, 'Credit Card Bill Payment' AS service${customerColumns}
         FROM bbps_orders p${customerJoin} WHERE ${ownerScope}p.created_at>=? AND p.created_at<?`);
       args.push(...(admin ? [] : [userId]),f.from,f.to);
     }
@@ -165,7 +165,7 @@ function createReportsReader({ db, gatewayCodes }, admin) {
         CAST(COALESCE(SUM(amountPaise),0) AS CHAR) AS totalPaise FROM filtered),
       page_rows AS (SELECT * FROM filtered ORDER BY createdAt DESC,kind,id DESC LIMIT ? OFFSET ?)
       SELECT s.*, r.kind, CAST(r.id AS CHAR) AS id, r.requestId, r.gateway, r.providerReference,
-        r.bankReference, r.paymentMethod, r.service, CAST(r.amountPaise AS CHAR) AS amountPaise,
+        r.bankReference, r.paymentMethod, r.service, CAST(r.amountPaise AS CHAR) AS amountPaise, CAST(r.bbpsPayablePaise AS CHAR) AS bbpsPayablePaise,
         r.rawStatus, r.status, r.needsReconciliation, DATE_FORMAT(r.createdAt,'%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt,
         ${wallet} AS walletDelta${admin ? ", r.customerId, r.customerName" : ""} FROM stats s LEFT JOIN page_rows r ON TRUE
         ORDER BY r.createdAt DESC,r.kind,r.id DESC`, [...args,limit,offset]);
@@ -178,6 +178,7 @@ function createReportsReader({ db, gatewayCodes }, admin) {
       providerReference:row.providerReference, bankReference:row.bankReference,
       paymentMethod:row.paymentMethod, service:row.service, amount:amount(row.amountPaise),
       rawStatus:row.rawStatus, status:row.status, needsReconciliation:Boolean(row.needsReconciliation), createdAt:row.createdAt,
+      ...(row.kind === "bbps" && row.bbpsPayablePaise != null ? { customerPayable: amount(row.bbpsPayablePaise) } : {}),
       ...(report === "all" ? { walletDelta:row.walletDelta } : {}),
       ...(admin ? { customerId: row.customerId, customerName: row.customerName } : {}),
     }));

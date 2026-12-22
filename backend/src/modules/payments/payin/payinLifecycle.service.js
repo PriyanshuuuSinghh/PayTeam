@@ -18,7 +18,7 @@ import {
   assertStandardMethods,
 } from "./checkoutPolicy.js";
 
-import { getPayinGateway, payinPolicyEnv } from "./payinGateways.js";
+import { getPayinGateway, payinPolicyEnv, gatewayReady } from "./payinGateways.js";
 import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 import { PROVIDER_SETTLEMENT_POLICY } from "./payinPricing.js";
 const unavailable = () =>
@@ -41,6 +41,7 @@ const noPayment = () =>
 function createPayinLifecycle({
   repository,
   calculator = repository,
+  health,
   provider,
   requestId = randomUUID,
   env = process.env,
@@ -79,7 +80,8 @@ function createPayinLifecycle({
     });
   }
   async function eligibleCalculation(userId, requestedAmount, settlementType) {
-    if (gateway.checkoutPaused) throw unavailable();
+    await health?.requireAvailable(GATEWAY);
+    if (gateway.checkoutPaused || (health && !gatewayReady(GATEWAY, env))) throw unavailable();
     // Legacy single-operator orders remain readable/reconcilable, never newly payable in production.
     if (isProductionPaymentRuntime(env) && settlementType === undefined)
       throw new ApiError(400, "Choose T+1 or Instant", [], "SETTLEMENT_TYPE_REQUIRED");
@@ -227,8 +229,14 @@ function createPayinLifecycle({
       !Number(row.reconciliation_required) &&
       checkoutAllowed(row)
     ) {
-      await repository.customerFor(row.user_id);
+      const customer = await repository.customerFor(row.user_id);
       try {
+        if (health) {
+          await health.requireAvailable(GATEWAY);
+          if (!gatewayReady(GATEWAY, env) ||
+              String(customer.schemeId) !== String(storedHostedCalculation(row)?.scheme?.id) ||
+              !(await repository.listOffers(row.user_id)).length) throw unavailable();
+        }
         await provider.assertReady();
         provider.validateCheckoutUrl?.(row.payment_link);
       } catch {
@@ -282,6 +290,7 @@ function createPayinLifecycle({
       // record a payment already completed by the provider.
       if (settlementType !== undefined && !storedHostedCalculation(replay))
         throw unavailable();
+      // Return the existing receipt even after a service is disabled.
       return replayCheckout(replay, previous?.policy !== LEGACY_HOSTED_POLICY);
     }
     if (gateway.checkoutPaused) throw unavailable();
@@ -320,6 +329,7 @@ function createPayinLifecycle({
       !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)
     )
       throw unavailable();
+    await health?.requireAvailable(GATEWAY);
     const creation = await repository.create({
       userId,
       requestId: reference,
@@ -340,6 +350,8 @@ function createPayinLifecycle({
         amount: formatPaise(creation.payment.payable_amount_paise),
         requestId: creation.payment.request_id,
       });
+      if (payment.diagnosticReason === "SERVICE_REJECTED")
+        await health?.observe(GATEWAY, { reason: payment.diagnosticReason, providerStatus: "TXF" });
       // TXN means link created, never paid. Only a status check can settle money.
       stage = "persist_initiation";
       const result = view(
@@ -364,6 +376,7 @@ function createPayinLifecycle({
         )
           ? error.code
           : "PG5_UNCLASSIFIED_ERROR";
+      if (stage === "provider_initiation") await health?.observe(GATEWAY, error?.details);
       console.error("[PayTeam pay-in initiation]", {
         gatewayCode: GATEWAY,
         requestId: creation.payment.request_id,

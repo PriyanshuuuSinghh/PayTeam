@@ -27,6 +27,15 @@ From the backend directory run `npm test`. Provider/callback/lifecycle tests use
 - Missing subtype, unknown mode or insufficient verified settlement must not authorize incorrect credit.
 - Synthetic tests do not confirm live provider mode values, successful checkout or actual fund settlement. Preserve old payment snapshots and legacy settlement policies until their outstanding transactions are reconciled.
 
+## Live acceptance before customer rollout
+
+Run the following with authorized internal test accounts and provider-approved test transactions, not customer funds:
+
+- Confirm the deployed commit, outbound IP allowlist, exact checkout host, callback/return URLs, status service label and settlement contract separately for Silver 1, 2 and 5. Leave down gateways disabled for initiation.
+- On each enabled gateway check all five operators (UPI, VISA, RUPAY, MASTERCARD, CORPORATE) with both Instant and T+1. Capture only redacted provider responses and reconcile the published quote, actual method, gross amount, provider charges, net proceeds, wallet/coin ledger and actual provider settlement. A READY startup result or TXN checkout link is not proof of success.
+- Verify failed, interrupted and ambiguous payments, repeated same-key initiation, duplicate status refreshes, backend restart, and the 24-hour T+1 boundary. An unresolved order must not offer another checkout for the same attempt.
+- Run the full backend and frontend suites and the disposable MySQL 8.4 integration fixtures. Resolve any real provider discrepancy, insufficient settlement, unknown instrument or outstanding reconciliation hold before opening the affected gateway to customers. Keep payout clearing disabled absent independent approval.
+
 ## Legacy retirement
 
 New production orders require a settlement type and the current hosted pricing snapshot. The old single-operator Silver 5 order creation path is blocked in production; historical verification remains available. Unconfirmed Premium 3 development checkout has been removed, and provider initiation uses the same readiness checks as gateway selection.
@@ -55,7 +64,7 @@ Without status pricing, the existing mapped checkout rules still apply. Disablin
 
 ## Background work
 
-The settlement worker checks status-only configuration before querying pending verification jobs. Existing payments can still be verified with new checkout disabled and without initiation-only configuration. Due T+1 releases continue independently of status API configuration. An ordinary pending response waits at least 60 seconds before another background check (manual owner-scoped refresh is unchanged). Failed and not-found checks retain bounded backoff. Repeated uncertainty updates do not change already flagged rows. Independent gateway readiness reuses its validated policy rather than parsing it twice.
+The settlement worker checks status-only configuration before querying pending verification jobs. Existing payments can still be verified with new checkout disabled and without initiation-only configuration. Due T+1 releases continue independently of status API configuration. An ordinary pending response waits at least 60 seconds before another background check (manual owner-scoped refresh is unchanged). A subsequent PENDING response cannot clear an existing reconciliation hold or make a possibly paid checkout resumable; only a valid terminal result can resolve the hold. Failed and not-found checks retain bounded backoff. Repeated uncertainty updates do not change already flagged rows. Independent gateway readiness reuses its validated policy rather than parsing it twice.
 
 ## Callback security
 

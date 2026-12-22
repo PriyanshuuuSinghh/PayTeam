@@ -65,11 +65,7 @@ export function quoteCreditCardBill(amount, configuration) {
   };
 }
 
-export function assertSufficientBalances(
-  quote,
-  availableCustomerPaise,
-  availableProviderPaise,
-) {
+export function assertSufficientCustomerBalance(quote, availableCustomerPaise) {
   if (
     typeof availableCustomerPaise !== "bigint" ||
     availableCustomerPaise < BigInt(quote.customerPayablePaise)
@@ -81,16 +77,19 @@ export function assertSufficientBalances(
       "BBPS_INSUFFICIENT_WALLET",
     );
   }
-  if (
-    typeof availableProviderPaise !== "bigint" ||
-    availableProviderPaise < BigInt(quote.providerRequiredPaise)
-  ) {
-    // Do not reveal the merchant wallet balance to the customer.
-    throw new ApiError(
-      503,
-      "Credit card payments are temporarily unavailable",
-      [],
-      "BBPS_PROVIDER_FUNDS_UNAVAILABLE",
-    );
+}
+
+// Price the customer's selected principal, never the fetched outstanding balance.
+// The bill's minimum due is informational; the platform minimum is independent.
+export function quoteBbpsAmount(snapshot, amount, policy) {
+  let paise;
+  try {
+    paise = parsePaise(amount);
+  } catch {
+    throw new ApiError(400, "Enter a valid payment amount", [], "BBPS_INPUT_INVALID");
   }
+  const outstanding = BigInt(snapshot.outstandingPaise);
+  if (paise < policy.minimum || paise > policy.maximum || paise > outstanding)
+    throw new ApiError(409, "Payment amount is outside the allowed range", [], "BBPS_AMOUNT_UNSUPPORTED");
+  return quoteCreditCardBill(amount, snapshot.pricing);
 }

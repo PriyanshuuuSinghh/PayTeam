@@ -113,7 +113,7 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
   app.use(express.json());
   app.use(
     "/api/dmt",
-    createDmtCustomerRouter({
+    createDmtCustomerRouter({ serviceEnabled: async () => true,
       repository,
       payoutProvider: {},
       payoutRepositoryForMode: () => priced,

@@ -7,6 +7,13 @@ import {
 } from "./transferPricing.js";
 import ApiError from "../../utils/ApiError.js";
 
+import { resolveCustomerScheme } from "./schemeResolution.js";
+
+export async function customerDmtEnabled(connection, userId) {
+  const { effectiveScheme } = await resolveCustomerScheme(userId, connection, { activeOnly: true });
+  return hasActivePublishedDmt(connection, effectiveScheme.id);
+}
+
 export async function hasActivePublishedDmt(
   connection,
   schemeId,

@@ -104,3 +104,18 @@ test("All Reports BBPS filter excludes PG and payout records",async()=>{
   assert.doesNotMatch(calls[1].sql,/FROM payouts|FROM payment_transactions/);
   assert.match(calls[1].sql,/l.bbps_order_id=r.id/);
 });
+
+test("pending BBPS principal and posted main wallet debit remain separate", async () => {
+  const pending = { ...summary, ...pg, kind: "bbps", gateway: "Inspay",
+    service: "Credit Card Bill Payment", paymentMethod: "Main Wallet",
+    amountPaise: "100000", walletDelta: "-1050.00", status: "PENDING",
+    rawStatus: "PENDING", needsReconciliation: 1 };
+  const { reader, calls } = fixture([pending]);
+  const data = await reader({ userId, report: "all", query: { ...query, kind: "bbps" } });
+  assert.equal(data.rows[0].amount, "1000.00");
+  assert.equal(data.rows[0].walletDelta, "-1050.00");
+  assert.equal(data.rows[0].status, "PENDING");
+  assert.equal(data.rows[0].needsReconciliation, true);
+  assert.match(calls[1].sql, /p.bill_paise AS amountPaise/);
+  assert.match(calls[1].sql, /l.bbps_order_id=r.id/);
+});

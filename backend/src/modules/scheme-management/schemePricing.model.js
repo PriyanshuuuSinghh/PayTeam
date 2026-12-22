@@ -207,7 +207,7 @@ async function clonePricing(connection, sourceVersionId, targetVersionId, servic
   );
 }
 
-async function publicationRows(connection, versionId) {
+async function publicationRows(connection, versionId, serviceId = null) {
   const [rows] = await connection.execute(
     `
     SELECT CAST(link.service_id AS CHAR) AS serviceId, service.name AS serviceName, service.code AS serviceCode,
@@ -216,11 +216,11 @@ async function publicationRows(connection, versionId) {
     ${JOIN_OPERATORS}
     JOIN scheme_versions version ON version.id=link.scheme_version_id
     LEFT JOIN scheme_service_availability live ON live.scheme_id=version.scheme_id AND live.service_id=link.service_id
-    WHERE link.scheme_version_id = ${ID} AND (link.status = 1 OR (${effectiveServiceStatusSql("service", "link", "live")}) = 1) AND service.code <> 'ACCOUNT_VERIFY'
+    WHERE link.scheme_version_id = ${ID} AND ${serviceId ? "link.service_id = ?" : `(link.status = 1 OR (${effectiveServiceStatusSql("service", "link", "live")}) = 1)`} AND service.code <> 'ACCOUNT_VERIFY'
     ORDER BY service.display_order, link.service_id, mapping.display_order, mapping.id
     FOR SHARE
   `,
-    [versionId],
+    serviceId ? [versionId, serviceId] : [versionId],
   );
   return rows;
 }
@@ -245,7 +245,31 @@ async function versionConfiguration(connection, versionId) {
   }));
 }
 
-async function publishVersion(connection, schemeId, versionId, actor) {
+// The scheme is locked by the caller. Preserve unrelated edits in a newer
+// working draft, then carry forward only published rows for other services.
+async function isolateService(connection, versionId, previousId, serviceId, nextDraftId) {
+  const links = "service_id, status";
+  const prices = "service_id, operator_id, charge, cashback, commission, instant_charge, coins_multiplier";
+  async function copy(table, fields, from, to, exclude = false) {
+    await connection.execute(
+      `INSERT INTO ${table} (scheme_version_id, ${fields})
+       SELECT ?, ${fields} FROM ${table} WHERE scheme_version_id = ?${exclude ? " AND service_id <> ?" : ""}`,
+      exclude ? [to, from, serviceId] : [to, from],
+    );
+  }
+  if (nextDraftId) {
+    await copy("scheme_services", links, versionId, nextDraftId);
+    await copy("scheme_operator_pricing", prices, versionId, nextDraftId);
+  }
+  for (const table of ["scheme_operator_pricing", "scheme_services"])
+    await connection.execute(`DELETE FROM ${table} WHERE scheme_version_id = ? AND service_id <> ?`, [versionId, serviceId]);
+  if (previousId) {
+    await copy("scheme_services", links, previousId, versionId, true);
+    await copy("scheme_operator_pricing", prices, previousId, versionId, true);
+  }
+}
+
+async function publishVersion(connection, schemeId, versionId, actor, serviceId = null) {
   // Retire the obsolete field only in the draft being published.
   // Published/retired pricing and payment snapshots are never rewritten.
   const [[draft]] = await connection.execute(
@@ -258,8 +282,9 @@ async function publishVersion(connection, schemeId, versionId, actor) {
     `UPDATE scheme_operator_pricing
      SET commission = JSON_OBJECT('type', 'disabled')
      WHERE scheme_version_id = ${ID}
-       AND NOT (commission <=> JSON_OBJECT('type', 'disabled'))`,
-    [versionId],
+       AND NOT (commission <=> JSON_OBJECT('type', 'disabled'))
+       ${serviceId ? "AND service_id = ?" : ""}`,
+    serviceId ? [versionId, serviceId] : [versionId],
   );
   const [previous] = await connection.execute(
     `
@@ -291,5 +316,6 @@ export default {
   clonePricing,
   publicationRows,
   versionConfiguration,
+  isolateService,
   publishVersion,
 };

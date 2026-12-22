@@ -59,7 +59,7 @@ async function copyDefaultPricing(connection, schemeId, actor) {
     throw new ApiError(409, "Configure and publish Default Scheme services first.", [], "SCHEME_TEMPLATE_REQUIRED");
 
   const initialVersion = await addDraft(connection, schemeId, actor, source.id);
-  const count = await model.initializeClonedAvailability(connection, schemeId, initialVersion.id, actor, defaultId);
+  const count = await model.initializeClonedAvailability(connection, schemeId, initialVersion.id, actor);
   if (!count)
     throw new ApiError(409, "The Default Scheme has no services to copy.", [], "SCHEME_TEMPLATE_REQUIRED");
   return initialVersion;
