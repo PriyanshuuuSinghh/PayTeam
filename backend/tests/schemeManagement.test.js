@@ -340,7 +340,7 @@ test("shared publication keeps operator pricing separate and rejects mixed publi
       cashback: { type: "disabled" },
     },
   ]);
-  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(model, "findLatestVersion", async (_id, status) => status === "draft" ? draft : null);
   t.mock.method(pricingModel, "versionConfiguration", async () => []);
   assert.deepEqual(await service.publishVersion("5", "4", "1"), published);
   assert.equal(operatorPublish.mock.callCount(), 1);
@@ -777,7 +777,7 @@ test("disabled Premium 3 can enable and publish independent operator rates witho
   t.mock.method(model, "listPublicationDomains", async () => [
     { status: "draft", operatorPricing: 1, addMoney: 0 },
   ]);
-  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(model, "findLatestVersion", async (_id, status) => status === "draft" ? draft : null);
   t.mock.method(pricingModel, "versionConfiguration", async () => []);
   t.mock.method(pricingModel, "publicationRows", async () => [
     {
@@ -1007,7 +1007,7 @@ test("new scheme copies the published default and initializes service permission
   assert.equal(created.initialVersion, draft);
   assert.deepEqual(services.mock.calls[0].arguments, [db, "30", "20"]);
   assert.deepEqual(prices.mock.calls[0].arguments, [db, "20", "30"]);
-  assert.deepEqual(availability.mock.calls[0].arguments, [db, "8", "30", "1", "7"]);
+  assert.deepEqual(availability.mock.calls[0].arguments, [db, "8", "30", "1"]);
 });
 
 test("new scheme rejects an unpublished default instead of creating empty pricing", async (t) => {
@@ -1252,7 +1252,7 @@ test("publishing valid standard pricing does not change shared checkout mappings
   t.mock.method(model, "findScheme", async () => ({ id: "5" }));
   const version = t.mock.method(model, "findVersion", async () => draft);
   t.mock.method(model, "listPublicationDomains", async () => [{ status: "draft", operatorPricing: 1, addMoney: 0 }]);
-  t.mock.method(model, "findLatestVersion", async () => null);
+  t.mock.method(model, "findLatestVersion", async (_id, status) => status === "draft" ? draft : null);
   t.mock.method(pricingModel, "versionConfiguration", async () => []);
   t.mock.method(pricingModel, "publicationRows", async () => rows);
   t.mock.method(model, "appendAudit", async () => {});

@@ -6,12 +6,33 @@ import ApiResponse from "../../../utils/ApiResponse.js";
 import { gatewayCodes } from "../payin/payinGateways.js";
 import { createAdminReportsReader } from "./customerReports.js";
 
-const router = Router();
-const readReports = createAdminReportsReader({ db: pool, gatewayCodes });
+import ApiError from "../../../utils/ApiError.js";
+import { createBbpsOrdersRepository } from "../bbps/bbpsOrders.repository.js";
+import { createBbpsPaymentService } from "../bbps/bbpsPayment.service.js";
+import { createInspayClient } from "../bbps/inspay.client.js";
 
-router.get("/:report", requireActiveAdmin, asyncHandler(async (req, res) => {
-  const data = await readReports({ report: req.params.report, query: req.query });
-  res.set("Cache-Control", "no-store").json(new ApiResponse(200, data));
-}));
+export function createAdminReportsRouter({
+  bbps = createBbpsPaymentService({ repository: createBbpsOrdersRepository(), client: createInspayClient() }),
+  readReports = createAdminReportsReader({ db: pool, gatewayCodes }),
+} = {}) {
+  const router = Router();
 
-export default router;
+  // Neither action accepts a status, refund amount, or provider evidence from HTTP.
+  router.post("/bbps/:orderId/status", requireActiveAdmin, asyncHandler(async (req, res) => {
+    if (req.body && Object.keys(req.body).length) throw new ApiError(400, "No request parameters are required");
+    res.set("Cache-Control", "no-store").json(new ApiResponse(200, await bbps.refreshAdminOrder(req.params.orderId)));
+  }));
+  router.post("/bbps/:orderId/refund", requireActiveAdmin, asyncHandler(async (req, res) => {
+    if (req.body && Object.keys(req.body).length) throw new ApiError(400, "No refund amount or status may be supplied");
+    res.set("Cache-Control", "no-store").json(new ApiResponse(200, await bbps.refundAdminOrder(req.user.id, req.params.orderId)));
+  }));
+
+  router.get("/:report", requireActiveAdmin, asyncHandler(async (req, res) => {
+    const data = await readReports({ report: req.params.report, query: req.query });
+    res.set("Cache-Control", "no-store").json(new ApiResponse(200, data));
+  }));
+
+  return router;
+}
+
+export default createAdminReportsRouter();

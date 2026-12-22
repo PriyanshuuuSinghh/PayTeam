@@ -16,6 +16,7 @@ import pool from "../src/config/db.js";
 import { verifiedKycRows } from "../src/modules/kyc/productionKyc.fixture.js";
 test("customer DMT routes use the authenticated payer and expose only safe operations", async (t) => {
   let missingEvidence = false;
+  let schemeEnabled = true;
   t.mock.method(pool, "execute", async sql => {
     if (sql.includes("SELECT decision.reason")) return [[{ review: null }]];
     assert.match(sql, /SELECT v.verification_type/);
@@ -110,7 +111,7 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   );
   app.use(
     "/api/dmt",
-    createDmtCustomerRouter({ repository, catalogue: () => catalogue }),
+    createDmtCustomerRouter({ serviceEnabled: async () => schemeEnabled, repository, catalogue: () => catalogue }),
   );
   app.use(errorHandler);
   const server = app.listen(0, "127.0.0.1");
@@ -137,6 +138,17 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
     });
   };
   const lookup = { recipientNumber: "9999999999" };
+  schemeEnabled = false;
+  for (const [path, body] of [["/recipients/lookup", lookup], ["/payout-pay", {}],
+    ["/verification-requests", {}], ["/payout-quotes", {}]]) {
+    const response = await request(path, body, "2");
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "DMT_UNAVAILABLE");
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(preparations.length, 0);
+  schemeEnabled = true;
+
   assert.equal((await request("/recipients/lookup", lookup)).status, 401);
   assert.equal((await request("/recipients/lookup", lookup, "1")).status, 403);
   assert.equal(
@@ -145,6 +157,11 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
     400,
   );
   missingEvidence = true;
+  schemeEnabled = false;
+  const blockedByKyc = await request("/payout-pay", {}, "2");
+  assert.equal(blockedByKyc.status, 403);
+  assert.equal((await blockedByKyc.json()).code, "FINANCIAL_KYC_REQUIRED");
+  schemeEnabled = true;
   const restricted = await request("/recipients/lookup", lookup, "2");
   assert.equal(restricted.status, 200);
   const maskedView = (await restricted.json()).data;
@@ -388,7 +405,7 @@ test("live bank retry forwards the explicit choice and does not accept extra fie
   app.use(express.json());
   app.use(
     "/api/dmt",
-    createDmtCustomerRouter({
+    createDmtCustomerRouter({ serviceEnabled: async () => true,
       repository,
       startVerification: true,
       payoutProvider: null,

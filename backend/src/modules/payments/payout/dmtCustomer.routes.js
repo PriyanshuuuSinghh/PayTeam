@@ -1,3 +1,5 @@
+import pool from "../../../config/db.js";
+import { customerDmtEnabled } from "../../scheme-management/transferPricing.service.js";
 import { Router } from "express";
 import { requireCurrentUser } from "../../../middlewares/auth.middleware.js";
 import ApiError from "../../../utils/ApiError.js";
@@ -16,6 +18,7 @@ export function createDmtCustomerRouter({
   repository = createMysqlPaymentRepository(undefined, {
     accountVerificationExecution: approvedDmtNixasoftExecution,
   }),
+  serviceEnabled = userId => customerDmtEnabled(pool, userId),
   catalogue = getBankCatalogue,
   startVerification = Boolean(approvedDmtNixasoftExecution),
   payoutRepositoryForMode = (mode) =>
@@ -61,9 +64,14 @@ export function createDmtCustomerRouter({
     "/payout-attempts/:idempotencyKey",
     send(controller.readPayoutAttempt),
   );
-  router.post("/recipients/lookup", checkRecipientDiscovery, send(controller.lookupRecipient));
-  router.get("/recipients/:recipientId", checkRecipientDiscovery, send(controller.readRecipient));
-  router.use(requireCustomerFinancialKyc);
+  const requireDmtEnabled = asyncHandler(async (req, _res, next) => {
+    if (!(await serviceEnabled(req.user.id)))
+      throw new ApiError(403, "Payout is unavailable for this scheme", [], "DMT_UNAVAILABLE");
+    next();
+  });
+  router.post("/recipients/lookup", checkRecipientDiscovery, requireDmtEnabled, send(controller.lookupRecipient));
+  router.get("/recipients/:recipientId", checkRecipientDiscovery, requireDmtEnabled, send(controller.readRecipient));
+  router.use(requireCustomerFinancialKyc, requireDmtEnabled);
   router.post("/recipients", send(controller.registerRecipient));
   router.get(
     "/recipients/:recipientId/banks/:beneficiaryId/destination",

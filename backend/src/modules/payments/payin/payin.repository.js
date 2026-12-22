@@ -637,13 +637,19 @@ function createPayinRepository(
         await creditWallet(connection, row, evidence);
       }
       stage = "verify_status_update";
+      // PENDING is not evidence that an earlier uncertainty has been resolved.
+      // A customer may already have paid while the provider is reconciling.
+      // Never re-enable the saved checkout link until final evidence arrives.
+      const reconciliationRequired =
+        next === "PENDING" && Number(row.reconciliation_required) !== 0 ? 1 : 0;
       await connection.execute(
-        `UPDATE payment_transactions SET status = ?, provider_response = ?, reconciliation_required = 0,
+        `UPDATE payment_transactions SET status = ?, provider_response = ?, reconciliation_required = ?,
         utr = ?, payment_method = ?, completed_at = CASE WHEN ? IN ('SUCCESS', 'FAILED') THEN UTC_TIMESTAMP(3) ELSE NULL END,
         failure_reason = CASE WHEN ? = 'FAILED' THEN 'PG5_PAYMENT_FAILED' ELSE NULL END WHERE id = CAST(CAST(? AS CHAR) AS UNSIGNED)`,
         [
           next,
           JSON.stringify(safeEvidence),
+          reconciliationRequired,
           evidence.utr ?? null,
           evidence.paymentMode ?? null,
           next,

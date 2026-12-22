@@ -1,4 +1,4 @@
-import * as master from "./masterAvailability.js";
+
 import ApiResponse from "../../utils/ApiResponse.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 import * as service from "./schemeManagement.service.js";
@@ -77,7 +77,7 @@ const savePricingWorkspace = respond((req) =>
   ),
 );
 const getPublicationReview = respond((req) =>
-  service.getPublicationReview(req.params.schemeId, req.params.versionId),
+  service.getPublicationReview(req.params.schemeId, req.params.versionId, req.query.serviceUuid),
 );
 const listVersions = respond((req) =>
   service.listVersions(req.params.schemeId, req.query),
@@ -206,8 +206,3 @@ export {
   prepareServiceDraft,
   getAddMoneyConfiguration,
 };
-
-export const listMasterServices = respond(() => master.listMasterServices());
-export const setMasterService = respond((req) =>
-  master.setMasterService(req.params.serviceId, req.body, req.user.id),
-);

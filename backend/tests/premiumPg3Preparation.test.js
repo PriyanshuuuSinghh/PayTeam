@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import "../src/modules/auth/setupEnv.js";
+import { createGatewayHealth } from "../src/modules/payments/payin/gatewayHealth.js";
 import { createPayinRepository } from "../src/modules/payments/payin/payin.repository.js";
 import { createPayinService, applicableStandardRates } from "../src/modules/payments/payin/payin.service.js";
 import { gatewayCodes, getPayinGateway } from "../src/modules/payments/payin/payinGateways.js";
@@ -59,6 +60,7 @@ test("prepared rates are hidden if scheme is unpublished or gateway is not expli
 test("paused Premium gateway is absent from customer offers and cannot preview a payment", async () => {
   const contexts = new Map(gatewayCodes.map(code => [code, {
     gateway: getPayinGateway(code), repository: {
+      async customerFor() {},
       async readCustomer() {},
       async listOffers(_id, options) {
         assert.equal(code, "PREMIUM_PG_3");
@@ -68,7 +70,7 @@ test("paused Premium gateway is absent from customer offers and cannot preview a
     },
     service: { preview() { assert.fail("Unavailable gateway must not preview"); } },
   }]));
-  const service = createPayinService({}, { env, contexts });
+  const service = createPayinService({}, { env, contexts, health: { available: async () => true } });
   const offers = await service.listGateways({ userId: "1" });
   assert.deepEqual(offers, []);
   await assert.rejects(service.preview({ gatewayCode: "PREMIUM_PG_3" }), { statusCode: 503 });
@@ -97,11 +99,12 @@ test("incomplete non-uniform offers do not query impossible standard displays", 
   const mode = { settlementType: "INSTANT", uniformPricing: false, methods: [{ operator: { code: "UPI" } }] };
   let fallbackReads = 0;
   const repository = {
+    async customerFor() {},
     async listOffers() { return [mode]; },
     async listPublishedStandardRates() { fallbackReads++; return []; },
   };
   const contexts = new Map([["SILVER_PG_5", { gateway: getPayinGateway("SILVER_PG_5"), repository }]]);
-  const service = createPayinService({}, { env: enabled, contexts });
+  const service = createPayinService({}, { env: enabled, contexts, health: { available: async () => true } });
   const offers = await service.listGateways({ userId: "1" });
   assert.equal(offers.length, 1);
   assert.deepEqual(offers[0].modes, [mode]);
@@ -131,8 +134,22 @@ test("gateway selection independently honours scheme permission and technical co
       async listOffers() { reads++; return allowed ? [mode] : []; },
     },
   }]]);
-  const service = createPayinService({}, { env: enabled, contexts });
+  const cache = new Map();
+  const health = createGatewayHealth(async () => ({
+    get: async key => cache.get(key) ?? null,
+    set: async (key, value, options) => {
+      assert.deepEqual(options, { EX: 300 });
+      cache.set(key, value);
+    },
+  }), () => "test");
+  const service = createPayinService({}, { env: enabled, contexts, health });
   const list = async () => (await service.listGateways({ userId: "1" })).map(item => item.gatewayCode);
+  assert.deepEqual(await list(), ["SILVER_PG_5"]);
+  const beforeOutage = reads;
+  await health.observe("SILVER_PG_5", { reason: "SERVICE_REJECTED", httpStatus: 403, providerStatus: "ERR" });
+  assert.deepEqual(await list(), []);
+  assert.equal(reads, beforeOutage);
+  cache.clear(); // Simulate expiry without a live Redis server.
   assert.deepEqual(await list(), ["SILVER_PG_5"]);
   allowed = false;
   assert.deepEqual(await list(), []);
