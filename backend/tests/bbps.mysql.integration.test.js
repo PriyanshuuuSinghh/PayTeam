@@ -511,7 +511,7 @@ test(
       },
     });
     const overview = await dashboard({ userId: "102" });
-    assert.equal(overview.transactionCount, "1");
+    // The dashboard counts all historical transactions, including the\n    // synthetic settled pay-in that proves the wallet funding and this BBPS order.\n    assert.equal(overview.transactionCount, "2");
     assert.equal(overview.coinsCredited, "500.000000");
     assert.equal(overview.categories[2], "1050.00");
     assert.equal(overview.transactions[0].kind, "bbps");
