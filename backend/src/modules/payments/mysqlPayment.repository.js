@@ -69,8 +69,8 @@ function createMysqlPaymentRepository(
   } = {},
 ) {
   db = guardDatabaseErrors(db);
-  async function transaction(work) {
-    const connection = await db.getConnection();
+  async function transaction(work, lockedConnection = null) {
+    const connection = lockedConnection ?? await db.getConnection();
     try {
       await connection.beginTransaction();
       const result = await work(connection);
@@ -84,7 +84,7 @@ function createMysqlPaymentRepository(
       }
       throw error;
     } finally {
-      connection.release();
+      if (!lockedConnection) connection.release();
     }
   }
 
@@ -1041,19 +1041,26 @@ function createMysqlPaymentRepository(
       );
       return row ? row.fundingMode || "WALLET" : null;
     },
+    async confirmDmtPayout({ userId, previewId, fingerprint, idempotencyKey, dispatchDetails }) {
+      if (payoutPolicy?.serviceCode !== "DMT") throw invalid("DMT payout policy required");
+      return this.confirmPayoutQuote({
+        userId, quoteId: previewId, fingerprint, idempotencyKey, dispatchDetails, fromPreview: true,
+      });
+    },
     async confirmPayoutQuote({
       userId,
       quoteId,
       fingerprint,
       idempotencyKey,
       dispatchDetails,
+      fromPreview = false,
     }) {
       payoutId(userId);
       quoteCredentials(quoteId, fingerprint);
       validateIdempotencyKey(idempotencyKey);
       const payloadHash = hashIdempotencyPayload({
         operation: "PAYOUT",
-        quoteId,
+        ...(fromPreview ? { previewId: quoteId } : { quoteId }),
         fingerprint,
       });
       return transaction(async (connection) => {
@@ -1082,16 +1089,73 @@ function createMysqlPaymentRepository(
         const [[quote]] = await connection.execute(
           `SELECT CAST(beneficiary_id AS CHAR) AS beneficiaryId,
           CAST(scheme_id AS CHAR) AS schemeId, CAST(scheme_version_id AS CHAR) AS schemeVersionId,
-          snapshot, fingerprint, expires_at <= UTC_TIMESTAMP(3) AS expired FROM payout_quotes
+          snapshot, fingerprint, confirmed_preview_id AS confirmedPreviewId, expires_at <= UTC_TIMESTAMP(3) AS expired FROM payout_quotes
           WHERE id = ? AND user_id = CAST(? AS UNSIGNED) FOR SHARE`,
           [quoteId, userId],
         );
         if (!quote)
-          throw new ApiError(404, "Payout quote not found", [], "NOT_FOUND");
+          throw new ApiError(404, fromPreview ? "Payout preview not found" : "Payout quote not found", [], "NOT_FOUND");
         if (Number(quote.expired))
-          throw conflict("Payout quote has expired", "PAYOUT_QUOTE_EXPIRED");
-        const snapshot = parseJson(quote.snapshot);
-        if (snapshot?.kind === DMT_PREPARATION)
+          throw conflict(fromPreview ? "Payout preview has expired" : "Payout quote has expired",
+            fromPreview ? "DMT_PREVIEW_EXPIRED" : "PAYOUT_QUOTE_EXPIRED");
+        let snapshot = parseJson(quote.snapshot);
+        let terms;
+        if (fromPreview) {
+          const previewId = quoteId;
+          if (payoutPolicy?.serviceCode !== "DMT" ||
+            snapshot?.kind !== DMT_PREPARATION ||
+            snapshot.confirmationVersion !== 2 ||
+            snapshot.mode !== payoutPolicy.mode ||
+            snapshot.userId !== userId ||
+            snapshot.beneficiaryId !== quote.beneficiaryId ||
+            snapshot.schemeId !== quote.schemeId ||
+            snapshot.schemeVersionId !== quote.schemeVersionId ||
+            quote.fingerprint !== fingerprint ||
+            hashIdempotencyPayload({ id: previewId, snapshot }) !== fingerprint) {
+            throw conflict("Payout preparation changed", "DMT_PREVIEW_CHANGED");
+          }
+          const [[alreadyConfirmed]] = await connection.execute(
+            "SELECT 1 FROM payout_quotes WHERE confirmed_preview_id=? FOR SHARE", [previewId],
+          );
+          if (alreadyConfirmed) throw conflict("Payout preview already used", "PAYOUT_QUOTE_USED");
+          // Recheck the exact displayed preparation on the SAME connection and locks.
+          const entered = payoutPaise(snapshot.enteredAmountPaise);
+          const preview = await createDmtCustomerRepository({
+            transaction: work => work(connection),
+          }).previewDmtPayout({
+            userId, recipientId: snapshot.recipientId, beneficiaryId: quote.beneficiaryId,
+            amount: paiseToDecimal(entered), mode: snapshot.mode,
+          }, { id: previewId, fingerprint });
+          terms = await currentPayoutTerms(connection, {
+            userId, beneficiaryId: quote.beneficiaryId, principalPaise: preview.enteredAmountPaise,
+          }, payoutPolicy);
+          if (terms.recipientId !== snapshot.recipientId ||
+            terms.transferMode !== snapshot.mode ||
+            terms.schemeId !== snapshot.schemeId ||
+            terms.schemeVersionId !== snapshot.schemeVersionId ||
+            terms.operatorId !== snapshot.operatorId ||
+            terms.verificationEvidenceId !== preview.verificationEvidenceId ||
+            terms.principalPaise !== preview.transferAmountPaise ||
+            terms.enteredAmountPaise !== preview.enteredAmountPaise ||
+            terms.totalDebitPaise !== preview.enteredAmountPaise ||
+            BigInt(terms.feePaise) !== BigInt(preview.slabChargePaise) + BigInt(preview.instantChargePaise) ||
+            terms.taxPaise !== "0" || terms.discountPaise !== "0") {
+            throw conflict("Payout preparation changed", "DMT_PREVIEW_CHANGED");
+          }
+          // Final financial snapshot is an internal audit record, not a second API operation.
+          snapshot = { ...terms, fundingMode: "WALLET" };
+          quoteId = randomUUID();
+          const [created] = await connection.execute(
+            `INSERT INTO payout_quotes
+            (id,user_id,beneficiary_id,scheme_id,scheme_version_id,snapshot,fingerprint,created_at,expires_at,confirmed_preview_id)
+            SELECT ?,user_id,beneficiary_id,scheme_id,scheme_version_id,?,?,UTC_TIMESTAMP(3),expires_at,id
+            FROM payout_quotes WHERE id=? AND expires_at>UTC_TIMESTAMP(3)`,
+            [quoteId, JSON.stringify(snapshot), payoutQuoteFingerprint(quoteId, snapshot), previewId],
+          );
+          if (created.affectedRows !== 1)
+            throw conflict("Payout preparation expired", "DMT_PREVIEW_EXPIRED");
+        }
+        if (!fromPreview && (snapshot?.kind === DMT_PREPARATION || quote.confirmedPreviewId))
           throw conflict(
             "Payout preparation cannot be executed",
             "PAYOUT_POLICY_BLOCKED",
@@ -1100,8 +1164,8 @@ function createMysqlPaymentRepository(
           !snapshot ||
           (payoutPolicy?.serviceCode === "DMT" &&
             snapshot.fundingMode !== "WALLET") ||
-          fingerprint !== quote.fingerprint ||
-          payoutQuoteFingerprint(quoteId, snapshot) !== fingerprint ||
+          (!fromPreview && (fingerprint !== quote.fingerprint ||
+            payoutQuoteFingerprint(quoteId, snapshot) !== fingerprint)) ||
           snapshot.schemeId !== quote.schemeId ||
           snapshot.schemeVersionId !== quote.schemeVersionId
         ) {
@@ -1144,7 +1208,7 @@ function createMysqlPaymentRepository(
         ) {
           throw conflict("Payout quote changed", "PAYOUT_QUOTE_CHANGED");
         }
-        const terms = await currentPayoutTerms(
+        terms ??= await currentPayoutTerms(
           connection,
           {
             userId,
@@ -1287,6 +1351,24 @@ function createMysqlPaymentRepository(
         return { created: true, fundsSecured: true, transaction: payout };
       });
     },
+    async withDmtSubmissionLock(requestId, work) {
+      return withPayoutSubmissionLock(db, requestId, async connection => {
+        // Reuse the lock-owning connection for each short transaction. Never
+        // hold a DB transaction open across the provider HTTP request.
+        const scopedConnection = new Proxy(connection, {
+          get(target, property) {
+            if (property === "release") return () => {};
+            const value = Reflect.get(target, property);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+        const scoped = createMysqlPaymentRepository({
+          execute: (...args) => connection.execute(...args),
+          getConnection: async () => scopedConnection,
+        }, { payoutPolicy, verifyPayoutClearingEvidence, accountVerificationQuoteTtlSeconds, accountVerificationExecution });
+        return work(scoped);
+      }, 0);
+    },
     async claimPayoutDispatch(requestId) {
       return transaction(async (connection) => {
         const { payout, dispatch } = await lockPayoutDispatch(
@@ -1391,7 +1473,8 @@ function createMysqlPaymentRepository(
         }
         await payoutWrite(
           connection,
-          `UPDATE payout_dispatch_outbox SET state = 'SUBMITTING', submission_started_at = UTC_TIMESTAMP(3)
+          `UPDATE payout_dispatch_outbox SET state = 'SUBMITTING', submission_started_at = UTC_TIMESTAMP(3),
+          lease_until = UTC_TIMESTAMP(3) + INTERVAL 60 SECOND
           WHERE payout_id = CAST(? AS UNSIGNED) AND state = 'LEASED' AND lease_token = ? AND lease_until > UTC_TIMESTAMP(3)
           AND submission_started_at IS NULL`,
           [payout.id, leaseToken],
@@ -1408,7 +1491,7 @@ function createMysqlPaymentRepository(
       });
     },
     async markPayoutSubmissionUnknown(requestId, leaseToken = null) {
-      return transaction(async (connection) => {
+      const mark = async (connection) => {
         const { payout, dispatch } = await lockPayoutDispatch(
           connection,
           requestId,
@@ -1437,7 +1520,10 @@ function createMysqlPaymentRepository(
           "UNKNOWN",
           "SUBMISSION_UNCERTAIN",
         );
-      });
+      };
+      return leaseToken === null
+        ? withPayoutSubmissionLock(db, requestId, connection => transaction(mark, connection), 0)
+        : transaction(mark);
     },
     async markDmtPayoutPending(
       requestId,
@@ -1685,12 +1771,11 @@ function createMysqlPaymentRepository(
           "A confirmed dashboard outcome, transfer amount, reference and successful UTR are required",
         );
       }
-      return transaction(async (connection) => {
+      return withPayoutSubmissionLock(db, requestId, connection => transaction(async (connection) => {
         const { payout, dispatch } = await lockPayoutDispatch(
           connection,
           requestId,
         );
-        await requireFinancialKyc(connection, payout.user_id);
         const [[dmt]] = await connection.execute(
           `SELECT 1 FROM dmt_payout_dispatch_details
           WHERE payout_id=CAST(? AS UNSIGNED) AND user_id=CAST(? AS UNSIGNED)`,
@@ -1750,7 +1835,7 @@ function createMysqlPaymentRepository(
           "ADMIN_RECONCILIATION",
           evidenceReference,
         );
-      });
+      }, connection), 1);
     },
     async findPayoutForUser({ userId, payoutId: id }) {
       const [rows] = await db.execute(
@@ -1910,6 +1995,36 @@ function createMysqlPaymentRepository(
 }
 
 const MAX_WALLET_PAISE = 999999999999999999n;
+
+// Serialize provider execution, expired-submission recovery, and admin
+// reconciliation across processes using the same MySQL session lock.
+async function withPayoutSubmissionLock(db, requestId, work, waitSeconds) {
+  const name = digest(`payteam:dmt-submission:v1:${requestId}`);
+  const connection = await db.getConnection();
+  let acquired = false;
+  let discard = false;
+  try {
+    let row;
+    try {
+      [[row]] = await connection.execute("SELECT GET_LOCK(?, ?) AS acquired", [name, waitSeconds]);
+    } catch (error) {
+      discard = true;
+      throw error;
+    }
+    acquired = Number(row?.acquired) === 1;
+    if (!acquired) throw conflict("Payout submission or reconciliation is in progress", "PAYOUT_SUBMISSION_IN_PROGRESS");
+    return await work(connection);
+  } finally {
+    if (acquired) {
+      try {
+        const [[row]] = await connection.execute("SELECT RELEASE_LOCK(?) AS released", [name]);
+        if (Number(row?.released) !== 1) discard = true;
+      } catch { discard = true; }
+    }
+    if (discard) connection.destroy();
+    else connection.release();
+  }
+}
 
 async function payoutWrite(connection, sql, values) {
   const [result] = await connection.execute(sql, values);

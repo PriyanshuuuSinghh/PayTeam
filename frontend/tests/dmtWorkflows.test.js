@@ -38,8 +38,6 @@ const terms = {
   amount: "100.00",
 };
 const preview = { id: "preview", fingerprint: "initial" };
-const reviewed = { id: "reviewed", fingerprint: "checked" };
-const quote = { id: "quote", fingerprint: "final", fundingMode: "WALLET" };
 
 function fixture(t) {
   const storage = new Map();
@@ -77,14 +75,12 @@ function fixture(t) {
   };
 }
 
-test("wallet payout persists before dispatch and retries an unknown outcome with the same quote and key", async (t) => {
+test("wallet payout persists before dispatch and retries an unknown outcome with the same preview and key", async (t) => {
   const input = fixture(t);
   const calls = [];
   client.post = async (path, body, options) => {
     calls.push([path, body, options]);
     if (path === "/dmt/payout-preview") return response(preview);
-    if (path === "/dmt/payout-preview/review") return response(reviewed);
-    if (path === "/dmt/payout-quotes") return response(quote);
     assert.equal(path, "/dmt/payout-pay");
     const key = options.headers["Idempotency-Key"];
     assert.match(key, /^[a-f0-9-]{36}$/);
@@ -93,7 +89,7 @@ test("wallet payout persists before dispatch and retries an unknown outcome with
       { key, recipientId: "20", bankId: "30" },
     );
     assert.equal(storedPayoutAttempt("11"), null);
-    if (calls.length === 4) throw new Error("Connection lost");
+    if (calls.length === 2) throw new Error("Connection lost");
     return response({ payoutId: "40", status: "PENDING" });
   };
   input.payout.review = await api.previewDmtPayout(terms);
@@ -103,20 +99,12 @@ test("wallet payout persists before dispatch and retries an unknown outcome with
     payoutId: "40",
     status: "PENDING",
   });
-  assert.deepEqual(calls.slice(0, 3), [
-    ["/dmt/payout-preview", terms, undefined],
-    ["/dmt/payout-preview/review", { ...terms, ...preview }, undefined],
-    [
-      "/dmt/payout-quotes",
-      { ...terms, ...reviewed, fundingMode: "WALLET" },
-      undefined,
-    ],
-  ]);
-  assert.deepEqual(calls[3], [
+  assert.deepEqual(calls[0], ["/dmt/payout-preview", terms, undefined]);
+  assert.deepEqual(calls[1], [
     "/dmt/payout-pay",
     {
-      quoteId: "quote",
-      fingerprint: "final",
+      previewId: "preview",
+      fingerprint: "initial",
       mode: "IMPS",
       recipientNumber: "9000000000",
       emailId: "user@example.test",
@@ -124,32 +112,29 @@ test("wallet payout persists before dispatch and retries an unknown outcome with
     },
     { headers: { "Idempotency-Key": saved.key } },
   ]);
-  assert.equal(calls.length, 5);
-  assert.deepEqual(calls[4], calls[3]);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls[2], calls[1]);
 });
 
-test("changed funding, expired review and failed storage prevent dispatch", async (t) => {
+test("failed storage prevents dispatch and a rejected preview remains a server decision", async (t) => {
   const input = fixture(t);
-  let fundingMode = "OTHER";
-  let expired = true;
-  client.post = async (path) => {
-    if (path === "/dmt/payout-preview/review") {
-      if (expired) throw new Error("DMT_PREVIEW_EXPIRED");
-      return response(reviewed);
-    }
-    assert.equal(path, "/dmt/payout-quotes");
-    return response({ ...quote, fundingMode });
+  let calls = 0;
+  client.post = async (path, body) => {
+    calls++;
+    assert.equal(path, "/dmt/payout-pay");
+    assert.equal(body.previewId, preview.id);
+    assert.equal(body.fingerprint, preview.fingerprint);
+    throw new Error("DMT_PREVIEW_EXPIRED");
   };
-  await assert.rejects(executePayout(input), /DMT_PREVIEW_EXPIRED/);
-  expired = false;
-  await assert.rejects(executePayout(input), /funding choice changed/);
-  fundingMode = "WALLET";
-  sessionStorage.setItem = () => {
-    throw new Error("Storage denied");
-  };
+  const save = sessionStorage.setItem;
+  sessionStorage.setItem = () => { throw new Error("Storage denied"); };
   await assert.rejects(executePayout(input), { message: storageFailure });
   assert.equal(input.attemptRef.current, null);
   assert.equal(storedPayoutAttempt("10"), null);
+  assert.equal(calls, 0);
+  sessionStorage.setItem = save;
+  await assert.rejects(executePayout(input), /DMT_PREVIEW_EXPIRED/);
+  assert.equal(calls, 1);
 });
 
 test("only a matching recipient and bank can reuse a missing attempt key", async (t) => {
@@ -169,8 +154,6 @@ test("only a matching recipient and bank can reuse a missing attempt key", async
     status: "UNKNOWN",
   });
   client.post = async (path, body, options) => {
-    if (path === "/dmt/payout-preview/review") return response(reviewed);
-    if (path === "/dmt/payout-quotes") return response(quote);
     assert.equal(options.headers["Idempotency-Key"], prior.key);
     return response({});
   };

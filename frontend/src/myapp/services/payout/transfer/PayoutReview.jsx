@@ -13,7 +13,8 @@ export default function PayoutReview({ transfer, busy, field, primary }) {
     payoutBlock,
     previousAttemptBlocksPay,
     checkPreviousPayout,
-    refreshQuote,
+    refreshPreview,
+    refreshBlocked,
     submitPayout,
     close,
   } = transfer;
@@ -73,16 +74,16 @@ export default function PayoutReview({ transfer, busy, field, primary }) {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span>
-            Quote expires at{" "}
+            Preview expires at{" "}
             {new Date(payout.review.expiresAt).toLocaleTimeString()}
           </span>
           <button
             className="ptg-pill"
             type="button"
-            disabled={busy}
-            onClick={refreshQuote}
+            disabled={busy || refreshBlocked}
+            onClick={refreshPreview}
           >
-            {busy ? "Rechecking…" : "Refresh quote"}
+            {busy ? "Rechecking…" : "Refresh preview"}
           </button>
         </div>
         <div className="pt-pay-payout-raised space-y-3 rounded-2xl p-4">
@@ -124,7 +125,7 @@ export default function PayoutReview({ transfer, busy, field, primary }) {
                   {payoutBlock}
                 </p>
               )}
-              {previousAttemptBlocksPay && (
+              {refreshBlocked && (
                 <button
                   className="ptg-pill"
                   type="button"

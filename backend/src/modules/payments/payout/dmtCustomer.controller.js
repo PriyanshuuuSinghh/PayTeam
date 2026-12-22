@@ -278,84 +278,9 @@ export function createDmtCustomerController({
       });
     },
 
-    reviewPayout(req, userId) {
-      const { id, fingerprint, ...terms } = requestBody(req, [
-        "id",
-        "fingerprint",
-        "recipientId",
-        "beneficiaryId",
-        "amount",
-        "mode",
-      ]);
-      return repository.previewDmtPayout(
-        { ...terms, userId },
-        { id, fingerprint },
-      );
-    },
-
-    async issuePayoutQuote(req, userId) {
-      const {
-        id,
-        fingerprint,
-        recipientId,
-        beneficiaryId,
-        amount,
-        mode,
-        fundingMode = "WALLET",
-      } = requestBody(req, [
-        "id",
-        "fingerprint",
-        "recipientId",
-        "beneficiaryId",
-        "amount",
-        "mode",
-        ...(Object.hasOwn(req.body || {}, "fundingMode")
-          ? ["fundingMode"]
-          : []),
-      ]);
-      if (fundingMode !== "WALLET") {
-        throw invalid("Choose a valid payout funding mode");
-      }
-      const repo = payoutRepository(mode);
-      const preview = await repository.previewDmtPayout(
-        { userId, recipientId, beneficiaryId, amount, mode },
-        { id, fingerprint },
-      );
-      const quote = await repo.issuePayoutQuote({
-        userId,
-        beneficiaryId,
-        principalPaise: preview.enteredAmountPaise,
-        fundingMode,
-      });
-      if (
-        quote.fundingMode !== fundingMode ||
-        quote.principalPaise !== preview.transferAmountPaise ||
-        quote.verificationEvidenceId !== preview.verificationEvidenceId ||
-        quote.recipientId !== recipientId ||
-        quote.transferMode !== mode ||
-        BigInt(quote.feePaise) !==
-          BigInt(preview.slabChargePaise) +
-            BigInt(preview.instantChargePaise) ||
-        quote.taxPaise !== "0" ||
-        quote.discountPaise !== "0" ||
-        quote.enteredAmountPaise !== preview.enteredAmountPaise ||
-        quote.totalDebitPaise !== preview.enteredAmountPaise ||
-        BigInt(quote.totalDebitPaise) !==
-          BigInt(quote.principalPaise) + BigInt(quote.feePaise)
-      ) {
-        throw new ApiError(
-          409,
-          "Payout terms changed; review again",
-          [],
-          "DMT_PREVIEW_CHANGED",
-        );
-      }
-      return quote;
-    },
-
     async payPayout(req, userId) {
       const {
-        quoteId,
+        previewId,
         fingerprint,
         mode,
         recipientNumber,
@@ -363,7 +288,7 @@ export function createDmtCustomerController({
         latitude,
         longitude,
       } = requestBody(req, [
-        "quoteId",
+        "previewId",
         "fingerprint",
         "mode",
         "recipientNumber",
@@ -373,25 +298,15 @@ export function createDmtCustomerController({
       ]);
       const repo = payoutRepository(mode);
       const idempotencyKey = req.get("Idempotency-Key");
-      const fundingMode = await repo.payoutQuoteFundingMode({
-        userId,
-        quoteId,
-      });
-      if (!fundingMode) {
-        throw new ApiError(404, "Payout quote not found", [], "NOT_FOUND");
-      }
       const dispatchDetails = {
         mobileNumber: recipientNumber,
         emailId,
         latitude,
         longitude,
       };
-      if (fundingMode !== "WALLET") {
-        throw invalid("Invalid payout funding mode");
-      }
-      const result = await repo.confirmPayoutQuote({
+      const result = await repo.confirmDmtPayout({
         userId,
-        quoteId,
+        previewId,
         fingerprint,
         idempotencyKey,
         dispatchDetails,

@@ -52,10 +52,6 @@ export const recordVerification = (
 export const decideVerification = (beneficiaryId, attemptId, decision) =>
   post("/verification-decisions", { beneficiaryId, attemptId, decision });
 export const previewDmtPayout = (terms) => post("/payout-preview", terms);
-export const reviewDmtPayout = (terms, { id, fingerprint }) =>
-  post("/payout-preview/review", { ...terms, id, fingerprint });
-export const quoteDmtPayout = (terms, { id, fingerprint }) =>
-  post("/payout-quotes", { ...terms, id, fingerprint, fundingMode: "WALLET" });
 export const payDmtPayout = (details, idempotencyKey) =>
   api
     .post("/dmt/payout-pay", details, {

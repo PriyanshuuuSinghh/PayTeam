@@ -2,10 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   payDmtPayout,
   previewDmtPayout,
-  quoteDmtPayout,
   readDmtPayoutAttempt,
   readVerifiedBankDestination,
-  reviewDmtPayout,
 } from "../dmtApi.js";
 import { dmtInvoicePath } from "../transaction/dmtInvoice.js";
 import { payoutSubmissionBlock } from "../utils/dmtValidation.js";
@@ -35,7 +33,7 @@ const rejectedAttempts = new Set([
   "DMT_BANK_UNVERIFIED",
 ]);
 
-// The in-memory quote survives an uncertain send. Persist only its recovery key and scope.
+// The accepted preview survives an uncertain send. Persist only its recovery key and scope.
 export async function executePayout({
   payout,
   userId,
@@ -49,17 +47,12 @@ export async function executePayout({
   onPrepared,
   setPayoutProgress,
 }) {
-  setPayoutProgress("Rechecking the bank, amount and charges…");
+  setPayoutProgress("Preparing the payout request…");
   let attempt = attemptRef.current;
   if (!attempt || attempt.previewId !== payout.review.id) {
-    const reviewed =  await reviewDmtPayout(payout.terms, payout.review);
-    setPayoutProgress("Preparing the payout request…");
-    const quote = await quoteDmtPayout(payout.terms, reviewed);
-    if (quote.fundingMode !== "WALLET")
-      throw new Error("Payout funding choice changed. Review again.");
     attempt = {
       previewId: payout.review.id,
-      quote,
+      fingerprint: payout.review.fingerprint,
       key: activeAttemptKey || crypto.randomUUID(),
     };
 
@@ -77,8 +70,8 @@ export async function executePayout({
   );
   const result = await payDmtPayout(
     {
-      quoteId: attempt.quote.id,
-      fingerprint: attempt.quote.fingerprint,
+      previewId: attempt.previewId,
+      fingerprint: attempt.fingerprint,
       mode: payout.terms.mode,
       recipientNumber: recipientNumber.slice(3),
       emailId: email.trim(),
@@ -155,7 +148,7 @@ export default function usePayoutTransfer({
       ? priorAttempt
       : null;
   const previousAttemptBlocksPay = Boolean(
-    relevantAttempt && relevantAttempt.key !== activeAttemptKey,
+    priorAttempt && (!relevantAttempt || relevantAttempt.key !== activeAttemptKey),
   );
   const payoutBlock =
     payout && selected
@@ -232,12 +225,18 @@ export default function usePayoutTransfer({
       setPayout({ terms, review: await previewDmtPayout(terms) }),
     );
   }
-  function refreshQuote() {
+  function refreshPreview() {
+    if (priorAttempt) {
+      setError("Check the previous payout before refreshing the preview.");
+      return;
+    }
     void run(async () => {
       try {
-        const review = await reviewDmtPayout(payout.terms, payout.review);
+        const review = await previewDmtPayout(payout.terms);
         setPayout({ terms: payout.terms, review });
-        setNotice("Preview is current.");
+        setActiveAttemptKey(null);
+        payoutAttempt.current = null;
+        setNotice("Preview refreshed. Review the updated charges before paying.");
       } catch (failure) {
         setPayout(null);
         throw failure;
@@ -344,7 +343,8 @@ export default function usePayoutTransfer({
     close,
     resetPreview,
     preview,
-    refreshQuote,
+    refreshPreview,
+    refreshBlocked: Boolean(priorAttempt),
     checkPreviousPayout,
     submitPayout,
     editAmount() {

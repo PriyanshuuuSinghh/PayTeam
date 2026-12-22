@@ -33,7 +33,7 @@ export function dmtError(error) {
     case "DMT_BANK_REMOVE_UNAVAILABLE":
       return "This bank cannot be removed now. Refresh the saved bank list.";
     case "DMT_BANK_UNVERIFIED":
-      return "This bank needs current verification before a payout quote.";
+      return "This bank needs current verification before a payout.";
     case "DMT_VERIFICATION_UNAVAILABLE":
       return "The verification offer expired or is unavailable. Review the saved bank status.";
     case "DMT_VERIFICATION_INSUFFICIENT_FUNDS":
@@ -57,11 +57,13 @@ export function dmtError(error) {
     case "PAYOUT_QUOTE_CHANGED":
       return "Payout details changed. Review the amount and bank again.";
     case "PAYOUT_QUOTE_EXPIRED":
-      return "The final payout quote expired. Prepare a new preview.";
+      return "This payout preview expired. Prepare a new preview.";
     case "PAYOUT_QUOTE_USED":
       return "This payout was already submitted. Check your previous payout before trying again.";
     case "IDEMPOTENCY_KEY_REUSED":
       return "This payout request key belongs to another transfer. Check your previous payout.";
+    case "PAYOUT_SUBMISSION_IN_PROGRESS":
+      return "This payout is being processed. Check its status before retrying.";
     case "PAYOUT_OUTCOME_CONFLICT":
       return "The recorded payout outcome conflicts with this request. Contact support.";
     case "PAYOUT_INSUFFICIENT_FUNDS":

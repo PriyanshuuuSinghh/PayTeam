@@ -48,6 +48,7 @@ const laterMigrations = [
   "054_bbps_failure_refunds.sql",
   "055_bbps_refund_eligibility.sql",
   dmtLegacyRetirementMigration,
+  "057_dmt1_confirmed_preview.sql",
 ];
 const dmtBankRetriesMigration = "043_dmt_bank_verification_retries.sql";
 
@@ -1473,6 +1474,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         await db.execute("UPDATE users SET scheme_id=1 WHERE id=23");
         const expiredPreview = "00000000-0000-4000-a000-000000000001";
         await db.execute(`INSERT INTO payout_quotes
+          (id,user_id,beneficiary_id,scheme_id,scheme_version_id,snapshot,fingerprint,created_at,expires_at)
           SELECT ?,user_id,beneficiary_id,scheme_id,scheme_version_id,snapshot,fingerprint,
             UTC_TIMESTAMP(3)-INTERVAL 2 MINUTE, UTC_TIMESTAMP(3)-INTERVAL 1 MINUTE FROM payout_quotes WHERE id=?`, [expiredPreview, id]);
         await assert.rejects(dmtRepository.previewDmtPayout(preview, { id: expiredPreview, fingerprint }), { code: "DMT_PREVIEW_EXPIRED" });
@@ -1998,24 +2000,40 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         });
         const transfer = { recipientId: first.quote.recipientId, beneficiaryId: first.bank.id, amount: "100.00", mode: "IMPS" };
         const preview = await controller.previewPayout({ body: transfer }, "23");
-        const finalQuote = await controller.issuePayoutQuote({ body: {
-          ...transfer, id: preview.id, fingerprint: preview.fingerprint,
-        } }, "23");
-        assert.equal(finalQuote.feePaise, "1600");
-        assert.equal(finalQuote.totalDebitPaise, "10000");
-        assert.equal(finalQuote.principalPaise, "8400");
+        assert.equal(preview.slabChargePaise, "1500");
+        assert.equal(preview.instantChargePaise, "100");
+        assert.equal(preview.previewTotalPaise, "10000");
+        assert.equal(preview.transferAmountPaise, "8400");
         const contact = { mobileNumber: ownNumber("24").slice(3), emailId: "recipient@example.test",
           latitude: "22.30715900", longitude: "73.18122100" };
-        const pay = () => controller.payPayout({ get: () => "fixture-dmt-execute", body: {
-          quoteId: finalQuote.id, fingerprint: finalQuote.fingerprint, mode: transfer.mode, recipientNumber: contact.mobileNumber,
-          emailId: contact.emailId, latitude: contact.latitude, longitude: contact.longitude,
-        } }, "23");
+        const pay = (overrides = {}, key = "fixture-dmt-execute", userId = "23") => controller.payPayout({ get: () => key, body: {
+          previewId: preview.id, fingerprint: preview.fingerprint, mode: transfer.mode, recipientNumber: contact.mobileNumber,
+          emailId: contact.emailId, latitude: contact.latitude, longitude: contact.longitude, ...overrides,
+        } }, userId);
+        await assert.rejects(pay({ fingerprint: "0".repeat(64) }), { code: "DMT_PREVIEW_CHANGED" });
+        await assert.rejects(pay({}, "wrong-owner-fixture", "24"), { code: "NOT_FOUND" });
+        const expiredId = "00000000-0000-4000-a000-000000000097";
+        await db.execute(`INSERT INTO payout_quotes
+          (id,user_id,beneficiary_id,scheme_id,scheme_version_id,snapshot,fingerprint,created_at,expires_at)
+          SELECT ?,user_id,beneficiary_id,scheme_id,scheme_version_id,snapshot,fingerprint,
+          UTC_TIMESTAMP(3)-INTERVAL 2 MINUTE, UTC_TIMESTAMP(3)-INTERVAL 1 MINUTE
+          FROM payout_quotes WHERE id=?`, [expiredId, preview.id]);
+        await assert.rejects(pay({ previewId: expiredId }), { code: "DMT_PREVIEW_EXPIRED" });
+        assert.equal(await balance("23"), "492.00");
         const receipt = await pay();
+        const [[finalQuote]] = await db.execute("SELECT id,confirmed_preview_id,snapshot FROM payout_quotes WHERE confirmed_preview_id=?", [preview.id]);
+        assert.equal(finalQuote.confirmed_preview_id, preview.id);
+        assert.equal(finalQuote.snapshot.fundingMode, "WALLET");
+        assert.equal(finalQuote.snapshot.totalDebitPaise, "10000");
+        await assert.rejects(pay({}, "second-confirmation-fixture"), { code: "PAYOUT_QUOTE_USED" });
         assert.equal(receipt.status, "PENDING");
         assert.equal(receipt.providerReference, "NEXAFIXTURE1");
         assert.equal(receipt.amount, "84.00");
         assert.equal(receipt.totalDebit, "100.00");
         assert.deepEqual(await pay(), receipt);
+        const anotherPreview = await controller.previewPayout({ body: transfer }, "23");
+        await assert.rejects(pay({ previewId: anotherPreview.id, fingerprint: anotherPreview.fingerprint }),
+          { code: "IDEMPOTENCY_KEY_REUSED" });
         const [[requestClaim]] = await db.execute(`SELECT funding_mode AS fundingMode, quote_id AS quoteId FROM dmt_payout_request_claims
           WHERE user_id=23 AND idempotency_key='fixture-dmt-execute'`);
         assert.deepEqual(requestClaim, { fundingMode: "WALLET", quoteId: finalQuote.id });
@@ -2045,9 +2063,16 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         const failedResult = { adminId: "2", requestId: receipt.request_id, amount: "84.00",
           status: "FAILED", evidenceReference: "dashboard-failure-23" };
         const adminRepo = createMysqlPaymentRepository(db);
-        const [failed, replayed] = await Promise.all([
-          adminRepo.reconcileDmtPayout(failedResult), adminRepo.reconcileDmtPayout(failedResult),
-        ]);
+        await db.execute("UPDATE kyc_digilocker_sessions SET code_verifier_hash=NULL WHERE user_id=23");
+        let failed, replayed;
+        try {
+          await assert.rejects(controller.previewPayout({ body: transfer }, "23"), { code: "FINANCIAL_KYC_REQUIRED" });
+          [failed, replayed] = await Promise.all([
+            adminRepo.reconcileDmtPayout(failedResult), adminRepo.reconcileDmtPayout(failedResult),
+          ]);
+        } finally {
+          await db.execute("UPDATE kyc_digilocker_sessions SET code_verifier_hash=SHA2(UUID(),256) WHERE user_id=23");
+        }
         assert.equal(failed.status, "FAILED");
         assert.equal(replayed.status, "FAILED");
         await assert.rejects(payoutRepo.reconcileDmtPayout({ ...failedResult, status: "SUCCESS", utr: "UTR123456" }),
@@ -2060,6 +2085,35 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         assert.deepEqual(audit, { actor: "2", status: "FAILED", reference: "dashboard-failure-23" });
         assert.equal(await balance("23"), "492.00");
         assert.equal((await ledger("23")).filter(row => row.payout_id === receipt.payoutId && row.entry_type === "CREDIT").length, 1);
+        await context.test("active provider submission excludes expiry recovery and admin refund", async () => {
+          const racePreview = await controller.previewPayout({ body: transfer }, "23");
+          const reserved = await payoutRepo.confirmDmtPayout({ userId: "23", previewId: racePreview.id,
+            fingerprint: racePreview.fingerprint, idempotencyKey: "phase2-race-fixture", dispatchDetails: contact });
+          const id = reserved.transaction.request_id;
+          const { dispatchDmtPayout } = await import("../src/modules/payments/payout/dmtPayoutExecution.js");
+          let begin, finish;
+          const begun = new Promise(resolve => { begin = resolve; });
+          const gate = new Promise(resolve => { finish = resolve; });
+          const dispatch = dispatchDmtPayout(payoutRepo, { async initiate() {
+            begin();
+            await gate;
+            return { requestId: id, status: "FAILED", providerReference: "race-failed" };
+          } }, id);
+          try {
+            await Promise.race([begun, dispatch.then(() => { throw new Error("Provider was not called"); })]);
+            await db.execute("UPDATE payout_dispatch_outbox SET lease_until=UTC_TIMESTAMP(3)-INTERVAL 1 SECOND WHERE payout_id=?", [reserved.transaction.id]);
+            await assert.rejects(payoutRepo.markPayoutSubmissionUnknown(id), { code: "PAYOUT_SUBMISSION_IN_PROGRESS" });
+            await assert.rejects(adminRepo.reconcileDmtPayout({ adminId: "2", requestId: id, amount: "84.00",
+              status: "FAILED", evidenceReference: "dashboard-race-failure" }), { code: "PAYOUT_SUBMISSION_IN_PROGRESS" });
+            assert.equal((await funding(reserved.transaction.id)).reservation, "HELD");
+            assert.equal(await balance("23"), "392.00");
+          } finally {
+            finish();
+            await dispatch;
+          }
+          assert.equal((await funding(reserved.transaction.id)).reservation, "RELEASED");
+          assert.equal(await balance("23"), "492.00");
+        });
         const nextQuote = await payoutRepo.issuePayoutQuote({ userId: "23", beneficiaryId: first.bank.id, principalPaise: "10000" });
         const successPayout = await payoutRepo.confirmPayoutQuote({ ...confirmation(nextQuote, "23", "fixture-dmt-success"), dispatchDetails: contact });
         const nextLease = await payoutRepo.claimPayoutDispatch(successPayout.transaction.request_id);
@@ -2710,14 +2764,21 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         "payout_quotes", "payout_beneficiaries", "admin_activity_logs"];
       // Store the actual contents, not just row counts, before the upgrade.
       const snapshot = async () => Promise.all(retainedTables.map(async table =>
-        (await connection.query(`SELECT * FROM \`${table}\` ORDER BY 1, 2`))[0]));
+        (await connection.query(`SELECT * FROM \`${table}\` ORDER BY 1, 2`))[0].map(row => {
+          if (table === "payout_quotes" && Object.hasOwn(row, "confirmed_preview_id")) {
+            assert.equal(row.confirmed_preview_id, null);
+            const { confirmed_preview_id, ...historical } = row;
+            return historical;
+          }
+          return row;
+        })));
       const before = await snapshot();
       const runMigration = () => spawnSync(process.execPath, ["database/migrate.js"], {
         cwd: backend, env: process.env, windowsHide: true, encoding: "utf8", timeout: 30_000,
       });
       const run = runMigration();
       assert.equal(run.status, 0, run.error?.message || run.stderr);
-      assert.deepEqual(run.stdout.match(/^Applying .*\.sql\.\.\.$/gm), [`Applying ${dmtLegacyRetirementMigration}...`]);
+      assert.deepEqual(run.stdout.match(/^Applying .*\.sql\.\.\.$/gm), [`Applying ${dmtLegacyRetirementMigration}...`, "Applying 057_dmt1_confirmed_preview.sql..."]);
       assert.deepEqual(await snapshot(), before);
       const [budget] = await connection.query(`SELECT TABLE_NAME FROM information_schema.TABLES
         WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dmt_dev_unfunded_budget'`);

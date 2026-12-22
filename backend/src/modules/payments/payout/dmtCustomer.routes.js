@@ -90,8 +90,6 @@ export function createDmtCustomerRouter({
   router.post("/verification-requests", send(controller.requestVerification));
   router.post("/verification-decisions", send(controller.decideVerification));
   router.post("/payout-preview", send(controller.previewPayout));
-  router.post("/payout-preview/review", send(controller.reviewPayout));
-  router.post("/payout-quotes", send(controller.issuePayoutQuote));
   router.post("/payout-pay", send(controller.payPayout));
   return router;
 }

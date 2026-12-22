@@ -5,6 +5,7 @@ import { dispatchDmtPayout } from "../src/modules/payments/payout/dmtPayoutExecu
 function fixture(outcome) {
   const calls = [];
   const repository = {
+    async withDmtSubmissionLock(_id, work) { return work(this); },
     async claimPayoutDispatch() {
       calls.push("claim");
       return { leaseToken: "lease" };

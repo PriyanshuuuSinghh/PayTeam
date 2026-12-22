@@ -26,3 +26,34 @@ an independently reviewed data retention and reconciliation plan. The current
 application does not write new historical payouts; the database guards add
 defense in depth. Applying the new migration to an actual hosted database is
 a separate authorized deployment operation.
+
+## DMT1 Phase 2 confirmation contract
+
+Customer payout initiation now has two operations:
+
+1. POST `/api/dmt/payout-preview` with recipientId, beneficiaryId, amount
+   and mode. Display the returned charges, transfer amount and expiry.
+2. POST `/api/dmt/payout-pay` with previewId, fingerprint, mode,
+   recipientNumber, emailId, latitude and longitude, and an Idempotency-Key
+   header. This confirms the exact preview; no separate review or quote API
+   is required. Use the original key for uncertain results.
+
+The server rechecks the stored preview and current pricing, beneficiary
+evidence, KYC, execution policy, contact, wallet and clearing eligibility.
+It reserves funds and persists the final financial snapshot in one
+transaction. Migration 057 adds a nullable unique reference from that
+internal snapshot to its original preview. Existing quotes and historical
+payouts are unchanged. Refresh previews generated before Phase 2.
+The former DMT review and quote endpoints are removed; generic payment
+quote APIs and historical receipt reads are not changed.
+
+Submission and administrative reconciliation share a per-request MySQL
+session lock. The provider call happens outside a SQL transaction, but the
+lock is held through recording its outcome. The expired-submission recovery
+path also takes this lock. Admin settlement of an existing funded payout
+does not require the customer's current KYC; new initiation still does.
+If submission may have reached the provider, keep the reservation until
+a definitive outcome is established. A lost DB session releases its lock;
+the durable submission marker still prevents resend, and a missing provider
+record or timeout alone is not authority to refund. Automated provider
+status verification is a separate phase.

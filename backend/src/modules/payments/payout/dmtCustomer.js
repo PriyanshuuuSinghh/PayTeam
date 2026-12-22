@@ -429,6 +429,7 @@ export function createDmtCustomerRepository({ transaction }) {
         };
         const snapshot = {
           kind: DMT_PREPARATION,
+          confirmationVersion: 2,
           userId,
           recipientId,
           evidenceId,
