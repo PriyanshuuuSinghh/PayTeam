@@ -9,6 +9,7 @@ on:
       - feature/scheme-catalogue-sync
       - feature/phase2-kyc-reimplementation
       - feature/premium-pg3-pricing-preparation
+      - 'fix/dmt1-*'
 
   pull_request:
     branches:

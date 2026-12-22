@@ -36,6 +36,7 @@ const dmtDevelopmentPayoutMigration = "039_dmt_development_unfunded_payouts.sql"
 const dmtDevelopmentBudgetMigration = "040_dmt_development_payout_budget.sql";
 const dmtRequestClaimsMigration = "041_dmt_payout_request_claims.sql";
 const dmtAdminReconciliationMigration = "042_dmt_payout_admin_reconciliation.sql";
+const dmtLegacyRetirementMigration = "056_dmt1_retire_unfunded_execution.sql";
 const laterMigrations = [
   "047_bbps_credit_card_catalogue.sql",
   "048_bbps_payment_orders.sql",
@@ -46,6 +47,7 @@ const laterMigrations = [
   "053_security_log_hardening.sql",
   "054_bbps_failure_refunds.sql",
   "055_bbps_refund_eligibility.sql",
+  dmtLegacyRetirementMigration,
 ];
 const dmtBankRetriesMigration = "043_dmt_bank_verification_retries.sql";
 
@@ -149,6 +151,12 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   });
   assert.equal(migrated.status, 0, migrated.error?.message || migrated.stderr);
   db = mysql.createPool({ ...options, database: "payteam_kyc", connectionLimit: 4 });
+  const [legacyBudget] = await db.query(`SELECT TABLE_NAME FROM information_schema.TABLES
+    WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dmt_dev_unfunded_budget'`);
+  assert.deepEqual(legacyBudget, [], "Fresh installation must retire the old DMT budget");
+  const [retirementTriggers] = await db.query(`SELECT TRIGGER_NAME AS name FROM information_schema.TRIGGERS
+    WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME IN ('dmt_legacy_payouts_no_insert','dmt_payout_claims_wallet_only') ORDER BY TRIGGER_NAME`);
+  assert.deepEqual(retirementTriggers.map(row => row.name), ["dmt_legacy_payouts_no_insert", "dmt_payout_claims_wallet_only"]);
   const { createMysqlPaymentRepository } = await import("../src/modules/payments/mysqlPayment.repository.js");
   const { approveFixtureKyc } = await import("../src/modules/kyc/productionKyc.fixture.js");
   const unconfiguredRepository = createMysqlPaymentRepository(db);
@@ -2012,8 +2020,11 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
           WHERE user_id=23 AND idempotency_key='fixture-dmt-execute'`);
         assert.deepEqual(requestClaim, { fundingMode: "WALLET", quoteId: finalQuote.id });
         await assert.rejects(db.execute(`INSERT INTO dmt_payout_request_claims
-          (user_id,idempotency_key,quote_id,funding_mode) VALUES (23,'fixture-dmt-execute',?,'DEVELOPMENT_TEST')`,
+          (user_id,idempotency_key,quote_id,funding_mode) VALUES (23,'fixture-dmt-execute',?,'WALLET')`,
         [finalQuote.id]), { code: "ER_DUP_ENTRY" });
+        await assert.rejects(db.execute(`INSERT INTO dmt_payout_request_claims
+          (user_id,idempotency_key,quote_id,funding_mode) VALUES (23,'fixture-new-development-claim',?,'DEVELOPMENT_TEST')`,
+        [finalQuote.id]), { code: "ER_SIGNAL_EXCEPTION" });
         assert.equal(sent.length, 1);
         const [{ url, options, body, state }] = sent;
         assert.equal(url, "https://api.nixasoft.in/api/v2/service/payout");
@@ -2638,6 +2649,124 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
     } finally {
       if (encryptionKey === undefined) delete process.env.BANK_ACCOUNT_ENCRYPTION_KEY;
       else process.env.BANK_ACCOUNT_ENCRYPTION_KEY = encryptionKey;
+      await pool.end();
+      await connection.end();
+    }
+  });
+
+  await t.test("056 retires unfunded creation without losing existing receipts, evidence, or replay protection", async () => {
+    await db?.end();
+    db = null;
+    await setup.query("DROP DATABASE payteam_kyc");
+    await setup.query("CREATE DATABASE payteam_kyc");
+    const connection = await mysql.createConnection({ ...options, database: "payteam_kyc", multipleStatements: true });
+    const pool = mysql.createPool({ ...options, database: "payteam_kyc" });
+    try {
+      await connection.query(`CREATE TABLE schema_migrations (migration VARCHAR(255) PRIMARY KEY,
+        sha256 CHAR(64) NOT NULL, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)`);
+      const dir = join(backend, "database", "migrations");
+      // Construct the exact prior schema with its original migration checksums.
+      for (const file of (await readdir(dir)).filter(file => /^\d+_.+\.sql$/.test(file) && file < dmtLegacyRetirementMigration).sort()) {
+        const sql = (await readFile(join(dir, file), "utf8")).replace(/\r\n/g, "\n");
+        await connection.query(sql);
+        await connection.execute("INSERT INTO schema_migrations (migration,sha256) VALUES (?,?)",
+          [file, createHash("sha256").update(sql).digest("hex")]);
+      }
+      await seedWallets(connection);
+      await connection.query("INSERT INTO scheme_versions (id,scheme_id,version_number,created_by) VALUES (1,1,1,2)");
+      await connection.query(`INSERT INTO payout_beneficiaries
+        (id,user_id,gateway,provider_beneficiary_reference,verification_status)
+        VALUES (7,2,'FIXTURE','historical-destination','VERIFIED')`);
+      const { payoutQuoteFingerprint } = await import("../src/modules/payments/payout/payoutTerms.js");
+      const historicalQuote = "00000000-0000-4000-a000-000000000056";
+      const walletQuote = "00000000-0000-4000-a000-000000000057";
+      const oldSnapshot = { schemeId: "1", schemeVersionId: "1", fundingMode: "DEVELOPMENT_TEST" };
+      const walletSnapshot = { ...oldSnapshot, fundingMode: "WALLET" };
+      const historicalFingerprint = payoutQuoteFingerprint(historicalQuote, oldSnapshot);
+      const walletFingerprint = payoutQuoteFingerprint(walletQuote, walletSnapshot);
+      for (const [id, snapshot, fingerprint] of [
+        [historicalQuote, oldSnapshot, historicalFingerprint],
+        [walletQuote, walletSnapshot, walletFingerprint],
+      ]) {
+        await connection.execute(`INSERT INTO payout_quotes
+          (id,user_id,beneficiary_id,scheme_id,scheme_version_id,snapshot,fingerprint,expires_at)
+          VALUES (?,2,7,1,1,?,?,UTC_TIMESTAMP(3)+INTERVAL 1 HOUR)`,
+          [id, JSON.stringify(snapshot), fingerprint]);
+      }
+      await connection.execute(`INSERT INTO dmt_dev_unfunded_payouts
+        (id,user_id,beneficiary_id,quote_id,quote_fingerprint,request_id,idempotency_key,idempotency_payload_hash,
+          amount_paise,fee_paise,status,dispatch_state,reconciliation_required,provider_reference)
+        VALUES (5,2,7,?,?,'fixture-legacy-request','fixture-legacy-key',REPEAT('b',64),
+          8500,1500,'UNKNOWN','WAITING',1,'fixture-legacy-provider')`, [historicalQuote, historicalFingerprint]);
+      await connection.query(`INSERT INTO dmt_dev_unfunded_payout_events
+        (payout_id,actor_user_id,previous_status,new_status,evidence_reference)
+        VALUES (5,11,'PENDING','UNKNOWN','fixture-legacy-evidence')`);
+      await connection.execute(`INSERT INTO dmt_payout_request_claims (user_id,idempotency_key,quote_id,funding_mode)
+        VALUES (2,'fixture-legacy-key',?,'DEVELOPMENT_TEST')`, [historicalQuote]);
+      await connection.execute(`INSERT INTO dmt_payout_request_claims (user_id,idempotency_key,quote_id,funding_mode)
+        VALUES (2,'fixture-legacy-claim-only',?,'DEVELOPMENT_TEST')`, [historicalQuote]);
+      const retainedTables = ["dmt_dev_unfunded_payouts", "dmt_dev_unfunded_payout_events", "dmt_payout_request_claims",
+        "user_wallets", "wallet_ledger_entries", "payout_eligibility_events", "payouts",
+        "payout_quotes", "payout_beneficiaries", "admin_activity_logs"];
+      // Store the actual contents, not just row counts, before the upgrade.
+      const snapshot = async () => Promise.all(retainedTables.map(async table =>
+        (await connection.query(`SELECT * FROM \`${table}\` ORDER BY 1, 2`))[0]));
+      const before = await snapshot();
+      const runMigration = () => spawnSync(process.execPath, ["database/migrate.js"], {
+        cwd: backend, env: process.env, windowsHide: true, encoding: "utf8", timeout: 30_000,
+      });
+      const run = runMigration();
+      assert.equal(run.status, 0, run.error?.message || run.stderr);
+      assert.deepEqual(run.stdout.match(/^Applying .*\.sql\.\.\.$/gm), [`Applying ${dmtLegacyRetirementMigration}...`]);
+      assert.deepEqual(await snapshot(), before);
+      const [budget] = await connection.query(`SELECT TABLE_NAME FROM information_schema.TABLES
+        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dmt_dev_unfunded_budget'`);
+      assert.deepEqual(budget, []);
+      const [auditTrigger] = await connection.query(`SELECT TRIGGER_NAME FROM information_schema.TRIGGERS
+        WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='security_log_dmt_dev_commit'`);
+      assert.equal(auditTrigger.length, 1);
+
+      const { readDevelopmentReceipt } = await import("../src/modules/payments/payout/dmtDevelopmentPayout.js");
+      const receipt = await readDevelopmentReceipt({ userId: "2", payoutId: "5" }, connection);
+      assert.equal(receipt.status, "UNKNOWN");
+      assert.equal(receipt.amount, "85.00");
+      assert.equal(receipt.totalDebit, "100.00");
+      assert.equal(receipt.developmentUnfunded, true);
+      await assert.rejects(readDevelopmentReceipt({ userId: "3", payoutId: "5" }, connection), { statusCode: 400 });
+      const { createTransactionHistory } = await import("../src/modules/payments/shared/transactionHistory.js");
+      const history = await createTransactionHistory({ db: connection })({ userId: "2" });
+      assert.equal(history.items.length, 1);
+      assert.equal(history.items[0].source, "DMT_DEVELOPMENT");
+      assert.equal(history.items[0].id, "5");
+      const { createDmtReconciliationQueue } = await import("../src/modules/payments/payout/dmtReconciliationQueue.js");
+      const queue = await createDmtReconciliationQueue({ db: connection })();
+      assert.equal(queue.requests.length, 1);
+      assert.equal(queue.requests[0].source, "DEVELOPMENT_TEST");
+      assert.equal(queue.requests[0].reconciliationAvailable, false);
+
+      const repo = createMysqlPaymentRepository(pool, { payoutPolicy: { serviceCode: "DMT" } });
+      await assert.rejects(repo.confirmPayoutQuote({ userId: "2", quoteId: walletQuote, fingerprint: walletFingerprint,
+        idempotencyKey: "fixture-legacy-key" }), { code: "IDEMPOTENCY_KEY_REUSED" });
+      await assert.rejects(repo.confirmPayoutQuote({ userId: "2", quoteId: walletQuote, fingerprint: walletFingerprint,
+        idempotencyKey: "fixture-legacy-claim-only" }), { code: "IDEMPOTENCY_KEY_REUSED" });
+      await assert.rejects(repo.confirmPayoutQuote({ userId: "2", quoteId: historicalQuote, fingerprint: historicalFingerprint,
+        idempotencyKey: "fixture-legacy-other-key" }), { code: "PAYOUT_QUOTE_CHANGED" });
+      // Exercise the new DB guards with otherwise distinct identifiers.
+      await assert.rejects(connection.execute(`INSERT INTO dmt_dev_unfunded_payouts
+        (user_id,beneficiary_id,quote_id,quote_fingerprint,request_id,idempotency_key,idempotency_payload_hash,amount_paise,fee_paise)
+        VALUES (2,7,?,?,'fixture-new-legacy','fixture-new-legacy-key',REPEAT('c',64),8500,1500)`,
+        [walletQuote, walletFingerprint]), { code: "ER_SIGNAL_EXCEPTION" });
+      await assert.rejects(connection.execute(`INSERT INTO dmt_payout_request_claims
+        (user_id,idempotency_key,quote_id,funding_mode) VALUES (2,'fixture-new-legacy-key',?,'DEVELOPMENT_TEST')`,
+        [walletQuote]), { code: "ER_SIGNAL_EXCEPTION" });
+      assert.deepEqual(await snapshot(), before);
+      const [funded] = await connection.execute(`INSERT INTO dmt_payout_request_claims
+        (user_id,idempotency_key,quote_id,funding_mode) VALUES (2,'fixture-wallet-claim',?,'WALLET')`, [walletQuote]);
+      assert.equal(funded.affectedRows, 1);
+      const rerun = runMigration();
+      assert.equal(rerun.status, 0, rerun.error?.message || rerun.stderr);
+      assert.doesNotMatch(rerun.stdout, /^Applying /m);
+    } finally {
       await pool.end();
       await connection.end();
     }

@@ -58,7 +58,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   const names = (await readdir(migrationDir)).filter(name => /^\d+_[a-z0-9_]+\.sql$/.test(name)).sort();
   const expectedNumbers = Array.from({length: 43}, (_, i) => String(i + 1).padStart(3, "0"));
   expectedNumbers.splice(14, 0, "014");
-  expectedNumbers.push("047", "048", "049", "050", "051", "052", "053","054","055");
+  expectedNumbers.push("047", "048", "049", "050", "051", "052", "053","054","055","056");
   assert.deepEqual(names.map(name => name.slice(0, 3)), expectedNumbers, "Review fixture for new migrations before running");
   for (const name of names) {
     const sql = (await readFile(new URL(name, migrationDir), "utf8")).replace(/\r\n/g, "\n");
