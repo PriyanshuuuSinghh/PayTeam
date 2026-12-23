@@ -395,8 +395,8 @@ function PaymentWorkspace({ owner, customer }) {
           /^[A-Za-z0-9._:-]{8,64}$/.test(payload.requestId)
         ) {
           remember({ ...next, requestId: payload.requestId });
-          // Keep the committed reference, but do not display an invoice when no checkout link was issued.
-          setError(errorText(failure));
+          // A committed order is viewable even if checkout was not issued.
+          navigate(invoicePath(payload.requestId), { replace: true });
           return;
         }
         if (
@@ -428,9 +428,12 @@ function PaymentWorkspace({ owner, customer }) {
         checkoutIssued: value.checkoutIssued === true,
       });
       if (value.status === "PENDING" && value.payment_url && !value.reconciliation_required) {
-        const url = new URL(value.payment_url);
-        if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash)
-          throw new Error("Invalid checkout URL");
+        let url;
+        try { url = new URL(value.payment_url); } catch { /* saved order below */ }
+        if (!url || url.protocol !== "https:" || url.username || url.password || url.port || url.hash) {
+          navigate(invoicePath(value.request_id), { replace: true });
+          return;
+        }
         // PG3 local returns may omit the reference; recover it only from this tab.
         try {
           sessionStorage.setItem(key + ":return", value.request_id);
@@ -441,20 +444,7 @@ function PaymentWorkspace({ owner, customer }) {
         return;
       }
       if (invoiceIsFinal(value)) remember(null, next);
-      if (requestId === value.request_id) setData(value);
-      setError(
-        value.status === "FAILED"
-          ? value.initiationReason
-            ? errorText({
-                response: {
-                  data: { code: "PG5_RECONCILIATION_REQUIRED", reason: value.initiationReason },
-                },
-              })
-            : "The gateway rejected checkout creation. No checkout link was issued. Check transaction history for the saved reference."
-          : invoiceIsFinal(value)
-            ? "This payment has already ended. Check its status in transaction history."
-            : "No usable checkout link was returned. Check the saved payment before retrying. No new invoice was generated.",
-      );
+      navigate(invoicePath(value.request_id), { replace: true });
     });
   };
   const refresh = () =>

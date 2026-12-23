@@ -92,6 +92,7 @@ function History() {
                 <th scope="col">Reference</th>
                 <th scope="col">Amount</th>
                 <th scope="col">Status</th>
+                <th scope="col">Invoice</th>
               </tr>
             </thead>
             <tbody>
@@ -100,9 +101,7 @@ function History() {
                   <td className="px-3 py-3">{row.date}</td>
                   <td className="px-3 py-3">{row.service}</td>
                   <td className="break-all px-3 py-3">
-                    <Link to={row.invoiceUrl} className="underline">
-                      {row.description}
-                    </Link>
+                    {row.description}
                   </td>
                   <td className="whitespace-nowrap px-3 py-3">
                     {formatDmtPaise(row.amount.replace(".", ""))}
@@ -112,6 +111,7 @@ function History() {
                       {row.status}
                     </span>
                   </td>
+                  <td className="px-3 py-3"><Link to={row.invoiceUrl} className="underline">View invoice</Link></td>
                 </tr>
               ))}
             </tbody>

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { CreditCard, Search } from "lucide-react";
 import api from "../../../api/axios";
 import { getSessionRevision } from "../../../api/sessionState.js";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { useAuth } from "../../auth/useAuth.js";
-import { createBbpsAttempt, definiteBbpsRejection, validBbpsReceipt, canReviewBbpsAmount, normalizeBbpsAmount } from "./bbpsPaymentView.js";
+import { createBbpsAttempt, definiteBbpsRejection, validBbpsReceipt, canReviewBbpsAmount, normalizeBbpsAmount, bbpsInvoicePath } from "./bbpsPaymentView.js";
 import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 
 const field =
@@ -68,6 +68,7 @@ function safeError(error) {
 
 export default function BbpsPage() {
   const { user, sessionTag } = useAuth();
+  const navigate = useNavigate();
   const kyc = useOutletContext();
   const approved = !kyc?.failed && kyc?.data?.view === "approved";
   const catalogue = useReadApi({
@@ -101,7 +102,6 @@ export default function BbpsPage() {
   const attempt = useRef(null);
   const [uncertain, setUncertain] = useState(false);
   const [pan, setPan] = useState("");
-  const [receipt, setReceipt] = useState(null);
   const [action, setAction] = useState(null);
 
   useEffect(() => {
@@ -113,7 +113,6 @@ export default function BbpsPage() {
     setError("");
     setBusy(false);
     setPan("");
-    setReceipt(null);
     setUncertain(false);
     setAction(null);
     attempt.current = null;
@@ -136,7 +135,7 @@ export default function BbpsPage() {
     operators.some((operator) => operator.opcode === selected.opcode) &&
     /^\d{10}$/.test(mobile) &&
     /^\d{4}$/.test(card) &&
-    !busy && !uncertain && !receipt;
+    !busy && !uncertain;
 
   async function fetchBill(event) {
     event.preventDefault();
@@ -212,7 +211,7 @@ export default function BbpsPage() {
   }
 
   async function pay() {
-    if (!approved || request.current || receipt || (expired && !attempt.current)) return;
+    if (!approved || request.current || (expired && !attempt.current)) return;
     const recovering = Boolean(attempt.current);
     if (!recovering) {
       const next = createBbpsAttempt({
@@ -241,7 +240,7 @@ export default function BbpsPage() {
       if (!current()) return;
       const order = response.data.data;
       if (!validBbpsReceipt(order, null, result.quote)) throw new Error("Unrecognized receipt");
-      setReceipt(order);
+      navigate(bbpsInvoicePath(order.orderId), { replace: true });
       setUncertain(false);
       setPan("");
       setResult(null);
@@ -273,37 +272,8 @@ export default function BbpsPage() {
     }
   }
 
-  async function refreshReceipt() {
-    if (!approved || request.current || !["PENDING", "FAILED"].includes(receipt?.status)) return;
-    const controller = new AbortController();
-    request.current = controller;
-    const revision = getSessionRevision();
-    setBusy(true);
-    setAction("status");
-    setError("");
-    try {
-      const response = await api.post(
-        "/bbps/orders/" + encodeURIComponent(receipt.orderId) + "/status", {},
-        { signal: controller.signal, timeout: 70000 },
-      );
-      if (controller.signal.aborted || revision !== getSessionRevision()) return;
-      if (!validBbpsReceipt(response.data.data, receipt.orderId, receipt)) throw new Error("Unrecognized receipt");
-      setReceipt(response.data.data);
-    } catch {
-      if (!controller.signal.aborted && revision === getSessionRevision())
-        setError("Status could not be refreshed. The last confirmed status is shown.");
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setBusy(false);
-        setAction(null);
-      }
-    }
-  }
-
   function choose(operator) {
     if (request.current || attempt.current) return;
-    setReceipt(null);
     setPan("");
     setSelected(operator);
     setMobile("");
@@ -337,46 +307,6 @@ export default function BbpsPage() {
               View KYC
             </Link>
           )}
-        </div>
-      ) : receipt ? (
-        <div className="ptg-panel space-y-4 max-w-2xl mx-auto">
-          <h2 className="text-lg font-semibold">
-            {receipt.status === "SUCCESS" ? "Payment successful" : receipt.status === "FAILED" ? "Payment failed" : receipt.status === "REFUNDED" ? "Payment refunded" : "Payment pending"}
-          </h2>
-          <p role="status">
-            {receipt.status === "SUCCESS"
-              ? "Your credit card bill payment has been confirmed."
-              : receipt.status === "FAILED"
-                ? "Inspay confirmed the payment failed. Your full original debit is awaiting admin refund."
-                : receipt.status === "REFUNDED"
-                  ? "Your full original debit has been refunded to your main wallet."
-                  : "Your wallet debit is recorded. The bill payment is awaiting provider confirmation. Do not pay this bill again while it is pending."}
-          </p>
-          <dl className="space-y-2">
-            {[
-              ["PayTeam reference", receipt.orderId],
-              ["Payment amount", money.format(receipt.billAmount)],
-              ["Service charge", money.format(receipt.serviceCharge)],
-              [receipt.status === "REFUNDED" ? "Main wallet refunded" : "Main wallet debited", money.format(receipt.customerPayable)],
-              ...(receipt.bankReference ? [["Bank reference", receipt.bankReference]] : []),
-            ].map(([label, value]) => (
-              <div key={label} className="flex justify-between gap-3">
-                <dt className="opacity-80">{label}</dt>
-                <dd className="text-right font-medium break-all">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          {error && <p role="alert">{error}</p>}
-          <div className="flex flex-wrap gap-3">
-            {["PENDING", "FAILED"].includes(receipt.status) ? (
-              <button className={button} disabled={busy} onClick={refreshReceipt}>
-                {action === "status" ? "Checking status…" : "Check payment status"}
-              </button>
-            ) : (
-              <button className={button} onClick={() => choose(null)}>Make another payment</button>
-            )}
-            <Link className="ptg-pill" to="/user/reports/bbps">Transaction history</Link>
-          </div>
         </div>
       ) : catalogue.loading && !uncertain ? (
         <p className="ptg-panel" role="status">

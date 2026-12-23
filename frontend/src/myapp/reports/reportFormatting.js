@@ -1,6 +1,7 @@
 import { csvCell } from "../../utils/csv.js";
 export { csvCell } from "../../utils/csv.js";
-import { gatewayName, invoiceMoney } from "../services/add-money/payinInvoice.js";
+import { gatewayName, invoiceMoney, invoiceDocument } from "../services/add-money/payinInvoice.js";
+import { bbpsInvoiceDocument } from "../services/bbps/bbpsPaymentView.js";
 
 const day = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Kolkata",
@@ -97,4 +98,49 @@ export function reportCsv(rows, includeWallet, includeCustomer = false) {
       .join(","),
   );
   return "\uFEFF" + [headers.map(csvCell).join(","), ...values].join("\r\n");
+}
+
+export const invoiceServiceNames = { pg: "Add Money", payout: "Payout", bbps: "Credit card bill payment" };
+
+export function adminInvoiceDocument(row) {
+  const { kind } = row;
+  const customer = { name: row.customerName, mobile: row.customerMobile };
+  if ((kind === "pg" && row.payment) || kind === "bbps") {
+    const doc = kind === "pg" ? invoiceDocument(row.payment, customer) : bbpsInvoiceDocument({
+      status: row.rawStatus, orderId: row.requestId, billAmount: row.principal,
+      customerPayable: row.total, serviceCharge: row.serviceCharge,
+      providerReference: row.providerReference, bankReference: row.bankReference,
+      coinsCredited: row.coinsCredited, createdAt: row.createdAt,
+      completedAt: row.completedAt, refundedAt: row.refundedAt,
+    }, customer);
+    doc.account.push(["Customer ID", row.customerId]);
+    doc.charges.push(["Net posted main wallet movement", walletDisplay(row.walletDelta).text]);
+    return doc;
+  }
+  const status = ["REFUNDED", "REVERSED", "CANCELLED"].includes(row.rawStatus)
+    ? row.rawStatus : row.status === "SUCCESS" && !row.needsReconciliation ? "SUCCESS"
+      : row.status === "FAILED" ? "FAILED" : "PENDING";
+  const date = value => value ? reportDate(value).join(" ").trim() + " IST" : "Date unavailable";
+  const details = [["Service", invoiceServiceNames[kind]], ["Provider / gateway", transactionDetail(row)]];
+  if (row.paymentMethod) details.push(["Payment method", row.paymentMethod]);
+  if (row.bankReference) details.push(["Bank reference", row.bankReference]);
+  if (row.settlementMode) details.push(["Settlement mode", row.settlementMode]);
+  if (row.completedAt) details.push(["Completed", date(row.completedAt)]);
+  if (row.refundedAt) details.push(["Refunded at", date(row.refundedAt)]);
+  const principalLabel = kind === "pg" ? "Requested amount" : kind === "payout" ? "Transfer amount" : "Bill payment amount";
+  const totalLabel = kind === "pg" ? "Quoted payable amount" : "Original quoted wallet debit";
+  const charges = [[principalLabel, invoiceMoney(row.principal)]];
+  if (row.serviceCharge != null) charges.push(["PayTeam service charge", invoiceMoney(row.serviceCharge)]);
+  if (kind === "bbps") charges.push(["Coins credited", row.coinsCredited ?? "Not confirmed"]);
+  if (status === "REFUNDED" && kind === "bbps") charges.push(["Refunded amount", invoiceMoney(row.total)]);
+  if (row.settlementStatus) charges.push(["Settlement status", row.settlementStatus]);
+  return {
+    title: "Payment Invoice", date: date(row.createdAt), status,
+    account: [["Name", row.customerName || "Not available"], ["Customer ID", row.customerId], ...(row.customerMobile ? [["Mobile", row.customerMobile]] : [])],
+    details, charges, gatewayId: row.providerReference || "Not issued", reference: row.requestId || "Unavailable",
+    amount: invoiceMoney(row.principal), totalLabel, totalAmount: invoiceMoney(row.total),
+    settlementLabel: "Net posted main wallet movement", settlement: walletDisplay(row.walletDelta).text,
+    notice: status === "PENDING" && row.needsReconciliation ? "Pending review" : reportStatus(row),
+    footer: status === "SUCCESS" ? "Keep this invoice for your records." : "This invoice is not proof of a completed payment.",
+  };
 }

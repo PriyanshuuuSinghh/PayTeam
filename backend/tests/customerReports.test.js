@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCustomerReportsReader, createAdminReportsReader, parseReportQuery, REPORT_EXPORT_LIMIT } from "../src/modules/payments/reports/customerReports.js";
+import { createCustomerReportsReader, createAdminReportsReader, createAdminInvoiceReader, parseReportQuery, REPORT_EXPORT_LIMIT } from "../src/modules/payments/reports/customerReports.js";
 const query = { from:"2026-12-01",to:"2026-12-10" };
 const userId = "42";
 const gatewayCodes = ["SILVER_PG_1","SILVER_PG_5"];
@@ -118,4 +118,79 @@ test("pending BBPS principal and posted main wallet debit remain separate", asyn
   assert.equal(data.rows[0].needsReconciliation, true);
   assert.match(calls[1].sql, /p.bill_paise AS amountPaise/);
   assert.match(calls[1].sql, /l.bbps_order_id=r.id/);
+});
+
+test("admin invoice reads an exact persisted transaction and reflects refund without provider calls", async () => {
+  const calls = [];
+  const reader = createAdminInvoiceReader({db: {async execute(sql,args) {
+    calls.push({sql,args});
+    return [[{id:"5",requestId:"bbps",rawStatus:"REFUNDED",needsReconciliation:0,
+      principalPaise:"100000",totalPaise:"105000",walletDelta:"0.00"}]];
+  }}});
+  const result = await reader({kind:"bbps",id:"5"});
+  assert.equal(result.status,"FAILED");
+  assert.equal(result.rawStatus,"REFUNDED");
+  assert.equal(result.principal,"1000.00");
+  assert.equal(result.total,"1050.00");
+  assert.equal(result.serviceCharge,"50.00");
+  assert.equal(result.walletDelta,"0.00");
+  assert.deepEqual(calls[0].args,["5"]);
+  assert.match(calls[0].sql,/FROM bbps_orders p JOIN users/);
+  assert.match(calls[0].sql,/l.bbps_order_id=p.id/);
+  assert.match(calls[0].sql,/WHERE p.id=CAST\(\? AS UNSIGNED\)/);
+  for (const input of [{kind:"__proto__",id:"5"},{kind:"pg",id:"1 OR 1=1"},{kind:"pg",id:"18446744073709551616"}])
+    await assert.rejects(reader(input),{statusCode:400});
+  assert.equal(calls.length,1);
+});
+
+test("admin invoices use fixed sources for pay-in and payout and return 404 for missing records", async () => {
+  const calls = [];
+  const reader = createAdminInvoiceReader({db:{async execute(sql,args){calls.push({sql,args});return [[]]}}});
+  for (const kind of ["pg","payout"]) await assert.rejects(reader({kind,id:"999"}),{statusCode:404});
+  assert.match(calls[0].sql,/FROM payment_transactions\s+WHERE id=CAST/);
+  assert.match(calls[0].sql,/l.payment_id=CAST\(p.id AS UNSIGNED\)/);
+  assert.match(calls[1].sql,/FROM payouts p/);
+  assert.match(calls[1].sql,/l.payout_id=p.id/);
+});
+
+test("admin PG invoice reads real ledger and snapshot columns, never returns checkout credentials", async () => {
+  const reader = createAdminInvoiceReader({db:{async execute(sql,args){
+    assert.deepEqual(args, ["118"]);
+    assert.doesNotMatch(sql, /p\.settlement_status|p\.intended_settlement_mode/);
+    assert.match(sql, /calculation_snapshot, provider_response/);
+    assert.match(sql, /r.slug='US'/);
+    return [[{id:"118", request_id:"PG-118", gateway_code:"SILVER_PG_1",
+      status:"SUCCESS", provider_order_id:"PROVIDER-118", payment_link:"private-checkout-link",
+      idempotency_payload_hash:"private-hash", checkout_issued:1, reconciliation_required:0,
+      requested_amount_paise:"100000", payable_amount_paise:"100000", wallet_credit_paise:"98000",
+      cashback_paise:"0", reward_points:"0", coins_earned:"1000.000000",
+      currency:"INR", calculation_snapshot:null, provider_response:{secret:"private-provider"},
+      customerId:"19",customerName:"Test customer",customerMobile:"9999999999",
+      invoiceCreatedAt:"2026-12-21T09:06:32Z", walletDelta:"980.00"}]];
+  }}});
+  const data = await reader({kind:"pg",id:"118"});
+  assert.equal(data.payment.walletCredit,"980.00");
+  assert.equal(data.payment.settlementStatus,"SETTLED");
+  assert.equal(data.payment.walletCredited,true);
+  assert.equal(data.customerId,"19");
+  assert.equal(data.payment.providerOrderId,"PROVIDER-118");
+  assert.doesNotMatch(JSON.stringify(data),/private-|payment_url|provider_response|calculation_snapshot/);
+});
+
+test("admin PG invoice retains hosted T+1 holding and verified charges", async () => {
+  const row = { id:"118", request_id:"PG-118", gateway_code:"SILVER_PG_2",
+    status:"SUCCESS", provider_order_id:"P-118", reconciliation_required:0,
+    requested_amount_paise:"100000", payable_amount_paise:"100000", wallet_credit_paise:"98000",
+    calculation_snapshot:{policy:"PG5_HOSTED_METHODS_V2",settlementType:"T_PLUS_1",methods:[]},
+    provider_response:{status:"SUCCESS",settlementStatus:"AWAITING_RELEASE",
+      appliedPricing:{walletCredit:"980.00",serviceCharge:"20.00",totalCharges:"20.00",coinsEarned:"1000.000000"}},
+    customerId:"19",invoiceCreatedAt:"2026-12-21T09:06:32Z",walletDelta:null };
+  const reader = createAdminInvoiceReader({db:{execute:async()=>[[row]]}});
+  const result = await reader({kind:"pg",id:"118"});
+  assert.equal(result.payment.settlementStatus,"AWAITING_RELEASE");
+  assert.equal(result.payment.settlementType,"T_PLUS_1");
+  assert.equal(result.payment.walletCredit,"980.00");
+  assert.equal(result.payment.serviceCharge,"20.00");
+  assert.equal(result.payment.walletCredited,false);
+  assert.equal(result.walletDelta,null);
 });

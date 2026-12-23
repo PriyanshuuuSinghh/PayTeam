@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import RouteSkeleton from "../../../routes/RouteSkeleton";
 import api from "../../../api/axios";
@@ -123,7 +124,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
   const rows = data?.available ? data.rows : [];
   const maxPage = Math.max(1, Math.ceil((stats?.total ?? 0) / pageSize));
   const change = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
-  const tableColumns = includeWallet ? [...columns, "Posted wallet change"] : columns;
+  const tableColumns = [...columns, ...(includeWallet ? ["Posted wallet change"] : []), "Invoice"];
   const today = analyticsToday();
   return (
     <section className="pt-panel pt-report-panel" aria-label="Transaction report">
@@ -283,6 +284,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
                         )}
                       </td>
                       {includeWallet && <td data-tone={wallet.tone}>{wallet.text}</td>}
+                      <td><Link className="pt-button" to={"/admin/reports/invoice?kind=" + encodeURIComponent(row.kind) + "&id=" + encodeURIComponent(row.id)}>View invoice</Link></td>
                     </tr>
                   );
                 })}

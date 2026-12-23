@@ -1,3 +1,4 @@
+import { bbpsInvoicePath } from "../services/bbps/bbpsPaymentView.js";
 import { dmtInvoicePath } from "../services/payout/transaction/dmtInvoice.js";
 import {
   gatewayName,
@@ -19,6 +20,7 @@ const statusLabels = {
   UNKNOWN: "Outcome unknown",
   CANCELLED: "Cancelled",
   REVERSED: "Reversed",
+  REFUNDED: "Refunded",
 };
 
 export function mapTransactionRow(row) {
@@ -63,7 +65,7 @@ export function mapTransactionRow(row) {
         : row.requestId,
     invoiceUrl: payin
       ? invoicePath(row.requestId)
-      : bbps ? "/user/reports/bbps" : dmtInvoicePath(row.id, merchantFunded),
+      : bbps ? bbpsInvoicePath(row.requestId) : dmtInvoicePath(row.id, merchantFunded),
     amount,
     status: Object.hasOwn(statusLabels, status)
       ? statusLabels[status]

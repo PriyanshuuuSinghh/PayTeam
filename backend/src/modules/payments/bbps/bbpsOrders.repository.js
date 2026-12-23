@@ -67,6 +67,7 @@ export function projectBbpsOrder(row) {
     serviceCharge: formatPaise(row.charge_paise),
     customerPayable: formatPaise(row.payable_paise),
     coinsCredited: row.status === "SUCCESS" ? row.coins_earned : "0.000000",
+    providerReference: row.status === "SUCCESS" ? row.provider_reference : null,
     bankReference:
       row.status === "SUCCESS" ? row.provider_operator_reference : null,
     reconciliationRequired: row.status === "PENDING" || row.status === "FAILED",

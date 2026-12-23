@@ -1,9 +1,13 @@
+import { useState } from "react";
 import { useReadApi } from "../../../../hooks/useReadApi.js";
 import { useAuth } from "../../../auth/useAuth.js";
 import { useSearchParams } from "react-router-dom";
 import SeamlessBack from "../../../../layout/workspace/SeamlessBack";
 import { readDmtPayout } from "../dmtApi";
-import { dmtInvoiceMessage, dmtInvoiceStatus } from "./dmtInvoice";
+import { dmtInvoiceDocument } from "./dmtInvoice";
+import { ReceiptDocument } from "../../add-money/PaymentInvoice.jsx";
+import { downloadInvoiceDocument } from "../../add-money/downloadReceipt.js";
+import "../../add-money/addMoney.css";
 
 export default function DmtPayoutInvoicePage() {
   const [params] = useSearchParams();
@@ -14,86 +18,37 @@ export default function DmtPayoutInvoicePage() {
   const receipt = useReadApi({
     key: ["dmt-payout-invoice", user?.id, sessionTag, payoutId, developmentUnfunded],
     enabled: validReference && Boolean(user?.id),
-    load: ({ signal }) => readDmtPayout(payoutId, signal, developmentUnfunded),
+    load: async ({ signal }) => {
+      const payout = await readDmtPayout(payoutId, signal, developmentUnfunded);
+      if (String(payout?.payoutId) !== payoutId) throw new Error("Invalid payout receipt");
+      return payout;
+    },
   });
-  const payout = receipt.data;
-  const busy = receipt.fetching;
-  const error = !validReference
-    ? "A valid payout reference is required."
-    : receipt.error
-      ? receipt.error.response?.data?.message || "The payout record could not be loaded."
-      : "";
-
+  const doc = receipt.data ? dmtInvoiceDocument(receipt.data, user) : null;
+  const [downloadError, setDownloadError] = useState(false);
+  async function download() {
+    setDownloadError(false);
+    try { await downloadInvoiceDocument(doc, doc.reference); }
+    catch { setDownloadError(true); }
+  }
   return (
-    <main className="gw-panel mx-auto max-w-2xl space-y-4 p-5">
-      <div className="flex items-center gap-3">
-        <SeamlessBack to="/user/payments/dmt" label="Back to payout" />
-        <h1 className="text-xl font-semibold">Payout invoice</h1>
-      </div>
-      {busy && <p role="status">Loading payout status…</p>}
-      {error && <p role="alert">{error}</p>}
-      {payout && (
-        <section className="space-y-3" aria-label="Payout details">
-          <p className="font-semibold" role="status">
-            Status: {dmtInvoiceStatus(payout)}
-          </p>
-          <p>{dmtInvoiceMessage(payout)}</p>
-          <dl className="grid grid-cols-2 gap-2 text-sm">
-            <dt>PayTeam reference</dt>
-            <dd className="break-all">{payout.payoutId}</dd>
-            <dt>Provider request ID</dt>
-            <dd className="break-all">{payout.request_id}</dd>
-            <dt>Transfer amount</dt>
-            <dd>₹{payout.amount}</dd>
-            {payout.totalDebit != null && (
-              <>
-                <dt>
-                  {payout.developmentUnfunded
-                    ? "Entered amount (historical)"
-                    : "Wallet debit"}
-                </dt>
-                <dd>₹{payout.totalDebit}</dd>
-              </>
-            )}
-            {payout.providerReference && (
-              <>
-                <dt>Provider transaction ID</dt>
-                <dd className="break-all">{payout.providerReference}</dd>
-              </>
-            )}
-            {payout.utr && (
-              <>
-                <dt>UTR</dt>
-                <dd className="break-all">{payout.utr}</dd>
-              </>
-            )}
-          </dl>
-          {payout.developmentUnfunded && (
-            <p className="text-sm">
-              Historical development payout. No PayTeam wallet funds were held
-              or debited. The provider may have transferred real funds.
-            </p>
-          )}
-          {payout.reconciliation_required && (
-            <p>
-              Contact support to confirm the outcome. Do not submit this transfer again.
-            </p>
-          )}
-          <button
-            className="ptg-pill"
-            type="button"
-            disabled={busy}
-            onClick={() => void receipt.refresh()}
-          >
-            Refresh status
-          </button>
-          {dmtInvoiceStatus(payout) !== "SUCCESS" && (
-            <p className="text-sm">
-              This invoice is not proof of a completed transfer.
-            </p>
-          )}
-        </section>
-      )}
-    </main>
+    <div className="pt-pay-workspace">
+      <h1 className="ptg-sr">Payout payment details</h1>
+      <section className="pt-pay-invoice pt-payment-invoice pt-pay-receipt-shell" aria-busy={receipt.fetching}>
+        {!validReference && <p role="alert" className="pt-pay-alert">A valid payout reference is required.</p>}
+        {receipt.loading && <p role="status">Loading payout invoice…</p>}
+        {receipt.failed && <p role="alert" className="pt-pay-alert">The payout record could not be loaded.</p>}
+        {doc && <ReceiptDocument doc={doc} />}
+        {downloadError && <p role="alert" className="pt-pay-alert">Invoice could not be downloaded. Please try again or print it.</p>}
+        <div className="pt-pay-actions">
+          {validReference && (!doc || doc.status !== "SUCCESS") && <button type="button" className="pt-pay-primary" disabled={receipt.fetching} onClick={() => void receipt.refresh()}>Refresh status</button>}
+          {doc && <>
+            <button type="button" className="ptg-pill" disabled={receipt.fetching} onClick={() => void download()}>Download invoice</button>
+            <button type="button" className="ptg-pill" onClick={() => window.print()}>Print invoice</button>
+          </>}
+          <SeamlessBack to="/user/payments/dmt" label="Back to payout" />
+        </div>
+      </section>
+    </div>
   );
 }
