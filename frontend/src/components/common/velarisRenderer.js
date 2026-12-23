@@ -135,7 +135,8 @@ export function renderSize(width, height, maxPixels) {
 }
 
 // Owns one context, one animation loop and all GPU resources. CSS remains underneath.
-export function mountVelaris(canvas, config) {
+export function mountVelaris(canvas, initialConfig) {
+  let config = initialConfig;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const forced = window.matchMedia("(forced-colors: active)");
   const contrast = window.matchMedia("(prefers-contrast: more)");
@@ -155,7 +156,10 @@ export function mountVelaris(canvas, config) {
     lastDraw = -Infinity,
     elapsed = 12,
     disposed = false,
-    lost = false;
+    lost = false,
+    sizeDirty = true,
+    paletteDirty = true,
+    resolution = null;
   canvas.style.opacity = "0";
   function stop() {
     if (frame) cancelAnimationFrame(frame);
@@ -172,6 +176,8 @@ export function mountVelaris(canvas, config) {
     }
     program = buffer = locations = null;
     shaders = [];
+    resolution = null;
+    sizeDirty = paletteDirty = true;
     canvas.style.opacity = "0";
   }
   function compile(type, source) {
@@ -221,32 +227,46 @@ export function mountVelaris(canvas, config) {
           (name) => [name, gl.getUniformLocation(program, name)],
         ),
       );
-      gl.uniform1f(locations.u_intensity, config.intensity);
-      gl.uniform3fv(locations.u_bg, rgb(config.bg));
-      gl.uniform3fv(
-        locations["u_colors[0]"],
-        new Float32Array(config.colors.flatMap(rgb)),
-      );
+      sizeDirty = paletteDirty = true;
       return true;
     } catch {
       release();
       return false;
     }
   }
+  // ResizeObserver may run after animation callbacks. Never clear the
+  // visible drawing buffer here: keep the last frame until we can resize
+  // and draw together, and coalesce multiple notifications into one frame.
   function resize() {
-    if (!program || lost || disabled()) return;
+    sizeDirty = true;
+  }
+  function applySize() {
+    if (!sizeDirty) return false;
+    sizeDirty = false;
     const [width, height] = renderSize(
       canvas.clientWidth,
       canvas.clientHeight,
       config.maxPixels,
     );
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
+    if (resolution?.[0] === width && resolution?.[1] === height)
+      return false;
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     gl.viewport(0, 0, width, height);
     gl.uniform2f(locations.u_resolution, width, height);
-    lastDraw = -Infinity;
+    resolution = [width, height];
+    return true;
+  }
+  function applyPalette() {
+    if (!paletteDirty) return false;
+    paletteDirty = false;
+    gl.uniform1f(locations.u_intensity, config.intensity);
+    gl.uniform3fv(locations.u_bg, rgb(config.bg));
+    gl.uniform3fv(
+      locations["u_colors[0]"],
+      new Float32Array(config.colors.flatMap(rgb)),
+    );
+    return true;
   }
   function tick(now) {
     frame = 0;
@@ -254,10 +274,12 @@ export function mountVelaris(canvas, config) {
     if (last !== null)
       elapsed += Math.min(0.1, (now - last) / 1000) * config.speed;
     last = now;
-    if (now - lastDraw >= 1000 / config.fps - 1) {
+    const resized = applySize();
+    const recolored = applyPalette();
+    if (resized || recolored || now - lastDraw >= 1000 / config.fps - 1) {
       gl.uniform1f(locations.u_time, elapsed);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      canvas.style.opacity = "1";
+      if (canvas.style.opacity !== "1") canvas.style.opacity = "1";
       lastDraw = now;
     }
     frame = requestAnimationFrame(tick);
@@ -274,7 +296,6 @@ export function mountVelaris(canvas, config) {
     }
     if (!program) {
       if (!initialize()) return;
-      resize();
     }
     if (!frame) frame = requestAnimationFrame(tick);
   }
@@ -296,7 +317,7 @@ export function mountVelaris(canvas, config) {
     observer.observe(canvas);
   } else window.addEventListener("resize", resize);
   sync();
-  return () => {
+  function dispose() {
     disposed = true;
     release();
     observer?.disconnect();
@@ -305,5 +326,14 @@ export function mountVelaris(canvas, config) {
     canvas.removeEventListener("webglcontextrestored", onRestored);
     document.removeEventListener("visibilitychange", sync);
     for (const query of media) query.removeEventListener("change", sync);
-  };
+  }
+  function updateConfig(nextConfig) {
+    if (disposed || config === nextConfig) return;
+    config = nextConfig;
+    sizeDirty = paletteDirty = true;
+    // Keep the existing context, program, geometry and animation phase.
+    // If WebGL was unavailable, allow the normal fallback/retry path.
+    sync();
+  }
+  return { dispose, updateConfig };
 }

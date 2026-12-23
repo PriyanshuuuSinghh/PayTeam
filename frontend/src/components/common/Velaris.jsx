@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import {
   fallbackStyle,
   getVelarisConfig,
@@ -7,15 +7,22 @@ import {
 import "./velaris.css";
 
 // Decorative background only: no wrapper around page content, no layout changes.
-export default function Velaris({ preset = "customer", theme = "light" }) {
+function Velaris({ preset = "customer", theme = "light" }) {
   const canvas = useRef(null);
+  const renderer = useRef(null);
   const config = useMemo(
     () => getVelarisConfig(preset, theme),
     [preset, theme],
   );
   useEffect(() => {
-    if (canvas.current) return mountVelaris(canvas.current, config);
+    if (!canvas.current) return;
+    if (renderer.current) renderer.current.updateConfig(config);
+    else renderer.current = mountVelaris(canvas.current, config);
   }, [config]);
+  useEffect(() => () => {
+    renderer.current?.dispose();
+    renderer.current = null;
+  }, []);
   return (
     <div
       className="pt-velaris"
@@ -26,3 +33,5 @@ export default function Velaris({ preset = "customer", theme = "light" }) {
     </div>
   );
 }
+
+export default memo(Velaris);
