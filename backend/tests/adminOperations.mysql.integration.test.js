@@ -273,7 +273,44 @@ test(
       clientKey: randomUUID(),
       audience: "CUSTOMER",
       customerId: "2",
+      severity: "URGENT",
     });
+    const matching = await notifications.list({ search: "fixture noti" });
+    assert.equal(matching.total, 2);
+    assert.equal(
+      Number(matching.rows.find((row) => row.id === sent.id).readCount),
+      1,
+    );
+    assert.equal(
+      (await notifications.list({ search: targeted.id })).rows.some(
+        (row) => row.id === targeted.id,
+      ),
+      true,
+    );
+    const targetedHistory = await notifications.list({
+      audience: "CUSTOMER",
+      status: "URGENT",
+      search: "fixture noti",
+    });
+    assert.deepEqual(
+      targetedHistory.rows.map((row) => row.id),
+      [targeted.id],
+    );
+    assert.equal(targetedHistory.total, 1);
+    const broadcastHistory = await notifications.list({
+      audience: "ALL_ACTIVE",
+      status: "INFO",
+    });
+    assert.deepEqual(
+      broadcastHistory.rows.map((row) => row.id),
+      [sent.id],
+    );
+    assert.equal(Number(broadcastHistory.rows[0].readCount), 1);
+    assert.equal(
+      (await notifications.list({ audience: "ALL_ACTIVE", status: "URGENT" }))
+        .total,
+      0,
+    );
     await assert.rejects(
       notifications.markRead("3", targeted.id),
       (e) => e.statusCode === 404,
@@ -300,7 +337,16 @@ test(
       supportHours: "Mon–Fri",
       supportNotice: "Contact support",
     };
-    await settings.update("1", inputs);
+    const updatedSettings = await settings.update("1", inputs);
+    assert.equal(updatedSettings.history[0].actorId, "1");
+    assert.equal(updatedSettings.history[0].action, "SUPPORT_SETTINGS_UPDATED");
+    assert.match(updatedSettings.history[0].note, /supportEmail/);
+    const unchanged = await settings.update("1", {
+      ...inputs,
+      revision: updatedSettings.revision,
+    });
+    assert.equal(unchanged.revision, updatedSettings.revision);
+    assert.deepEqual(unchanged.history, updatedSettings.history);
     assert.equal(
       (await settings.detail(false)).supportEmail,
       inputs.supportEmail,

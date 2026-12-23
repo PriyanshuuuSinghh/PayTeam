@@ -1,0 +1,236 @@
+/* Scoped to the notification feed; shared PayTeam panels and dialogs are reused. */
+.pt-ops .notification-header-action {
+  display: flex;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+.pt-ops .notification-header-action > .pt-button {
+  flex: 0 0 auto;
+  width: fit-content;
+  white-space: nowrap;
+}
+.pt-ops .notification-history {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.pt-ops .notification-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pt-ops .notification-search {
+  display: flex;
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.pt-ops .notification-search .ops-search {
+  flex: 1;
+  min-width: 0;
+}
+.pt-ops .notification-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.pt-ops .notification-toolbar > .pt-button {
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 39px;
+}
+.pt-ops .notification-filter-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--payteam-link);
+}
+.pt-ops .notification-audience-filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: 12px;
+  gap: 10px;
+}
+.pt-ops .notification-audience-filters[hidden] {
+  display: none;
+}
+.pt-ops .notification-audience-filters .ops-field {
+  flex: 0 1 240px;
+}
+.pt-ops .notification-card-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.pt-ops .notification-card {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  padding: 16px 18px;
+  gap: 12px;
+  text-align: start;
+  cursor: pointer;
+  font: inherit;
+  transition:
+    box-shadow 180ms ease,
+    border-color 180ms ease;
+}
+.pt-ops .notification-card:hover {
+  border-color: var(--payteam-focus);
+}
+.pt-ops .notification-card:focus-visible {
+  outline: 2px solid var(--payteam-focus);
+  outline-offset: 2px;
+}
+.pt-ops .notification-card-top,
+.pt-ops .notification-card-info,
+.pt-ops .notification-read-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.pt-ops .notification-card-top,
+.pt-ops .notification-read-row {
+  justify-content: space-between;
+}
+.pt-ops .notification-card-icon,
+.pt-ops .notification-severity {
+  color: var(--payteam-link);
+  background: var(--payteam-selection);
+  flex: none;
+}
+.pt-ops .notification-card-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+.pt-ops .notification-severity {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.pt-ops
+  :is(
+    .notification-card-icon,
+    .notification-severity
+  )[data-severity="IMPORTANT"] {
+  color: var(--payteam-pending);
+  background: var(--payteam-pending-bg);
+}
+.pt-ops
+  :is(.notification-card-icon, .notification-severity)[data-severity="URGENT"] {
+  color: var(--payteam-error);
+  background: var(--payteam-error-bg);
+}
+.pt-ops .notification-card-copy {
+  display: grid;
+  gap: 3px;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.pt-ops .notification-card-copy strong {
+  color: var(--payteam-text);
+  font-size: 15px;
+  font-weight: 650;
+}
+.pt-ops .notification-card-copy small,
+.pt-ops .notification-read-row {
+  color: var(--payteam-muted);
+  font-size: 13px;
+}
+.pt-ops .notification-read-row strong {
+  color: var(--payteam-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pt-ops .notification-read-track {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  background: var(--payteam-line);
+  border-radius: 99px;
+}
+.pt-ops .notification-read-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--payteam-action);
+  transform-origin: left center;
+  animation: notification-read-enter 375ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: width 375ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes notification-read-enter {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.pt-ops .notification-history .ops-pagination {
+  padding-top: 1px;
+}
+.gw-dialog:has(.notification-dialog-content) {
+  inset: 0;
+  margin: auto;
+  width: min(600px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pt-ops .notification-dialog-content {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+.pt-ops .notification-dialog-content .ops-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 520px) {
+  .pt-ops .notification-tabs {
+    gap: 2px;
+  }
+  .pt-ops .notification-tabs button {
+    padding: 8px;
+  }
+  .pt-ops .notification-card {
+    padding: 12px;
+    gap: 10px;
+  }
+  .pt-ops .notification-card-info {
+    gap: 8px;
+  }
+  .pt-ops .notification-card-icon {
+    width: 32px;
+    height: 32px;
+  }
+  .pt-ops .notification-card-copy strong {
+    font-size: 14px;
+  }
+  .pt-ops .notification-card-top {
+    gap: 7px;
+  }
+  .gw-dialog:has(.notification-dialog-content) {
+    width: calc(100% - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 16px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-ops .notification-card,
+  .pt-ops .notification-read-fill {
+    animation: none;
+    transition: none;
+  }
+}

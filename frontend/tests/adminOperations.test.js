@@ -9,12 +9,12 @@ import {
   toPaise,
 } from "../src/myapp/admin/operations/model.js";
 
-test("admin sidebar has eighteen functional destinations and no removed pages", () => {
+test("admin sidebar has seventeen functional destinations and no removed pages", () => {
   const items = adminNavigationGroups.flatMap((group) => group.items);
   const destinations = items
     .flatMap((item) => item.children ?? [item])
     .map((item) => item.path);
-  assert.equal(destinations.length, 18);
+  assert.equal(destinations.length, 17);
   assert.equal(new Set(destinations).size, destinations.length);
   assert.ok(!items.some((item) => item.unavailable));
   for (const path of [
@@ -22,13 +22,13 @@ test("admin sidebar has eighteen functional destinations and no removed pages", 
     "reconciliation",
     "support",
     "notifications",
-    "risk",
     "settings",
   ])
     assert.ok(destinations.includes("/admin/" + path));
   assert.ok(
     !destinations.includes("/admin/withdrawals") &&
-      !destinations.includes("/admin/roles"),
+      !destinations.includes("/admin/roles") &&
+      !destinations.includes("/admin/risk"),
   );
 });
 test("operations money formatting is exact even beyond the JavaScript safe integer range", () => {
@@ -62,10 +62,29 @@ test("new routes remain behind existing admin and user guards", async () => {
     "reconciliation",
     "support",
     "notifications",
-    "risk",
     "settings",
   ])
     assert.match(admin, new RegExp(`path="${path}"`));
+  assert.doesNotMatch(admin, /path="risk"/);
+  assert.doesNotMatch(routes, /RiskPage/);
   assert.match(user, /path="\/user\/support"/);
   assert.match(user, /path="\/user\/notifications"/);
+});
+
+test("removed risk page is not exported and existing settings and notification pages remain", async () => {
+  const systemPages = await readFile(
+    new URL("../src/myapp/admin/operations/SystemPages.jsx", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(systemPages, /RiskPage|RiskReview|RiskForm|Risk & Fraud/);
+  const settingsPage = await readFile(
+    new URL(
+      "../src/myapp/admin/operations/AdminSettingsPage.jsx",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.match(settingsPage, /export default function AdminSettingsPage/);
+  assert.match(systemPages, /export function CustomerNotificationsPage/);
+  assert.match(systemPages, /export \{ NotificationsPage \}/);
 });

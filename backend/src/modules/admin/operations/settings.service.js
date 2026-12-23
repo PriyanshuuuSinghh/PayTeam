@@ -71,7 +71,8 @@ export function createSettingsService(pool) {
         const changed = Object.keys(settings).filter(
           (k) => settings[k] !== current[k],
         );
-        if (!changed.length) return current;
+        if (!changed.length)
+          return { ...current, history: await history(db, "SETTINGS", "1") };
         await rows(
           db,
           `UPDATE ops_platform_settings SET support_email=?,support_phone=?,support_hours=?,support_notice=?,

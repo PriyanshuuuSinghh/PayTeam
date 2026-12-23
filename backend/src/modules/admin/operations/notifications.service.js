@@ -36,6 +36,22 @@ async function detail(db, entity) {
 export function createNotificationsService(pool) {
   return {
     async list(query) {
+      fields(query, [
+        "from",
+        "to",
+        "page",
+        "pageSize",
+        "status",
+        "search",
+        "audience",
+      ]);
+      const { audience: requestedAudience, ...filters } = query;
+      const audience = choice(
+        requestedAudience === undefined ? "all" : requestedAudience,
+        ["all", "ALL_ACTIVE", "CUSTOMER"],
+        "audience",
+      );
+      const filter = listQuery(filters, severities);
       return transaction(pool, (db) =>
         pageOf(
           db,
@@ -43,6 +59,14 @@ export function createNotificationsService(pool) {
             from: "ops_notifications n",
             columns,
             date: "n.created_at",
+            // With no explicit dates, history must not hide older announcements.
+            // Existing API clients can still supply a bounded date range.
+            omitDateRange: query.from === undefined && query.to === undefined,
+            searchContains: ["n.title"],
+            // Filter the full history before taking a page; counts and rows
+            // use the same audience scope.
+            where: audience === "all" ? [] : ["n.audience=?"],
+            params: audience === "all" ? [] : [audience],
             id: "n.id",
             status: "n.severity",
             search: [
@@ -50,7 +74,7 @@ export function createNotificationsService(pool) {
               "CAST(n.target_customer_id AS CHAR)",
             ],
           },
-          listQuery(query, severities),
+          filter,
         ),
       );
     },

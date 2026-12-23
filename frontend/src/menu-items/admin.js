@@ -7,7 +7,6 @@ import {
   MessageCircle,
   RotateCcw,
   Settings,
-  ShieldAlert,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -74,16 +73,15 @@ export const adminNavigationGroups = [
     label: "System",
     items: [
       { label: "Login Logs", icon: ShieldCheck, path: "/admin/login-logs" },
-      { label: "Admin Activity Logs", icon: ClipboardList, path: "/admin/activity-logs" },
+      {
+        label: "Admin Activity Logs",
+        icon: ClipboardList,
+        path: "/admin/activity-logs",
+      },
       {
         label: "Notifications",
         icon: Bell,
         path: "/admin/notifications",
-      },
-      {
-        label: "Risk & Fraud",
-        icon: ShieldAlert,
-        path: "/admin/risk",
       },
       { label: "Settings", icon: Settings, path: "/admin/settings" },
     ],

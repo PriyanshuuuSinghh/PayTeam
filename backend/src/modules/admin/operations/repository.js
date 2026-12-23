@@ -82,19 +82,23 @@ export function mustFind(row) {
 // All SQL fragments are module-owned constants; filter values are bound.
 // Status totals intentionally ignore the status filter but keep date/search.
 export async function pageOf(db, spec, query) {
-  const predicates = [
-    `${spec.date}>=?`,
-    `${spec.date}<?`,
-    ...(spec.where || []),
+  const predicates = spec.omitDateRange
+    ? [...(spec.where || [])]
+    : [`${spec.date}>=?`, `${spec.date}<?`, ...(spec.where || [])];
+  const params = spec.omitDateRange
+    ? [...(spec.params || [])]
+    : [query.start, query.end, ...(spec.params || [])];
+  const matches = [
+    ...(spec.search || []).map((column) => `${column}=?`),
+    ...(spec.searchContains || []).map(
+      (column) => `INSTR(LOWER(${column}),LOWER(?))>0`,
+    ),
   ];
-  const params = [query.start, query.end, ...(spec.params || [])];
-  if (query.search && spec.search?.length) {
-    predicates.push(
-      "(" + spec.search.map((column) => `${column}=?`).join(" OR ") + ")",
-    );
-    params.push(...spec.search.map(() => query.search));
+  if (query.search && matches.length) {
+    predicates.push("(" + matches.join(" OR ") + ")");
+    params.push(...matches.map(() => query.search));
   }
-  const where = predicates.join(" AND ");
+  const where = predicates.length ? predicates.join(" AND ") : "1=1";
   const counts = await rows(
     db,
     `SELECT ${spec.status} AS status, COUNT(*) AS total

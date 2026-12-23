@@ -37,8 +37,7 @@ const SupportPage = lazy(() => loadSupportOperations().then(m => ({ default: m.S
 const CustomerSupportPage = lazy(() => loadSupportOperations().then(m => ({ default: m.CustomerSupportPage })));
 const NotificationsPage = lazy(() => loadSystemOperations().then(m => ({ default: m.NotificationsPage })));
 const CustomerNotificationsPage = lazy(() => loadSystemOperations().then(m => ({ default: m.CustomerNotificationsPage })));
-const RiskPage = lazy(() => loadSystemOperations().then(m => ({ default: m.RiskPage })));
-const AdminSettingsPage = lazy(() => loadSystemOperations().then(m => ({ default: m.AdminSettingsPage })));
+const AdminSettingsPage = lazy(() => import("../myapp/admin/operations/AdminSettingsPage"));
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminCustomerProfile = lazy(
   () => import("../myapp/admin/components/AdminCustomerProfile"),
@@ -338,7 +337,6 @@ export function AppRoutes() {
           <Route path="reconciliation" element={<ReconciliationPage />} />
           <Route path="support" element={<SupportPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
-          <Route path="risk" element={<RiskPage />} />
           {adminNavigationGroups.flatMap((group) =>
             group.items
               .filter((item) => item.unavailable)

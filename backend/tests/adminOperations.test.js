@@ -379,6 +379,230 @@ test("reply replay is idempotent before stale-revision rejection", async () => {
   f.verify();
   assert.ok(f.calls.every((c) => !c.sql.startsWith("INSERT")));
 });
+test("admin notification history includes older posts and searches titles and IDs literally", async () => {
+  const search = "Maintenance%_";
+  const record = { id: "8", title: search, recipients: 4, readCount: 2 };
+  const f = fixture([
+    [
+      /FROM ops_notifications n WHERE/,
+      [{ status: "INFO", total: 1 }],
+      (args, sql) => {
+        assert.deepEqual(args, [search, search, search]);
+        assert.match(sql, /INSTR\(LOWER\(n.title\),LOWER\(\?\)\)>0/);
+        assert.match(sql, /CAST\(n.id AS CHAR\)=\?/);
+        assert.match(sql, /CAST\(n.target_customer_id AS CHAR\)=\?/);
+        assert.doesNotMatch(sql, /n.created_at[<>]/);
+        assert.ok(!sql.includes(search));
+      },
+    ],
+    [
+      /WHERE .*ORDER BY n.created_at DESC,n.id DESC LIMIT \? OFFSET \?/,
+      [record],
+      (args, sql) => {
+        assert.deepEqual(args, [search, search, search, 25, 0]);
+        assert.doesNotMatch(sql, /n.created_at[<>]/);
+      },
+    ],
+  ]);
+  const result = await createNotificationsService(f.pool).list({ search });
+  assert.equal(result.total, 1);
+  assert.deepEqual(result.rows, [record]);
+  f.verify();
+});
+
+test("notification history keeps explicit date, severity and pagination filters compatible", async () => {
+  const dates = ["2025-11-30 18:30:00.000", "2025-12-02 18:30:00.000"];
+  const f = fixture([
+    [
+      /WHERE n.created_at>=\? AND n.created_at<\?/,
+      [{ status: "IMPORTANT", total: 11 }],
+      (args) => assert.deepEqual(args, dates),
+    ],
+    [
+      /AND n.severity=\? ORDER BY/,
+      [{ id: "1" }],
+      (args) => assert.deepEqual(args, [...dates, "IMPORTANT", 10, 10]),
+    ],
+  ]);
+  const result = await createNotificationsService(f.pool).list({
+    from: "2025-12-01",
+    to: "2025-12-02",
+    status: "IMPORTANT",
+    page: "2",
+    pageSize: "10",
+  });
+  assert.equal(result.total, 11);
+  assert.equal(result.page, 2);
+  f.verify();
+});
+
+test("unfiltered admin history handles empty results without a date restriction", async () => {
+  const f = fixture([
+    [/WHERE 1=1 GROUP BY n.severity/, [], (args) => assert.deepEqual(args, [])],
+    [/WHERE 1=1 ORDER BY/, [], (args) => assert.deepEqual(args, [25, 0])],
+  ]);
+  assert.deepEqual(await createNotificationsService(f.pool).list({}), {
+    rows: [],
+    summary: {},
+    total: 0,
+    page: 1,
+    pageSize: 25,
+  });
+  f.verify();
+});
+
+test("admin notification audience and severity filters scope counts and rows before pagination", async () => {
+  for (const audience of ["ALL_ACTIVE", "CUSTOMER"]) {
+    const search = "maintenance";
+    const record = {
+      id: "8",
+      audience,
+      severity: "IMPORTANT",
+      recipients: 4,
+      readCount: 2,
+    };
+    const matches = [audience, search, search, search];
+    const f = fixture([
+      [
+        /WHERE n.audience=\? AND .*GROUP BY n.severity/,
+        [
+          { status: "IMPORTANT", total: 11 },
+          { status: "INFO", total: 3 },
+        ],
+        (args, sql) => {
+          assert.deepEqual(args, matches);
+          assert.doesNotMatch(sql, /n.severity=\?/);
+          assert.doesNotMatch(sql, /n.created_at[<>]/);
+        },
+      ],
+      [
+        /WHERE n.audience=\? AND .* AND n.severity=\? ORDER BY/,
+        [record],
+        (args) => assert.deepEqual(args, [...matches, "IMPORTANT", 10, 10]),
+      ],
+    ]);
+    const result = await createNotificationsService(f.pool).list({
+      audience,
+      status: "IMPORTANT",
+      search,
+      page: "2",
+      pageSize: "10",
+    });
+    assert.equal(result.total, 11);
+    assert.deepEqual(result.summary, { IMPORTANT: 11, INFO: 3 });
+    assert.deepEqual(result.rows, [record]);
+    f.verify();
+  }
+});
+
+test("invalid notification audience filters are rejected before any SQL", async () => {
+  const f = fixture([]);
+  for (const audience of [null, "", "ADMIN", ["CUSTOMER"], "' OR 1=1 --"]) {
+    await assert.rejects(
+      createNotificationsService(f.pool).list({ audience }),
+      checkError(400),
+    );
+  }
+  // The customer endpoint remains scoped to the authenticated recipient.
+  await assert.rejects(
+    createNotificationsService(f.pool).inbox("2", { audience: "ALL_ACTIVE" }),
+    checkError(400),
+  );
+  assert.equal(f.calls.length, 0);
+  f.verify();
+});
+
+test("customer notification inbox preserves recipient scope and bounded dates", async () => {
+  const f = fixture([
+    [/SELECT role_id/, activeCustomer],
+    [
+      /WHERE r.published_at>=\? AND r.published_at<\? AND r.customer_id=\?/,
+      [{ status: "UNREAD", total: 1 }],
+      (args) => assert.equal(args[2], "2"),
+    ],
+    [
+      /r.customer_id=\?/,
+      [{ id: "5", status: "UNREAD" }],
+      (args) => assert.deepEqual(args.slice(2), ["2", 25, 0]),
+    ],
+  ]);
+  const result = await createNotificationsService(f.pool).inbox("2", {});
+  assert.equal(result.total, 1);
+  assert.equal(result.rows[0].id, "5");
+  f.verify();
+});
+
+test("notification publishing retains active-recipient snapshot, audit and idempotency", async () => {
+  for (const customerId of [null, "2"]) {
+    const audience = customerId ? "CUSTOMER" : "ALL_ACTIVE";
+    const data = {
+      clientKey: randomUUID(),
+      title: "Update",
+      body: "Message",
+      severity: "INFO",
+      audience,
+      customerId,
+    };
+    const record = {
+      id: "5",
+      title: data.title,
+      body: data.body,
+      severity: data.severity,
+      audience,
+      customerId,
+      recipients: customerId ? 1 : 2,
+      readCount: 0,
+    };
+    const f = fixture([
+      [/SELECT role_id/, activeAdmin],
+      [/FROM ops_notifications WHERE/, []],
+      [
+        /INSERT INTO ops_notifications/,
+        write,
+        (args) =>
+          assert.deepEqual(args, [
+            "1",
+            data.clientKey,
+            data.title,
+            data.body,
+            data.severity,
+            audience,
+            customerId,
+          ]),
+      ],
+      [/LAST_INSERT_ID/, [{ id: "5" }]],
+      [
+        /INSERT INTO ops_notification_recipients/,
+        { affectedRows: record.recipients },
+        (args, sql) => {
+          assert.match(sql, /role_id=2 AND status='active'/);
+          assert.deepEqual(args, customerId ? ["5", customerId] : ["5"]);
+          assert.equal(sql.includes(" AND id=?"), Boolean(customerId));
+        },
+      ],
+      [/INSERT INTO ops_audit_events/, write],
+      [/INSERT INTO admin_activity_logs/, write],
+      [/FROM ops_notifications n WHERE n.id=\?/, [record]],
+    ]);
+    assert.deepEqual(
+      await createNotificationsService(f.pool).publish("1", data),
+      record,
+    );
+    assert.deepEqual(f.events, ["begin", "commit", "release"]);
+    f.verify();
+    const replay = fixture([
+      [/SELECT role_id/, activeAdmin],
+      [/FROM ops_notifications WHERE/, [record]],
+      [/FROM ops_notifications n WHERE n.id=\?/, [record]],
+    ]);
+    assert.deepEqual(
+      await createNotificationsService(replay.pool).publish("1", data),
+      record,
+    );
+    replay.verify();
+  }
+});
+
 test("broadcast snapshot is atomic, rejects empty or oversized audiences", async () => {
   const key = randomUUID(),
     body = {
@@ -494,6 +718,126 @@ test("settings only accept allowlisted fields and require complete current revis
   );
   f.verify();
 });
+test("settings updates audit only changed fields and return the authoritative history", async () => {
+  const current = {
+    revision: 3,
+    supportEmail: "old@fixture.invalid",
+    supportPhone: null,
+    supportHours: "Mon–Fri",
+    supportNotice: null,
+  };
+  const updated = {
+    ...current,
+    revision: 4,
+    supportEmail: "help@fixture.invalid",
+    supportNotice: "Contact support",
+  };
+  const event = {
+    id: "8",
+    actorId: "1",
+    action: "SUPPORT_SETTINGS_UPDATED",
+    note: "supportEmail, supportNotice",
+    createdAt: "2026-12-23 04:30:00.000",
+  };
+  const f = fixture([
+    [/SELECT role_id/, activeAdmin],
+    [/FROM ops_platform_settings WHERE id=1 FOR UPDATE/, [current]],
+    [
+      /UPDATE ops_platform_settings/,
+      write,
+      (args) =>
+        assert.deepEqual(args, [
+          updated.supportEmail,
+          null,
+          updated.supportHours,
+          updated.supportNotice,
+          "1",
+        ]),
+    ],
+    [
+      /INSERT INTO ops_audit_events/,
+      write,
+      (args) =>
+        assert.deepEqual(args, [
+          "SETTINGS",
+          "1",
+          "1",
+          event.action,
+          event.note,
+        ]),
+    ],
+    [/INSERT INTO admin_activity_logs/, write],
+    [/FROM ops_platform_settings WHERE id=1/, [updated]],
+    [
+      /FROM ops_audit_events/,
+      [event],
+      (args) => assert.deepEqual(args, ["SETTINGS", "1"]),
+    ],
+  ]);
+  const result = await createSettingsService(f.pool).update("1", {
+    ...current,
+    supportEmail: " help@fixture.invalid ",
+    supportNotice: "Contact support",
+  });
+  assert.deepEqual(result, { ...updated, history: [event] });
+  assert.deepEqual(f.events, ["begin", "commit", "release"]);
+  f.verify();
+});
+
+test("unchanged settings keep audit history without incrementing revision or adding events", async () => {
+  const record = {
+    revision: 4,
+    supportEmail: "help@fixture.invalid",
+    supportPhone: null,
+    supportHours: null,
+    supportNotice: null,
+  };
+  const event = {
+    id: "8",
+    actorId: "1",
+    action: "SUPPORT_SETTINGS_UPDATED",
+    note: "supportEmail",
+  };
+  const f = fixture([
+    [/SELECT role_id/, activeAdmin],
+    [/FROM ops_platform_settings WHERE id=1 FOR UPDATE/, [record]],
+    [
+      /FROM ops_audit_events/,
+      [event],
+      (args) => assert.deepEqual(args, ["SETTINGS", "1"]),
+    ],
+  ]);
+  assert.deepEqual(
+    await createSettingsService(f.pool).update("1", {
+      ...record,
+      supportEmail: " help@fixture.invalid ",
+      supportPhone: "",
+    }),
+    { ...record, history: [event] },
+  );
+  assert.ok(f.calls.every(({ sql }) => !/^(UPDATE|INSERT)/.test(sql)));
+  f.verify();
+});
+
+test("customer support settings never include administrative history or internal revision", async () => {
+  const record = {
+    revision: 4,
+    supportEmail: "help@fixture.invalid",
+    supportPhone: null,
+    supportHours: null,
+    supportNotice: null,
+    updatedAt: "2026-12-23",
+  };
+  const f = fixture([[/FROM ops_platform_settings WHERE id=1/, [record]]]);
+  assert.deepEqual(await createSettingsService(f.pool).detail(false), {
+    supportEmail: record.supportEmail,
+    supportPhone: null,
+    supportHours: null,
+    supportNotice: null,
+  });
+  f.verify();
+});
+
 test("operation endpoints use existing authentication and reject unauthenticated access", async (t) => {
   const app = express();
   app.use(express.json());
