@@ -14,6 +14,7 @@ import authService from "../src/modules/auth/auth.service.js";
 import { refreshBrowserActivity } from "../src/modules/auth/browserSession.js";
 import recoveryDelivery from "../src/modules/auth/recoveryDelivery.js";
 import app from "../src/app.js";
+import { auditMonitor } from "../src/modules/admin/security-logs/securityLogs.reliability.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../src/config/auth.js";
 import { requireAuth } from "../src/middlewares/auth.middleware.js";
 import { errorHandler } from "../src/middlewares/error.middleware.js";
@@ -855,6 +856,8 @@ test("JWT middleware enforces signature, expiry, and active account status", asy
 
 test("health and auth endpoints respond with the documented authorization and safe-profile behavior", async (t) => {
   const delivery = mockLoginOtp(t);
+  // Audit persistence has its own middleware and reliability suites.
+  t.mock.method(auditMonitor, "run", async () => false);
   const originalActive = authModel.isUserActive;
   const originalFind = authModel.findActiveUserById;
   const originalFindByIdentifier = authModel.findUserByIdentifier;
@@ -2032,6 +2035,8 @@ test("self-service password change verifies current password and updates only au
 for (const path of ["change-password", "reset-password", "admin-reset"]) {
   test(`mounted ${path} revokes sessions only after a successful password write`, async (t) => {
     const delivery = mockLoginOtp(t);
+    // Exercise password/session behavior without real audit persistence.
+    t.mock.method(auditMonitor, "run", async () => false);
     const oldPassword = "original-password";
     const newPassword = "replacement-password";
     const passwordHash = await bcrypt.hash(oldPassword, 4);

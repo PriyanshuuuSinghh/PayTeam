@@ -60,6 +60,12 @@ t.mock.method(authService, "verifyRegistrationOtp", async ({ registrationToken: 
   const rollback = t.mock.fn();
   t.mock.method(pool, "getConnection", async () => ({
     beginTransaction() {}, rollback, release() {},
+    async execute(sql, args) {
+      if (sql.startsWith("SELECT GET_LOCK")) return [[{ acquired: 1 }]];
+      if (sql.startsWith("SELECT RELEASE_LOCK")) return [[{ released: 1 }]];
+      assert.match(sql, /^\s*(?:SELECT .*FROM login_logs|INSERT INTO login_logs)/s);
+      return pool.execute(sql, args);
+    },
   }));
   const queries = [];
 const loginLogWrites = [];

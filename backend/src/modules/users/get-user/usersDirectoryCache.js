@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { getRedisClient } from "../../../config/redis.js";
+import redisConnection from "../../../config/redis.js";
 import { getRedisConfig } from "../../../config/env.js";
 
 const PAGE_CACHE_TTL_SECONDS = 30;
@@ -21,7 +21,7 @@ function pageKey(version, scope, filters, page, pageSize) {
 }
 
 // Read-through cache: fetch only the page the administrator requested.
-async function loadCachedPage({ scope, filters, page, pageSize, loadPage, getClient = getRedisClient }) {
+async function loadCachedPage({ scope, filters, page, pageSize, loadPage, getClient = redisConnection.getRedisClient }) {
   let client;
   let key;
 
@@ -52,7 +52,7 @@ async function loadCachedPage({ scope, filters, page, pageSize, loadPage, getCli
 
 async function invalidateUsersDirectoryCache() {
   try {
-    const client = await getRedisClient();
+    const client = await redisConnection.getRedisClient();
     await client.incr(VERSION_KEY);
     await client.expire(VERSION_KEY, 60 * 60 * 24 * 7);
   } catch {
