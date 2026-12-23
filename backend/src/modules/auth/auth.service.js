@@ -214,9 +214,9 @@ async function login({ identifier, type, password }) {
   }
 
   const roleId = Number(user.role_id);
-  // Preserve legacy admin email/mobile login; customers must use email.
-  if (![1, 2].includes(roleId) || (roleId === 2 && type !== "email"))
-    throw authFailure();
+// Allow email or mobile login for admins and customers.
+if (![1, 2].includes(roleId))
+  throw authFailure();
   const sender = await withAuthDependency(getLoginOtpSender);
   const store = authModel.getLoginOtpStore();
   const challenge = await withAuthDependency(() => store.issue(user));
@@ -322,10 +322,7 @@ async function forgotPassword({ identifier, type = "email" }) {
   const localDevelopment = recoveryDelivery.usesDevelopmentConsole(channel);
   const genericResponse = (token) => ({
     message: RECOVERY_MESSAGE,
-    ...(localDevelopment && {
-      developmentResetToken:
-        token ?? crypto.randomBytes(32).toString("base64url"),
-    }),
+    resetToken: token ?? crypto.randomBytes(32).toString("base64url"),
   });
 
   // In development, recoveryDelivery logs the OTP locally.
@@ -381,6 +378,23 @@ async function forgotPassword({ identifier, type = "email" }) {
   }
 
   return genericResponse(token);
+}
+
+// Checking the OTP only advances the UI. The final reset still checks both
+// credentials and consumes them under the existing account/credential locks.
+async function verifyRecoveryOtp({ token, otp }) {
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const valid = await withAuthDependency(() =>
+    authModel.checkPasswordResetCredentials({
+      tokenHash,
+      otpHash: hashResetOtp(token, otp),
+      attemptBucketHash: resetOtpAttemptBucket(tokenHash),
+    }),
+  );
+  if (!valid) {
+    throw new ApiError(400, "Invalid or expired password reset credentials", "INVALID_RESET_CREDENTIALS");
+  }
+  return { message: "Verification code confirmed" };
 }
 
 async function resetPassword({ token, otp, password }) {
@@ -529,6 +543,7 @@ const authService = {
   resendLoginOtp,
   getCurrentUser,
   forgotPassword,
+  verifyRecoveryOtp,
   resetPassword,
   changePassword,
 };
@@ -542,6 +557,7 @@ export {
   resendLoginOtp,
   getCurrentUser,
   forgotPassword,
+  verifyRecoveryOtp,
   resetPassword,
   changePassword,
 };

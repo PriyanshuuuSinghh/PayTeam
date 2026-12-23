@@ -14,6 +14,7 @@ import {
   validateResendLoginOtp,
   validateLogin,
   validateForgotPassword,
+  validateRecoveryOtp,
   validateResetPassword,
   validateChangePassword,
 } from "./auth.validator.js";
@@ -57,6 +58,12 @@ router.post(
   rateLimit("forgotPassword"),
   validateForgotPassword,
   controller.forgotPassword,
+);
+router.post(
+  "/forgot-password/verify-otp",
+  rateLimit("resetPassword"),
+  validateRecoveryOtp,
+  controller.verifyRecoveryOtp,
 );
 router.post(
   "/reset-password",

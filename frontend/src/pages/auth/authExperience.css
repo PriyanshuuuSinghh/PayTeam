@@ -1541,3 +1541,17 @@ body:has(.pt-auth),
     filter: none;
   }
 }
+
+/* Recovery uses the shared auth form, including its responsive and dark styling. */
+.pt-recovery-action {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  text-align: center;
+  cursor: pointer;
+  font: inherit;
+}
+.pt-recovery-action:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}

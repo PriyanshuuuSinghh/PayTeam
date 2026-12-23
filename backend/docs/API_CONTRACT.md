@@ -83,18 +83,27 @@ receives `401 UNAUTHORIZED`. The endpoint returns only current safe profile fiel
 
 ### `POST /api/auth/forgot-password`
 
-Request: `{ "identifier": "user@example.com" }`. The endpoint always returns the
-same generic `200` response. No approved delivery provider is configured, so the
-current implementation does not look up accounts, create tokens, or send messages.
+Request: `{ "identifier": "user@example.com" }` (email or registered mobile).
+The generic 200 response always contains `data.resetToken`, a 43-character opaque
+browser challenge, including for missing or ineligible accounts. Only active
+accounts with a verified mobile receive an OTP through configured delivery.
+Dedicated recovery delivery remains supported; otherwise the existing MobiRoute
+OTP-only template is used. No OTP is returned to the browser.
+
+### `POST /api/auth/forgot-password/verify-otp`
+
+Request: `{ "token": "<resetToken>", "otp": "123456" }`. Verifies the code
+without consuming it or changing the password. Invalid or expired credentials
+return `400 INVALID_RESET_CREDENTIALS`. Verification and reset share rate limits
+and the existing five-failed-OTP attempt counter.
 
 ### `POST /api/auth/reset-password`
 
-Request: `{ "token": "<single-use-token>", "password": "new-password" }`.
-Tokens are 256-bit random values; only SHA-256 token hashes are stored. Tokens expire
-after 15 minutes by default. A valid token is checked before password hashing and
-consumed transactionally; invalid, expired, and reused tokens receive
-`400 INVALID_RESET_TOKEN`. A successful reset invalidates all outstanding tokens for
-the account. Recovery cannot be used end-to-end until delivery is configured.
+Request: `{ "token": "<resetToken>", "otp": "123456", "password": "new-password" }`.
+The OTP expires after five minutes. Both credentials are independently checked
+again and consumed transactionally with the password write. Successful reset
+invalidates outstanding recovery credentials and existing sessions via the
+account token version. Production never logs the OTP.
 
 ## Database and security behavior
 
@@ -106,10 +115,7 @@ Oracle MySQL database before using recovery or rate limiting.
 
 JWTs use HS256 with a validated secret, issuer, audience, and expiry. Protected
 requests also verify current account status against the database. Database failures
-in authentication/rate-limit checks fail closed. Password resets do not revoke
-already-issued JWTs. If immediate revocation becomes a requirement, a per-user token
-version checked on authenticated requests is the smallest practical design, with a
-schema change and an extra read; it is not added without that requirement.
+in authentication/rate-limit checks fail closed. Password resets invalidate existing credentials via the per-user token version checked on authenticated requests.
 
 ## Rate-limit operations and reverse proxies
 

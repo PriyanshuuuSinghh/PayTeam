@@ -1,7 +1,6 @@
 import authService from "./auth.service.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 import ApiError from "../../utils/ApiError.js";
-import { isDevelopmentEnvironment } from "../../config/env.js";
 import {
   isBrowserRequest,
   requireBrowserRequest,
@@ -84,16 +83,25 @@ const getCurrentUser = asyncHandler(async (req, res) => {
 
 const forgotPassword = asyncHandler(async (req, res) => {
   const result = await authService.forgotPassword(req.validatedBody);
-  const data =
-    isDevelopmentEnvironment() && result.developmentResetToken
-      ? { resetToken: result.developmentResetToken }
-      : null;
-  res.status(200).json({ success: true, message: result.message, data });
+  res.set("Cache-Control", "no-store").status(200).json({
+    success: true,
+    message: result.message,
+    data: { resetToken: result.resetToken },
+  });
+});
+
+const verifyRecoveryOtp = asyncHandler(async (req, res) => {
+  const result = await authService.verifyRecoveryOtp(req.validatedBody);
+  res.set("Cache-Control", "no-store").status(200).json({
+    success: true, message: result.message, data: null,
+  });
 });
 
 const resetPassword = asyncHandler(async (req, res) => {
   const result = await authService.resetPassword(req.validatedBody);
-  res.status(200).json({ success: true, message: result.message, data: null });
+  res.set("Cache-Control", "no-store").status(200).json({
+    success: true, message: result.message, data: null,
+  });
 });
 
 const changePassword = asyncHandler(async (req, res) => {
@@ -113,6 +121,7 @@ export {
   resendLoginOtp,
   getCurrentUser,
   forgotPassword,
+  verifyRecoveryOtp,
   resetPassword,
   changePassword,
 };
@@ -125,6 +134,7 @@ export default {
   resendLoginOtp,
   getCurrentUser,
   forgotPassword,
+  verifyRecoveryOtp,
   resetPassword,
   changePassword,
 };

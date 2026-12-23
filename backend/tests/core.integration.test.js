@@ -170,6 +170,7 @@ assert.equal(record.mobileVerified, true);
 assert.ok(counter.mock.callCount() > 0);
   await request(400, "/auth/change-password", "2", "POST", {});
   await request(400, "/auth/forgot-password", null, "POST", {});
+  await request(400, "/auth/forgot-password/verify-otp", null, "POST", {});
   await request(400, "/auth/reset-password", null, "POST", {});
   await request(401, "/users");
   await request(401, "/payments/transactions", null, "GET", undefined, { Authorization: "Bearer invalid" });

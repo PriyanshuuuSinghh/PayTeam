@@ -103,8 +103,13 @@ export const resendLoginOtp = async (loginToken) => {
 export const forgotPassword = async (identifier) => {
   const response = await api.post("/auth/forgot-password", {
     identifier,
-  });
+  }, { timeout: 25000 });
 
+  return response.data;
+};
+
+export const verifyRecoveryOtp = async ({ token, otp }) => {
+  const response = await api.post("/auth/forgot-password/verify-otp", { token, otp });
   return response.data;
 };
 
@@ -115,6 +120,8 @@ export const resetPassword = async ({ token, otp, password }) => {
     password,
   });
 
+  if (response.data?.success === true)
+    window.dispatchEvent(new Event("payteam:session-invalidated"));
   return response.data;
 };
 
@@ -142,6 +149,7 @@ export default {
   getCurrentUser,
   requestLoginOtp,
   forgotPassword,
+  verifyRecoveryOtp,
   resetPassword,
   changePassword,
 };

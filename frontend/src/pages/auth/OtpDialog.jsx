@@ -23,6 +23,8 @@ export default function OtpDialog({
   deliveryMode,
 }) {
   const registration = mode === "register";
+  const recovery = mode === "recovery";
+  const inputId = recovery ? "recovery-otp" : registration ? "register-otp" : "login-otp";
   const dialog = useRef(null);
   const input = useRef(null);
   const [closing, setClosing] = useState(false);
@@ -86,9 +88,9 @@ export default function OtpDialog({
             <ShieldCheck size={36} strokeWidth={1.6} />
           </div>
           <div className="pt-heading">
-            <h1 id="pt-otp-title">{registration ? "Verify registration" : "Verify sign-in"}</h1>
+            <h1 id="pt-otp-title">{recovery ? "Verify recovery code" : registration ? "Verify registration" : "Verify sign-in"}</h1>
             <p>
-              {registration
+              {recovery ? "Enter your six-digit code to reset your password." : registration
                 ? "Enter your six-digit code to create your account."
                 : "Enter your six-digit code to finish signing in."}
             </p>
@@ -96,11 +98,11 @@ export default function OtpDialog({
           <form className="pt-form" onSubmit={onVerify}>
             <ErrorAlert error={error} onDismiss={dismissError} />
             <div className="pt-field">
-              <label htmlFor={registration ? "register-otp" : "login-otp"}>Verification code</label>
+              <label htmlFor={inputId}>Verification code</label>
               <div className="pt-otp-code">
                 <input
                   ref={input}
-                  id={registration ? "register-otp" : "login-otp"}
+                  id={inputId}
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
@@ -133,7 +135,7 @@ export default function OtpDialog({
             </div>
             <div className="pt-otp-meta" id="pt-otp-expiry">
               <span>
-                {remaining ? "Code expires in" : registration ? "Code expired. Start registration again." : "Code expired. Sign in again."}
+                {remaining ? "Code expires in" : recovery ? "Code expired. Request a new code." : registration ? "Code expired. Start registration again." : "Code expired. Sign in again."}
               </span>
               <strong>{formatTime(remaining)}</strong>
             </div>
@@ -148,18 +150,18 @@ export default function OtpDialog({
               busy={busy}
               disabled={closing || remaining === 0 || otp.length !== 6}
             >
-              {busy ? "Verifying…" : registration ? "Verify and create account" : "Verify and sign in"}
+              {busy ? "Verifying…" : recovery ? "Verify code" : registration ? "Verify and create account" : "Verify and sign in"}
             </AuthButton>
-            <div className="pt-otp-actions">
+            {onResend && <div className="pt-otp-actions">
               <button
                 type="button"
-                disabled={busy || closing || resendWait > 0 || remaining === 0}
+                disabled={busy || closing || resendWait > 0 || (!recovery && remaining === 0)}
                 onClick={onResend}
               >
                 <RotateCw size={14} />{" "}
                 {resendWait ? `Resend in ${resendWait}s` : "Resend code"}
               </button>
-            </div>
+            </div>}
             {deliveryMode === "development_console" && (
               <p className="pt-note">
                 Use the code from the backend terminal for this development
