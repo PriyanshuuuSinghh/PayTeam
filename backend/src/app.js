@@ -5,6 +5,7 @@ import cors from "cors";
 import { isIP } from "node:net";
 
 import healthRoutes from "./routes/health.routes.js";
+import { createCustomerOperationsRouter } from "./modules/admin/operations/operations.routes.js";
 import adminRoutes from "./modules/admin/admin.routes.js";
 import { securityAudit } from "./modules/admin/security-logs/securityLogs.middleware.js";
 import { measureApiLatency } from "./modules/admin/platformHealth/requestLatency.js";
@@ -58,6 +59,7 @@ app.use(securityAudit);
 
 app.use("/api/health", healthRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/customer/operations", createCustomerOperationsRouter());
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);

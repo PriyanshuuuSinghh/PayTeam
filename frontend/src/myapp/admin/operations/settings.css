@@ -1,0 +1,235 @@
+/* Settings uses existing PayTeam colors, panels and form controls. */
+.pt-ops .settings-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.pt-ops .settings-tab-content {
+  min-width: 0;
+  animation: payteam-settings-enter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pt-ops .settings-tab-content[hidden] {
+  display: none;
+}
+@keyframes payteam-settings-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.pt-ops .settings-panel {
+  display: grid;
+  min-width: 0;
+  gap: 13px;
+  padding: 18px;
+}
+.pt-ops .settings-panel-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.pt-ops .settings-panel-heading > svg {
+  color: var(--payteam-link);
+  flex: none;
+}
+.pt-ops .settings-panel-heading h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.pt-ops .settings-panel > p {
+  margin: 0;
+}
+.pt-ops .settings-heading-row {
+  justify-content: space-between;
+}
+.pt-ops .settings-account-grid {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.pt-ops .settings-account-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--payteam-line);
+  padding-top: 13px;
+}
+.pt-ops .settings-account-action p {
+  margin: 4px 0 0;
+}
+.pt-ops .settings-account-action .pt-button {
+  width: auto;
+  flex: 0 0 auto;
+  text-decoration: none;
+}
+.pt-ops .settings-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 230px));
+  gap: 12px;
+}
+.pt-ops .settings-theme-option {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--payteam-border);
+  border-radius: 12px;
+  background: var(--payteam-surface);
+  color: var(--payteam-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color 180ms ease,
+    background 180ms ease;
+}
+.pt-ops .settings-theme-option[aria-pressed="true"] {
+  border-color: var(--payteam-focus);
+  background: var(--payteam-selection);
+}
+.pt-ops .settings-theme-option:focus-visible {
+  outline: 2px solid var(--payteam-focus);
+  outline-offset: 2px;
+}
+.pt-ops .settings-theme-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.pt-ops .settings-theme-label svg:last-child:not(:first-child) {
+  margin-inline-start: auto;
+  color: var(--payteam-link);
+}
+/* These two miniature previews deliberately show each theme, independent of the active theme. */
+.pt-ops .settings-theme-preview {
+  display: grid;
+  grid-template-columns: 25% minmax(0, 1fr);
+  gap: 7px;
+  aspect-ratio: 1.8;
+  border-radius: 9px;
+  padding: 8px;
+  border: 1px solid #acc7e4;
+  background: linear-gradient(135deg, #dcebf9, #b7d3f0);
+  --theme-mini-surface: #f4f8fe;
+  --theme-mini-accent: #4181cc;
+}
+.pt-ops .settings-theme-preview[data-preview-theme="dark"] {
+  border-color: #344a68;
+  background: linear-gradient(135deg, #132239, #203c5f);
+  --theme-mini-surface: #304968;
+  --theme-mini-accent: #729be6;
+}
+.pt-ops .settings-theme-sidebar,
+.pt-ops .settings-theme-content > span {
+  border-radius: 5px;
+  background: var(--theme-mini-surface);
+}
+.pt-ops .settings-theme-content {
+  display: grid;
+  grid-template-rows: 15% 33% minmax(0, 1fr);
+  gap: 6px;
+}
+.pt-ops .settings-theme-content > span:first-child {
+  width: 65%;
+  background: var(--theme-mini-accent);
+}
+.pt-ops .settings-history-list {
+  list-style: none;
+  display: grid;
+  padding: 0;
+  margin: 0;
+}
+.pt-ops .settings-history-list > li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 11px;
+  padding: 15px 0;
+  border-top: 1px solid var(--payteam-line);
+}
+.pt-ops .settings-event-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--payteam-link);
+  background: var(--payteam-selection);
+}
+.pt-ops .settings-event-body {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.pt-ops .settings-event-body strong {
+  font-weight: 650;
+}
+.pt-ops .settings-event-body small,
+.pt-ops .settings-event-date,
+.pt-ops .settings-history-footer {
+  font-size: 12px;
+  color: var(--payteam-muted);
+}
+.pt-ops .settings-event-body p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.pt-ops .settings-event-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.pt-ops .settings-event-fields span {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--payteam-selection);
+  color: var(--payteam-link);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.pt-ops .settings-event-date {
+  text-align: end;
+}
+.pt-ops .settings-history-footer {
+  border-top: 1px solid var(--payteam-line);
+  padding-top: 11px;
+}
+@media (max-width: 520px) {
+  .pt-ops .settings-panel {
+    padding: 12px;
+  }
+  .pt-ops .settings-tabs button {
+    padding: 8px;
+    gap: 5px;
+  }
+  .pt-ops .settings-history-list > li {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 7px;
+  }
+  .pt-ops .settings-event-date {
+    grid-column: 2;
+    text-align: start;
+  }
+  .pt-ops .settings-theme-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-ops .settings-tab-content {
+    animation: none;
+  }
+  .pt-ops .settings-theme-option {
+    transition: none;
+  }
+}

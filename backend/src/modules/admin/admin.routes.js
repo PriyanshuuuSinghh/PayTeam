@@ -1,3 +1,9 @@
+import { reportRoute, startReportTiming } from "./reporting/reportRoute.js";
+import { createAdminOperationsRouter } from "./operations/operations.routes.js";
+import { getAnalyticsIntelligence } from "./analytics/intelligence.service.js";
+import { getDashboardActivity } from "./dashboard/dashboardActivity.service.js";
+import { getDashboardSummary } from "./dashboard/dashboard.service.js";
+import { createDashboardTiming } from "./dashboard/dashboardTiming.js";
 import { Router } from "express";
 import adminKycRoutes from "./kyc/adminKyc.routes.js";
 import adminReportsRoutes from "../payments/reports/adminReports.routes.js";
@@ -28,6 +34,35 @@ router.use((_req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+
+// Keep the existing authorization gate; time it independently from the query.
+router.get(
+  "/dashboard-summary",
+  (_req, res, next) => {
+    res.locals.dashboardTiming = createDashboardTiming();
+    next();
+  },
+  requireActiveAdmin,
+  async (_req, res, next) => {
+    const timing = res.locals.dashboardTiming;
+    timing.authorized(res);
+    try {
+      const data = await getDashboardSummary();
+      timing.summaryFinished(res);
+      data.system = {
+        apiLatency: requestLatency.snapshot(),
+        idtoErrors: getIdtoErrors(),
+        healthScope: "process-local rolling telemetry; not uptime monitoring",
+      };
+      res.json(new ApiResponse(200, data));
+    } catch (error) {
+      timing.summaryFinished(res);
+      next(error);
+    }
+  },
+);
+
+router.get("/dashboard-activity", startReportTiming, requireActiveAdmin, reportRoute(getDashboardActivity));
 
 router.get("/account-summary", requireActiveAdmin, async (_req, res, next) => {
   try {
@@ -68,6 +103,8 @@ router.get("/platform-health", requireActiveAdmin, (_req, res) => {
     }),
   );
 });
+
+router.get("/analytics-intelligence", startReportTiming, requireActiveAdmin, reportRoute(getAnalyticsIntelligence));
 
 router.get("/analytics-summary", requireActiveAdmin, async (req, res, next) => {
   try {
@@ -157,6 +194,7 @@ router.get(
 // Admin KYC routes
 router.use("/kyc", adminKycRoutes);
 router.use("/reports", adminReportsRoutes);
+router.use("/operations", createAdminOperationsRouter());
 
 router.use(securityLogsRoutes);
 

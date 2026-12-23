@@ -120,6 +120,10 @@ function createPayinService(db, { env = process.env, verifyPayoutClearingEvidenc
       const { selected, row } = await ownedContext(input.userId, input.requestId);
       return selected.service.getStatus(input, row);
     },
+    async refreshForReconciliation(input) {
+      const { selected, row } = await ownedContext(input.userId, input.requestId);
+      return selected.service.refreshForReconciliation(input, row);
+    },
     async refresh(input) {
       const { selected, row } = await ownedContext(input.userId, input.requestId);
       return selected.service.refresh(input, row);

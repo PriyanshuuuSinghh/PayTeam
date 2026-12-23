@@ -1,10 +1,11 @@
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import RouteSkeleton from "../../../routes/RouteSkeleton";
 import api from "../../../api/axios";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { useAuth } from "../../auth/useAuth.js";
 import { invoiceMoney } from "../../services/add-money/payinInvoice.js";
-import { reportDate, reportStatus, transactionDetail, walletDisplay, reportCsv } from "../../reports/reportFormatting.js";
+import { reportDate, reportStatus, transactionDetail, reportCsv } from "../../reports/reportFormatting.js";
 import {
   BarChart3,
   Check,
@@ -55,8 +56,8 @@ const columns = [
   "Date & Time",
   "Customer",
   "Service",
-  "PayTeam & provider reference",
-  "Bank reference & method",
+  "Transaction Details",
+  "Reference Details",
   "Amount",
   "Status",
 ];
@@ -123,7 +124,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
   const rows = data?.available ? data.rows : [];
   const maxPage = Math.max(1, Math.ceil((stats?.total ?? 0) / pageSize));
   const change = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
-  const tableColumns = includeWallet ? [...columns, "Posted wallet change"] : columns;
+  const tableColumns = [...columns, ...(includeWallet ? ["Wallet balance"] : []), "Invoice"];
   const today = analyticsToday();
   return (
     <section className="pt-panel pt-report-panel" aria-label="Transaction report">
@@ -260,7 +261,6 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
               <tbody>
                 {rows.map(row => {
                   const [date, time] = reportDate(row.createdAt);
-                  const wallet = walletDisplay(row.walletDelta);
                   return (
                     <tr key={row.kind + "-" + row.id}>
                       <td><strong>{date}</strong><small>{time} IST</small></td>
@@ -282,7 +282,8 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
                           </button>
                         )}
                       </td>
-                      {includeWallet && <td data-tone={wallet.tone}>{wallet.text}</td>}
+                      {includeWallet && <td title="MAIN wallet balance after the latest ledger posting linked to this transaction" data-tone={row.mainWalletBalance == null ? "warning" : "success"}>{row.mainWalletBalance == null ? "Not available" : invoiceMoney(row.mainWalletBalance)}</td>}
+                      <td><Link className="pt-button" to={"/admin/reports/invoice?kind=" + encodeURIComponent(row.kind) + "&id=" + encodeURIComponent(row.id)}>View invoice</Link></td>
                     </tr>
                   );
                 })}

@@ -220,7 +220,10 @@ function InvoiceDetails({ rows }) {
   );
 }
 export function PaymentInvoice({ data, customer }) {
-  const doc = invoiceDocument(data, customer);
+  return <ReceiptDocument doc={invoiceDocument(data, customer)} />;
+}
+
+export function ReceiptDocument({ doc }) {
   return (
     <article className="pt-receipt" aria-label="Payment invoice">
       <header className="pt-receipt-heading">
@@ -232,7 +235,7 @@ export function PaymentInvoice({ data, customer }) {
           </div>
         </div>
         <div className="pt-receipt-title">
-          <h2>Payment Invoice</h2>
+          <h2>{doc.title ?? "Payment Invoice"}</h2>
           <p>{doc.date}</p>
         </div>
       </header>
@@ -277,10 +280,10 @@ export function PaymentInvoice({ data, customer }) {
       )}
       <div className="pt-receipt-total" data-status={doc.status}>
         <strong>{doc.totalLabel}</strong>
-        <strong>{doc.amount}</strong>
+        <strong>{doc.totalAmount ?? doc.amount}</strong>
       </div>
       <div className="pt-receipt-settlement">
-        <span>Wallet settlement</span>
+        <span>{doc.settlementLabel ?? "Wallet settlement"}</span>
         <strong>{doc.settlement}</strong>
       </div>
       {doc.notice && (

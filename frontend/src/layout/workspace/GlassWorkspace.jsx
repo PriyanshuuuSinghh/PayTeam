@@ -37,12 +37,17 @@ export default function GlassWorkspace({
   const normalizedPath = location.pathname.replace(/\/+$/, "") || "/";
   // The checkout steps share the existing workspace back navigation.
   const paymentParams = new URLSearchParams(location.search);
+  const isPaymentInvoice = [
+    "/user/payments/invoice",
+    "/user/payments/bbps/invoice",
+    "/user/payments/dmt/invoice",
+  ].includes(normalizedPath);
   const compactPaymentNavigation =
     !admin &&
     ((normalizedPath === "/user/payments/add-money" &&
       !paymentParams.get("requestId") &&
       paymentParams.get("history") !== "1") ||
-      normalizedPath === "/user/payments/invoice");
+      isPaymentInvoice);
   useEffect(() => {
     if (customerKycPage) setDialog("");
   }, [customerKycPage]);
@@ -172,8 +177,8 @@ export default function GlassWorkspace({
               {!customerKycPage && compactPaymentNavigation && (
                 <nav className="gw-payment-toolbar" aria-label="Payment navigation">
                   <SeamlessBack
-                    to={normalizedPath === "/user/payments/invoice" ? "/user/transactions" : "/user/dashboard"}
-                    label={normalizedPath === "/user/payments/invoice" ? "Back to transactions" : "Back to dashboard"}
+                    to={isPaymentInvoice ? "/user/transactions" : "/user/dashboard"}
+                    label={isPaymentInvoice ? "Back to transactions" : "Back to dashboard"}
                   />
                   <Link className="ptg-pill" to="/user/transactions">
                     Transaction history

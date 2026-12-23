@@ -14,6 +14,7 @@ import authService from "../src/modules/auth/auth.service.js";
 import { refreshBrowserActivity } from "../src/modules/auth/browserSession.js";
 import recoveryDelivery from "../src/modules/auth/recoveryDelivery.js";
 import app from "../src/app.js";
+import { auditMonitor } from "../src/modules/admin/security-logs/securityLogs.reliability.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../src/config/auth.js";
 import { requireAuth } from "../src/middlewares/auth.middleware.js";
 import { errorHandler } from "../src/middlewares/error.middleware.js";
@@ -466,13 +467,14 @@ test("equivalent Indian mobile identifiers share one rate-limit bucket", async (
   assert.equal(new Set(hashes.filter((_, index) => index % 2 === 1)).size, 1);
 });
 
-test("both roles require OTP before a JWT is issued; admins retain mobile login", async (t) => {
+test("both roles support email and mobile login and require OTP before JWT issuance", async (t) => {
   const delivery = mockLoginOtp(t);
   const hash = await bcrypt.hash("correct-password", 4);
   for (const [roleId, identifier, type] of [
     [1, "user@example.com", "email"],
-    [1, "+14155552671", "mobile"],
+    [1, "+919876543210", "mobile"],
     [2, "user@example.com", "email"],
+    [2, "+919876543210", "mobile"],
   ]) {
     const account = activeUser({ role_id: roleId, password_hash: hash });
     const originalFind = authModel.findUserByIdentifier;
@@ -854,6 +856,8 @@ test("JWT middleware enforces signature, expiry, and active account status", asy
 
 test("health and auth endpoints respond with the documented authorization and safe-profile behavior", async (t) => {
   const delivery = mockLoginOtp(t);
+  // Audit persistence has its own middleware and reliability suites.
+  t.mock.method(auditMonitor, "run", async () => false);
   const originalActive = authModel.isUserActive;
   const originalFind = authModel.findActiveUserById;
   const originalFindByIdentifier = authModel.findUserByIdentifier;
@@ -1136,7 +1140,7 @@ test("forgot password stays generic and stores no token without an approved prov
       type: "email",
     });
     assert.match(result.message, /If the account exists/);
-    assert.equal(JSON.stringify(result).includes("token"), false);
+    assert.match(result.resetToken, /^[A-Za-z0-9_-]{43}$/);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     recoveryDelivery.isConfigured = originalConfigured;
@@ -1193,7 +1197,7 @@ test("configured recovery stores token and OTP hashes and returns a generic resp
     assert.equal(delivered.type, stored.channel);
     assert.equal(stored.version, 0);
     assert.match(delivered.otp, /^\d{6}$/);
-    assert.equal(JSON.stringify(result).includes(delivered.token), false);
+    assert.equal(result.resetToken, delivered.token);
     assert.equal(JSON.stringify(result).includes(delivered.otp), false);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
@@ -1225,7 +1229,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
       type: "email",
     });
 
-    assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
+    assert.match(result.resetToken, /^[A-Za-z0-9_-]{43}$/);
     assert.match(result.message, /If the account exists/);
     assert.equal(Object.hasOwn(result, "otp"), false);
     assert.equal(terminal.length, 1);
@@ -1235,7 +1239,7 @@ test("development recovery returns only the reset token and logs only the OTP", 
       stored.tokenHash,
       crypto
         .createHash("sha256")
-        .update(result.developmentResetToken)
+        .update(result.resetToken)
         .digest("hex"),
     );
     assert.equal(
@@ -1243,13 +1247,13 @@ test("development recovery returns only the reset token and logs only the OTP", 
       crypto
         .createHmac("sha256", getAuthConfig().secret)
         .update(
-          `payteam:password-reset:otp:${result.developmentResetToken}:${otp}`,
+          `payteam:password-reset:otp:${result.resetToken}:${otp}`,
         )
         .digest("hex"),
     );
     assert.equal(JSON.stringify(result).includes(otp), false);
     assert.equal(
-      terminal.join(" ").includes(result.developmentResetToken),
+      terminal.join(" ").includes(result.resetToken),
       false,
     );
   } finally {
@@ -1305,15 +1309,8 @@ test("either recovery lookup stays generic for accounts without an eligible veri
         assert.match(result.message, /If the account exists/);
         message ??= result.message;
         assert.equal(result.message, message);
-        if (environment === "development") {
-          assert.deepEqual(Object.keys(result), [
-            "message",
-            "developmentResetToken",
-          ]);
-          assert.match(result.developmentResetToken, /^[A-Za-z0-9_-]{43}$/);
-        } else {
-          assert.deepEqual(Object.keys(result), ["message"]);
-        }
+        assert.deepEqual(Object.keys(result), ["message", "resetToken"]);
+        assert.match(result.resetToken, /^[A-Za-z0-9_-]{43}$/);
       }
     }
   }
@@ -1322,7 +1319,7 @@ test("either recovery lookup stays generic for accounts without an eligible veri
   assert.equal(deliver.mock.callCount(), 0);
 });
 
-test("production recovery delivers credentials without returning or logging either one", async () => {
+test("production recovery returns a browser challenge without returning or logging the OTP", async () => {
   const previousNodeEnv = process.env.APP_ENV;
   const originalConfigured = recoveryDelivery.isConfigured;
   const originalSend = recoveryDelivery.sendPasswordReset;
@@ -1345,8 +1342,7 @@ test("production recovery delivers credentials without returning or logging eith
       identifier: "user@example.com",
       type: "email",
     });
-    assert.equal(Object.hasOwn(result, "developmentResetToken"), false);
-    assert.equal(JSON.stringify(result).includes(delivered.token), false);
+    assert.equal(result.resetToken, delivered.token);
     assert.equal(JSON.stringify(result).includes(delivered.otp), false);
     assert.deepEqual(terminal, []);
     assert.match(delivered.token, /^[A-Za-z0-9_-]{43}$/);
@@ -1466,16 +1462,18 @@ test("mobile recovery submits through its own adapter and keeps acceptance, reje
     identifier: account.mobile,
     type: "mobile",
   });
-  assert.deepEqual(Object.keys(accepted), ["message"]);
+  assert.deepEqual(Object.keys(accepted), ["message", "resetToken"]);
   assert.equal(invalidate.mock.callCount(), 0);
   for (outcome of ["rejected", "timeout"]) {
-    assert.deepEqual(
-      await authService.forgotPassword({
-        identifier: account.mobile,
-        type: "mobile",
-      }),
-      accepted,
-    );
+    const rejected = await authService.forgotPassword({
+      identifier: account.mobile,
+      type: "mobile",
+    });
+    assert.equal(rejected.message, accepted.message);
+    assert.match(rejected.resetToken, /^[A-Za-z0-9_-]{43}$/);
+    assert.notEqual(rejected.resetToken, accepted.resetToken);
+    assert.notEqual(crypto.createHash("sha256").update(rejected.resetToken).digest("hex"),
+      issue.mock.calls.at(-1).arguments[0].tokenHash);
     assert.equal(
       invalidate.mock.calls.at(-1).arguments[0],
       issue.mock.calls.at(-1).arguments[0].tokenHash,
@@ -1484,15 +1482,20 @@ test("mobile recovery submits through its own adapter and keeps acceptance, reje
   assert.equal(invalidate.mock.callCount(), 2);
 });
 
-test("forgot-password controller exposes the reset token only in development", async () => {
+test("forgot-password controller returns the same no-store challenge shape in every environment", async () => {
   const previousNodeEnv = process.env.APP_ENV;
   const originalForgotPassword = authService.forgotPassword;
   authService.forgotPassword = async () => ({
     message: "If the account exists, instructions will be sent.",
-    developmentResetToken: "A".repeat(43),
+    resetToken: "A".repeat(43),
   });
   const invokeController = async () => {
     const response = {
+      set(name, value) {
+        assert.equal(name, "Cache-Control");
+        assert.equal(value, "no-store");
+        return this;
+      },
       status(statusCode) {
         this.statusCode = statusCode;
         return this;
@@ -1519,17 +1522,38 @@ test("forgot-password controller exposes the reset token only in development", a
 
     process.env.APP_ENV = process.env.NODE_ENV = "production";
     const productionResponse = await invokeController();
-    assert.equal(productionResponse.body.data, null);
-    assert.equal(
-      JSON.stringify(productionResponse.body).includes("A".repeat(43)),
-      false,
-    );
-    process.env.APP_ENV = "development";
-    assert.equal((await invokeController()).body.data, null);
+    assert.deepEqual(productionResponse.body, developmentResponse.body);
   } finally {
     process.env.APP_ENV = process.env.NODE_ENV = previousNodeEnv;
     authService.forgotPassword = originalForgotPassword;
   }
+});
+
+test("recovery OTP verification uses the reset attempt bucket and never changes a password", async (t) => {
+  const token = "A".repeat(43);
+  const otp = "000123";
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const expected = {
+    tokenHash,
+    otpHash: crypto.createHmac("sha256", getAuthConfig().secret)
+      .update(`payteam:password-reset:otp:${token}:${otp}`).digest("hex"),
+    attemptBucketHash: crypto.createHash("sha256")
+      .update(`payteam:password-reset:otp-attempts:${tokenHash}`).digest("hex"),
+  };
+  let valid = false;
+  const check = t.mock.method(authModel, "checkPasswordResetCredentials", async (credentials) => {
+    assert.deepEqual(credentials, expected);
+    return valid;
+  });
+  const consume = t.mock.method(authModel, "consumePasswordReset", async () => {
+    assert.fail("OTP verification must not consume reset credentials");
+  });
+  await assert.rejects(authService.verifyRecoveryOtp({ token, otp }),
+    { code: "INVALID_RESET_CREDENTIALS" });
+  valid = true;
+  assert.equal((await authService.verifyRecoveryOtp({ token, otp })).message, "Verification code confirmed");
+  assert.equal(check.mock.callCount(), 2);
+  assert.equal(consume.mock.callCount(), 0);
 });
 
 test("reset validates before hashing and only one concurrent request consumes a token", async (t) => {
@@ -2011,6 +2035,8 @@ test("self-service password change verifies current password and updates only au
 for (const path of ["change-password", "reset-password", "admin-reset"]) {
   test(`mounted ${path} revokes sessions only after a successful password write`, async (t) => {
     const delivery = mockLoginOtp(t);
+    // Exercise password/session behavior without real audit persistence.
+    t.mock.method(auditMonitor, "run", async () => false);
     const oldPassword = "original-password";
     const newPassword = "replacement-password";
     const passwordHash = await bcrypt.hash(oldPassword, 4);

@@ -60,6 +60,12 @@ t.mock.method(authService, "verifyRegistrationOtp", async ({ registrationToken: 
   const rollback = t.mock.fn();
   t.mock.method(pool, "getConnection", async () => ({
     beginTransaction() {}, rollback, release() {},
+    async execute(sql, args) {
+      if (sql.startsWith("SELECT GET_LOCK")) return [[{ acquired: 1 }]];
+      if (sql.startsWith("SELECT RELEASE_LOCK")) return [[{ released: 1 }]];
+      assert.match(sql, /^\s*(?:SELECT .*FROM login_logs|INSERT INTO login_logs)/s);
+      return pool.execute(sql, args);
+    },
   }));
   const queries = [];
 const loginLogWrites = [];
@@ -170,6 +176,7 @@ assert.equal(record.mobileVerified, true);
 assert.ok(counter.mock.callCount() > 0);
   await request(400, "/auth/change-password", "2", "POST", {});
   await request(400, "/auth/forgot-password", null, "POST", {});
+  await request(400, "/auth/forgot-password/verify-otp", null, "POST", {});
   await request(400, "/auth/reset-password", null, "POST", {});
   await request(401, "/users");
   await request(401, "/payments/transactions", null, "GET", undefined, { Authorization: "Bearer invalid" });
@@ -199,7 +206,7 @@ assert.ok(counter.mock.callCount() > 0);
   assert.equal(queries.at(-1).args.filter(value => value === "4").length, 3);
   assert.deepEqual(queries.at(-1).args.slice(-2), [10, 10]);
   await request(200, "/payments/transactions?offset=20", "2");
-  assert.deepEqual(queries.at(-1).args, ["2", "2", "2", 21, 20]);
+  assert.deepEqual(queries.at(-1).args, ["2", "2", "2", "2", 21, 20]);
   await request(400, "/payments/transactions?offset=-1", "2");
   await request(503, "/payments/callbacks/inspay");
   await request(404, "/admin/payments/silver-pg5/instant-funding", "1");

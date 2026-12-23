@@ -113,6 +113,11 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run test:pg5-mysql
+      - name: Exercise admin operations with the isolated MySQL fixture
+        env:
+          PAYTEAM_OPS_MYSQL_TEST: "1"
+          PAYTEAM_OPS_LOCAL_FIXTURE: "1"
+        run: node --test tests/adminOperations.mysql.integration.test.js
       - name: Exercise funded payouts with a separate disposable MySQL instance
         env:
           PAYTEAM_PAYOUT_DISPOSABLE_MYSQL: "1"

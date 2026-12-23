@@ -1220,3 +1220,19 @@ test("production cannot start obsolete single-operator Silver 5 orders", async (
   assert.equal(f.network.length, 0);
   assert.equal(f.state().payment, null);
 });
+
+test("normal admin verification still settles once through existing engine, and does not report stored status as freshly verified", async () => {
+  const f=fixture();
+  const quote=await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
+  await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
+  const result=await f.service.refreshForReconciliation({userId,requestId});
+  assert.equal(result.verificationResult,"VERIFIED");
+  assert.equal(result.providerStatus,"SUCCESS");
+  assert.equal(result.status,"SUCCESS");
+  assert.equal(f.state().ledger.length,1);
+  const repeated=await f.service.refreshForReconciliation({userId,requestId});
+  assert.equal(repeated.verificationResult,"NOT_CHECKED");
+  assert.equal(repeated.providerStatus,null);
+  assert.equal(f.state().ledger.length,1);
+  assert.equal(f.network.length,2);
+});

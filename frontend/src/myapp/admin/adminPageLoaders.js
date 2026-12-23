@@ -7,7 +7,10 @@ export const loadAdminUserTable = () =>
   }));
 export const loadAdminDirectory = () =>
   import("../../pages/dashboard/AdminDashboardPage");
-export const loadAdminOverview = () => import("./components/AdminOverviewPage");
+export const loadAdminOverview = () =>
+  import("./components/OperationsOverview").then(({ OperationsOverview }) => ({
+    default: OperationsOverview,
+  }));
 export const loadAdminAnalytics = () => import("./components/Analytics");
 export const loadDmtPayoutReconciliation = () =>
   import("./components/DmtPayoutReconciliationPage");
@@ -20,7 +23,7 @@ export function preloadAdminPage(path) {
         ? loadAdminDirectory
         : path === "/admin/schemes"
           ? loadAdminSchemeManager
-          : path === "/admin/dashboard" || path === "/admin/reports"
+          : path === "/admin/dashboard"
             ? loadAdminOverview
             : path === "/admin/analytics"
               ? loadAdminAnalytics

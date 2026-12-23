@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBbpsAttempt, definiteBbpsRejection, validBbpsReceipt, canReviewBbpsAmount, normalizeBbpsAmount } from "../src/myapp/services/bbps/bbpsPaymentView.js";
+import { createBbpsAttempt, definiteBbpsRejection, validBbpsReceipt, canReviewBbpsAmount, normalizeBbpsAmount, bbpsInvoiceDocument } from "../src/myapp/services/bbps/bbpsPaymentView.js";
 
 const quote = { billAmount: "1000.00", serviceCharge: "50.00", customerPayable: "1050.00" };
 const enquiryId = "12345678-1234-4123-8123-123456789abc";
@@ -49,4 +49,38 @@ test("changed amounts require a newly reviewed quote and obey the displayed boun
   assert.equal(canReviewBbpsAmount("42574.59", limits), true);
   assert.equal(canReviewBbpsAmount("42574.60", limits), false);
   assert.equal(canReviewBbpsAmount("99.99", limits), false);
+});
+
+test("BBPS invoice keeps bill amount, service charge and actual wallet debit separate", () => {
+  const doc = bbpsInvoiceDocument({
+    ...quote, orderId, status: "SUCCESS", createdAt: "2026-12-21T09:06:32Z",
+    completedAt: "2026-12-21T09:08:04Z", providerReference: "provider-123",
+    bankReference: "bank-456", coinsCredited: "1000.000000",
+  }, {name: "Test customer", mobile: "9999999999"});
+  assert.equal(doc.amount, "₹1,000.00");
+  assert.equal(doc.totalAmount, "₹1,050.00");
+  assert.equal(doc.totalLabel, "Total wallet debit");
+  assert.equal(doc.gatewayId, "provider-123");
+  assert.equal(doc.reference, orderId);
+  assert.equal(Object.fromEntries(doc.details)["Operator / bank ref."], "bank-456");
+  assert.equal(Object.fromEntries(doc.charges)["PayTeam service charge"], "₹50.00");
+  assert.equal(Object.fromEntries(doc.charges)["Coins credited"], "1000");
+  assert.match(doc.date, /IST$/);
+  assert.equal(doc.notice, null);
+});
+
+test("pending, failed and refunded invoices never claim a successful bill payment", () => {
+  for (const status of ["PENDING", "FAILED", "REFUNDED"]) {
+    const doc = bbpsInvoiceDocument({...quote, orderId, status, coinsCredited:"0.000000"});
+    assert.equal(doc.status, status);
+    assert.equal(doc.totalAmount, "₹1,050.00");
+    assert.equal(doc.gatewayId, "Not issued");
+    assert.match(doc.footer, /not proof/);
+    assert.notEqual(doc.settlement, "Bill payment confirmed");
+    assert.ok(doc.notice);
+    if (status === "REFUNDED") {
+      assert.equal(doc.totalLabel, "Total refunded");
+      assert.equal(Object.fromEntries(doc.charges)["Original wallet debit"], "₹1,050.00");
+    }
+  }
 });

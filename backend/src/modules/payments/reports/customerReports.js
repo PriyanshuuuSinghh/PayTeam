@@ -1,4 +1,6 @@
 import ApiError from "../../../utils/ApiError.js";
+import { paymentProjectionFields } from "../payin/payin.repository.js";
+import { projectPayment } from "../payin/payinLifecycle.service.js";
 
 const DAY = 86_400_000;
 const IST = 330 * 60_000;
@@ -154,9 +156,20 @@ function createReportsReader({ db, gatewayCodes }, admin) {
 
     // Read counts and page rows from one statement / snapshot. Apply wallet
     // lookup only to returned rows, and only for the All Reports projection.
-    const wallet = report === "all" ? `CAST((SELECT SUM(l.balance_after-l.balance_before) FROM wallet_ledger_entries l
+    const linkedMainLedger = `FROM wallet_ledger_entries l
       WHERE l.user_id=r.user_id AND l.wallet_balance_type='MAIN'
-        AND ((r.kind='pg' AND l.payment_id=r.id) OR (r.kind='payout' AND l.payout_id=r.id) OR (r.kind='bbps' AND l.bbps_order_id=r.id))) AS CHAR)` : "NULL";
+        AND ((r.kind='pg' AND l.payment_id=r.id) OR (r.kind='payout' AND l.payout_id=r.id) OR (r.kind='bbps' AND l.bbps_order_id=r.id))`;
+    const walletDelta = report === "all"
+      ? `CAST((SELECT SUM(l.balance_after-l.balance_before) ${linkedMainLedger}) AS CHAR)`
+      : "NULL";
+    // Admin All Reports shows the historical balance after the latest linked
+    // ledger posting, not the customer's current balance or net wallet delta.
+    // An absent ledger posting remains NULL. The append-only ID is the posting
+    // sequence, including subsequent cashback, reversals or releases.
+    const includeWalletBalance = admin && report === "all";
+    const walletBalance = includeWalletBalance
+      ? `, CAST((SELECT l.balance_after ${linkedMainLedger} ORDER BY l.id DESC LIMIT 1) AS CHAR) AS mainWalletBalance`
+      : "";
     const limit = f.exportAll ? REPORT_EXPORT_LIMIT : f.pageSize;
     const offset = f.exportAll ? 0 : (f.page-1)*f.pageSize;
     const [records] = await db.execute(`${filteredRows},
@@ -167,7 +180,7 @@ function createReportsReader({ db, gatewayCodes }, admin) {
       SELECT s.*, r.kind, CAST(r.id AS CHAR) AS id, r.requestId, r.gateway, r.providerReference,
         r.bankReference, r.paymentMethod, r.service, CAST(r.amountPaise AS CHAR) AS amountPaise, CAST(r.bbpsPayablePaise AS CHAR) AS bbpsPayablePaise,
         r.rawStatus, r.status, r.needsReconciliation, DATE_FORMAT(r.createdAt,'%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt,
-        ${wallet} AS walletDelta${admin ? ", r.customerId, r.customerName" : ""} FROM stats s LEFT JOIN page_rows r ON TRUE
+        ${walletDelta} AS walletDelta${walletBalance}${admin ? ", r.customerId, r.customerName" : ""} FROM stats s LEFT JOIN page_rows r ON TRUE
         ORDER BY r.createdAt DESC,r.kind,r.id DESC`, [...args,limit,offset]);
     const first = records[0];
     if (!first) throw new Error("Report summary unavailable");
@@ -180,8 +193,80 @@ function createReportsReader({ db, gatewayCodes }, admin) {
       rawStatus:row.rawStatus, status:row.status, needsReconciliation:Boolean(row.needsReconciliation), createdAt:row.createdAt,
       ...(row.kind === "bbps" && row.bbpsPayablePaise != null ? { customerPayable: amount(row.bbpsPayablePaise) } : {}),
       ...(report === "all" ? { walletDelta:row.walletDelta } : {}),
+      ...(includeWalletBalance ? { mainWalletBalance: row.mainWalletBalance } : {}),
       ...(admin ? { customerId: row.customerId, customerName: row.customerName } : {}),
     }));
     return { available:true, coverage, stats, rows, page:f.page, pageSize:f.pageSize };
+  };
+}
+
+// Admin invoice lookup is exact, read-only and independent of report date filters.
+// Never accept a table name, customer identifier or SQL fragment from the caller.
+export function createAdminInvoiceReader({ db }) {
+  const sources = {
+    pg: { table: "payment_transactions", ledger: "payment_id" },
+    payout: {
+      table: "payouts", ledger: "payout_id",
+      columns: "p.beneficiary_gateway AS gateway, p.provider_reference AS providerReference, p.provider_utr AS bankReference, 'Bank Transfer' AS paymentMethod, CAST(p.amount_paise AS CHAR) AS principalPaise, CAST(p.total_debit_paise AS CHAR) AS totalPaise, p.reconciliation_required AS needsReconciliation",
+    },
+    bbps: {
+      table: "bbps_orders", ledger: "bbps_order_id",
+      columns: "'Inspay' AS gateway, p.provider_reference AS providerReference, p.provider_operator_reference AS bankReference, 'Main Wallet' AS paymentMethod, CAST(p.bill_paise AS CHAR) AS principalPaise, CAST(p.payable_paise AS CHAR) AS totalPaise, (p.status IN ('PENDING','FAILED')) AS needsReconciliation, CAST(CASE WHEN p.status='SUCCESS' THEN p.coins_earned ELSE 0 END AS CHAR) AS coinsCredited, p.refunded_at AS refundedAt, p.completed_at AS completedAt",
+    },
+  };
+  return async function readInvoice({ kind, id }) {
+    if (!Object.hasOwn(sources, kind) || typeof id !== "string" || !/^[1-9]\d{0,19}$/.test(id) || BigInt(id) > 18446744073709551615n)
+      throw bad("Invalid invoice reference");
+    if (kind === "pg") {
+      // Reuse the exact checkout invoice projection; settlement and pricing
+      // come from the persisted evidence, not nonexistent settlement columns.
+      const [rows] = await db.execute(`SELECT p.*,
+        CAST(u.id AS CHAR) AS customerId, u.name AS customerName, u.mobile AS customerMobile,
+        DATE_FORMAT(p.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS invoiceCreatedAt,
+        CAST((SELECT SUM(l.balance_after-l.balance_before) FROM wallet_ledger_entries l
+          WHERE l.user_id=u.id AND l.wallet_balance_type='MAIN' AND l.payment_id=CAST(p.id AS UNSIGNED)) AS CHAR) AS walletDelta
+        FROM (SELECT ${paymentProjectionFields} FROM payment_transactions
+          WHERE id=CAST(? AS UNSIGNED)) p
+        JOIN users u ON u.id=CAST(p.user_id AS UNSIGNED) JOIN roles r ON r.id=u.role_id AND r.slug='US'`, [id]);
+      const row = rows[0];
+      if (!row) throw new ApiError(404, "Invoice not found");
+      const projected = projectPayment({ ...row, created_at: row.invoiceCreatedAt });
+      // Never return raw provider evidence, checkout links, or pricing snapshots.
+      const fields = ["transactionId", "providerOrderId", "bankReference", "request_id", "gateway",
+        "status", "providerStatus", "settlementStatus", "settlementType", "amount", "requestedAmount",
+        "walletCredit", "coinsEarned", "totalDeductions", "serviceCharge", "instantCharge",
+        "paymentMethod", "cashback", "rewardPoints", "walletCredited", "createdAt",
+        "reconciliation_required", "verificationPending"];
+      const payment = Object.fromEntries(fields.filter(key => Object.hasOwn(projected, key))
+        .map(key => [key, projected[key]]));
+      return { kind, id: row.id, customerId: row.customerId, customerName: row.customerName,
+        customerMobile: row.customerMobile, walletDelta: row.walletDelta, payment,
+        requestId: payment.request_id, gateway: payment.gateway, rawStatus: row.status,
+        status: ["FAILED", "REVERSED"].includes(row.status) ? "FAILED" :
+          payment.status === "SUCCESS" && !payment.reconciliation_required ? "SUCCESS" : "PENDING",
+        needsReconciliation: payment.reconciliation_required, createdAt: payment.createdAt,
+        principal: payment.requestedAmount, total: payment.amount,
+        providerReference: payment.providerOrderId, bankReference: payment.bankReference,
+        paymentMethod: payment.paymentMethod, settlementMode: payment.settlementType,
+        settlementStatus: payment.settlementStatus };
+    }
+    const source = sources[kind];
+    const [rows] = await db.execute(`SELECT CAST(p.id AS CHAR) AS id, p.request_id AS requestId,
+      CAST(u.id AS CHAR) AS customerId, u.name AS customerName, u.mobile AS customerMobile, CAST(p.status AS CHAR) AS rawStatus,
+      DATE_FORMAT(p.created_at,'%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt, ${source.columns},
+      CAST((SELECT SUM(l.balance_after-l.balance_before) FROM wallet_ledger_entries l
+        WHERE l.user_id=p.user_id AND l.wallet_balance_type='MAIN' AND l.${source.ledger}=p.id) AS CHAR) AS walletDelta
+      FROM ${source.table} p JOIN users u ON u.id=p.user_id JOIN roles r ON r.id=u.role_id AND r.slug='US'
+      WHERE p.id=CAST(? AS UNSIGNED) LIMIT 1`, [id]);
+    const row = rows[0];
+    if (!row) throw new ApiError(404, "Invoice not found");
+    const status = ["FAILED","REFUNDED","REVERSED","CANCELLED"].includes(row.rawStatus) ? "FAILED" :
+      row.rawStatus === "SUCCESS" && !Number(row.needsReconciliation) ? "SUCCESS" : "PENDING";
+    const { principalPaise, totalPaise, ...details } = row;
+    return {
+      ...details, kind, status, needsReconciliation: Boolean(Number(row.needsReconciliation)),
+      principal: amount(principalPaise), total: totalPaise == null ? null : amount(totalPaise),
+      ...(kind === "bbps" ? { serviceCharge: amount(BigInt(totalPaise) - BigInt(principalPaise)) } : {}),
+    };
   };
 }

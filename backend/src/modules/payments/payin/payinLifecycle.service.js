@@ -51,6 +51,7 @@ function createPayinLifecycle({
   const gateway = getPayinGateway(gatewayCode);
   if (!gateway) throw unavailable();
   const GATEWAY = gateway.code;
+  const providerObservations = new WeakMap();
   const policyEnv = payinPolicyEnv(GATEWAY, env);
   async function get(userId, reference, ownedRow) {
     validateOwner(userId);
@@ -419,6 +420,31 @@ function createPayinLifecycle({
         inFlightVerification.delete(key);
     }
   }
+  // Admin diagnostics reuse normal verification; never bypass settlement checks.
+  async function refreshForReconciliation(input, ownedRow) {
+    try {
+      const result = await refresh(input, ownedRow);
+      const observed = providerObservations.get(result);
+      return {
+        ...result,
+        providerStatus: observed ?? null,
+        verificationResult: observed ? "VERIFIED"
+          : result.providerLookup === "NOT_FOUND" ? "NOT_FOUND"
+          : result.verificationRetryAfterSeconds ? "DEFERRED" : "NOT_CHECKED",
+      };
+    } catch (error) {
+      const observed = providerObservations.get(error);
+      if (observed) return {
+        verificationResult: "VERIFIED_NOT_APPLIED",
+        providerStatus: observed,
+        verificationIssue: error.verificationCause ?? error.code,
+      };
+      if (error.verificationStage === "provider_status" &&
+          error.verificationCause === gateway.prefix + "_ORDER_NOT_FOUND")
+        return { verificationResult: "NOT_FOUND", providerStatus: null };
+      throw error;
+    }
+  }
   async function verifyPayment(userId, row) {
     const requestId = row.request_id;
     if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status) && !repository.awaitingClearing?.(row))
@@ -451,6 +477,7 @@ function createPayinLifecycle({
         : row.provider_response;
     if (stored && response?.status === "SUCCESS" && !repository.awaitingClearing?.(row)) return view(row);
     let verificationStage = "provider_status";
+    let observed;
     try {
       // Historical mapped PG2/5 orders only consumed mode. Extra provider
       // metadata must not change their original verification contract.
@@ -461,10 +488,11 @@ function createPayinLifecycle({
         orderId: row.provider_order_id,
         amount: formatPaise(row.payable_amount_paise),
       }, { readInstrument });
+      if (["SUCCESS", "PENDING", "FAILED"].includes(verified.status)) observed = verified.status;
       verificationStage = "apply_verified_status";
-      return view(
-        await repository.applyVerifiedStatus(userId, row.request_id, verified),
-      );
+      const result = view(await repository.applyVerifiedStatus(userId, row.request_id, verified));
+      if (observed) providerObservations.set(result, observed);
+      return result;
     } catch (error) {
       if (
         verificationStage === "provider_status" &&
@@ -483,8 +511,10 @@ function createPayinLifecycle({
         return view(current);
       }
       await repository.markUncertain(userId, row.request_id).catch(() => {});
-      if (["FINANCIAL_KYC_REQUIRED", "FINANCIAL_KYC_CONFIG_INVALID", "PG5_RECOVERY_REVIEW"].includes(error?.code))
+      if (["FINANCIAL_KYC_REQUIRED", "FINANCIAL_KYC_CONFIG_INVALID", "PG5_RECOVERY_REVIEW"].includes(error?.code)) {
+        if (observed) providerObservations.set(error, observed);
         throw error;
+      }
       const failure = uncertain();
       // Internal only: preserve the machine-readable cause, not raw provider
       // messages, customer fields, checkout URLs or credentials.
@@ -500,10 +530,11 @@ function createPayinLifecycle({
         )
           ? error.code
           : "PG5_UNCLASSIFIED_ERROR";
+      if (observed) providerObservations.set(failure, observed);
       throw pg5Failure(failure, verificationStage, error);
     }
   }
-  return Object.freeze({ preview, overview, initiate, getStatus, refresh });
+  return Object.freeze({ preview, overview, initiate, getStatus, refresh, refreshForReconciliation });
 }
 function validateOwner(userId) {
   if (

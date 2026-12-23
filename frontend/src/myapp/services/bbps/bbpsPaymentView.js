@@ -1,3 +1,5 @@
+import { invoiceMoney } from "../add-money/payinInvoice.js";
+
 // The server owns pricing, eligibility and the final payment status.
 // Compare canonical decimal strings without floating-point rounding.
 export function normalizeBbpsAmount(value) {
@@ -59,4 +61,59 @@ export function validBbpsReceipt(receipt, orderId, quote) {
         (!quote || quote[field] === receipt[field]),
     ),
   );
+}
+
+export function bbpsInvoicePath(orderId) {
+  return "/user/payments/bbps/invoice?orderId=" + encodeURIComponent(orderId);
+}
+
+const receiptDate = value => {
+  const date = value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime())
+    ? new Intl.DateTimeFormat("en-IN", {
+        dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata",
+      }).format(date) + " IST"
+    : "Date unavailable";
+};
+
+export function bbpsInvoiceDocument(order, customer = {}) {
+  const status = order.status;
+  const account = [["Name", customer.name || "PayTeam customer"]];
+  const mobile = customer.mobile ?? customer.phone;
+  if (mobile) account.push(["Mobile", mobile]);
+  const details = [
+    ["Service", "Credit card bill payment"],
+    ["Provider", "Inspay"],
+    ["Payment method", "Main wallet"],
+  ];
+  if (order.bankReference) details.push(["Operator / bank ref.", order.bankReference]);
+  if (order.completedAt) details.push(["Completed", receiptDate(order.completedAt)]);
+  if (order.refundedAt) details.push(["Refunded at", receiptDate(order.refundedAt)]);
+  const charges = [
+    ["Bill payment amount", invoiceMoney(order.billAmount)],
+    ["PayTeam service charge", invoiceMoney(order.serviceCharge)],
+    ["Coins credited", String(order.coinsCredited ?? "Not confirmed").replace(/(\.\d*?[1-9])0+$/, "$1").replace(/\.0+$/, "")],
+  ];
+  if (status === "REFUNDED") charges.push(["Original wallet debit", invoiceMoney(order.customerPayable)]);
+  const settlement = {
+    SUCCESS: ["Bill payment confirmed", null],
+    PENDING: ["Wallet debited · confirmation pending", "Do not submit this bill payment again while provider confirmation is pending."],
+    FAILED: ["Wallet debited · awaiting refund", "Inspay confirmed failure. The full original debit is awaiting admin refund."],
+    REFUNDED: ["Full debit returned to main wallet", "The bill payment failed and the full original debit has been refunded."],
+  }[status];
+  return {
+    title: "BBPS Invoice",
+    date: receiptDate(order.createdAt),
+    status,
+    account, details, charges,
+    gatewayId: order.providerReference || "Not issued",
+    reference: order.orderId,
+    amount: invoiceMoney(order.billAmount),
+    totalAmount: invoiceMoney(order.customerPayable),
+    totalLabel: status === "REFUNDED" ? "Total refunded" : "Total wallet debit",
+    settlementLabel: "Payment outcome",
+    settlement: settlement[0],
+    notice: settlement[1],
+    footer: status === "SUCCESS" ? "Thank you for using PayTeam." : "Keep this invoice for your records. This is not proof of a successful bill payment.",
+  };
 }

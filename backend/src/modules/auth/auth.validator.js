@@ -194,6 +194,17 @@ function validateForgotPassword(req, res, next) {
   return next();
 }
 
+function validateRecoveryOtp(req, res, next) {
+  const body = bodyObject(req);
+  if (rejectUnknownKeys(body, ["token", "otp"]) ||
+      typeof body.token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(body.token) ||
+      !isValidOtp(body.otp)) {
+    return next(new ApiError(400, "A valid recovery token and 6-digit OTP are required", "VALIDATION_ERROR"));
+  }
+  req.validatedBody = { token: body.token, otp: body.otp };
+  return next();
+}
+
 function validateResetPassword(req, res, next) {
   const body = bodyObject(req);
   const config = getAuthConfig();
@@ -284,6 +295,7 @@ export {
   validateResendLoginOtp,
   validateLogin,
   validateForgotPassword,
+  validateRecoveryOtp,
   validateResetPassword,
   validateChangePassword,
 };
@@ -295,6 +307,7 @@ export default {
   validateResendLoginOtp,
   validateLogin,
   validateForgotPassword,
+  validateRecoveryOtp,
   validateResetPassword,
   validateChangePassword,
 };

@@ -1,8 +1,11 @@
 import { invoiceDocument } from "./payinInvoice.js";
 
-export async function downloadReceipt(data, customer) {
+export function downloadReceipt(data, customer) {
+  return downloadInvoiceDocument(invoiceDocument(data, customer), data.request_id);
+}
+
+export async function downloadInvoiceDocument(doc, reference) {
   const { jsPDF } = await import("jspdf");
-  const doc = invoiceDocument(data, customer);
   const pdf = new jsPDF({ unit: "mm", format: "a4" });
   const text = (value) =>
     String(value)
@@ -39,7 +42,7 @@ export async function downloadReceipt(data, customer) {
   pdf.text("P.", left + 2, y + 1);
   write("PayTeam", left + 17, y, 65, "bold", 20);
   write("Payments for everyday life", left + 17, y + 6, 72, "normal", 9);
-  write("Payment Invoice", 117, y, 76, "bold", 18);
+  write(doc.title ?? "Payment Invoice", 117, y, 76, "bold", 18);
   write(doc.date, 117, y + 6, 76, "normal", 9);
   y += 17;
   line();
@@ -102,10 +105,10 @@ export async function downloadReceipt(data, customer) {
   );
   pdf.roundedRect(left, y, width, 14, 2, 2, "F");
   write(doc.totalLabel, left + 4, y + 9, 110, "bold", 12);
-  write(doc.amount, 135, y + 9, 54, "bold", 12);
+  write(doc.totalAmount ?? doc.amount, 135, y + 9, 54, "bold", 12);
   y += 22;
   ensure(20);
-  y += write("Wallet settlement: " + doc.settlement, left, y) + 4;
+  y += write((doc.settlementLabel ?? "Wallet settlement") + ": " + doc.settlement, left, y) + 4;
   if (doc.notice) {
     const lines = pdf.splitTextToSize(text(doc.notice), width);
     ensure(lines.length * 5 + 5);
@@ -115,6 +118,6 @@ export async function downloadReceipt(data, customer) {
   line();
   write(doc.footer, left, y, width, "normal", 10);
   pdf.save(
-    "PayTeam-" + data.request_id.replace(/[^A-Za-z0-9_-]/g, "_") + ".pdf",
+    "PayTeam-" + String(reference ?? "invoice").replace(/[^A-Za-z0-9_-]/g, "_") + ".pdf",
   );
 }

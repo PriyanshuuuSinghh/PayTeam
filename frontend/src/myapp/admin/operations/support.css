@@ -1,0 +1,313 @@
+/* Support inbox: scoped to the admin helpdesk, reusing PayTeam theme tokens. */
+.pt-ops .support-queue {
+  padding: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.pt-ops .support-inbox-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 10px 16px 0;
+  border-bottom: 1px solid var(--payteam-line);
+}
+.pt-ops .support-inbox-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--payteam-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 12px 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.pt-ops .support-inbox-tabs button[aria-pressed="true"] {
+  color: var(--payteam-link);
+  border-bottom-color: var(--payteam-link);
+}
+.pt-ops .support-inbox-tabs button:focus-visible {
+  outline: 2px solid var(--payteam-focus);
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+.pt-ops .support-tab-count {
+  border-radius: 6px;
+  padding: 2px 6px;
+  min-width: 22px;
+  text-align: center;
+  background: var(--payteam-line);
+  color: inherit;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.pt-ops .support-inbox-tabs button[aria-pressed="true"] .support-tab-count {
+  background: var(--payteam-selection);
+}
+.pt-ops .support-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.pt-ops .support-search-form {
+  display: flex;
+  gap: 8px;
+  flex: 1 1 300px;
+  max-width: 620px;
+  min-width: 0;
+}
+.pt-ops .support-search-form .ops-search {
+  flex: 1;
+  min-width: 0;
+}
+.pt-ops .support-search-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: 39px;
+  font-size: 13px;
+}
+.pt-ops .support-toolbar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pt-ops .support-advanced-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  align-items: end;
+  gap: 12px;
+  background: var(--payteam-panel);
+  border: 1px solid var(--payteam-panel-rim);
+  padding: 14px;
+  margin: 0 16px 14px;
+  border-radius: 11px;
+}
+.pt-ops .support-advanced-filters .ops-filter-actions {
+  flex-wrap: wrap;
+}
+.pt-ops .support-filter-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.pt-ops .support-inbox-heading {
+  padding: 0 16px 10px;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--payteam-muted);
+  font-size: 12px;
+  font-weight: 550;
+}
+.pt-ops .support-ticket-list {
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.pt-ops .support-ticket-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(140px, auto) minmax(115px, auto)
+    auto;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 14px;
+  border-radius: 11px;
+  border: 1px solid var(--payteam-panel-rim);
+  background: var(--payteam-panel);
+  min-width: 0;
+}
+.pt-ops .support-ticket-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.pt-ops .support-ticket-meta,
+.pt-ops .support-ticket-customer,
+.pt-ops .support-ticket-time {
+  color: var(--payteam-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.pt-ops .support-ticket-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pt-ops .support-ticket-meta strong {
+  color: var(--payteam-link);
+}
+.pt-ops .support-ticket-main h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.pt-ops .support-ticket-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.pt-ops .support-priority[data-priority="HIGH"] .ops-badge {
+  color: var(--payteam-pending);
+  background: var(--payteam-pending-bg);
+}
+.pt-ops .support-status[data-status="OPEN"] .ops-badge,
+.pt-ops .support-status[data-status="IN_PROGRESS"] .ops-badge {
+  color: var(--payteam-link);
+  background: var(--payteam-selection);
+}
+.pt-ops .support-ticket-row > .pt-button {
+  white-space: nowrap;
+  justify-self: end;
+}
+.pt-ops .support-queue .ops-pagination {
+  padding: 14px 16px;
+}
+.pt-ops .support-inbox-empty {
+  padding: 45px 16px;
+}
+.pt-ops .support-header-action {
+  display: flex;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+.pt-ops .support-header-action > .pt-button {
+  width: fit-content;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.gw-dialog:has(.support-dialog-content) {
+  inset: 0;
+  margin: auto;
+  width: min(780px, calc(100% - 32px));
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.gw-dialog:has(.support-admin-detail) {
+  width: min(1100px, calc(100% - 32px));
+}
+.pt-ops .support-dialog-content {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.pt-ops .support-dialog-content .ops-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pt-ops .support-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: 18px;
+  align-items: start;
+}
+.pt-ops .support-detail-column,
+.pt-ops .support-conversation-column {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.pt-ops .support-conversation-column {
+  border: 1px solid var(--payteam-panel-rim);
+  border-radius: 13px;
+  padding: 14px;
+  background: var(--payteam-panel);
+}
+.pt-ops .support-detail-column > .ops-form {
+  border: 1px solid var(--payteam-panel-rim);
+  border-radius: 13px;
+  padding: 14px;
+  background: var(--payteam-panel);
+}
+.pt-ops .support-detail-column .ops-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.pt-ops .support-customer-lookup {
+  gap: 9px;
+}
+.pt-ops .support-lookup-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 9px;
+}
+.pt-ops .support-lookup-row .ops-field {
+  flex: 1;
+}
+@container (max-width: 760px) {
+  .pt-ops .support-ticket-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .pt-ops .support-ticket-main {
+    grid-column: 1 / -1;
+  }
+  .pt-ops .support-ticket-badges {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 840px) {
+  .pt-ops .support-detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 520px) {
+  .gw-dialog:has(.support-dialog-content) {
+    width: calc(100% - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 16px;
+  }
+  .pt-ops .support-dialog-content .ops-details,
+  .pt-ops .support-detail-column .ops-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pt-ops .support-inbox-tabs {
+    gap: 2px 6px;
+    padding-inline: 10px;
+  }
+  .pt-ops .support-inbox-tabs button {
+    padding: 9px 5px;
+    font-size: 12px;
+  }
+  .pt-ops .support-ticket-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pt-ops .support-toolbar {
+    padding-inline: 10px;
+  }
+  .pt-ops .support-ticket-list {
+    padding-inline: 10px;
+  }
+}
+.pt-ops .support-detail-column {
+  gap: 12px;
+}
+.pt-ops .support-detail-column .ops-details {
+  padding: 12px;
+  gap: 10px;
+}
+.pt-ops .support-detail-column .ops-section,
+.pt-ops .support-detail-column > .ops-form {
+  gap: 10px;
+}
+.pt-ops .support-detail-column .ops-link {
+  padding: 9px 12px;
+}
+.pt-ops .support-conversation-column .ops-history {
+  padding-top: 12px;
+  border-top: 1px solid var(--payteam-line);
+}
+.pt-ops .support-search-form .ops-search input {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}

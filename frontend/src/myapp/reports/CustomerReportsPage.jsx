@@ -24,6 +24,8 @@ import api from "../../api/axios";
 import { useAuth } from "../auth/useAuth.js";
 import { customerReportPages } from "./reportPages";
 import { invoiceMoney, invoicePath } from "../services/add-money/payinInvoice";
+import { bbpsInvoicePath } from "../services/bbps/bbpsPaymentView.js";
+import { dmtInvoicePath } from "../services/payout/transaction/dmtInvoice.js";
 import {
   initialReportFilters,
   reportDate,
@@ -96,7 +98,7 @@ function Row({ row, includeWallet, copyReference }) {
   const invoice =
     row.kind === "pg"
       ? invoicePath(row.requestId)
-      : "/user/payments/dmt/invoice?payoutId=" + encodeURIComponent(row.id);
+      : row.kind === "bbps" ? bbpsInvoicePath(row.requestId) : dmtInvoicePath(row.id);
   return (
     <tr>
       <td>
@@ -116,13 +118,7 @@ function Row({ row, includeWallet, copyReference }) {
         </span>
       </td>
       <td>
-        {row.kind === "bbps" ? (
-          <strong>Credit card bill payment</strong>
-        ) : (
-          <Link to={invoice} className="ptr-invoice">
-            {row.kind === "pg" ? "Wallet top-up" : "Payout transfer"}
-          </Link>
-        )}
+        <strong>{row.kind === "bbps" ? "Credit card bill payment" : row.kind === "pg" ? "Wallet top-up" : "Payout transfer"}</strong>
         <small>
           {transactionDetail(row)}
           {row.paymentMethod ? " · " + row.paymentMethod : ""}
@@ -166,6 +162,7 @@ function Row({ row, includeWallet, copyReference }) {
           {wallet.text}
         </td>
       )}
+      <td><Link to={invoice} className="ptr-invoice">View invoice</Link></td>
     </tr>
   );
 }
@@ -488,6 +485,7 @@ export default function CustomerReportsPage({ report = "all" }) {
                       "Amount",
                       "Status",
                       ...(includeWallet ? ["Wallet"] : []),
+                      "Invoice",
                     ].map((label) => (
                       <th scope="col" key={label}>
                         {label}
@@ -507,7 +505,7 @@ export default function CustomerReportsPage({ report = "all" }) {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={includeWallet ? 7 : 6} className="ptg-table-empty">
+                      <td colSpan={includeWallet ? 8 : 7} className="ptg-table-empty">
                         {loading ? (
                           <RouteSkeleton compact message="Loading transactions…" />
                         ) : (
