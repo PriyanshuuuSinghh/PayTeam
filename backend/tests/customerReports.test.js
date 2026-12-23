@@ -27,6 +27,8 @@ test("All Reports combines three owner-scoped sources and includes only posted l
   const {reader,calls}=fixture();const data=await reader({userId,report:"all",query});
   assert.deepEqual(data.stats,{total:2,successful:1,pending:1,failed:0,value:"2000.01"});
   assert.equal(data.rows[0].walletDelta,"96.53");assert.equal(data.rows[0].amount,"1000.00");
+  assert.equal(Object.hasOwn(data.rows[0],"mainWalletBalance"),false);
+  assert.doesNotMatch(calls[1].sql,/AS mainWalletBalance/);
   const {sql,args}=calls[1];assert.match(sql,/FROM payment_transactions p WHERE p.user_id=CAST\(\? AS UNSIGNED\)/);assert.match(sql,/FROM payouts p WHERE p.user_id=CAST\(\? AS UNSIGNED\)/);assert.match(sql,/FROM bbps_orders p WHERE p.user_id=CAST\(\? AS UNSIGNED\)/);assert.match(sql,/l.bbps_order_id=r.id/);assert.match(sql,/l.user_id=r.user_id/);assert.match(sql,/SUM\(l.balance_after-l.balance_before\)/);assert.deepEqual(args,[userId,...gatewayCodes,"2026-11-30 18:30:00","2026-12-10 18:30:00",userId,"2026-11-30 18:30:00","2026-12-10 18:30:00",userId,"2026-11-30 18:30:00","2026-12-10 18:30:00",10,0]);
 });
 test("PG report excludes payout and wallet projection",async()=>{
@@ -58,10 +60,13 @@ test("admin reports use customer-role scope, without altering customer report au
   const calls = [];
   const reader = createAdminReportsReader({ gatewayCodes, db: { async execute(sql, args) {
     calls.push({ sql, args });
-    return [[{ ...summary, ...pg, customerId: "42", customerName: "Test Customer" }]];
+    return [[{ ...summary, ...pg, customerId: "42", customerName: "Test Customer", mainWalletBalance: "450.25" }]];
   } } });
   const data = await reader({ report: "all", query: { ...query, q: "Test Customer" } });
   assert.equal(data.rows[0].customerName, "Test Customer");
+  assert.equal(data.rows[0].mainWalletBalance, "450.25");
+  assert.equal(data.rows[0].walletDelta, "96.53");
+  assert.match(calls[0].sql, /SELECT l.balance_after FROM wallet_ledger_entries l[\s\S]*ORDER BY l.id DESC LIMIT 1\) AS CHAR\) AS mainWalletBalance/);
   assert.equal(calls.length, 1);
   assert.match(calls[0].sql, /cr.slug='US'/);
   assert.doesNotMatch(calls[0].sql, /p.user_id=CAST/);
@@ -103,4 +108,36 @@ test("All Reports BBPS filter excludes PG and payout records",async()=>{
   assert.deepEqual(data.coverage,["bbps"]);
   assert.doesNotMatch(calls[1].sql,/FROM payouts|FROM payment_transactions/);
   assert.match(calls[1].sql,/l.bbps_order_id=r.id/);
+});
+
+test("admin historical MAIN balance is scoped to each linked posting, including null and zero, and only All Reports", async () => {
+  const calls = [];
+  const records = [
+    {...summary,...pg,customerId:"42",customerName:"A",mainWalletBalance:"475.25",walletDelta:"96.53"},
+    {...summary,...pg,id:"8",kind:"payout",customerId:"43",customerName:"B",mainWalletBalance:"0.00",walletDelta:"-742.00"},
+    {...summary,...pg,id:"7",kind:"bbps",customerId:"42",customerName:"A",mainWalletBalance:null,walletDelta:null},
+  ];
+  const reader = createAdminReportsReader({gatewayCodes, db:{async execute(sql,args) {
+    calls.push({sql,args});
+    return [records];
+  }}});
+  for (const queryParams of [query,{...query,export:"1"}]) {
+    const result = await reader({report:"all",query:queryParams});
+    assert.deepEqual(result.rows.map(row=>row.mainWalletBalance),["475.25","0.00",null]);
+    assert.deepEqual(result.rows.map(row=>row.walletDelta),["96.53","-742.00",null]);
+    const {sql} = calls.at(-1);
+    const projection = sql.slice(sql.indexOf("SELECT l.balance_after FROM wallet_ledger_entries"));
+    assert.match(projection,/l.user_id=r.user_id AND l.wallet_balance_type='MAIN'/);
+    assert.match(projection,/r.kind='pg' AND l.payment_id=r.id/);
+    assert.match(projection,/r.kind='payout' AND l.payout_id=r.id/);
+    assert.match(projection,/r.kind='bbps' AND l.bbps_order_id=r.id/);
+    assert.match(projection,/ORDER BY l.id DESC LIMIT 1/);
+    assert.doesNotMatch(sql,/JOIN user_wallets|COALESCE\(l.balance_after/);
+    assert.match(sql,/page_rows AS \(SELECT \* FROM filtered ORDER BY createdAt DESC,kind,id DESC LIMIT \? OFFSET \?\)/);
+  }
+  for(const report of ["pg","payout","bbps"]) {
+    const result=await reader({report,query});
+    assert.ok(result.rows.every(row=>!Object.hasOwn(row,"mainWalletBalance")&&!Object.hasOwn(row,"walletDelta")));
+    assert.doesNotMatch(calls.at(-1).sql,/FROM wallet_ledger_entries|AS mainWalletBalance/);
+  }
 });

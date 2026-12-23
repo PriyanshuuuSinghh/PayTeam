@@ -13,7 +13,9 @@ export const addMoneyEvidence = `EXISTS (SELECT 1 FROM payment_state_events e
     WHERE e.payment_id = p.id AND e.reason = 'PG5_ORDER_CREATED'
       AND e.previous_state IS NULL AND e.new_state = 'INITIATED')`;
 
-export const payinOutcome = `CASE WHEN p.reconciliation_required = 1 OR p.status IN ('INITIATED','PENDING')
+export const unresolvedPayin = (status, flag) => `(${status} IN ('INITIATED', 'PENDING') OR ${flag} = 1)`;
+
+export const payinOutcome = `CASE WHEN ${unresolvedPayin("p.status", "p.reconciliation_required")}
   THEN 'unresolved' WHEN p.status = 'SUCCESS' THEN 'successful'
   WHEN p.status = 'REVERSED' THEN 'reversed' ELSE 'failed' END`;
 export const bbpsOutcome = `CASE p.status WHEN 'SUCCESS' THEN 'successful'

@@ -91,6 +91,7 @@ const adminActions = [
   ["POST", /^\/api\/admin\/schemes\/([1-9]\d{0,19})\/versions\/[1-9]\d{0,19}\/(publish|clone)$/, m => [`Scheme version ${m[2].toLowerCase()}`, `scheme:${m[1]}`]],
   ["PUT", /^\/api\/admin\/schemes\/([1-9]\d{0,19})\/versions\/[1-9]\d{0,19}\/(?:services\/[1-9]\d{0,19}(?:\/operators\/[1-9]\d{0,19}\/pricing)?|add-money\/[A-Za-z0-9_-]{1,64})$/, m => ["Scheme pricing or service update", `scheme:${m[1]}`]],
   ["POST", /^\/api\/admin\/payments\/silver-pg5\/([A-Za-z0-9_-]{1,64})\/release-t1$/, m => ["Release T+1 settlement", `request:${m[1]}`]],
+  ["POST", /^\/api\/admin\/operations\/reconciliation\/check-status\/(PG|BBPS)\/((?:[A-Za-z0-9._:-]|%3[Aa]){8,64})$/, m => ["Check transaction status", `request:${m[2].replace(/%3a/ig, ":")}`]],
   ["POST", /^\/api\/admin\/dmt-(funded|development)-payouts\/([A-Za-z0-9_-]{1,64})\/reconcile$/, m => [`DMT ${m[1].toLowerCase()} reconciliation`, `request:${m[2]}`]],
 ];
 

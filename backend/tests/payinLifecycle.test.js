@@ -971,3 +971,114 @@ test("production cannot start obsolete single-operator Silver 5 orders", async (
   assert.equal(f.network.length, 0);
   assert.equal(f.state().payment, null);
 });
+
+test("admin verification shows actual authenticated status of retired orders without releasing funds; customer refresh remains fail-closed", async () => {
+  for (const status of ["PENDING", "FAILED", "SUCCESS"]) {
+    const f = fixture({ status });
+    const quote = await f.service.preview({userId, amount:"11.00", settlementType:"INSTANT"});
+    await f.service.initiate({userId, amount:"11.00", settlementType:"INSTANT", idempotencyKey, pricingFingerprint:quote.pricingFingerprint});
+    delete f.state().payment.calculation_snapshot.fundingPolicy;
+    const before = f.network.length;
+    const [customer, admin] = await Promise.allSettled([
+      f.service.refresh({ userId, requestId }),
+      f.service.refreshForReconciliation({ userId, requestId }),
+    ]);
+    assert.equal(customer.status, "rejected");
+    assert.equal(customer.reason.code, "PG5_RECONCILIATION_REQUIRED");
+    assert.ok(!Object.keys(customer.reason).includes("providerStatus"));
+    assert.equal(admin.status, "fulfilled");
+    assert.equal(admin.value.verificationResult, "VERIFIED_NOT_APPLIED");
+    assert.equal(admin.value.providerStatus, status);
+    assert.equal(admin.value.verificationIssue, "PG5_EVIDENCE_MISMATCH");
+    assert.equal(f.network.length, before + 1);
+    assert.equal(f.state().payment.status, "PENDING");
+    assert.equal(f.state().ledger.length, 0);
+    assert.equal(f.state().coins.length, 0);
+    assert.equal(f.state().balance, "10.00");
+  }
+});
+
+test("normal admin verification still settles once through existing engine, and does not report stored status as freshly verified", async () => {
+  const f=fixture();
+  const quote=await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
+  await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
+  const result=await f.service.refreshForReconciliation({userId,requestId});
+  assert.equal(result.verificationResult,"VERIFIED");
+  assert.equal(result.providerStatus,"SUCCESS");
+  assert.equal(result.status,"SUCCESS");
+  assert.equal(f.state().ledger.length,1);
+  const repeated=await f.service.refreshForReconciliation({userId,requestId});
+  assert.equal(repeated.verificationResult,"NOT_CHECKED");
+  assert.equal(repeated.providerStatus,null);
+  assert.equal(f.state().ledger.length,1);
+  assert.equal(f.network.length,2);
+});
+
+test("admin read-only verification uses every configured gateway's existing adapter for historical inconsistent records", async () => {
+  for (const code of ["SILVER_PG_1","SILVER_PG_2","SILVER_PG_3","SILVER_PG_5","PREMIUM_PG_3"]) {
+    const gateway=getPayinGateway(code);
+    const configPrefix="NIXASOFT_"+code.replace("PREMIUM_PG_3","PREMIUM_PG3");
+    const settings={
+      [configPrefix+"_API_TOKEN"]:"synthetic-test-token",
+      [configPrefix+"_STATUS_SERVICE"]:code==="SILVER_PG_3"?"Silver-3":"synthetic-service",
+      [configPrefix+"_SETTLEMENT_CONFIRMED"]:"true"
+    };
+    for (const [status,providerOrderId] of [["PENDING",null],["INITIATED",orderId]]) {
+      let network=0;
+      const stored={ id:"1", user_id:userId, request_id:requestId, gateway_code:code, status, provider_order_id:providerOrderId, payable_amount_paise:"10000" };
+      const repository={
+        findOwned:async()=>stored,
+        applyVerifiedStatus:async()=>assert.fail("inconsistent record must not settle"),
+        markUncertain:async()=>assert.fail("read-only lookup must not write")
+      };
+      const provider=gateway.provider({env:settings,fetchImpl:async(url,options)=>{
+        network++;
+        assert.equal(url,"https://api.nixasoft.in/api/service/check-status");
+        assert.equal(options.headers.apiToken,"synthetic-test-token");
+        assert.deepEqual(JSON.parse(options.body),{requestId});
+        return new Response(JSON.stringify({...evidence,service:settings[configPrefix+"_STATUS_SERVICE"]}));
+      }});
+      const service=createPayinLifecycle({repository,provider,gatewayCode:code,env:settings});
+      const result=await service.refreshForReconciliation({userId,requestId});
+      assert.deepEqual(result,{verificationResult:"VERIFIED_NOT_APPLIED",providerStatus:"SUCCESS",verificationIssue:"INCONSISTENT_SAVED_ORDER_STATE"},code);
+      assert.equal(network,1);
+      assert.equal(stored.status,status);
+      assert.equal(stored.provider_order_id,providerOrderId);
+      await assert.rejects(service.refresh({userId,requestId}),{code:"PG5_RECONCILIATION_REQUIRED"});
+      assert.equal(network,1);
+    }
+  }
+});
+
+test("provider reference/amount mismatch still fails closed; known not-found never becomes failed payment", async () => {
+  for(const statusDetails of [{requestId:"different-order"},{amount:"99.99"},{service:"wrong-service"}]){
+    const f=fixture({statusDetails});
+    await f.service.initiate(input);
+    await assert.rejects(f.service.refreshForReconciliation({userId,requestId}),{code:"PG5_RECONCILIATION_REQUIRED",verificationStage:"provider_status"});
+    assert.equal(f.state().payment.status,"PENDING");
+    assert.equal(f.state().ledger.length,0);
+  }
+  const f=fixture({statusHttpError:{status:404,body:{status:"ERR",message:"Transaction not found"}}});
+  await f.service.initiate(input);
+  const outcome=await f.service.refreshForReconciliation({userId,requestId});
+  assert.deepEqual(outcome,{verificationResult:"NOT_FOUND",providerStatus:null});
+  assert.equal(f.state().payment.status,"PENDING");
+  assert.equal(f.state().ledger.length,0);
+});
+
+test("admin checks a pending legacy order with a previously recorded provider success without replaying settlement", async () => {
+  const f=fixture();
+  const quote=await f.service.preview({userId,amount:"11.00",settlementType:"INSTANT"});
+  await f.service.initiate({userId,amount:"11.00",settlementType:"INSTANT",idempotencyKey,pricingFingerprint:quote.pricingFingerprint});
+  f.state().payment.provider_response={status:"SUCCESS",settlementStatus:"AWAITING_FUNDS"};
+  const before=f.network.length;
+  await f.service.refresh({userId,requestId});
+  assert.equal(f.network.length,before);
+  assert.deepEqual(await f.service.refreshForReconciliation({userId,requestId}),{
+    verificationResult:"VERIFIED_NOT_APPLIED",providerStatus:"SUCCESS",verificationIssue:"STORED_PROVIDER_SUCCESS"
+  });
+  assert.equal(f.network.length,before+1);
+  assert.equal(f.state().payment.status,"PENDING");
+  assert.equal(f.state().ledger.length,0);
+  assert.equal(f.state().coins.length,0);
+});

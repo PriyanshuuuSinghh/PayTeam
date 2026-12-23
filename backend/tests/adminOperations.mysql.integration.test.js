@@ -56,9 +56,9 @@ test(
     const names = (await readdir(directory))
       .filter((name) => /^\d+_.+\.sql$/.test(name))
       .sort();
-    assert.ok(names.includes("058_admin_operations.sql"));
+    assert.ok(names.includes("060_admin_operations.sql"));
     for (const name of names.filter(
-      (name) => name !== "058_admin_operations.sql",
+      (name) => name !== "060_admin_operations.sql",
     )) {
       const sql = await readFile(new URL(name, directory), "utf8");
       assert.doesNotMatch(
@@ -67,7 +67,7 @@ test(
       );
       await setup.query(sql);
     }
-    // Seed the previous-version schema before applying 058 to test upgrades with data.
+    // Seed the previous-version schema before applying 060 to test upgrades with data.
     await setup.query(`INSERT INTO users (id,name,email,mobile,role_id,scheme_id,password_hash) VALUES
     (1,'Fixture Admin','admin@fixture.invalid','+910000000001',1,NULL,'fixture-only'),
     (2,'Fixture customer A','a@fixture.invalid','+910000000002',2,1,'fixture-only'),
@@ -82,7 +82,7 @@ test(
     INSERT INTO login_logs (id,user_id,event_type,event_stage,status,message,device_type,browser,operating_system,risk_reason)
       VALUES (1,2,'login','outcome','failed','Fixture failure','Desktop','Chrome','Linux','Repeated failures within 10 minutes');`);
     const migration = await readFile(
-      new URL("058_admin_operations.sql", directory),
+      new URL("060_admin_operations.sql", directory),
       "utf8",
     );
     await setup.query(migration);
@@ -200,6 +200,59 @@ test(
     assert.equal(closed.status, "RESOLVED");
     assert.equal((await support.list("1", true, {})).total, 1);
     assert.equal((await support.list("3", false, {})).total, 0);
+    assert.equal(reply.transaction.service, "PG");
+    assert.equal(reply.transaction.amountPaise, "10000");
+    assert.equal(reply.customerName, "Fixture customer A");
+    const daily = await support.list("1", true, {
+      status: "RESOLVED",
+      resolvedToday: "1",
+      search: "customer A",
+    });
+    assert.equal(daily.total, 1);
+    assert.equal(daily.resolvedToday, 1);
+    assert.equal(daily.rows[0].id, ticket.id);
+    assert.deepEqual(await support.customer("1", { customerId: "3" }), {
+      id: "3",
+      name: "Fixture customer B",
+    });
+    const offlineInput = {
+      ...ticketInput,
+      clientKey: randomUUID(),
+      customerId: "3",
+      requestId: null,
+    };
+    const offline = await support.create("1", offlineInput, true);
+    assert.equal(
+      (await support.create("1", offlineInput, true)).id,
+      offline.id,
+    );
+    assert.equal(offline.messages[0].authorRole, "ADMIN");
+    const own = await support.detail("3", false, offline.id);
+    assert.equal(own.messages.length, 1);
+    assert.equal(own.history, undefined);
+    assert.equal(own.transaction, undefined);
+    assert.equal(
+      (
+        await support.list("1", true, {
+          category: "PAYMENT",
+          priority: "NORMAL",
+          search: "customer B",
+        })
+      ).rows[0].id,
+      offline.id,
+    );
+    await assert.rejects(
+      support.create(
+        "1",
+        { ...offlineInput, clientKey: randomUUID(), requestId: "OPS-PG-1" },
+        true,
+      ),
+      (e) => e.statusCode === 400,
+    );
+    await assert.rejects(
+      support.customer("1", { customerId: "4" }),
+      (e) => e.statusCode === 400,
+    );
 
     const broadcast = {
       clientKey: randomUUID(),

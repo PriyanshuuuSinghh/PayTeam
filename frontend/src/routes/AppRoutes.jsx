@@ -29,11 +29,10 @@ const AdminReportsPage = lazy(
   () => import("../myapp/admin/components/AdminReportsPage"),
 );
 const LoginLogsPage = lazy(() => import("../myapp/admin/login-logs/LoginLogsPage"));
-const loadFinancialOperations = () => import("../myapp/admin/operations/FinancialPages");
 const loadSupportOperations = () => import("../myapp/admin/operations/SupportPage");
 const loadSystemOperations = () => import("../myapp/admin/operations/SystemPages");
 const RefundsPage = lazy(() => import("../myapp/admin/operations/RefundsPage"));
-const ReconciliationPage = lazy(() => loadFinancialOperations().then(m => ({ default: m.ReconciliationPage })));
+const ReconciliationPage = lazy(() => import("../myapp/admin/operations/ReconciliationPage"));
 const SupportPage = lazy(() => loadSupportOperations().then(m => ({ default: m.SupportPage })));
 const CustomerSupportPage = lazy(() => loadSupportOperations().then(m => ({ default: m.CustomerSupportPage })));
 const NotificationsPage = lazy(() => loadSystemOperations().then(m => ({ default: m.NotificationsPage })));

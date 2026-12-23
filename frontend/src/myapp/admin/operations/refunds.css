@@ -32,3 +32,17 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Keep the header action content-sized even when the header wraps. */
+.pt-ops .refunds-header-action {
+  display: flex;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+.pt-ops .refunds-header-action > .pt-button {
+  flex: 0 0 auto;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+}

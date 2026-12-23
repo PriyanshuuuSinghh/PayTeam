@@ -1,5 +1,5 @@
 import { Card, Counter, number, percent } from "./Primitives.jsx";
-import { TimeChart, dateRow } from "./Chart.jsx";
+import { TimeChart, dateRow } from "../reporting/TimeChart.jsx";
 
 const steps = [
   ["registered","Registered"],

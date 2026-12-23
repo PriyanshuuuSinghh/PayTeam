@@ -11,10 +11,10 @@ export const isoTime = (epoch) => new Date(Math.floor(epoch * 1000)).toISOString
 
 export function reportingWindow(query = {}, now = Date.now() / 1000, { allowGateway = false } = {}) {
   const allowed = new Set(["view", "startDate", "endDate"]);
-  if (allowGateway) allowed.add("gateway");
+  if (allowGateway) { allowed.add("gateway"); allowed.add("omitTopEarners"); allowed.add("gatewayTableOnly"); }
   const view = query.view ?? "overview";
   const gateway = query.gateway ?? null;
-  if (!VIEWS.includes(view) || Object.keys(query).some(key => !allowed.has(key)) ||
+  if ((Object.hasOwn(query,"gatewayTableOnly") && (view !== "overview" || query.gatewayTableOnly !== "1")) || (Object.hasOwn(query,"omitTopEarners") && (view !== "rewards" || query.omitTopEarners !== "1")) || !VIEWS.includes(view) || Object.keys(query).some(key => !allowed.has(key)) ||
       (Object.hasOwn(query,"gateway") && (!allowGateway || !validGatewayScope(view, query.gateway)))) {
     throw new ApiError(400, "Invalid Analytics view or filter", [], "VALIDATION_ERROR");
   }
@@ -26,7 +26,7 @@ export function reportingWindow(query = {}, now = Date.now() / 1000, { allowGate
   const duration = end - start;
   const cutoff = Math.min(now, end);
   return {
-    view, gateway, start, end, cutoff, previousStart: start - duration,
+    view, gateway, omitTopEarners: query.omitTopEarners === "1", gatewayTableOnly: query.gatewayTableOnly === "1", start, end, cutoff, previousStart: start - duration,
     previousCutoff: cutoff - duration, startDate, endDate, now,
     timezone: "Asia/Kolkata",
   };

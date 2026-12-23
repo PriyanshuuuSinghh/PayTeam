@@ -75,7 +75,7 @@ export function reportCsv(rows, includeWallet, includeCustomer = false) {
     "Bank reference",
     "Amount (INR)",
     "Status",
-    ...(includeWallet ? ["Main wallet balance (INR)"] : []),
+    ...(includeWallet ? [includeCustomer ? "Main wallet balance (INR)" : "Posted wallet change (INR)"] : []),
   ];
   const numeric = (value) =>
     /^-?\d+(?:\.\d{1,2})?$/.test(String(value ?? "")) ? String(value) : "";
@@ -93,7 +93,7 @@ export function reportCsv(rows, includeWallet, includeCustomer = false) {
       .concat(
         numeric(row.amount),
         csvCell(reportStatus(row)),
-        ...(includeWallet ? [numeric(row.mainWalletBalance)] : []),
+        ...(includeWallet ? [numeric(includeCustomer ? row.mainWalletBalance : row.walletDelta)] : []),
       )
       .join(","),
   );

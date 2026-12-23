@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { MessageCircle, Plus } from "lucide-react";
-import { date, label } from "./model";
-import { writeOperations } from "./operationsApi";
+import { amount, date, label } from "./model";
+import { readOperations, writeOperations } from "./operationsApi";
 import {
   Badge,
   Button,
@@ -17,18 +17,15 @@ import {
   Select,
 } from "./OperationsUI";
 import { useMutation, useOperations } from "./hooks";
-const statuses = ["OPEN", "IN_PROGRESS", "WAITING_CUSTOMER", "RESOLVED"];
-const categories = [
-  "PAYMENT",
-  "PAYOUT",
-  "BBPS",
-  "REFUND",
-  "KYC",
-  "WALLET",
-  "ACCOUNT",
-  "TECHNICAL",
-  "OTHER",
-];
+import { SupportQueue } from "./SupportQueue";
+import {
+  supportStatuses as statuses,
+  supportCategories as categories,
+  supportOptions,
+  supportLabel,
+} from "./supportModel";
+import "./support.css";
+
 function CustomerSupportContact() {
   const settings = useOperations("/support-settings", undefined, false);
   return (
@@ -49,84 +46,154 @@ function CustomerSupportContact() {
     </ReadState>
   );
 }
-function TicketCreate({ close, done }) {
+function TicketCreate({ admin, close, done }) {
   const mutation = useMutation(),
+    lookup = useMutation(),
+    [customerId, setCustomerId] = useState(""),
+    [customer, setCustomer] = useState(null),
     [clientKey] = useState(() => crypto.randomUUID()),
     [category, setCategory] = useState("PAYMENT"),
     [subject, setSubject] = useState(""),
     [requestId, setRequest] = useState(""),
     [message, setMessage] = useState("");
+  const busy = mutation.busy || lookup.busy;
   return (
-    <Dialog title="New support ticket" close={close} busy={mutation.busy}>
-      <form
-        className="ops-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void mutation.run(
-            () =>
-              writeOperations(
-                "/support",
-                {
-                  clientKey,
-                  category,
-                  subject,
-                  requestId: requestId.trim() || null,
-                  message,
-                },
-                { isAdmin: false },
-              ),
-            done,
-          );
-        }}
-      >
-        <Field label="Category">
-          <Select
-            options={categories}
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            disabled={mutation.busy}
-          />
-        </Field>
-        <Field label="Subject">
-          <input
-            value={subject}
-            required
-            maxLength={160}
-            onChange={(e) => setSubject(e.target.value)}
-            disabled={mutation.busy}
-          />
-        </Field>
-        <Field label="Your transaction reference (optional)">
-          <input
-            value={requestId}
-            maxLength={64}
-            onChange={(e) => setRequest(e.target.value)}
-            disabled={mutation.busy}
-          />
-        </Field>
-        <Field label="Describe the issue">
-          <textarea
-            value={message}
-            required
-            maxLength={2000}
-            rows={6}
-            onChange={(e) => setMessage(e.target.value)}
-            disabled={mutation.busy}
-          />
-        </Field>
-        <Notice>
-          Do not include passwords, OTPs, card numbers or Aadhaar details.
-        </Notice>
-        <Notice error>{mutation.error}</Notice>
-        <div className="ops-form-actions">
-          <Button onClick={close} disabled={mutation.busy}>
-            Cancel
-          </Button>
-          <Button primary type="submit" disabled={mutation.busy}>
-            {mutation.busy ? "Submitting…" : "Submit ticket"}
-          </Button>
-        </div>
-      </form>
+    <Dialog title="New support ticket" close={close} busy={busy} drawer={false}>
+      <div className="support-dialog-content">
+        {admin && (
+          <form
+            className="ops-form support-customer-lookup"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setCustomer(null);
+              void lookup.run(
+                () =>
+                  readOperations("/support/customer", {
+                    customerId: customerId.trim(),
+                  }),
+                setCustomer,
+              );
+            }}
+          >
+            <div className="support-lookup-row">
+              <Field label="Customer ID">
+                <input
+                  value={customerId}
+                  required
+                  inputMode="numeric"
+                  pattern="[1-9][0-9]*"
+                  maxLength={20}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setCustomerId(e.target.value);
+                    setCustomer(null);
+                    lookup.clear();
+                  }}
+                />
+              </Field>
+              <Button type="submit" disabled={busy}>
+                {lookup.busy ? "Finding…" : "Find customer"}
+              </Button>
+            </div>
+            <Notice error>{lookup.error}</Notice>
+            {customer && (
+              <Details
+                items={[
+                  ["Customer", customer.name],
+                  ["Customer ID", `#${customer.id}`],
+                ]}
+              />
+            )}
+          </form>
+        )}
+        <form
+          className="ops-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (admin && !customer) return;
+            void mutation.run(
+              () =>
+                writeOperations(
+                  "/support",
+                  {
+                    clientKey,
+                    ...(admin ? { customerId: customer.id } : {}),
+                    category,
+                    subject,
+                    requestId: requestId.trim() || null,
+                    message,
+                  },
+                  { isAdmin: admin },
+                ),
+              done,
+            );
+          }}
+        >
+          <Field label="Category">
+            <Select
+              options={admin ? supportOptions(categories) : categories}
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              disabled={busy}
+            />
+          </Field>
+          <Field label="Subject">
+            <input
+              value={subject}
+              required
+              maxLength={160}
+              onChange={(e) => setSubject(e.target.value)}
+              disabled={busy}
+            />
+          </Field>
+          <Field
+            label={
+              admin
+                ? "Transaction reference (optional)"
+                : "Your transaction reference (optional)"
+            }
+          >
+            <input
+              value={requestId}
+              maxLength={64}
+              onChange={(e) => setRequest(e.target.value)}
+              disabled={busy}
+            />
+          </Field>
+          <Field
+            label={
+              admin
+                ? "Issue reported by customer (visible to customer)"
+                : "Describe the issue"
+            }
+          >
+            <textarea
+              value={message}
+              required
+              maxLength={2000}
+              rows={6}
+              onChange={(e) => setMessage(e.target.value)}
+              disabled={busy}
+            />
+          </Field>
+          <Notice>
+            Do not include passwords, OTPs, card numbers or Aadhaar details.
+          </Notice>
+          <Notice error>{mutation.error}</Notice>
+          <div className="ops-form-actions">
+            <Button onClick={close} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              primary
+              type="submit"
+              disabled={busy || (admin && !customer)}
+            >
+              {mutation.busy ? "Submitting…" : "Submit ticket"}
+            </Button>
+          </div>
+        </form>
+      </div>
     </Dialog>
   );
 }
@@ -138,18 +205,27 @@ function TicketDetail({ entity, admin, close, changed }) {
     changed();
   }
   return (
-    <Dialog title={`Ticket #${entity}`} close={close} busy={mutation.busy}>
-      <ReadState result={detail}>
-        {(record) => (
-          <TicketConversation
-            key={record.revision}
-            record={record}
-            admin={admin}
-            mutation={mutation}
-            done={done}
-          />
-        )}
-      </ReadState>
+    <Dialog
+      title={`Ticket #${entity}`}
+      close={close}
+      busy={mutation.busy}
+      drawer={false}
+    >
+      <div
+        className={`support-dialog-content${admin ? " support-admin-detail" : ""}`}
+      >
+        <ReadState result={detail}>
+          {(record) => (
+            <TicketConversation
+              key={record.revision}
+              record={record}
+              admin={admin}
+              mutation={mutation}
+              done={done}
+            />
+          )}
+        </ReadState>
+      </div>
     </Dialog>
   );
 }
@@ -161,16 +237,53 @@ function TicketConversation({ record, admin, mutation, done }) {
     [priority, setPriority] = useState(record.priority),
     [note, setNote] = useState("");
   const closed = record.status === "RESOLVED";
-  return (
+  const details = (
     <>
       <Details
         items={[
           ["Subject", record.subject],
-          ["Customer", `#${record.customerId}`],
-          ["Category", label(record.category)],
+          [
+            "Customer",
+            admin && record.customerName
+              ? `${record.customerName} · #${record.customerId}`
+              : `#${record.customerId}`,
+          ],
+          [
+            "Category",
+            admin ? supportLabel(record.category) : label(record.category),
+          ],
           ["Transaction", record.requestId],
-          ["Priority", label(record.priority)],
-          ["Status", <Badge key="status" value={record.status} />],
+          [
+            "Priority",
+            admin ? (
+              <span
+                key="priority"
+                className="support-priority"
+                data-priority={record.priority}
+              >
+                <Badge value={record.priority} />
+              </span>
+            ) : (
+              label(record.priority)
+            ),
+          ],
+          [
+            "Status",
+            admin ? (
+              <span
+                key="status"
+                className="support-status"
+                data-status={record.status}
+              >
+                <Badge
+                  value={record.status}
+                  caption={supportLabel(record.status)}
+                />
+              </span>
+            ) : (
+              <Badge key="status" value={record.status} />
+            ),
+          ],
           ["Opened", date(record.createdAt)],
         ]}
       />
@@ -179,6 +292,34 @@ function TicketConversation({ record, admin, mutation, done }) {
           View customer profile
         </Link>
       )}
+      {admin && record.requestId && (
+        <section className="ops-section">
+          <h3 className="ops-section-heading">Linked transaction</h3>
+          {record.transaction ? (
+            <Details
+              items={[
+                ["Service", supportLabel(record.transaction.service)],
+                ["Gateway", record.transaction.gateway],
+                ["Amount", amount(record.transaction.amountPaise)],
+                [
+                  "Status",
+                  <Badge
+                    key="transaction-status"
+                    value={record.transaction.status}
+                  />,
+                ],
+                ["Provider reference", record.transaction.providerReference],
+              ]}
+            />
+          ) : (
+            <p className="ops-muted">No unique matching transaction found.</p>
+          )}
+        </section>
+      )}
+    </>
+  );
+  const conversation = (
+    <>
       <section className="ops-section">
         <h3 className="ops-section-heading">Conversation</h3>
         <div
@@ -225,7 +366,7 @@ function TicketConversation({ record, admin, mutation, done }) {
             <Field label="Reply type">
               <Select
                 options={[
-                  ["PUBLIC", "Customer reply"],
+                  ["PUBLIC", "Public reply (visible to customer)"],
                   ["INTERNAL", "Internal note (admin only)"],
                 ]}
                 value={visibility}
@@ -259,68 +400,99 @@ function TicketConversation({ record, admin, mutation, done }) {
           </div>
         </form>
       )}
-      {admin && (
-        <form
-          className="ops-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void mutation.run(
-              () =>
-                writeOperations(
-                  `/support/${record.id}`,
-                  { revision: record.revision, status, priority, note },
-                  { method: "patch" },
-                ),
-              done,
-            );
-          }}
-        >
-          <h3 className="ops-section-heading">Ticket management</h3>
-          <div className="ops-form-grid">
-            <Field label="Status">
-              <Select
-                options={statuses}
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                disabled={mutation.busy}
-              />
-            </Field>
-            <Field label="Priority">
-              <Select
-                options={["NORMAL", "HIGH", "URGENT"]}
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
-                disabled={mutation.busy}
-              />
-            </Field>
-          </div>
-          <Field label="Change reason">
-            <textarea
-              value={note}
-              required
-              maxLength={500}
-              rows={3}
-              onChange={(e) => setNote(e.target.value)}
+    </>
+  );
+  const management = admin && (
+    <>
+      <form
+        className="ops-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void mutation.run(
+            () =>
+              writeOperations(
+                `/support/${record.id}`,
+                { revision: record.revision, status, priority, note },
+                { method: "patch" },
+              ),
+            done,
+          );
+        }}
+      >
+        <h3 className="ops-section-heading">Ticket management</h3>
+        <div className="ops-form-grid">
+          <Field label="Status">
+            <Select
+              options={supportOptions(statuses)}
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
               disabled={mutation.busy}
             />
           </Field>
-          <div className="ops-form-actions">
-            <Button
-              type="submit"
-              primary
-              disabled={
-                mutation.busy ||
-                !note.trim() ||
-                (record.status === status && record.priority === priority)
-              }
-            >
-              Update ticket
-            </Button>
-          </div>
-        </form>
-      )}
+          <Field label="Priority">
+            <Select
+              options={["NORMAL", "HIGH", "URGENT"]}
+              value={priority}
+              onChange={(e) => setPriority(e.target.value)}
+              disabled={mutation.busy}
+            />
+          </Field>
+        </div>
+        <Field label="Change reason">
+          <textarea
+            value={note}
+            required
+            maxLength={500}
+            rows={2}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={mutation.busy}
+          />
+        </Field>
+        <div className="ops-form-actions">
+          <Button
+            type="submit"
+            primary
+            disabled={
+              mutation.busy ||
+              !note.trim() ||
+              (record.status === status && record.priority === priority)
+            }
+          >
+            {closed && status !== "RESOLVED"
+              ? "Reopen ticket"
+              : !closed && status === "RESOLVED"
+                ? "Resolve ticket"
+                : "Update ticket"}
+          </Button>
+        </div>
+      </form>
+    </>
+  );
+  return admin ? (
+    <>
       <Notice error>{mutation.error}</Notice>
-      {admin && <History events={record.history} />}
+      <div className="support-detail-layout">
+        <section
+          className="support-detail-column"
+          aria-label="Ticket details and management"
+        >
+          {details}
+          {management}
+        </section>
+        <section
+          className="support-conversation-column"
+          aria-label="Ticket messages and reply"
+        >
+          {conversation}
+          <History events={record.history} />
+        </section>
+      </div>
+    </>
+  ) : (
+    <>
+      {details}
+      {conversation}
+      <Notice error>{mutation.error}</Notice>
     </>
   );
 }
@@ -339,53 +511,56 @@ export function SupportPage({ admin = true }) {
           : "Open a ticket and follow your conversation with PayTeam."
       }
       action={
-        !admin && (
+        <div className="support-header-action">
           <Button primary onClick={() => setCreating(true)}>
             <Plus size={16} />
             New ticket
           </Button>
-        )
+        </div>
       }
     >
       {!admin && <CustomerSupportContact />}
-      <List
-        path="/support"
-        isAdmin={admin}
-        statuses={statuses}
-        revision={revision}
-        searchLabel={
-          admin ? "Ticket, customer or request ID" : "Ticket or request ID"
-        }
-        onRow={(row) => setSelected(row.id)}
-        metrics={[
-          { name: "Open", statuses: ["OPEN"] },
-          {
-            name: "In progress",
-            statuses: ["IN_PROGRESS", "WAITING_CUSTOMER"],
-          },
-          { name: "Resolved", statuses: ["RESOLVED"] },
-        ]}
-        columns={[
-          { name: "Ticket", render: (r) => `#${r.id}` },
-          ...(admin
-            ? [{ name: "Customer", render: (r) => `#${r.customerId}` }]
-            : []),
-          {
-            name: "Subject",
-            render: (r) => (
-              <span className="ops-cell-wrap">
-                <strong>{r.subject}</strong>
-                <small>{label(r.category)}</small>
-              </span>
-            ),
-          },
-          { name: "Priority", render: (r) => <Badge value={r.priority} /> },
-          { name: "Status", render: (r) => <Badge value={r.status} /> },
-          { name: "Updated (IST)", render: (r) => date(r.updatedAt) },
-        ]}
-      />
+      {admin ? (
+        <SupportQueue
+          revision={revision}
+          onRow={(row) => setSelected(row.id)}
+        />
+      ) : (
+        <List
+          path="/support"
+          isAdmin={admin}
+          statuses={statuses}
+          revision={revision}
+          searchLabel="Ticket or request ID"
+          onRow={(row) => setSelected(row.id)}
+          metrics={[
+            { name: "Open", statuses: ["OPEN"] },
+            {
+              name: "In progress",
+              statuses: ["IN_PROGRESS", "WAITING_CUSTOMER"],
+            },
+            { name: "Resolved", statuses: ["RESOLVED"] },
+          ]}
+          columns={[
+            { name: "Ticket", render: (r) => `#${r.id}` },
+            {
+              name: "Subject",
+              render: (r) => (
+                <span className="ops-cell-wrap">
+                  <strong>{r.subject}</strong>
+                  <small>{label(r.category)}</small>
+                </span>
+              ),
+            },
+            { name: "Priority", render: (r) => <Badge value={r.priority} /> },
+            { name: "Status", render: (r) => <Badge value={r.status} /> },
+            { name: "Updated (IST)", render: (r) => date(r.updatedAt) },
+          ]}
+        />
+      )}
       {creating && (
         <TicketCreate
+          admin={admin}
           close={() => setCreating(false)}
           done={(ticket) => {
             setCreating(false);

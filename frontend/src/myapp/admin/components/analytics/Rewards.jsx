@@ -1,6 +1,6 @@
 import { Card, Counter, number, percent } from "./Primitives.jsx";
 import { volumeDelta } from "../analyticsChartModel.js";
-import { TimeChart, dateRow } from "./Chart.jsx";
+import { TimeChart, dateRow } from "../reporting/TimeChart.jsx";
 import { percentOf } from "./model.js";
 import { coinUnits, formatCoins, formatCoinUnits } from "./rewardsModel.js";
 

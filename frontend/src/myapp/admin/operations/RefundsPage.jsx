@@ -67,16 +67,18 @@ export default function RefundsPage() {
       icon={RotateCcw}
       description="Initiate verified payout refunds and track credits returned to customer wallets."
       action={
-        <Button
-          primary
-          onClick={() => {
-            setNotice("");
-            setCreating(true);
-          }}
-        >
-          <Plus size={17} />
-          New refund
-        </Button>
+        <div className="refunds-header-action">
+          <Button
+            primary
+            onClick={() => {
+              setNotice("");
+              setCreating(true);
+            }}
+          >
+            <Plus size={17} />
+            New refund
+          </Button>
+        </div>
       }
     >
       <Notice>{notice}</Notice>

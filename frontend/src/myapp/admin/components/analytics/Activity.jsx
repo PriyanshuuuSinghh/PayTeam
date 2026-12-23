@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Card, Choices, Counter, number, money, percent, delta } from "./Primitives.jsx";
 import { compareCsv } from "./model.js";
-import { TimeChart, dateRow, offsetDay } from "./Chart.jsx";
-import { hourlyRows } from "./chartSeries.js";
+import { TimeChart, dateRow, offsetDay } from "../reporting/TimeChart.jsx";
+import { hourlyRows } from "../reporting/chartSeries.js";
 import { GatewayPerformance } from "./GatewayPerformance.jsx";
 import { gatewayLabel } from "./gatewayScope.js";
 import { Payments } from "./Payments.jsx";

@@ -4,7 +4,7 @@ export function dashboardErrorMessage(error) {
   if (status === 401 || status === 403) return "Dashboard access was denied.";
   if (error?.code === "ECONNABORTED" || error?.code === "ETIMEDOUT")
     return "The dashboard request timed out.";
-  if (error?.message === "Invalid dashboard summary response")
+  if (["Invalid dashboard summary response", "Invalid dashboard activity response"].includes(error?.message))
     return "The dashboard response could not be verified.";
   if (status >= 500) return "The dashboard server could not complete the request.";
   if (error?.code === "ERR_NETWORK") return "The dashboard server could not be reached.";

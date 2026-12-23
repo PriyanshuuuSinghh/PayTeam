@@ -71,7 +71,7 @@ export function Notice({ children, error = false }) {
     </div>
   );
 }
-export function Badge({ value }) {
+export function Badge({ value, caption }) {
   const tone = [
     "RESOLVED",
     "READ",
@@ -103,7 +103,7 @@ export function Badge({ value }) {
         : "neutral";
   return (
     <span className="ops-badge" data-tone={tone}>
-      {label(value)}
+      {caption ?? label(value)}
     </span>
   );
 }

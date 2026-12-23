@@ -98,7 +98,7 @@ test("verified snapshot maps exact INR and null rate without inventing transacti
   assert.equal(data.transactions.successRate, null);
 });
 
-test("refunded and reconciliation counts are subsets, not additional pie segments", () => {
+test("refunds are a separate pie segment; reconciliation is included in unresolved", () => {
   const data = snapshot(),
     t = data.transactions;
   Object.assign(t, {
@@ -145,9 +145,10 @@ test("refunded and reconciliation counts are subsets, not additional pie segment
   validateDashboardSummary(data);
   const gradient = dashboardDonut(dashboardOutcomes(t), t.total);
   assert.match(gradient, /#0751b5bb 0% 30%/);
-  assert.match(gradient, /#ce788dbb 50% 80%/);
-  assert.match(gradient, /#666cc1bb 90% 100%$/);
-  assert.doesNotMatch(gradient, /#b29ad8/);
+  assert.match(gradient, /#ce788dbb 50% 70%/);
+  assert.match(gradient, /#666cc1bb 80% 90%/);
+  assert.match(gradient, /#b29ad8bb 90% 100%$/);
+  assert.equal(dashboardOutcomes(t).reduce((sum,o)=>sum+o.value,0),t.total);
 });
 test("empty transaction day produces neutral donut and zero bars", () => {
   const data = snapshot();

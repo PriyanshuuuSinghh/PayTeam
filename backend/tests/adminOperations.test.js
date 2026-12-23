@@ -514,7 +514,9 @@ test("operation endpoints use existing authentication and reject unauthenticated
     "/admin/refunds/history",
     "/admin/refunds/candidate",
     "/admin/reconciliation",
+    "/admin/reconciliation/queue",
     "/admin/support",
+    "/admin/support/customer",
     "/admin/notifications",
     "/admin/risk",
     "/admin/settings",
@@ -525,10 +527,134 @@ test("operation endpoints use existing authentication and reject unauthenticated
     const result = await fetch(base + path);
     assert.equal(result.status, 401, path);
   }
-  const result = await fetch(base + "/admin/refunds", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: "{}",
-  });
-  assert.ok([401, 403].includes(result.status));
+  for (const path of [
+    "/admin/refunds",
+    "/admin/support",
+    "/admin/reconciliation/check-status/PG/PT-TEST-001",
+  ]) {
+    const result = await fetch(base + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.ok([401, 403].includes(result.status));
+  }
+});
+
+test("admin support lookup and creation enforce customer identity and audit the real actor", async () => {
+  const account = {
+    id: "2",
+    name: "Fixture Customer",
+    roleId: 2,
+    status: "active",
+  };
+  const input = {
+    customerId: "2",
+    clientKey: randomUUID(),
+    category: "PAYMENT",
+    subject: "Payment issue",
+    requestId: "PG-1",
+    message: "Reported by phone",
+  };
+  const ticket = {
+    id: "8",
+    customerId: "2",
+    customerName: account.name,
+    requestId: "PG-1",
+    status: "OPEN",
+  };
+  const f = fixture([
+    [/SELECT role_id/, activeAdmin],
+    [
+      /FROM users WHERE id=\? FOR UPDATE/,
+      [account],
+      (args) => assert.deepEqual(args, ["2"]),
+    ],
+    [
+      /JOIN ops_support_messages/,
+      [],
+      (args) => assert.deepEqual(args, ["1", "2", input.clientKey]),
+    ],
+    [/COUNT\(\*\)/, [{ total: 0 }]],
+    [
+      /UNION ALL/,
+      [{ found: 1 }],
+      (args) => assert.deepEqual(args, ["2", "PG-1", "2", "PG-1", "2", "PG-1"]),
+    ],
+    [
+      /INSERT INTO ops_support_tickets/,
+      write,
+      (args) => assert.equal(args[0], "2"),
+    ],
+    [/LAST_INSERT_ID/, [{ id: "8" }]],
+    [
+      /INSERT INTO ops_support_messages/,
+      write,
+      (args) =>
+        assert.deepEqual(args, [
+          "8",
+          "1",
+          "ADMIN",
+          input.clientKey,
+          input.message,
+        ]),
+    ],
+    [
+      /INSERT INTO ops_audit_events/,
+      write,
+      (args) =>
+        assert.deepEqual(args.slice(0, 4), [
+          "SUPPORT",
+          "8",
+          "1",
+          "TICKET_OPENED_BY_ADMIN",
+        ]),
+    ],
+    [/INSERT INTO admin_activity_logs/, write],
+    [/JOIN users/, [ticket]],
+    [
+      /FROM ops_support_messages/,
+      [{ authorRole: "ADMIN", visibility: "PUBLIC", body: input.message }],
+    ],
+    [/FROM ops_audit_events/, []],
+    [/UNION ALL/, [{ service: "PG", amountPaise: "10000" }]],
+  ]);
+  const result = await createSupportService(f.pool).create("1", input, true);
+  assert.equal(result.transaction.amountPaise, "10000");
+  assert.equal(result.customerName, account.name);
+  f.verify();
+  const lookup = fixture([
+    [/SELECT role_id/, activeAdmin],
+    [/FROM users WHERE id/, [account]],
+  ]);
+  assert.deepEqual(
+    await createSupportService(lookup.pool).customer("1", { customerId: "2" }),
+    { id: "2", name: account.name },
+  );
+  lookup.verify();
+  const bad = fixture([
+    [/SELECT role_id/, activeAdmin],
+    [/FROM users WHERE id/, [{ ...account, status: "inactive" }]],
+  ]);
+  await assert.rejects(
+    createSupportService(bad.pool).create("1", input, true),
+    checkError(400),
+  );
+  bad.verify();
+  await assert.rejects(
+    createSupportService(f.pool).create("2", input),
+    checkError(400),
+  );
+  const wrong = fixture([
+    [/SELECT role_id/, activeAdmin],
+    [/FROM users WHERE id/, [account]],
+    [/JOIN ops_support_messages/, []],
+    [/COUNT\(\*\)/, [{ total: 0 }]],
+    [/UNION ALL/, []],
+  ]);
+  await assert.rejects(
+    createSupportService(wrong.pool).create("1", input, true),
+    checkError(400),
+  );
+  wrong.verify();
 });

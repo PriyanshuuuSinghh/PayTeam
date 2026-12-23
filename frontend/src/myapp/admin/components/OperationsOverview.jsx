@@ -28,7 +28,7 @@ import { presetRange, analyticsRangeError } from "./dashboardActivityModel.js";
 import { sampleDashboard } from "./analytics/sampleData.js";
 import { formatCoins } from "./analytics/rewardsModel.js";
 import { volumeDelta } from "./analyticsChartModel.js";
-import { TimeChart, dateRow } from "./analytics/Chart.jsx";
+import { DailyTrend } from "./dashboard/DailyTrend.jsx";
 import { ReportFilter } from "./ReportFilter.jsx";
 import WalletSculpture from "./WalletSculpture.jsx";
 import "./operationsOverview.css";
@@ -116,31 +116,10 @@ function TransactionVolume({ transactions, window }) {
   );
 }
 
-function DailyTrend({ days }) {
-  const [mode,setMode]=useState("successfulPrincipalPaise");
-  const rows=days.map(d=>{
-    const row=dateRow(d.date,d[mode]);
-    return {...row,fullLabel:row.fullLabel+(d.partial?" (partial)":"")};
-  });
-  const fmt=mode==="attempts"?value=>count.format(value):formatDashboardPaise;
-  return <article className="glass panel enter daily-trend" aria-labelledby="fin-trend">
-    <header className="phead"><div><h2 id="fin-trend">Daily transaction trend</h2><p className="subtitle">Initiated transactions by IST date · last day may be partial</p></div>
-      <div className="switch" role="group" aria-label="Daily trend measure">
-        <button type="button" aria-pressed={mode==="successfulPrincipalPaise"} onClick={()=>setMode("successfulPrincipalPaise")}>Volume</button>
-        <button type="button" aria-pressed={mode==="attempts"} onClick={()=>setMode("attempts")}>Attempts</button>
-      </div>
-    </header>
-    <TimeChart key={mode} rows={rows} format={fmt} label="Daily transaction trend"/>
-    <details className="daily-values"><summary>Daily values</summary><div className="daily-table"><table><thead><tr><th>Date</th><th>Successful principal</th><th>Attempts</th><th>Day-over-day volume</th></tr></thead><tbody>{days.map((d,i)=><tr key={d.date}><th>{formatAnalyticsPeriod({startDate:d.date,endDate:d.date})}{d.partial?" (partial)":""}</th><td>{formatDashboardPaise(d.successfulPrincipalPaise)}</td><td>{count.format(d.attempts)}</td><td>{d.partial||!i||!BigInt(days[i-1].successfulPrincipalPaise)?"—":volumeDelta(d.successfulPrincipalPaise,days[i-1].successfulPrincipalPaise).text}</td></tr>)}</tbody></table></div></details>
-  </article>;
-}
-
 function OutcomeChart({ transactions: t }) {
   const outcomes = dashboardOutcomes(t);
   const gradient = dashboardDonut(outcomes, t.total);
-  const largest = outcomes
-    .filter((item) => !item.subset)
-    .reduce((a, b) => (a.value >= b.value ? a : b));
+  const largest = outcomes.reduce((a, b) => (a.value >= b.value ? a : b));
   return (
     <article
       className="glass panel enter"
@@ -161,7 +140,6 @@ function OutcomeChart({ transactions: t }) {
           aria-label={
             t.total
               ? outcomes
-                  .filter((item) => !item.subset)
                   .map((item) => item.label + ": " + count.format(item.value))
                   .join(", ")
               : "No transactions in this period"
@@ -208,8 +186,7 @@ function OutcomeChart({ transactions: t }) {
         ))}
       </div>
       <p className="divider note">
-        *Refunds are included in failed payments. Reconciliation-flagged records
-        are included in unresolved.
+        Reconciliation-flagged records are included in unresolved.
       </p>
     </article>
   );
@@ -339,7 +316,7 @@ export function DashboardFinancialContent({ data, mode, setMode }) {
         <TransactionVolume transactions={t} window={data.window}/>
         <section className="metrics" aria-label="Key dashboard metrics">
           <Metric
-            label="Total customers"
+            label="Total customers (current)"
             icon={Users}
             value={count.format(customers.total)}
           >
@@ -438,7 +415,7 @@ export function OperationsOverview() {
   const [draft,setDraft]=useState(null);
   const [rangeError,setRangeError]=useState("");
   const range=presetRange(preset,today,custom);
-  const result=useAdminMetric("dashboard-summary", fetchDashboardActivity, {
+  const result=useAdminMetric("dashboard-activity", fetchDashboardActivity, {
     params: range, reuseInFlight:true, enabled:!sample,
   });
   const [mode,setMode]=useState("volume");
@@ -471,12 +448,10 @@ export function OperationsOverview() {
               <CalendarDays size={15} aria-hidden="true" />
               {date} · IST
             </span>
-            <select className="date dashboard-date-select" aria-label="Dashboard date range"
-              value={draft?"custom":preset} onChange={e=>changePreset(e.target.value)}>
-              <option value="today">Today</option><option value="yesterday">Yesterday</option>
-              <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
-              <option value="custom">Custom range</option>
-            </select>
+            <ReportFilter label="Dashboard date range" icon={CalendarDays}
+              value={draft?"custom":preset} onChange={changePreset}
+              options={[{value:"today",label:"Today"},{value:"yesterday",label:"Yesterday"},
+                {value:"7",label:"Last 7 days"},{value:"30",label:"Last 30 days"},{value:"custom",label:"Custom range"}]}/>
             {preset==="custom"&&!draft&&<button type="button" className="pt-report-control" onClick={()=>changePreset("custom")}>Edit range</button>}
             <button type="button" className="pt-report-control" aria-pressed={sample} onClick={()=>setSample(!sample)}>
               {sample?"Show live data":"Show sample data"}
@@ -512,7 +487,7 @@ export function OperationsOverview() {
         {data ? (
           <div
             className="financial-body anim"
-            key={sample?"sample-"+range.startDate+"-"+range.endDate:(result.at?.getTime() ?? data.window.start)}
+            key={`${sample ? "sample" : "live"}:${range.startDate}:${range.endDate}`}
           >
             <DashboardFinancialContent
               data={data}

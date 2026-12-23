@@ -11,7 +11,21 @@ test("Analytics views execute against configured MySQL", {
 }, async (t) => {
   const { default: pool } = await import("../src/config/db.js");
   t.after(() => pool.end());
+  const [zones] = await pool.query("SELECT @@session.time_zone AS sessionZone, TIMESTAMPDIFF(SECOND, UTC_TIMESTAMP(), NOW()) AS offsetSeconds");
+  t.diagnostic("MySQL session time zone: " + zones[0].sessionZone + " (UTC offset " + zones[0].offsetSeconds + " seconds)");
+  assert.equal(Number(zones[0].offsetSeconds),0,"Verify UTC session time zone before deploying reporting");
   const now = Date.now() / 1000;
+  const table=await getAnalyticsIntelligence({view:"overview",gatewayTableOnly:"1"},{now,db:pool});
+  assert.equal(table.paymentDetails.gatewayTableOnly,true);
+  assert.equal(table.paymentDetails.funnel,undefined);
+  for (const g of table.paymentDetails.gateways) {
+    const metric=table.gateways.find(row=>row.name===g.name).current;
+    assert.equal(g.attempts,metric.attempts);
+    assert.equal(g.successfulPrincipalPaise,metric.successfulPrincipalPaise);
+    assert.equal(g.flagged,metric.reconciliationRequired);
+  }
+  const rewards=await getAnalyticsIntelligence({view:"rewards",omitTopEarners:"1"},{now,db:pool});
+  assert.deepEqual(rewards.topEarners,[]);
   for (const view of ["overview", "payments", "customers", "financials", "explore", "rewards", "transactions", "growth", "settlements"]) {
     const start = performance.now();
     const result = await getAnalyticsIntelligence({ view }, { now, db: pool });

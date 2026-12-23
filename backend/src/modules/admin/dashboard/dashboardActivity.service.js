@@ -1,3 +1,4 @@
+import { withReportingSnapshot } from "../reporting/readSnapshot.js";
 import pool from "../../../config/db.js";
 import { dashboardQueryParts } from "./dashboard.service.js";
 import { transactionCohort, bounds, utcEpoch } from "../analytics/intelligence/cohort.js";
@@ -56,8 +57,8 @@ export async function getDashboardActivity(query={}, {db=pool,now=Date.now()/100
   const scanStart=Math.min(chartStart,w.previousStart);
   const customers=dashboardQueryParts.find(p=>p.key==="customers").sql;
   const kyc=dashboardQueryParts.find(p=>p.key==="kyc").sql;
-  const [activity,rewards]=await Promise.all([
-    db.execute(`WITH cohort AS (${transactionCohort(bounds)}),
+  return withReportingSnapshot(db, async connection => {
+    const activity = await connection.execute(`WITH cohort AS (${transactionCohort(bounds)}),
       grouped AS (
         SELECT service,outcome,FLOOR((${utcEpoch("initiated")}+19800)/86400) AS day_index,
           COUNT(*) AS attempts,SUM(flagged) AS flagged,
@@ -68,8 +69,8 @@ export async function getDashboardActivity(query={}, {db=pool,now=Date.now()/100
       )
       SELECT customers.*,kyc.*,grouped.* FROM (${customers}) customers CROSS JOIN (${kyc}) kyc
         LEFT JOIN grouped ON 1=1`,
-      [...Array.from({length:3},()=>[sqlTime(scanStart),sqlTime(w.cutoff)]).flat(),sqlTime(w.previousStart),sqlTime(w.previousCutoff)]),
-    readRewards(db,w,{summaryOnly:true}),
-  ]);
-  return {...summarizeDashboardActivity(activity[0],w,chartStart),rewards};
+      [...Array.from({length:3},()=>[sqlTime(scanStart),sqlTime(w.cutoff)]).flat(),sqlTime(w.previousStart),sqlTime(w.previousCutoff)]);
+    const rewards = await readRewards(connection,w,{summaryOnly:true});
+    return {...summarizeDashboardActivity(activity[0],w,chartStart),rewards};
+  });
 }

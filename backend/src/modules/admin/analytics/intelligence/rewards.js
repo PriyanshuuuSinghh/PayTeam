@@ -80,9 +80,9 @@ export async function readRewards(db,w,{summaryOnly=false}={}) {
     UNION ALL SELECT 'scheme',CAST(scheme_id AS CHAR),coins,customers,transactions FROM (
       SELECT scheme_id,${aggregate} FROM credits GROUP BY scheme_id ORDER BY SUM(coins) DESC,scheme_id LIMIT 10
     ) top_schemes
-    UNION ALL SELECT 'customer',CAST(user_id AS CHAR),coins,customers,transactions FROM (
+    ${w.omitTopEarners ? "" : `UNION ALL SELECT 'customer',CAST(user_id AS CHAR),coins,customers,transactions FROM (
       SELECT user_id,${aggregate} FROM credits GROUP BY user_id ORDER BY SUM(coins) DESC,user_id LIMIT 10
-    ) top_customers`;
+    ) top_customers`}`;
   const params=[sqlTime(w.start),sqlTime(w.cutoff)];
   if(!summaryOnly) params.push(sqlTime(w.previousStart),sqlTime(w.previousCutoff),...Array.from({length:2},()=>[sqlTime(w.cutoff),sqlTime(w.start),sqlTime(w.cutoff)]).flat());
   const [rows]=await db.execute(`WITH credits AS (${credits})${extraCtes}

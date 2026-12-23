@@ -16,9 +16,19 @@ and domain services are separated; the frontend uses shared PayTeam UI styles.
   verify definitive failure on the provider dashboard and submit to the
   existing authenticated DMT reconciliation endpoint, which atomically
   releases the original reservation. Gateway/source refunds remain unsupported.
-- Reconciliation: retain the existing DMT workflow, surface flagged payment
-  transactions, and compare manually supplied provider evidence to existing
-  records. No automatic settlement import or provider request is introduced.
+- Reconciliation: a unified current-status queue for PG, funded DMT and BBPS,
+  with development test payouts isolated by an explicit service filter. Counts
+  distinguish engine-flagged transactions from those awaiting confirmation.
+  Check Status delegates eligible PG and BBPS transactions to their existing
+  provider verification engines. The server resolves the stored transaction owner
+  and gateway, checks configuration, and applies the existing refresh cooldown.
+  An authenticated provider outcome is shown separately from recorded PayTeam
+  status when financial application fails or an inconsistent historical row can
+  only be queried read-only. No failed lookup is converted into a payment failure.
+  Pending or deferred checks remain pending; no manual outcome or ledger override
+  is exposed on this page. DMT and development payouts are view-only because
+  a verified provider status adapter is not implemented. Recorded funded DMT
+  outcomes remain available in history. No operations case tables required.
 - Support: customer-owned tickets, public replies, admin-only notes, status,
   priority and resolution history.
 - Notifications: persisted in-app announcements to one customer or an active
@@ -31,7 +41,7 @@ and domain services are separated; the frontend uses shared PayTeam UI styles.
 
 ## Deployment and tests
 
-The only new schema change is `database/migrations/058_admin_operations.sql`.
+The only new schema change is `database/migrations/060_admin_operations.sql`.
 It adds dedicated operational tables and append-only audit protections, without
 changing existing wallet or payment tables. Back up the database before running
 the existing migration runner. Apply in a test environment before deployment.

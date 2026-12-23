@@ -173,8 +173,8 @@ export function dashboardOutcomes(t) {
     },
     {
       key: "failed",
-      label: "Failed payments",
-      value: t.failedPayments,
+      label: "Failed",
+      value: t.failedPayments - t.refunded,
       color: "#ce788d",
     },
     {
@@ -186,10 +186,9 @@ export function dashboardOutcomes(t) {
     { key: "reversed", label: "Reversed", value: t.reversed, color: "#666cc1" },
     {
       key: "refunded",
-      label: "Refunded*",
+      label: "Refunded",
       value: t.refunded,
       color: "#b29ad8",
-      subset: true,
     },
   ];
 }
@@ -197,7 +196,7 @@ export function dashboardOutcomes(t) {
 export function dashboardDonut(outcomes, total) {
   if (!total) return null;
   let offset = 0n;
-  const items = outcomes.filter((item) => !item.subset && item.value > 0);
+  const items = outcomes.filter((item) => item.value > 0);
   return items
     .map((item, index) => {
       const start = dashboardRatio(offset, total);

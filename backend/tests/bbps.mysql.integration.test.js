@@ -454,6 +454,12 @@ test(
       (await admin({ report: "bbps", query })).rows[0].customerId,
       "102",
     );
+    const adminAll = await admin({report:"all", query});
+    const adminBbps = adminAll.rows.find(row => row.kind === "bbps" && row.requestId === order.orderId);
+    assert.ok(adminBbps);
+    assert.equal(adminBbps.mainWalletBalance, "100.00");
+    assert.equal(adminBbps.walletDelta, "-10100.00");
+    assert.equal(Object.hasOwn(reports.rows[0], "mainWalletBalance"), false);
     const { createCustomerDashboardReader } =
       await import("../src/modules/payments/shared/customerDashboard.js");
     const dashboard = createCustomerDashboardReader({

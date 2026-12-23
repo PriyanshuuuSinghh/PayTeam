@@ -1,15 +1,14 @@
+import { outcomeRate, sumMatches } from "./reporting/metrics.js";
 import { isRewardSummary } from "./analytics/rewardsModel.js";
 import { analyticsRangeError } from "./analyticsDateRange.js";
 
 const count=n=>Number.isSafeInteger(n)&&n>=0;
 const money=n=>typeof n==="string"&&/^\d+$/.test(n);
-const isRate=n=>n===null||(Number.isFinite(n)&&n>=0&&n<=100);
 const fields=(v,keys,fn)=>!!v&&keys.every(k=>fn(v[k]));
 const names=["Add Money","BBPS","DMT Payouts"];
-const add=(list,key)=>list.reduce((n,r)=>n+BigInt(r[key]),0n);
 const keys=["attempts","successful","failed","refunded","reversed","cancelled","unresolved","reconciliationRequired"];
 function metric(m) {
-  return fields(m,keys,count)&&m.total===m.attempts&&m.attempts===m.successful+m.failed+m.refunded+m.reversed+m.cancelled+m.unresolved&&m.reconciliationRequired<=m.unresolved&&money(m.successfulPrincipalPaise)&&money(m.volumePaise)&&isRate(m.successRate);
+  return fields(m,keys,count)&&m.total===m.attempts&&m.attempts===m.successful+m.failed+m.refunded+m.reversed+m.cancelled+m.unresolved&&m.reconciliationRequired<=m.unresolved&&money(m.successfulPrincipalPaise)&&money(m.volumePaise)&&m.successRate===outcomeRate(m);
 }
 export function validateDashboardActivity(data) {
   const t=data?.transactions,w=data?.window;
@@ -18,8 +17,9 @@ export function validateDashboardActivity(data) {
     !fields(data.kyc,["pending","underReview"],count)||!metric(t)||t.currency!=="INR"||
     t.failedPayments!==t.failed+t.refunded||!money(t.previousPrincipalPaise)||!Array.isArray(t.services)||t.services.length!==3||
     !names.every(name=>t.services.some(s=>s.service===name&&metric(s)))||
-    ![...keys,"successfulPrincipalPaise","volumePaise"].every(k=>add(t.services,k)===BigInt(t[k]))||
+    !sumMatches(t.services,t,[...keys,"successfulPrincipalPaise","volumePaise"])||
     !Array.isArray(data.trend)||!data.trend.every(d=>/^\d{4}-\d{2}-\d{2}$/.test(d.date)&&money(d.successfulPrincipalPaise)&&count(d.attempts)&&typeof d.partial==="boolean")||
+    !sumMatches(data.trend.filter(d=>d.date>=w.startDate&&d.date<=w.endDate),t,["attempts","successfulPrincipalPaise"])||
     !isRewardSummary(data.rewards)) throw new Error("Invalid dashboard activity response");
   return {...data,transactions:{...t,services:names.map(name=>t.services.find(s=>s.service===name))}};
 }

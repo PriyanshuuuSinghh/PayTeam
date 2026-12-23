@@ -1,5 +1,5 @@
 import { Card, Counter, Bars, money, number } from "./Primitives.jsx";
-import { TimeChart, dateRow } from "./Chart.jsx";
+import { TimeChart, dateRow } from "../reporting/TimeChart.jsx";
 
 export function Settlements({data}) {
   return <>

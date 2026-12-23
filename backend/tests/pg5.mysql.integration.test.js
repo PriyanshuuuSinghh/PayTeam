@@ -11,6 +11,52 @@ const enabled = process.env.PAYTEAM_SILVER_PG5_MYSQL_TEST === "1" &&
 const GATEWAY = "SILVER_PG_5";
 const migrationDir = new URL("../database/migrations/", import.meta.url);
 
+function assertMigrationLayout(names) {
+  const expectedNumbers = Array.from({length: 43}, (_, i) => String(i + 1).padStart(3, "0"));
+  expectedNumbers.splice(14, 0, "014");
+  expectedNumbers.push("047", "048", "049", "050", "051");
+  // The UI refinement snapshot and the team's restored migration history
+  // are both supported. A partially restored or unexpected set still fails.
+  const restoredNames = [
+    "052_security_logs.sql",
+    "053_security_log_hardening.sql",
+    "054_bbps_failure_refunds.sql",
+    "055_bbps_refund_eligibility.sql",
+    "056_dmt_v3_recipients.sql",
+    "057_dmt_v3_beneficiaries.sql",
+    "058_dmt1_retire_unfunded_execution.sql",
+    "059_dmt1_confirmed_preview.sql",
+  ];
+  const restored = names.filter(name => /^05[2-9]_/.test(name));
+  if (restored.length) {
+    assert.deepEqual(restored, restoredNames, "Restore the exact complete team migration set");
+    expectedNumbers.push(...restoredNames.map(name => name.slice(0, 3)));
+    // 044/045 were renumbered to 052/053. Applying both sets would execute
+    // the same DDL twice. The exact-number check rejects the obsolete copies.
+  } else {
+    expectedNumbers.splice(expectedNumbers.indexOf("047"), 0, "044", "045");
+  }
+  assert.ok(names.includes("060_admin_operations.sql"));
+  expectedNumbers.push("060");
+  assert.deepEqual(names.map(name => name.slice(0, 3)), expectedNumbers, "Review fixture for new migrations before running");
+}
+test("PG5 fixture accepts the original or cleaned restored migration history, not both security-log copies", async () => {
+  const names = (await readdir(migrationDir)).filter(name => /^\d+_[a-z0-9_]+\.sql$/.test(name)).sort();
+  assertMigrationLayout(names);
+  const baseline = names.filter(name => !/^05[2-9]_/.test(name) && !/^04[45]_/.test(name));
+  const old = ["044_security_logs.sql", "045_security_log_hardening.sql"];
+  const restored = [
+    "052_security_logs.sql", "053_security_log_hardening.sql",
+    "054_bbps_failure_refunds.sql", "055_bbps_refund_eligibility.sql",
+    "056_dmt_v3_recipients.sql", "057_dmt_v3_beneficiaries.sql",
+    "058_dmt1_retire_unfunded_execution.sql", "059_dmt1_confirmed_preview.sql",
+  ];
+  assertMigrationLayout([...baseline, ...old].sort());
+  assertMigrationLayout([...baseline, ...restored].sort());
+  assert.throws(() => assertMigrationLayout([...baseline, ...old, ...restored].sort()));
+  assert.throws(() => assertMigrationLayout([...baseline, ...restored.slice(0, -1)].sort()));
+});
+
 test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", {
   skip: enabled ? false : "opt-in disposable local MySQL fixture",
   timeout: 300000,
@@ -56,10 +102,7 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
   const [[selected]] = await setup.query("SELECT DATABASE() AS name");
   assert.equal(selected.name, schema);
   const names = (await readdir(migrationDir)).filter(name => /^\d+_[a-z0-9_]+\.sql$/.test(name)).sort();
-  const expectedNumbers = Array.from({length: 43}, (_, i) => String(i + 1).padStart(3, "0"));
-  expectedNumbers.splice(14, 0, "014");
-  expectedNumbers.push("044", "045", "047", "048", "049", "050", "051", "058"); // BBPS catalogue, order and ledger migrations. // Historical duplicate approved by the migration runner.
-  assert.deepEqual(names.map(name => name.slice(0, 3)), expectedNumbers, "Review fixture for new migrations before running");
+  assertMigrationLayout(names);
   for (const name of names) {
     const sql = (await readFile(new URL(name, migrationDir), "utf8")).replace(/\r\n/g, "\n");
     // Migration files must operate on the selected random schema, never switch databases.

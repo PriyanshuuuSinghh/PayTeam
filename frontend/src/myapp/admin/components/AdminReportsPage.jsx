@@ -89,7 +89,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
   const rows = data?.available ? data.rows : [];
   const maxPage = Math.max(1, Math.ceil((stats?.total ?? 0) / pageSize));
   const change = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
-  const tableColumns = includeWallet ? [...columns, "Wallet"] : columns;
+  const tableColumns = includeWallet ? [...columns, "Wallet balance"] : columns;
   const today = analyticsToday();
   return (
     <section className="pt-panel pt-report-panel" aria-label="Transaction report">
@@ -216,7 +216,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
               <thead>
                 <tr>
                   {tableColumns.map((label) => (
-                    <th scope="col" key={label}>
+                    <th scope="col" key={label} title={label === "Wallet balance" ? "MAIN wallet balance after the latest ledger posting linked to this transaction" : undefined}>
                       {label}
                     </th>
                   ))}

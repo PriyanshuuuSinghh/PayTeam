@@ -1,3 +1,4 @@
+import { withReportingSnapshot } from "../reporting/readSnapshot.js";
 import pool from "../../../config/db.js";
 import { reportingWindow, isoTime } from "./intelligence/window.js";
 import { readActivity } from "./intelligence/overview.js";
@@ -9,8 +10,11 @@ import { readFinancials } from "./intelligence/financials.js";
 import { readRewards } from "./intelligence/rewards.js";
 
 async function readTransactions(db, window) {
-  const [activity, paymentDetails] = await Promise.all([readActivity(db, window), readPayments(db, window)]);
-  return { ...activity, paymentDetails };
+  return withReportingSnapshot(db, async connection => {
+    const activity = await readActivity(connection, window);
+    const paymentDetails = await readPayments(connection, window);
+    return { ...activity, paymentDetails };
+  });
 }
 
 const readers = {
@@ -19,7 +23,7 @@ const readers = {
   financials: readFinancials, explore: readActivity, rewards: readRewards,
 };
 
-// One view per request; Overview and Transactions combine two independent aggregate reads.
+// One view per request; Overview and Transactions combine two aggregate reads in one read-only snapshot.
 // No provider calls or writes. No shared
 // cache of financial data across sessions. Legacy endpoints remain compatible.
 export async function getAnalyticsIntelligence(query, { db = pool, now = Date.now()/1000 } = {}) {

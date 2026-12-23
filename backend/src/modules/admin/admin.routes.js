@@ -1,3 +1,4 @@
+import { reportRoute, startReportTiming } from "./reporting/reportRoute.js";
 import { Router } from "express";
 import { createAdminOperationsRouter } from "./operations/operations.routes.js";
 import adminKycRoutes from "./kyc/adminKyc.routes.js";
@@ -70,13 +71,7 @@ router.get(
   },
 );
 
-router.get("/dashboard-activity", requireActiveAdmin, async (req, res, next) => {
-  try {
-    res.json(new ApiResponse(200, await getDashboardActivity(req.query)));
-  } catch (error) {
-    next(error);
-  }
-});
+router.get("/dashboard-activity", startReportTiming, requireActiveAdmin, reportRoute(getDashboardActivity));
 
 router.get("/account-summary", requireActiveAdmin, async (_req, res, next) => {
   try {
@@ -118,14 +113,7 @@ router.get("/platform-health", requireActiveAdmin, (_req, res) => {
   );
 });
 
-router.get("/analytics-intelligence", requireActiveAdmin, async (req, res, next) => {
-  try {
-    const data = await getAnalyticsIntelligence(req.query);
-    res.json(new ApiResponse(200, data));
-  } catch (error) {
-    next(error);
-  }
-});
+router.get("/analytics-intelligence", startReportTiming, requireActiveAdmin, reportRoute(getAnalyticsIntelligence));
 
 router.get("/analytics-summary", requireActiveAdmin, async (req, res, next) => {
   try {

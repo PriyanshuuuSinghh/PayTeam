@@ -74,3 +74,21 @@ test("sample PG filters partition Add Money and settlement metrics exactly, with
     assert.deepEqual(sampleAnalytics(view,range,analyticsGateways[0]),sampleAnalytics(view,range));
   }
 });
+
+test("inconsistent rates, bucket totals and cross-query gateway data fail closed", () => {
+  const range={startDate:"2026-12-21",endDate:"2026-12-21"};
+  const make=()=>sampleAnalytics("overview",range);
+  const data=make();
+  delete data.paymentDetails.funnel;
+  delete data.paymentDetails.failures;
+  data.paymentDetails.gatewayTableOnly=true;
+  assert.equal(validateIntelligence(data,"overview"),data);
+  for(const mutate of [
+    d=>d.totals.current.successRate=999,
+    d=>d.trend.buckets[0].current.successfulPrincipalPaise="999999",
+    d=>d.paymentDetails.gateways[0].successfulPrincipalPaise="999999",
+  ]) { const invalid=make();mutate(invalid);assert.throws(()=>validateIntelligence(invalid,"overview")); }
+  const dashboard=sampleDashboard(range);
+  dashboard.transactions.successRate=99.999;
+  assert.throws(()=>validateDashboardActivity(dashboard));
+});

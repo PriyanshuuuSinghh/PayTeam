@@ -107,7 +107,7 @@ function isDailyBucket(bucket) {
 }
 
 export async function fetchAnalyticsIntelligence(signal, params) {
-  const { data } = await api.get("/admin/analytics-intelligence", { signal, params });
+  const { data } = await api.get("/admin/analytics-intelligence", { signal, params: { ...params, ...(params.view === "rewards" ? { omitTopEarners: "1" } : params.view === "overview" ? { gatewayTableOnly: "1" } : {}) } });
   return validateIntelligence(data?.data, params.view, params.gateway ?? null);
 }
 

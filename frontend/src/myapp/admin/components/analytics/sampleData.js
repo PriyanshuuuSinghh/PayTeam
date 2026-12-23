@@ -7,7 +7,7 @@ const counts = ["attempts","successful","failed","refunded","reversed","cancelle
 const date = day => new Date(day*DAY).toISOString().slice(0,10);
 const index = value => Date.parse(value+"T00:00:00Z")/DAY;
 const total = (rows,key) => rows.reduce((n,r)=>n+BigInt(r[key]),0n).toString();
-const rate = (n,d) => d ? Math.round(n/d*10000)/100 : null;
+const rate = (n,d) => d ? Math.round(n*10000/d)/100 : null;
 const successRate = m => rate(m.successful,m.successful+m.failed+m.refunded+m.reversed);
 const pattern = [6,4,3,3,4,7,13,24,37,48,55,49,53,44,40,46,58,67,77,63,51,36,22,12];
 const vary = (day,h,s) => ((day*13+h*11+s*7)%17+17)%17;

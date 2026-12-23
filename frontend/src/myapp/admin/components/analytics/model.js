@@ -1,3 +1,4 @@
+import { metricKeys, outcomeRate, rateFor, sumMatches } from "../reporting/metrics.js";
 import { analyticsGateways } from "./gatewayScope.js";
 import { validRewards } from "./rewardsModel.js";
 export const tabs = ["overview", "transactions", "growth", "settlements", "rewards"];
@@ -10,22 +11,33 @@ const rate = n => n === null || (Number.isFinite(n) && n >= 0 && n <= 100);
 const fields = (obj, keys, check) => !!obj && keys.every(k => check(obj[k]));
 const metric = m => fields(m, ["attempts","successful","failed","refunded","reversed","cancelled","unresolved","reconciliationRequired"], integer)
   && m.attempts === m.successful+m.failed+m.refunded+m.reversed+m.cancelled+m.unresolved
-  && m.reconciliationRequired <= m.unresolved && amount(m.successfulPrincipalPaise) && rate(m.successRate);
+  && m.reconciliationRequired <= m.unresolved && amount(m.successfulPrincipalPaise) && m.successRate===outcomeRate(m);
 const pair = p => metric(p?.current) && metric(p?.previous);
 const list = (v, check) => Array.isArray(v) && v.every(check);
 const named = v => typeof v?.name === "string";
 const countRow = v => named(v) && integer(v.count);
+const unique = rows => new Set(rows.map(r=>r.name)).size===rows.length;
+const activitySums = data => ["current","previous"].every(period =>
+  sumMatches(data.services.map(s=>s[period]),data.totals[period],metricKeys) &&
+  sumMatches(data.trend.buckets.map(s=>s[period]),data.totals[period],metricKeys) &&
+  (data.services.find(s=>s.name==="Add Money") ? sumMatches(data.gateways.map(s=>s[period]),data.services.find(s=>s.name==="Add Money")[period],metricKeys) : data.gateways.every(s=>s[period].attempts===0)));
 const activityValid = data => pair(data.totals) && list(data.services, v => named(v) && pair(v)) && list(data.gateways, v => named(v) && pair(v))
   && ["hour","day"].includes(data.trend?.unit) && list(data.trend.buckets, pair)
   && data.heatmap?.length === 7 && list(data.heatmap, r => r.length === 24 && list(r, n => n === null || integer(n)))
-  && list(data.insights, v => typeof v.title === "string" && typeof v.detail === "string");
-const paymentsValid = data => !!data && fields(data.totals, ["attempts","successful","failed","reversed","unresolved","flagged"], integer)
-  && rate(data.successRate) && list(data.funnel, countRow) && list(data.failures, countRow)
+  && list(data.insights, v => typeof v.title === "string" && typeof v.detail === "string")
+  && unique(data.services) && unique(data.gateways) && activitySums(data);
+const payKeys = ["attempts","successful","failed","reversed","unresolved","flagged"];
+const paymentPartition = m => m.attempts===m.successful+m.failed+m.reversed+m.unresolved && m.flagged<=m.unresolved;
+const paymentRate = m => rateFor(m.successful,m.successful+m.failed+m.reversed);
+const paymentsValid = (data, tableOnly = false) => !!data && fields(data.totals, ["attempts","successful","failed","reversed","unresolved","flagged"], integer)
+  && data.successRate===paymentRate(data.totals) && paymentPartition(data.totals) && (tableOnly && data.gatewayTableOnly===true ? data.funnel===undefined && data.failures===undefined : list(data.funnel, countRow) && list(data.failures, countRow))
   && list(data.gateways, g => named(g) && fields(g, ["attempts","successful","failed","reversed","unresolved","flagged","latencyCount"], integer)
-    && rate(g.successRate) && amount(g.successfulPrincipalPaise) && (g.medianSeconds === null || Number.isFinite(g.medianSeconds)));
+    && g.successRate===paymentRate(g) && paymentPartition(g) && amount(g.successfulPrincipalPaise) && (g.medianSeconds === null || (Number.isFinite(g.medianSeconds)&&g.medianSeconds>=0)))
+  && unique(data.gateways) && sumMatches(data.gateways,data.totals,payKeys);
 const financialsValid = data => fields(data, ["postedPrincipalPaise","awaitingPrincipalPaise","aged24hPrincipalPaise"], amount)
   && fields(data, ["awaitingCount","reconciliationCount","unclassifiedCount"], integer)
-  && list(data.buckets, v => countRow(v) && amount(v.amountPaise));
+  && list(data.buckets, v => countRow(v) && amount(v.amountPaise))
+  && sumMatches(data.buckets,{count:data.awaitingCount,amountPaise:data.awaitingPrincipalPaise},["count","amountPaise"]);
 const isoDate = v => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const growthValid = data => fields(data.funnel, ["registered","submitted","approved","firstPayment"], integer)
   && data.funnel.firstPayment <= data.funnel.approved && data.funnel.approved <= data.funnel.submitted && data.funnel.submitted <= data.funnel.registered
@@ -37,8 +49,10 @@ export function validateIntelligence(data, view, gateway = null) {
     : Array.isArray(rows) && analyticsGateways.every(code => rows.some(r => r.name === code));
   const valid = data?.view === view && (data.gateway ?? null) === gateway && apiViews.includes(view) && data.window?.timezone === "Asia/Kolkata"
     && Number.isFinite(Date.parse(data.asOf)) && ["startDate","endDate"].every(k => isoDate(data.window[k]))
-    && (view === "transactions" || view === "overview" ? activityValid(data) && paymentsValid(data.paymentDetails)
+    && (view === "transactions" || view === "overview" ? activityValid(data) && paymentsValid(data.paymentDetails, view==="overview")
         && gatewayRows(data.gateways) && gatewayRows(data.paymentDetails.gateways)
+        && data.gateways.length===data.paymentDetails.gateways.length
+        && data.gateways.every(g=>{const p=data.paymentDetails.gateways.find(x=>x.name===g.name);return p && ["attempts","successful","failed","reversed","unresolved","successfulPrincipalPaise","successRate"].every(k=>p[k]===g.current[k]) && p.flagged===g.current.reconciliationRequired;})
         && (!gateway || (data.services.length === 1 && data.services[0].name === "Add Money"))
       : view === "explore" ? activityValid(data)
       : view === "payments" ? paymentsValid(data)

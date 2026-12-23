@@ -8,11 +8,17 @@ import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import { createFinancialService } from "./financial.service.js";
 import { createRefundsService } from "./refunds.service.js";
+import { createReconciliationService } from "./reconciliation.service.js";
+import {
+  createStatusCheckService,
+  StatusCheckUnconfirmedError,
+} from "./statusCheck.service.js";
 import { createSupportService } from "./support.service.js";
 import { createNotificationsService } from "./notifications.service.js";
 import { createRiskService } from "./risk.service.js";
 import { createSettingsService } from "./settings.service.js";
 import { assertActor } from "./repository.js";
+import { fields } from "./validation.js";
 
 const respond = (handler) =>
   asyncHandler(async (req, res) => {
@@ -22,10 +28,14 @@ const respond = (handler) =>
 export function createAdminOperationsRouter({
   db = pool,
   guard = requireActiveAdmin,
+  statusCheck = createStatusCheckService(db),
 } = {}) {
   const router = Router();
   const finance = createFinancialService(db),
     refunds = createRefundsService(db),
+    reconciliation = createReconciliationService(db, {
+      canCheck: statusCheck.canCheck,
+    }),
     support = createSupportService(db),
     notifications = createNotificationsService(db),
     risk = createRiskService(db),
@@ -46,6 +56,30 @@ export function createAdminOperationsRouter({
   router.get(
     "/refunds/wallet-releases",
     respond((req) => finance.walletReleases(req.query)),
+  );
+  router.get(
+    "/reconciliation/queue",
+    respond((req) => reconciliation.list(req.query)),
+  );
+  router.post(
+    "/reconciliation/check-status/:service/:requestId",
+    asyncHandler(async (req, res) => {
+      fields(req.body ?? {}, []);
+      res.set("Cache-Control", "no-store");
+      try {
+        const data = await statusCheck.check(req.user.id, req.params);
+        res.json(new ApiResponse(200, data));
+      } catch (error) {
+        // Only this guarded admin route returns the predefined verification
+        // message; unrelated outages keep the normal global error handling.
+        if (!(error instanceof StatusCheckUnconfirmedError)) throw error;
+        res.status(503).json({
+          success: false,
+          code: error.code,
+          message: error.message,
+        });
+      }
+    }),
   );
   router.get(
     "/reconciliation/flagged",
@@ -77,6 +111,14 @@ export function createAdminOperationsRouter({
   router.get(
     "/support",
     respond((req) => support.list(req.user.id, true, req.query)),
+  );
+  router.get(
+    "/support/customer",
+    respond((req) => support.customer(req.user.id, req.query)),
+  );
+  router.post(
+    "/support",
+    respond((req) => support.create(req.user.id, req.body, true)),
   );
   router.get(
     "/support/:id",

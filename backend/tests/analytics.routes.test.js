@@ -37,6 +37,11 @@ test("analytics summary denies unauthenticated and non-admin callers", async (t)
     return [[]];
   });
 
+  t.mock.method(pool, "getConnection", async () => ({
+    query: async () => {}, execute: (...args) => pool.execute(...args),
+    commit: async () => {}, rollback: async () => {}, release: () => {}, destroy: () => {},
+  }));
+
   function request(id, { expiresIn = "1h", search = "", path = "", endpoint = "analytics-summary" } = {}) {
     const token =
       id &&
@@ -112,11 +117,14 @@ test("analytics summary denies unauthenticated and non-admin callers", async (t)
     requests: [],
   });
   const intelligence = { endpoint: "analytics-intelligence", search: "?view=overview" };
-  assert.equal((await request(undefined, intelligence)).status, 401);
+  const unauthorized = await request(undefined, intelligence);
+  assert.equal(unauthorized.status, 401);
+  assert.equal(unauthorized.headers.get("Server-Timing"), null);
   assert.equal((await request("2", intelligence)).status, 403);
   const report = await request("1", intelligence);
   assert.equal(report.status, 200);
   assert.equal(report.headers.get("Cache-Control"), "no-store");
+  assert.match(report.headers.get("Server-Timing"), /^report_auth;dur=\d+\.\d, report_read;dur=\d+\.\d$/);
   assert.equal((await report.json()).data.totals.current.attempts, 0);
   assert.equal((await request("1", { ...intelligence, search: "?view=invalid" })).status, 400);
   for(const view of ["transactions","growth","settlements"]){
@@ -145,6 +153,7 @@ test("analytics summary denies unauthenticated and non-admin callers", async (t)
   const activity=await request("1",dashboard);
   assert.equal(activity.status,200);
   assert.equal(activity.headers.get("Cache-Control"),"no-store");
+  assert.match(activity.headers.get("Server-Timing"), /^report_auth;dur=\d+\.\d, report_read;dur=\d+\.\d$/);
   assert.equal("wallet" in (await activity.json()).data,false);
   assert.equal((await request("1",{...dashboard,search:"?startDate=2026-01-01"})).status,400);
 
