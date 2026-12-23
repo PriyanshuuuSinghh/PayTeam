@@ -104,7 +104,7 @@ test("SQL groups the same cohort by IST initiation date with every persisted sta
   // Principal is wallet_credit_paise; fees and rewards are never summed.
   assert.match(
     capturedSql,
-    /SUM\(CASE WHEN status = 'SUCCESS' THEN wallet_credit_paise ELSE 0 END\)/,
+    /SUM\(CASE WHEN status = 'SUCCESS' AND reconciliation_required = 0 THEN wallet_credit_paise ELSE 0 END\)/,
   );
   assert.doesNotMatch(
     capturedSql,

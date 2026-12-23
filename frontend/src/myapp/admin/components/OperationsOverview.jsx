@@ -1,601 +1,514 @@
-﻿import { useId, useState } from "react";
+import { useMemo, useState } from "react";
+import RouteSkeleton from "../../../routes/RouteSkeleton.jsx";
 import {
-  AlertTriangle,
-  ArrowRight,
   CalendarDays,
-  Check,
-  CircleCheck,
-  Clock3,
-  Cloud,
-  Info,
-  List,
+  RefreshCw,
+  Users,
+  ArrowLeftRight,
+  Percent,
+  IndianRupee,
+  ShieldCheck,
+  ClipboardList,
+  Coins,
 } from "lucide-react";
-import { Link } from "react-router-dom";
-import { count, metricState } from "../../../components/workspace/format";
-import { useAdminMetric } from "../hooks/useAdminMetric";
-import { useKycReviewDay } from "../hooks/useKycReviewDay";
+import { count } from "../../../components/workspace/format.js";
+import { useAdminMetric } from "../hooks/useAdminMetric.js";
+import { useKycReviewDay } from "../hooks/useKycReviewDay.js";
+import { fetchDashboardActivity } from "../services/adminApi.js";
 import {
-  fetchAnalyticsSummary,
-  fetchBusinessPerformance,
-  fetchPlatformHealth,
-} from "../services/adminApi";
-import { getKycQueueSummary } from "../services/adminKycApi";
-import { formatInrPaise } from "./analyticsChartModel";
-import { analyticsToday } from "./analyticsDateRange";
-import { MetricFreshness } from "./MetricFreshness";
+  dashboardChart,
+  dashboardDonut,
+  dashboardOutcomes,
+  dashboardRatio,
+  formatDashboardPaise,
+} from "./dashboardFinancialModel.js";
+import { dashboardErrorMessage } from "./dashboardReadState.js";
+import { analyticsToday, formatAnalyticsPeriod } from "./analyticsDateRange.js";
+import { presetRange, analyticsRangeError } from "./dashboardActivityModel.js";
+import { sampleDashboard } from "./analytics/sampleData.js";
+import { formatCoins } from "./analytics/rewardsModel.js";
+import { volumeDelta } from "./analyticsChartModel.js";
+import { DailyTrend } from "./dashboard/DailyTrend.jsx";
+import { ReportFilter } from "./ReportFilter.jsx";
+import WalletSculpture from "./WalletSculpture.jsx";
 import "./operationsOverview.css";
+import "./reportControls.css";
 
-const number = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
-const loadPerformance = (signal, filter) =>
-  fetchBusinessPerformance(filter, signal);
-const sampleLatency = {
-  p95Ms: 248,
-  windowMinutes: 360,
-  history: [
-    229, 241, 247, 240, 249, 251, 240, 237, 247, 253, 243, 242, 250, 256, 265,
-    261, 253, 249, 254, 260, 258, 253, 249, 244, 251, 258, 274, 280, 269, 258,
-    255, 249, 250, 245, 240, 236,
-  ],
-};
-const sampleServices = [
-  { success: "98.1%", volume: "₹42.76 Cr" },
-  { success: "97.4%", volume: "₹18.92 Cr" },
-  { success: "97.7%", volume: "₹80.68 Cr" },
-];
-const sampleQueues = [
-  { count: 12, oldest: "48 min" },
-  { count: 3, oldest: "26 min" },
-  { count: 38, oldest: "6 h" },
-];
-
-function HeroMetric({
-  title,
-  icon: Icon,
-  variant,
-  value,
-  detail,
-  description,
-  comparison,
-  freshness,
-}) {
-  const tooltipId = useId();
+const percent = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
+const formatRate = (value) =>
+  value === null ? "—" : percent.format(value) + "%";
+const refreshTimeFormat = new Intl.DateTimeFormat("en-IN", {
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  timeZone: "Asia/Kolkata",
+});
+function Odometer({ value }) {
+  // Roll each digit with CSS transforms only. Screen readers receive the final
+  // formatted value once; reduced motion disables the reels' animations.
   return (
-    <article className="ops-panel ops-hero">
-      <span className={`ops-icon ops-icon--${variant}`}>
-        <Icon aria-hidden="true" size={23} />
+    <span className="num" aria-label={value}>
+      <span className="digit-display" aria-hidden="true">
+        {Array.from(value).map((character, index) =>
+          /[0-9]/.test(character) ? (
+            <span className="digit" key={index}>
+              <span
+                className="reel"
+                style={{
+                  "--digit": Number(character),
+                  "--delay": Math.min(index * 32, 240) + "ms",
+                }}
+              >
+                {Array.from({ length: 10 }, (_, number) => (
+                  <i key={number}>{number}</i>
+                ))}
+              </span>
+            </span>
+          ) : (
+            <span className="char" key={index}>
+              {character}
+            </span>
+          ),
+        )}
       </span>
-      <div>
-        <h2>{title}</h2>
-        <p className="ops-value">{value}</p>
-        <p
-          className={`ops-caption${comparison ? ` ops-change ops-change--${variant}` : ""}`}
-        >
-          {detail}
-        </p>
-        {freshness && <MetricFreshness {...freshness} />}
-      </div>
-      <div className="ops-info">
-        <button
-          type="button"
-          aria-label={`About ${title}`}
-          aria-describedby={tooltipId}
-        >
-          <Info aria-hidden="true" size={15} />
-        </button>
-        <span id={tooltipId} role="tooltip">
-          {description}
+    </span>
+  );
+}
+
+function Metric({ label, icon: Icon, value, children, delay = 0 }) {
+  return (
+    <article className="glass metric enter" style={{ "--entry": delay + "ms" }}>
+      <div className="metric-top">
+        {label}
+        <span className="micon">
+          <Icon size={16} aria-hidden="true" />
         </span>
+      </div>
+      <div className="value">
+        <Odometer value={value} />
+      </div>
+      <div className="detail">{children}</div>
+    </article>
+  );
+}
+
+function TransactionVolume({ transactions, window }) {
+  const comparison = BigInt(transactions.previousPrincipalPaise) ? volumeDelta(transactions.successfulPrincipalPaise, transactions.previousPrincipalPaise).text+" · matched prior period" : "No successful principal in matched prior period";
+  return (
+    <article className="glass panel wallet-panel enter" aria-labelledby="fin-volume">
+      <div className="wallet-top">
+        <WalletSculpture />
+        <h2 className="wallet-title" id="fin-volume">Total successful transaction amount</h2>
+        <div className="wallet-amount"><Odometer value={formatDashboardPaise(transactions.successfulPrincipalPaise)}/></div>
+        <p className="wallet-sub">{formatAnalyticsPeriod(window)} · INR</p>
+        <div className="wallet-foot"><span>{comparison}</span></div>
+      </div>
+      <div className="wallet-rest">
+        <div className="wallet-heading"><h3>Successful principal by service</h3></div>
+        {transactions.services.map(service=><div className="volume-service" key={service.service}>
+          <div className="volume-service-label"><span>{service.service}</span><strong>{formatDashboardPaise(service.successfulPrincipalPaise)}</strong></div>
+          <div className="wallet-dist"><div className="wallet-segments"><span style={{width:dashboardRatio(service.successfulPrincipalPaise,transactions.successfulPrincipalPaise)+"%",background:"linear-gradient(145deg,#8fddff,#2c80d8)"}}/></div></div>
+          <small className="note">{count.format(service.successful)} successful attempts</small>
+        </div>)}
+        <p className="note">Add Money wallet-credit principal, BBPS bill principal and funded DMT principal. Latest successful outcomes; not revenue or net cash flow.</p>
       </div>
     </article>
   );
 }
 
-function LatencyTrend({ history, sample }) {
-  const values = history.filter(Number.isFinite);
-  if (!values.length)
-    return (
-      <p className="ops-empty-trend">
-        No completed minutes with API requests yet.
-      </p>
-    );
-
-  const highest = Math.max(...values);
-  const lowest = Math.min(...values);
-  const tickCount = sample ? 7 : 5;
-  const step = sample
-    ? 50
-    : Math.max(1, Math.ceil((highest - lowest) / (tickCount - 2)));
-  const min = sample ? 100 : Math.max(0, Math.floor(lowest / step) * step);
-  const max = min + (tickCount - 1) * step;
-  const baseline = 123;
-  const x = (index) => 52 + (index * 342) / Math.max(1, history.length - 1);
-  const y = (value) => baseline - ((value - min) * 106) / (max - min);
-  const ticks = Array.from(
-    { length: tickCount },
-    (_, index) => max - index * step,
-  );
-  const labels = sample
-    ? ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00"].map(
-        (label, index) => [label, index * 6],
-      )
-    : history.length === 1
-      ? [["Last completed minute", 0]]
-      : [
-          [`${history.length} min ago`, 0],
-          ["Last completed minute", history.length - 1],
-        ];
-
+function OutcomeChart({ transactions: t }) {
+  const outcomes = dashboardOutcomes(t);
+  const gradient = dashboardDonut(outcomes, t.total);
+  const largest = outcomes.reduce((a, b) => (a.value >= b.value ? a : b));
   return (
-    <figure className="ops-chart">
-      <svg
-        viewBox="0 0 400 148"
-        role="img"
-        aria-label={
-          sample
-            ? "Illustrative six-hour p95 API latency trend"
-            : "Observed p95 API latency by completed minute, with gaps for missing samples"
-        }
-      >
-        {ticks.map((tick) => (
-          <g key={tick}>
-            <line
-              x1="52"
-              x2="394"
-              y1={y(tick)}
-              y2={y(tick)}
-              className="ops-gridline"
-            />
-            <text x="45" y={y(tick)} textAnchor="end" dominantBaseline="middle">
-              {number.format(tick)} ms
-            </text>
-          </g>
-        ))}
-        {history.map((value, index) => {
-          if (!Number.isFinite(value)) return null;
-          const previous = history[index - 1];
-          if (!Number.isFinite(previous)) {
-            return (
-              <circle
-                key={index}
-                cx={x(index)}
-                cy={y(value)}
-                r="2"
-                className="ops-line-dot"
-              />
-            );
+    <article
+      className="glass panel enter"
+      style={{ "--entry": "130ms" }}
+      aria-labelledby="fin-outcomes"
+    >
+      <header className="phead">
+        <div>
+          <h2 id="fin-outcomes">Transaction outcomes</h2>
+          <p className="subtitle">Selected-period initiated transactions</p>
+        </div>
+        <span className="hint">{count.format(t.total)} total</span>
+      </header>
+      <div className="donut-area">
+        <div
+          className="donut"
+          role="img"
+          aria-label={
+            t.total
+              ? outcomes
+                  .map((item) => item.label + ": " + count.format(item.value))
+                  .join(", ")
+              : "No transactions in this period"
           }
-          return (
-            <g key={index}>
-              <polygon
-                points={`${x(index - 1)},${baseline} ${x(index - 1)},${y(previous)} ${x(index)},${y(value)} ${x(index)},${baseline}`}
-                className="ops-chart-fill"
-              />
-              <line
-                x1={x(index - 1)}
-                x2={x(index)}
-                y1={y(previous)}
-                y2={y(value)}
-                className="ops-chart-line"
-              />
-            </g>
-          );
-        })}
-        {labels.map(([label, index]) => (
-          <text
-            key={label}
-            x={x(index)}
-            y="142"
-            textAnchor={index === 0 ? "start" : !sample ? "end" : "middle"}
-          >
-            {label}
-          </text>
+        >
+          {gradient && (
+            <div className="donut-fill" style={{ "--segments": gradient }} />
+          )}
+          <div className="donut-inner">
+            <strong>
+              <Odometer value={count.format(t.total)} />
+            </strong>
+            <small>Total attempts</small>
+            <span
+              className={
+                "caption " +
+                (largest.key === "unresolved"
+                  ? "pending"
+                  : largest.key === "successful"
+                    ? "good"
+                    : "")
+              }
+            >
+              {t.total
+                ? percent.format(dashboardRatio(largest.value, t.total)) +
+                  "% " +
+                  largest.label.toLowerCase()
+                : "No transactions"}
+            </span>
+          </div>
+        </div>
+      </div>
+      <div className="legend">
+        {outcomes.map((item) => (
+          <div className="leg" key={item.key}>
+            <i
+              className="dot"
+              style={{ background: item.color }}
+              aria-hidden="true"
+            />
+            {item.label}
+            <b>{count.format(item.value)}</b>
+          </div>
         ))}
-      </svg>
-      <figcaption>p95 latency{sample ? "" : " by completed minute"}</figcaption>
-    </figure>
+      </div>
+      <p className="divider note">
+        Reconciliation-flagged records are included in unresolved.
+      </p>
+    </article>
   );
 }
 
-function MetricErrors({ metrics }) {
-  const failures = metrics.filter(([, result]) => result.failed);
-  if (!failures.length) return null;
+function ServiceActivity({ services, mode, setMode }) {
+  const chart = dashboardChart(services, mode);
   return (
-    <ul className="ops-notices" aria-label="Dashboard data errors">
-      {failures.map(([name, result]) => (
-        <li key={name}>
-          <span role="status">
-            {name} could not refresh.
-            {result.data ? " Showing the last successful response." : ""}
-          </span>{" "}
-          <button type="button" className="ops-link" onClick={result.retry}>
-            Retry <span className="sr-only">{name}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <article
+      className="glass panel chart-panel enter"
+      style={{ "--entry": "190ms" }}
+      aria-labelledby="fin-services"
+    >
+      <header className="phead">
+        <div>
+          <h2 id="fin-services">Service activity</h2>
+          <p className="subtitle">Add Money, BBPS and funded DMT</p>
+        </div>
+        <div className="switch" role="group" aria-label="Chart measure">
+          {["volume", "attempts"].map((value) => (
+            <button
+              type="button"
+              key={value}
+              aria-pressed={mode === value}
+              onClick={() => setMode(value)}
+            >
+              {value === "volume" ? "Volume" : "Attempts"}
+            </button>
+          ))}
+        </div>
+      </header>
+      <div className="bar-header">
+        <div className="chart-amount">{chart.total}</div>
+        <span className="chart-detail">
+          {mode === "volume"
+            ? "Attempted volume · selected period"
+            : "Total attempts · selected period"}
+        </span>
+      </div>
+      <div className="chart" key={mode}>
+        <div className="y-axis">
+          {chart.ticks.map((tick, index) => (
+            <span key={index}>{tick}</span>
+          ))}
+        </div>
+        <div className="chart-body">
+          <div
+            className="gridlines"
+            style={{ "--divisions": chart.ticks.length - 1 }}
+          />
+          <div className="columns">
+            {chart.bars.map((bar) => (
+              <div
+                className="column"
+                key={bar.name}
+                tabIndex={0}
+                aria-label={
+                  bar.name +
+                  ": " +
+                  bar.value +
+                  ", success rate " +
+                  (bar.rate === null ? "unavailable" : formatRate(bar.rate))
+                }
+                style={{ "--pct": bar.percent }}
+              >
+                <div className={"fill" + (bar.empty ? " zero" : "")} />
+                <span className="bar-tooltip">
+                  {bar.value} · Rate {formatRate(bar.rate)}
+                </span>
+                <span className="x-label">{bar.name}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="service-summary">
+        {chart.bars.map((bar) => (
+          <div key={bar.name}>
+            {bar.unresolved
+              ? count.format(bar.unresolved) + " unresolved"
+              : count.format(bar.attempts) + " attempts"}
+            <b>{bar.value}</b>
+          </div>
+        ))}
+      </div>
+      <p className="note">
+        {services.every((s) => s.successRate === null)
+          ? "All service success rates are unavailable until an outcome resolves."
+          : "Success rates use resolved outcomes. DMT excludes unfunded attempts."}
+      </p>
+    </article>
+  );
+}
+
+function LowerCard({ icon: Icon, title, detail, values, delay }) {
+  return (
+    <article className="glass lower enter" style={{ "--entry": delay + "ms" }}>
+      <div className="badge-icon">
+        <Icon size={21} aria-hidden="true" />
+      </div>
+      <div>
+        <h3>{title}</h3>
+        <p>{detail}</p>
+      </div>
+      <div className="values">
+        {values.map(([label, value]) => (
+          <div key={label}>
+            <b><Odometer value={value}/></b>
+            <span>{label}</span>
+          </div>
+        ))}
+      </div>
+    </article>
+  );
+}
+
+// Export the view separately so a fixture can verify the exact financial UI
+// without accessing an admin session or creating payment records.
+export function DashboardFinancialContent({ data, mode, setMode }) {
+  const { customers, transactions: t, kyc, rewards, trend } = data;
+  const activePercentage = customers.total
+    ? dashboardRatio(customers.active, customers.total)
+    : null;
+  return (
+    <>
+      <div className="dashboard-core">
+        <TransactionVolume transactions={t} window={data.window}/>
+        <section className="metrics" aria-label="Key dashboard metrics">
+          <Metric
+            label="Total customers (current)"
+            icon={Users}
+            value={count.format(customers.total)}
+          >
+            <span className="good">
+              <b>{count.format(customers.active)} active</b>
+            </span>
+            {activePercentage !== null && (
+              <>
+                {" "}
+                · {percent.format(activePercentage)}%
+                <span className="active-track">
+                  <b style={{ width: activePercentage + "%" }} />
+                </span>
+              </>
+            )}
+          </Metric>
+          <Metric
+            label="Transactions"
+            icon={ArrowLeftRight}
+            value={count.format(t.total)}
+            delay={50}
+          >
+            <span className="amber">
+              ● {count.format(t.unresolved)} unresolved
+            </span>{" "}
+            · {count.format(t.successful)} successful
+          </Metric>
+          <Metric
+            label="Attempted volume"
+            icon={IndianRupee}
+            value={formatDashboardPaise(t.volumePaise)}
+            delay={100}
+          >
+            Includes unresolved attempts · Not revenue
+          </Metric>
+          <Metric
+            label="Success rate"
+            icon={Percent}
+            value={formatRate(t.successRate)}
+            delay={150}
+          >
+            {t.successRate === null
+              ? "No resolved transactions in period"
+              : "Resolved outcomes only"}
+          </Metric>
+        </section>
+        <section className="middle" aria-label="Financial charts">
+          <OutcomeChart transactions={t} />
+          <ServiceActivity
+            services={t.services}
+            mode={mode}
+            setMode={setMode}
+          />
+        </section>
+      </div>
+      <DailyTrend days={trend}/>
+      <section className="bottom" aria-label="Customer operations">
+        <LowerCard
+          icon={ShieldCheck}
+          title="KYC review"
+          detail="Current application status"
+          values={[
+            ["Pending", count.format(kyc.pending)],
+            ["Under review", count.format(kyc.underReview)],
+          ]}
+          delay={290}
+        />
+        <LowerCard
+          icon={ClipboardList}
+          title="Reconciliation required"
+          detail="Flagged attempts in selected period"
+          values={[["Flagged", count.format(t.reconciliationRequired)]]}
+          delay={335}
+        />
+        <LowerCard
+          icon={Coins}
+          title="Rewards activity"
+          detail="Transaction-linked coins credited in selected period"
+          values={[
+            ["Coins issued", formatCoins(rewards.coins)],
+            ["Customers", count.format(rewards.customers)],
+            ["Transactions", count.format(rewards.transactions)],
+          ]}
+          delay={380}
+        />
+      </section>
+    </>
   );
 }
 
 export function OperationsOverview() {
-  const [sample, setSample] = useState(false);
-  const dayStart = useKycReviewDay();
-  const today = analyticsToday(new Date(dayStart));
-  const dayFilter = { startDate: today, endDate: today };
-
-  const analytics = useAdminMetric("analytics-summary", fetchAnalyticsSummary, {
-    params: dayFilter,
+  const today = analyticsToday(new Date(useKycReviewDay()));
+  const [sample,setSample]=useState(false);
+  const [preset,setPreset]=useState("today");
+  const [custom,setCustom]=useState(null);
+  const [draft,setDraft]=useState(null);
+  const [rangeError,setRangeError]=useState("");
+  const range=presetRange(preset,today,custom);
+  const result=useAdminMetric("dashboard-activity", fetchDashboardActivity, {
+    params: range, reuseInFlight:true, enabled:!sample,
   });
-  const performance = useAdminMetric("performance", loadPerformance, {
-    params: { period: "custom", ...dayFilter },
-  });
-  const health = useAdminMetric("platform-health", fetchPlatformHealth);
-  const queue = useAdminMetric("kyc-queue", getKycQueueSummary);
-
-  const totals = analytics.data?.totals;
-  const rate =
-    totals?.topUpRequests > 0
-      ? `${number.format((totals.successfulRequests / totals.topUpRequests) * 100)}%`
-      : totals
-        ? "No requests"
-        : metricState(analytics);
-  const volume = totals
-    ? formatInrPaise(totals.successfulVolumePaise)
-    : metricState(analytics);
-  const latency = sample ? sampleLatency : health.data?.apiLatency;
-  const healthWindow = sample
-    ? "Last 6 hours"
-    : latency
-      ? `Last ${latency.windowMinutes} min`
-      : null;
-  const latencyValue =
-    latency?.p95Ms == null
-      ? latency
-        ? "No samples"
-        : metricState(health)
-      : `${number.format(latency.p95Ms)} ms`;
-  const errorRate = sample
-    ? "0.18%"
-    : latency?.sampleCount > 0 && Number.isInteger(latency.errorCount)
-      ? `${number.format((latency.errorCount / latency.sampleCount) * 100)}%`
-      : latency?.sampleCount === 0
-        ? "No samples"
-        : metricState(health);
-
-  const business = [
-    [
-      sample ? "Total transactions (today)" : "Add Money requests (today)",
-      "28,76,432",
-      "+4.9% vs. yesterday",
-      totals ? count.format(totals.topUpRequests) : metricState(analytics),
-      "Requests created today",
-    ],
-    [
-      sample ? "Total payment value (today)" : "Add Money volume (today)",
-      "₹142.36 Cr",
-      "+6.2% vs. yesterday",
-      volume,
-      "Successful top-up principal",
-    ],
-    [
-      "Active wallets",
-      "1,28,04,719",
-      "+1.4% vs. yesterday",
-      "Unavailable",
-      "No wallet activity feed",
-    ],
-    [
-      "New users (today)",
-      "1,42,630",
-      "+3.1% vs. yesterday",
-      performance.data
-        ? count.format(performance.data.signups.current)
-        : metricState(performance),
-      "Customer signups",
-      performance,
-    ],
-  ];
-
+  const [mode,setMode]=useState("volume");
+  const preview=useMemo(()=>sample?sampleDashboard(range):null,[sample,range.startDate,range.endDate]);
+  const data=sample?preview:result.data;
+  const date=formatAnalyticsPeriod(range);
+  function changePreset(value) {
+    setRangeError("");
+    if(value==="custom") {setDraft(custom??range);return;}
+    setDraft(null);setPreset(value);
+  }
+  function applyRange(event) {
+    event.preventDefault();
+    const error=analyticsRangeError(draft,today);
+    setRangeError(error);
+    if(error)return;
+    setCustom(draft);setPreset("custom");setDraft(null);
+  }
   return (
     <div className="payteam-admin-glass">
-      <section className="ops-overview" aria-labelledby="ops-heading">
-        <header className="ops-header">
-          <div>
-            <h1 id="ops-heading">Operations overview</h1>
-            <p className="ops-caption">
-              Latest confirmed payments, platform health and action queues for
-              PayTeam.
-            </p>
-          </div>
-          <div className="ops-controls">
-            {sample && (
-              <span className="ops-badge ops-badge--sample" role="status">
-                Sample data
-              </span>
-            )}
-            <button
-              type="button"
-              className="ops-control"
-              onClick={() => setSample((current) => !current)}
-            >
-              {sample ? "Back to live data" : "Show sample data"}
-            </button>
-            <button
-              type="button"
-              className="ops-control"
-              disabled={[analytics, performance, health, queue].some(
-                (metric) => metric.fetching,
-              )}
-              onClick={() => {
-                void Promise.all([
-                  analytics.retry(),
-                  performance.retry(),
-                  health.retry(),
-                  queue.retry(),
-                ]);
-              }}
-            >
-              Refresh data
-            </button>
-            <span className="ops-control" title="Asia/Kolkata">
-              <CalendarDays aria-hidden="true" size={14} />
-              Today · IST
+      <section
+        className="pt-fin-dashboard"
+        aria-labelledby="fin-heading"
+        aria-busy={!sample&&result.fetching}
+      >
+        <header className="page-head pt-report-heading">
+          <h1 id="fin-heading">Dashboard</h1>
+          <div className="actions pt-report-toolbar">
+            <span className="pt-report-control pt-report-period">
+              <CalendarDays size={15} aria-hidden="true" />
+              {date} · IST
             </span>
+            <ReportFilter label="Dashboard date range" icon={CalendarDays}
+              value={draft?"custom":preset} onChange={changePreset}
+              options={[{value:"today",label:"Today"},{value:"yesterday",label:"Yesterday"},
+                {value:"7",label:"Last 7 days"},{value:"30",label:"Last 30 days"},{value:"custom",label:"Custom range"}]}/>
+            {preset==="custom"&&!draft&&<button type="button" className="pt-report-control" onClick={()=>changePreset("custom")}>Edit range</button>}
+            <button type="button" className="pt-report-control" aria-pressed={sample} onClick={()=>setSample(!sample)}>
+              {sample?"Show live data":"Show sample data"}
+            </button>
+            <button
+              className="pt-report-control pt-report-action"
+              type="button"
+              disabled={sample||result.fetching}
+              onClick={result.retry}
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              {result.fetching
+                ? data ? "Refreshing…" : "Loading…"
+                : result.failed ? "Retry" : "Refresh data"}
+            </button>
           </div>
         </header>
-
-        <div className="ops-heroes">
-          <HeroMetric
-            title={sample ? "Payment success" : "Add Money success"}
-            icon={Check}
-            variant="mint"
-            value={sample ? "97.6%" : rate}
-            description={
-              sample
-                ? "Illustrative success rate across payment services."
-                : "Successful Add Money requests divided by all Add Money requests created today in IST."
-            }
-            detail={
-              sample
-                ? "+0.8 pp vs. yesterday (96.8%)"
-                : totals
-                  ? `${count.format(totals.successfulRequests)} of ${count.format(totals.topUpRequests)} requests today`
-                  : "Today · IST"
-            }
-            comparison={sample}
-            freshness={sample ? null : analytics}
-          />
-          <HeroMetric
-            title="API availability"
-            icon={Cloud}
-            variant="mint"
-            value={sample ? "99.98%" : "Unavailable"}
-            description="Availability requires uptime monitoring. HTTP 5xx rate measures observed requests only."
-            detail={
-              sample ? "+0.02 pp vs. yesterday (99.96%)" : "No uptime feed"
-            }
-            comparison={sample}
-          />
-          <HeroMetric
-            title="Open items in queues"
-            icon={List}
-            variant="amber"
-            value={sample ? "53" : "Unavailable"}
-            description="Combined count for stale payment attempts, wallet reconciliation and KYC review."
-            detail={
-              sample
-                ? "+7 vs. yesterday (46)"
-                : "Only the KYC queue is measured"
-            }
-            comparison={sample}
-          />
-        </div>
-
-        <dl className="ops-panel ops-strip ops-metrics">
-          {business.map(
-            ([title, sampleValue, comparison, liveValue, scope, freshness]) => (
-              <div key={title}>
-                <dt>{title}</dt>
-                <dd>{sample ? sampleValue : liveValue}</dd>
-                <dd
-                  className={
-                    sample
-                      ? "ops-caption ops-change ops-change--mint"
-                      : "ops-caption"
-                  }
-                >
-                  {sample ? comparison : scope}
-                </dd>
-                {!sample && freshness?.at && (
-                  <dd className="ops-caption">
-                    <MetricFreshness {...freshness} />
-                  </dd>
-                )}
-              </div>
-            ),
-          )}
-        </dl>
-
-        <div className="ops-split">
-          <section
-            className="ops-panel ops-content"
-            aria-labelledby="ops-queues-heading"
-          >
-            <h2 id="ops-queues-heading">Needs attention</h2>
-            <p className="ops-caption">
-              Queues that require operational action.
-            </p>
-            <table className="ops-queues">
-              <thead>
-                <tr>
-                  {["Queue", "Count", "Oldest item", "Action"].map((title) => (
-                    <th key={title} scope="col">
-                      {title}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  "Stale payment attempts",
-                  "Wallet reconciliation",
-                  "KYC review",
-                ].map((label, index) => {
-                  const isKyc = index === 2;
-                  const queued = sample
-                    ? sampleQueues[index].count
-                    : isKyc
-                      ? queue.data?.total
-                      : undefined;
-                  return (
-                    <tr key={label}>
-                      <th scope="row">
-                        {queued > 0 && (
-                          <AlertTriangle
-                            className="ops-warning"
-                            aria-hidden="true"
-                            size={16}
-                          />
-                        )}
-                        {label}
-                      </th>
-                      <td className={queued > 0 ? "ops-warning" : undefined}>
-                        {queued == null
-                          ? isKyc
-                            ? metricState(queue)
-                            : "Unavailable"
-                          : count.format(queued)}
-                      </td>
-                      <td>
-                        {sample ? sampleQueues[index].oldest : "Unavailable"}
-                      </td>
-                      <td>
-                        {isKyc ? (
-                          <Link
-                            className="ops-link"
-                            to="/admin/kyc"
-                            aria-label="View queue: KYC review"
-                          >
-                            View queue{" "}
-                            <ArrowRight aria-hidden="true" size={13} />
-                          </Link>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {!sample && <MetricFreshness {...queue} />}
-          </section>
-
-          <section
-            className="ops-panel ops-content"
-            aria-labelledby="ops-health-heading"
-          >
-            <h2 id="ops-health-heading">
-              API health{" "}
-              {healthWindow && (
-                <span className="ops-caption">
-                  ({healthWindow.toLowerCase()})
-                </span>
-              )}
-            </h2>
-            <dl className="ops-health-metrics">
-              <div>
-                <Clock3 aria-hidden="true" size={16} />
-                <dt>p95 latency</dt>
-                <dd>{latencyValue}</dd>
-              </div>
-              <div>
-                <AlertTriangle aria-hidden="true" size={16} />
-                <dt>{sample ? "Error rate" : "HTTP 5xx rate"}</dt>
-                <dd>{errorRate}</dd>
-              </div>
-            </dl>
-            {latency ? (
-              <LatencyTrend history={latency.history} sample={sample} />
-            ) : (
-              <p className="ops-empty-trend">{metricState(health)}</p>
-            )}
-            {!sample && <p className="ops-caption">This API instance only.</p>}
-            {!sample && <MetricFreshness {...health} />}
-          </section>
-        </div>
-
-        <section
-          className="ops-panel ops-strip ops-services"
-          aria-labelledby="ops-services-heading"
-        >
-          <div className="ops-services-intro">
-            <h2 id="ops-services-heading">Payment-service status</h2>
-            <p className="ops-caption">
-              Real-time status of key payment services.
-            </p>
+        {draft&&<form className="glass dashboard-range" onSubmit={applyRange}>
+          {["startDate","endDate"].map((key,i)=><label key={key}>{i?"End date":"Start date"}<input type="date" max={today} required value={draft[key]} onChange={e=>setDraft({...draft,[key]:e.target.value})}/></label>)}
+          <button className="pt-report-control pt-report-action" type="submit">Apply range</button>
+          <button className="pt-report-control" type="button" onClick={()=>setDraft(null)}>Cancel</button>
+          {rangeError&&<span role="alert">{rangeError}</span>}
+        </form>}
+        {sample&&<div className="dashboard-sample-banner" role="status"><strong>Sample data</strong><span>Simulated full-day figures · Not live transactions</span></div>}
+        {!sample && result.failed && !result.fetching && (
+          <div className="read-state glass" role="alert">
+            {dashboardErrorMessage(result.error)}
+            {data
+              ? " Showing the last successful response (stale)."
+              : " No financial data is available."}
           </div>
-          {["Add Money", "Bill Payments", "Transfers"].map((label, index) => (
-            <div key={label} className="ops-service">
-              <div className="ops-service-heading">
-                {sample ? (
-                  <CircleCheck
-                    className="ops-positive"
-                    aria-hidden="true"
-                    size={16}
-                  />
-                ) : (
-                  <Info aria-hidden="true" size={16} />
-                )}
-                <h3>
-                  {index === 0 ? (
-                    <Link
-                      className="ops-link"
-                      to="/admin/analytics"
-                      aria-label="Add Money Analytics"
-                    >
-                      {label}
-                    </Link>
-                  ) : (
-                    label
-                  )}
-                </h3>
-                <span
-                  className={
-                    sample ? "ops-badge ops-badge--healthy" : "ops-caption"
-                  }
-                >
-                  {sample ? "Healthy" : "No status feed"}
-                </span>
-              </div>
-              {sample ? (
-                <p className="ops-caption">
-                  Success {sampleServices[index].success}{" "}
-                  <span className="ops-service-volume">
-                    {sampleServices[index].volume} today
-                  </span>
-                </p>
-              ) : (
-                index === 0 && (
-                  <p className="ops-caption">
-                    Success {rate}{" "}
-                    <span className="ops-service-volume">{volume} today</span>
-                  </p>
-                )
-              )}
-            </div>
-          ))}
-        </section>
-
-        {!sample && (
-          <MetricErrors
-            metrics={[
-              ["Add Money", analytics],
-              ["Customer signups", performance],
-              ["API health", health],
-              ["KYC queue", queue],
-            ]}
-          />
         )}
+        {data ? (
+          <div
+            className="financial-body anim"
+            key={`${sample ? "sample" : "live"}:${range.startDate}:${range.endDate}`}
+          >
+            <DashboardFinancialContent
+              data={data}
+              mode={mode}
+              setMode={setMode}
+            />
+          </div>
+        ) : result.fetching ? (
+          <RouteSkeleton message="Loading page…" />
+        ) : null}
+        <footer className="footer">
+          <span>
+            {!sample && result.at
+              ? (result.stale ? "Stale · " : "") +
+                "Updated " +
+                refreshTimeFormat.format(result.at) +
+                " IST"
+              : ""}
+          </span>
+          <span>Asia/Kolkata · All amounts in INR</span>
+        </footer>
       </section>
     </div>
   );

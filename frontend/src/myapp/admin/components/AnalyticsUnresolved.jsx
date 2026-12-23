@@ -65,7 +65,7 @@ export function AnalyticsUnresolved({ figures, sample }) {
           <DialogTitle>Unresolved requests</DialogTitle>
           <DialogDescription>
             Silver PG 5 · {formatAnalyticsPeriod(snapshot.window)} · IST
-            {sample && " · Sample data"}
+            {sample ? " · Sample data" : " · Latest status"}
           </DialogDescription>
           {!sample && query.failed ? (
             <p role="alert">
@@ -110,7 +110,7 @@ export function AnalyticsUnresolved({ figures, sample }) {
                           {formatAnalyticsTime(item.initiatedAt)}
                         </time>
                       </td>
-                      <td>{statusLabel[item.status]}</td>
+                      <td>{item.reconciliationRequired ? "Reconciliation required" : statusLabel[item.status] ?? item.status}</td>
                     </tr>
                   ))}
                 </tbody>

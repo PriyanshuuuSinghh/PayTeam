@@ -32,6 +32,15 @@ const LoginLogsPage = lazy(() => import("../myapp/admin/login-logs/LoginLogsPage
 const DmtPayoutReconciliationPage = lazy(
   () => import("../myapp/admin/components/DmtPayoutReconciliationPage"),
 );
+const loadSupportOperations = () => import("../myapp/admin/operations/SupportPage");
+const loadSystemOperations = () => import("../myapp/admin/operations/SystemPages");
+const RefundsPage = lazy(() => import("../myapp/admin/operations/RefundsPage"));
+const ReconciliationPage = lazy(() => import("../myapp/admin/operations/ReconciliationPage"));
+const SupportPage = lazy(() => loadSupportOperations().then(m => ({ default: m.SupportPage })));
+const CustomerSupportPage = lazy(() => loadSupportOperations().then(m => ({ default: m.CustomerSupportPage })));
+const NotificationsPage = lazy(() => loadSystemOperations().then(m => ({ default: m.NotificationsPage })));
+const CustomerNotificationsPage = lazy(() => loadSystemOperations().then(m => ({ default: m.CustomerNotificationsPage })));
+const AdminSettingsPage = lazy(() => import("../myapp/admin/operations/AdminSettingsPage"));
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const AdminCustomerProfile = lazy(
   () => import("../myapp/admin/components/AdminCustomerProfile"),
@@ -284,6 +293,8 @@ export function AppRoutes() {
               </Suspense>
             }
           />
+          <Route path="/user/support" element={<Suspense fallback={<RouteSkeleton message="Loading support…" />}><CustomerSupportPage /></Suspense>} />
+          <Route path="/user/notifications" element={<Suspense fallback={<RouteSkeleton message="Loading notifications…" />}><CustomerNotificationsPage /></Suspense>} />
           <Route
             path="/user/*"
             element={<Navigate to="/user/dashboard" replace />}
@@ -331,15 +342,16 @@ export function AppRoutes() {
           />
           <Route path="users/:id" element={<AdminUserProfile />} />
           <Route path="profile" element={<AdminProfile />} />
-          <Route path="settings" element={<UserSettings />} />
+          <Route path="settings" element={<AdminSettingsPage />} />
           <Route path="kyc" element={<AdminKycPage />} />
           <Route path="schemes/*" element={<AdminSchemeManager />} />
           <Route path="analytics" element={<Analytics />} />
           <Route path="wallet" element={<Navigate to="/admin/reports" replace />} />
-          <Route
-            path="reconciliation"
-            element={<DmtPayoutReconciliationPage />}
-          />
+          <Route path="refunds" element={<RefundsPage />} />
+          <Route path="reconciliation" element={<ReconciliationPage />} />
+          <Route path="reconciliation/payout" element={<DmtPayoutReconciliationPage />} />
+          <Route path="support" element={<SupportPage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
           {adminNavigationGroups.flatMap((group) =>
             group.items
               .filter((item) => item.unavailable)

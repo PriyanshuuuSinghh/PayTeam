@@ -156,9 +156,20 @@ function createReportsReader({ db, gatewayCodes }, admin) {
 
     // Read counts and page rows from one statement / snapshot. Apply wallet
     // lookup only to returned rows, and only for the All Reports projection.
-    const wallet = report === "all" ? `CAST((SELECT SUM(l.balance_after-l.balance_before) FROM wallet_ledger_entries l
+    const linkedMainLedger = `FROM wallet_ledger_entries l
       WHERE l.user_id=r.user_id AND l.wallet_balance_type='MAIN'
-        AND ((r.kind='pg' AND l.payment_id=r.id) OR (r.kind='payout' AND l.payout_id=r.id) OR (r.kind='bbps' AND l.bbps_order_id=r.id))) AS CHAR)` : "NULL";
+        AND ((r.kind='pg' AND l.payment_id=r.id) OR (r.kind='payout' AND l.payout_id=r.id) OR (r.kind='bbps' AND l.bbps_order_id=r.id))`;
+    const walletDelta = report === "all"
+      ? `CAST((SELECT SUM(l.balance_after-l.balance_before) ${linkedMainLedger}) AS CHAR)`
+      : "NULL";
+    // Admin All Reports shows the historical balance after the latest linked
+    // ledger posting, not the customer's current balance or net wallet delta.
+    // An absent ledger posting remains NULL. The append-only ID is the posting
+    // sequence, including subsequent cashback, reversals or releases.
+    const includeWalletBalance = admin && report === "all";
+    const walletBalance = includeWalletBalance
+      ? `, CAST((SELECT l.balance_after ${linkedMainLedger} ORDER BY l.id DESC LIMIT 1) AS CHAR) AS mainWalletBalance`
+      : "";
     const limit = f.exportAll ? REPORT_EXPORT_LIMIT : f.pageSize;
     const offset = f.exportAll ? 0 : (f.page-1)*f.pageSize;
     const [records] = await db.execute(`${filteredRows},
@@ -169,7 +180,7 @@ function createReportsReader({ db, gatewayCodes }, admin) {
       SELECT s.*, r.kind, CAST(r.id AS CHAR) AS id, r.requestId, r.gateway, r.providerReference,
         r.bankReference, r.paymentMethod, r.service, CAST(r.amountPaise AS CHAR) AS amountPaise, CAST(r.bbpsPayablePaise AS CHAR) AS bbpsPayablePaise,
         r.rawStatus, r.status, r.needsReconciliation, DATE_FORMAT(r.createdAt,'%Y-%m-%dT%H:%i:%s.%fZ') AS createdAt,
-        ${wallet} AS walletDelta${admin ? ", r.customerId, r.customerName" : ""} FROM stats s LEFT JOIN page_rows r ON TRUE
+        ${walletDelta} AS walletDelta${walletBalance}${admin ? ", r.customerId, r.customerName" : ""} FROM stats s LEFT JOIN page_rows r ON TRUE
         ORDER BY r.createdAt DESC,r.kind,r.id DESC`, [...args,limit,offset]);
     const first = records[0];
     if (!first) throw new Error("Report summary unavailable");
@@ -182,6 +193,7 @@ function createReportsReader({ db, gatewayCodes }, admin) {
       rawStatus:row.rawStatus, status:row.status, needsReconciliation:Boolean(row.needsReconciliation), createdAt:row.createdAt,
       ...(row.kind === "bbps" && row.bbpsPayablePaise != null ? { customerPayable: amount(row.bbpsPayablePaise) } : {}),
       ...(report === "all" ? { walletDelta:row.walletDelta } : {}),
+      ...(includeWalletBalance ? { mainWalletBalance: row.mainWalletBalance } : {}),
       ...(admin ? { customerId: row.customerId, customerName: row.customerName } : {}),
     }));
     return { available:true, coverage, stats, rows, page:f.page, pageSize:f.pageSize };

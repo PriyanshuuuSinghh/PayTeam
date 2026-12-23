@@ -1,3 +1,4 @@
+import { unresolvedPayin } from "./intelligence/cohort.js";
 import pool from "../../../config/db.js";
 import ApiError from "../../../utils/ApiError.js";
 import { getKolkataDayWindow } from "../../../utils/metricRecordWindow.js";
@@ -9,7 +10,7 @@ const indiaOffsetSeconds = 5.5 * hour; // Asia/Kolkata is UTC+5:30
 const MAX_RANGE_DAYS = 31;
 const gatewayCode = "SILVER_PG_5";
 const initiationEpoch = "UNIX_TIMESTAMP(initiated_at)";
-const unresolved = "status IN ('INITIATED', 'PENDING')";
+const unresolved = unresolvedPayin("status", "reconciliation_required");
 const addMoneyCohort = `gateway_code = '${gatewayCode}'
        AND EXISTS (
          SELECT 1 FROM payment_state_events AS event
@@ -150,7 +151,7 @@ export function summarizeDaily(daily) {
  * Statuses (payment_transactions.status):
  *   SUCCESS           -> successful
  *   FAILED, REVERSED  -> failed or reversed (terminal, not successful)
- *   INITIATED, PENDING -> unresolved (nonterminal)
+ *   INITIATED, PENDING or reconciliation flag -> unresolved (flag takes precedence)
  *
  * Every persisted state maps to exactly one bucket, so no state is dropped.
  * Requests are bucketed by initiation date: a request initiated Monday that
@@ -190,12 +191,12 @@ export async function getAddMoneySummary(
     `SELECT
       FLOOR((${initiationEpoch} + ${indiaOffsetSeconds}) / ${bucketSeconds}) AS ${bucketColumn},
       COUNT(*) AS request_count,
-      COUNT(CASE WHEN status = 'SUCCESS' THEN 1 END) AS successful_count,
-      COUNT(CASE WHEN status = 'FAILED' THEN 1 END) AS failed_count,
-      COUNT(CASE WHEN status = 'REVERSED' THEN 1 END) AS reversed_count,
+      COUNT(CASE WHEN status = 'SUCCESS' AND reconciliation_required = 0 THEN 1 END) AS successful_count,
+      COUNT(CASE WHEN status = 'FAILED' AND reconciliation_required = 0 THEN 1 END) AS failed_count,
+      COUNT(CASE WHEN status = 'REVERSED' AND reconciliation_required = 0 THEN 1 END) AS reversed_count,
       COUNT(CASE WHEN ${unresolved} THEN 1 END) AS unresolved_count,
       MIN(CASE WHEN ${unresolved} THEN ${initiationEpoch} END) AS oldest_unresolved,
-      CAST(COALESCE(SUM(CASE WHEN status = 'SUCCESS' THEN wallet_credit_paise ELSE 0 END), 0) AS CHAR)
+      CAST(COALESCE(SUM(CASE WHEN status = 'SUCCESS' AND reconciliation_required = 0 THEN wallet_credit_paise ELSE 0 END), 0) AS CHAR)
         AS successful_volume_paise
      FROM payment_transactions AS payment
      WHERE ${addMoneyCohort}
@@ -316,7 +317,7 @@ export async function getUnresolvedAddMoneyRequests(
     throw invalidRange();
   const currentPage = Number(page);
   const [rows] = await pool.execute(
-    `SELECT request_id, status, ${initiationEpoch} AS initiated_epoch
+    `SELECT request_id, status, reconciliation_required, ${initiationEpoch} AS initiated_epoch
      FROM payment_transactions AS payment
      WHERE ${addMoneyCohort} AND ${unresolved}
        AND ${initiationEpoch} >= ? AND ${initiationEpoch} < ?
@@ -330,6 +331,7 @@ export async function getUnresolvedAddMoneyRequests(
     requests: rows.slice(0, pageSize).map((row) => ({
       requestId: row.request_id,
       status: row.status,
+      reconciliationRequired: Number(row.reconciliation_required) === 1,
       initiatedAt: isoTime(Number(row.initiated_epoch)),
     })),
   };

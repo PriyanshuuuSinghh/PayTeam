@@ -1,6 +1,9 @@
+import { validateIntelligence } from "../components/analytics/model.js";
 import api from "../../../api/axios";
 import { getCurrentUser } from "../../auth/authApi.js";
 import { isAdminRole } from "../../../constants/roles";
+import { validateDashboardActivity } from "../components/dashboardActivityModel.js";
+import { validateDashboardSummary } from "../components/dashboardFinancialModel.js";
 
 /**
  * Admin Authentication & Backend-Backed API Service
@@ -20,6 +23,16 @@ export const fetchBackendUsers = async (params = {}, { signal } = {}) => {
   const response = await api.get("/users", { params, signal });
   return response.data;
 };
+
+export async function fetchDashboardSummary(signal) {
+  const { data } = await api.get("/admin/dashboard-summary", { signal });
+  return validateDashboardSummary(data?.data);
+}
+
+export async function fetchDashboardActivity(signal, params) {
+  const { data } = await api.get("/admin/dashboard-activity", { signal, params });
+  return validateDashboardActivity(data?.data);
+}
 
 export async function fetchAccountSummary(signal) {
   const { data } = await api.get("/admin/account-summary", { signal });
@@ -91,6 +104,11 @@ function isDailyBucket(bucket) {
     Number.isInteger(bucket.unresolvedCount) &&
     typeof bucket.successfulVolumePaise === "string"
   );
+}
+
+export async function fetchAnalyticsIntelligence(signal, params) {
+  const { data } = await api.get("/admin/analytics-intelligence", { signal, params: { ...params, ...(params.view === "rewards" ? { omitTopEarners: "1" } : params.view === "overview" ? { gatewayTableOnly: "1" } : {}) } });
+  return validateIntelligence(data?.data, params.view, params.gateway ?? null);
 }
 
 export async function fetchAnalyticsSummary(signal, params) {

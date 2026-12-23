@@ -199,7 +199,7 @@ assert.ok(counter.mock.callCount() > 0);
   assert.equal(queries.at(-1).args.filter(value => value === "4").length, 3);
   assert.deepEqual(queries.at(-1).args.slice(-2), [10, 10]);
   await request(200, "/payments/transactions?offset=20", "2");
-  assert.deepEqual(queries.at(-1).args, ["2", "2", "2", 21, 20]);
+  assert.deepEqual(queries.at(-1).args, ["2", "2", "2", "2", 21, 20]);
   await request(400, "/payments/transactions?offset=-1", "2");
   await request(503, "/payments/callbacks/inspay");
   await request(404, "/admin/payments/silver-pg5/instant-funding", "1");

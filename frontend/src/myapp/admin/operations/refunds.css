@@ -1,0 +1,48 @@
+.pt-ops .refunds-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pt-ops .refunds-metrics .pt-metric {
+  min-height: 92px;
+  align-items: center;
+}
+.pt-ops .refunds-panel {
+  padding: 16px;
+}
+.pt-ops .refunds-table td small {
+  display: block;
+  margin-top: 4px;
+  color: var(--payteam-muted);
+  font-size: 12px;
+}
+.pt-ops .refunds-amount {
+  color: var(--payteam-success);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pt-ops .refunds-empty {
+  padding: 40px 16px;
+  color: var(--payteam-muted);
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .pt-ops .refunds-metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Keep the header action content-sized even when the header wraps. */
+.pt-ops .refunds-header-action {
+  display: flex;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  max-width: 100%;
+}
+.pt-ops .refunds-header-action > .pt-button {
+  flex: 0 0 auto;
+  width: fit-content;
+  max-width: 100%;
+  white-space: nowrap;
+}

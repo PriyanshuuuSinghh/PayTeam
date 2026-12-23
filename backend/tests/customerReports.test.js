@@ -58,10 +58,13 @@ test("admin reports use customer-role scope, without altering customer report au
   const calls = [];
   const reader = createAdminReportsReader({ gatewayCodes, db: { async execute(sql, args) {
     calls.push({ sql, args });
-    return [[{ ...summary, ...pg, customerId: "42", customerName: "Test Customer" }]];
+    return [[{ ...summary, ...pg, customerId: "42", customerName: "Test Customer", mainWalletBalance: "450.25" }]];
   } } });
   const data = await reader({ report: "all", query: { ...query, q: "Test Customer" } });
   assert.equal(data.rows[0].customerName, "Test Customer");
+  assert.equal(data.rows[0].mainWalletBalance, "450.25");
+  assert.equal(data.rows[0].walletDelta, "96.53");
+  assert.match(calls[0].sql, /SELECT l.balance_after FROM wallet_ledger_entries l[\s\S]*ORDER BY l.id DESC LIMIT 1/);
   assert.equal(calls.length, 1);
   assert.match(calls[0].sql, /cr.slug='US'/);
   assert.doesNotMatch(calls[0].sql, /p.user_id=CAST/);

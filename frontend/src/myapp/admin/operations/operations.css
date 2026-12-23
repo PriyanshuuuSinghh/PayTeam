@@ -1,0 +1,397 @@
+/* Isolated operations screens share the Reports surface tokens and inherited
+   PayTeam Geist/Manrope typography. No global layout or theme overrides. */
+.pt-ops {
+  gap: 16px;
+}
+.pt-ops .ops-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.pt-ops .ops-header .pt-report-title {
+  min-width: 0;
+}
+.pt-ops .ops-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 5px;
+  background: var(--payteam-panel);
+  border: 1px solid var(--payteam-panel-rim);
+  border-radius: 12px;
+}
+.pt-ops .ops-tabs button {
+  padding: 9px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--payteam-muted);
+  border: 0;
+  background: transparent;
+}
+.pt-ops .ops-tabs button[aria-pressed="true"] {
+  color: var(--payteam-link);
+  background: var(--payteam-selection);
+  box-shadow: var(--payteam-panel-shadow);
+}
+.pt-ops .ops-tabs button:focus-visible,
+.pt-ops textarea:focus-visible {
+  outline: 2px solid var(--payteam-focus);
+  outline-offset: 2px;
+}
+.pt-ops .pt-metric {
+  min-height: 98px;
+  padding: 15px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.pt-ops .ops-list {
+  padding: 14px;
+}
+.pt-ops .ops-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.pt-ops .ops-filters > label:first-child {
+  flex: 2 1 215px;
+}
+.pt-ops .ops-filters > label {
+  flex: 1 1 125px;
+  min-width: 0;
+}
+.pt-ops .ops-filter-actions {
+  display: flex;
+  gap: 6px;
+}
+.pt-ops .ops-field {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--payteam-muted);
+  min-width: 0;
+}
+.pt-ops .ops-field :is(input, select, textarea) {
+  width: 100%;
+  color: var(--payteam-text);
+  font-family: inherit;
+  min-height: 39px;
+  font-size: 13px;
+}
+.pt-ops .ops-field textarea {
+  border: 1px solid var(--payteam-border);
+  border-radius: 9px;
+  background: var(--payteam-field, var(--payteam-surface));
+  resize: vertical;
+  padding: 10px;
+  line-height: 1.5;
+}
+.pt-ops .ops-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 8px;
+  background: var(--payteam-surface);
+  border: 1px solid var(--payteam-border);
+  border-radius: 9px;
+}
+.pt-ops .ops-search input {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+.pt-ops .ops-search svg {
+  flex: none;
+}
+.pt-ops .ops-table td {
+  vertical-align: middle;
+}
+.pt-ops .ops-table td .ops-cell-wrap {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 125px;
+  max-width: 270px;
+}
+.pt-ops .ops-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--payteam-muted);
+  background: var(--payteam-line);
+  white-space: nowrap;
+}
+.pt-ops .ops-badge[data-tone="success"] {
+  color: var(--payteam-success);
+  background: var(--payteam-success-bg);
+}
+.pt-ops .ops-badge[data-tone="warning"] {
+  color: var(--payteam-pending);
+  background: var(--payteam-pending-bg);
+}
+.pt-ops .ops-badge[data-tone="danger"] {
+  color: var(--payteam-error);
+  background: var(--payteam-error-bg);
+}
+.pt-ops .ops-pagination {
+  padding-top: 13px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--payteam-muted);
+  font-size: 12px;
+}
+.pt-ops .ops-pagination > div {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.pt-ops .ops-pagination label {
+  display: flex;
+  align-items: center;
+}
+.pt-ops .ops-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--payteam-muted);
+  padding: 36px 14px;
+  min-height: 110px;
+}
+.pt-ops .ops-notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border-radius: 9px;
+  border: 1px solid var(--payteam-border);
+  background: var(--payteam-selection);
+  color: var(--payteam-text);
+  padding: 11px 13px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.pt-ops .ops-notice svg {
+  flex: none;
+  margin-top: 2px;
+}
+.pt-ops .ops-notice.ops-error {
+  color: var(--payteam-error);
+  background: var(--payteam-error-bg);
+}
+.pt-ops .ops-form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.pt-ops .ops-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+}
+.pt-ops .ops-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.pt-ops .ops-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--payteam-panel-rim);
+  border-radius: 11px;
+  background: var(--payteam-panel);
+}
+.pt-ops .ops-details dt {
+  color: var(--payteam-muted);
+  font-size: 12px;
+}
+.pt-ops .ops-details dd {
+  margin: 3px 0 0;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.pt-ops .ops-history {
+  display: grid;
+  gap: 10px;
+}
+.pt-ops .ops-history h3,
+.pt-ops .ops-section-heading {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 720;
+}
+.pt-ops .ops-history ol {
+  display: grid;
+  gap: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--payteam-panel-rim);
+  border-radius: 11px;
+}
+.pt-ops .ops-history li {
+  padding: 11px;
+  border-bottom: 1px solid var(--payteam-line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pt-ops .ops-history li:last-child {
+  border-bottom: 0;
+}
+.pt-ops .ops-history li small {
+  display: block;
+  color: var(--payteam-muted);
+  margin-top: 2px;
+}
+.pt-ops .ops-history p,
+.pt-ops .ops-message p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 6px 0 0;
+}
+.pt-ops .ops-muted {
+  color: var(--payteam-muted);
+  font-size: 13px;
+}
+.pt-ops .ops-message {
+  padding: 12px;
+  border: 1px solid var(--payteam-panel-rim);
+  border-radius: 11px;
+  font-size: 13px;
+}
+.pt-ops .ops-message[data-private="true"] {
+  background: var(--payteam-pending-bg);
+}
+.pt-ops .ops-message small {
+  display: block;
+  color: var(--payteam-muted);
+}
+.pt-ops .ops-conversation {
+  display: grid;
+  gap: 9px;
+  max-height: 42vh;
+  overflow: auto;
+}
+.pt-ops .ops-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--payteam-muted);
+}
+.pt-ops .ops-check input {
+  width: 17px;
+  min-height: 17px;
+  margin-top: 2px;
+  flex: none;
+}
+.pt-ops .ops-settings-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.pt-ops .ops-links {
+  display: grid;
+  gap: 9px;
+}
+.pt-ops .ops-link {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  text-decoration: none;
+  color: var(--payteam-link);
+  border: 1px solid var(--payteam-border);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.pt-ops .ops-section {
+  display: grid;
+  gap: 14px;
+}
+.pt-ops .ops-inbox-row {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-bottom: 1px solid var(--payteam-line);
+}
+.pt-ops .ops-inbox-row:last-child {
+  border-bottom: 0;
+}
+.pt-ops .ops-inbox-row p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pt-ops .ops-dialog-body {
+  padding: 4px 0 16px;
+}
+.pt-ops.ops-dialog-body {
+  container-type: normal;
+}
+.pt-ops .ops-dialog-body > * {
+  min-width: 0;
+}
+@container (max-width:720px) {
+  .pt-ops .ops-settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 620px) {
+  .pt-ops .ops-header {
+    align-items: flex-start;
+  }
+  .pt-ops .ops-filters > label {
+    flex-basis: 43%;
+  }
+  .pt-ops .ops-filter-actions {
+    width: 100%;
+  }
+  .pt-ops .ops-settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pt-ops .ops-dmt-panel {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.pt-ops .ops-dmt-panel .ptg-pill {
+  border: 1px solid var(--payteam-border);
+  border-radius: 9px;
+  padding: 8px 12px;
+  background: var(--payteam-surface);
+}
+.pt-ops .ops-dmt-panel .ptg-pill:focus-visible {
+  outline: 2px solid var(--payteam-focus);
+  outline-offset: 2px;
+}
+.pt-ops .ops-settings-grid {
+  align-items: start;
+}
+.pt-ops .ops-section {
+  align-content: start;
+}
+.pt-ops .ops-metrics .pt-metric {
+  align-items: center;
+}

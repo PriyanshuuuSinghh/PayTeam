@@ -7,9 +7,7 @@ import {
   MessageCircle,
   RotateCcw,
   Settings,
-  ShieldAlert,
   ShieldCheck,
-  SquarePlus,
   Users,
 } from "lucide-react";
 export const adminNavigationGroups = [
@@ -49,16 +47,9 @@ export const adminNavigationGroups = [
         ],
       },
       {
-        label: "Withdrawals",
-        icon: SquarePlus,
-        path: "/admin/withdrawals",
-        unavailable: true,
-      },
-      {
         label: "Refunds",
         icon: RotateCcw,
         path: "/admin/refunds",
-        unavailable: true,
       },
       {
         label: "Reconciliation",
@@ -75,7 +66,6 @@ export const adminNavigationGroups = [
         label: "Support & Complaints",
         icon: MessageCircle,
         path: "/admin/support",
-        unavailable: true,
       },
     ],
   },
@@ -83,24 +73,15 @@ export const adminNavigationGroups = [
     label: "System",
     items: [
       { label: "Login Logs", icon: ShieldCheck, path: "/admin/login-logs" },
-      { label: "Admin Activity Logs", icon: ClipboardList, path: "/admin/activity-logs" },
+      {
+        label: "Admin Activity Logs",
+        icon: ClipboardList,
+        path: "/admin/activity-logs",
+      },
       {
         label: "Notifications",
         icon: Bell,
         path: "/admin/notifications",
-        unavailable: true,
-      },
-      {
-        label: "Risk & Fraud",
-        icon: ShieldAlert,
-        path: "/admin/risk",
-        unavailable: true,
-      },
-      {
-        label: "Admin & Roles",
-        icon: Users,
-        path: "/admin/roles",
-        unavailable: true,
       },
       { label: "Settings", icon: Settings, path: "/admin/settings" },
     ],
