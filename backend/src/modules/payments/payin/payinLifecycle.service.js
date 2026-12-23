@@ -1,5 +1,4 @@
 import { pg5Failure } from "./pg5Diagnostics.js";
-import { getRuntimeEnvironment } from "../../../config/env.js";
 import { randomUUID } from "node:crypto";
 import ApiError from "../../../utils/ApiError.js";
 import { parsePaise, formatPaise } from "../money.js";
@@ -19,7 +18,7 @@ import {
   assertStandardMethods,
 } from "./checkoutPolicy.js";
 
-import { getPayinGateway, payinPolicyEnv } from "./payinGateways.js";
+import { getPayinGateway, payinPolicyEnv, gatewayReady } from "./payinGateways.js";
 import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 import { PROVIDER_SETTLEMENT_POLICY } from "./payinPricing.js";
 const unavailable = () =>
@@ -39,12 +38,10 @@ const uncertain = () =>
 const noPayment = () =>
   new ApiError(404, "Payment not found", [], "PG5_NOT_FOUND");
 
-// Internal evidence marker: never serializes into customer responses or errors.
-const providerObservations = new WeakMap();
-
 function createPayinLifecycle({
   repository,
   calculator = repository,
+  health,
   provider,
   requestId = randomUUID,
   env = process.env,
@@ -54,6 +51,7 @@ function createPayinLifecycle({
   const gateway = getPayinGateway(gatewayCode);
   if (!gateway) throw unavailable();
   const GATEWAY = gateway.code;
+  const providerObservations = new WeakMap();
   const policyEnv = payinPolicyEnv(GATEWAY, env);
   async function get(userId, reference, ownedRow) {
     validateOwner(userId);
@@ -83,7 +81,8 @@ function createPayinLifecycle({
     });
   }
   async function eligibleCalculation(userId, requestedAmount, settlementType) {
-    if (gateway.checkoutPaused) throw unavailable();
+    await health?.requireAvailable(GATEWAY);
+    if (gateway.checkoutPaused || (health && !gatewayReady(GATEWAY, env))) throw unavailable();
     // Legacy single-operator orders remain readable/reconcilable, never newly payable in production.
     if (isProductionPaymentRuntime(env) && settlementType === undefined)
       throw new ApiError(400, "Choose T+1 or Instant", [], "SETTLEMENT_TYPE_REQUIRED");
@@ -208,6 +207,7 @@ function createPayinLifecycle({
       )
         return false;
       try {
+        repository.requireProductionOrder(row);
         assertStandardMethods(snapshot.methods);
         readGatewayCheckoutPolicy(GATEWAY, env, policyEnv);
       } catch {
@@ -230,8 +230,14 @@ function createPayinLifecycle({
       !Number(row.reconciliation_required) &&
       checkoutAllowed(row)
     ) {
-      await repository.customerFor(row.user_id);
+      const customer = await repository.customerFor(row.user_id);
       try {
+        if (health) {
+          await health.requireAvailable(GATEWAY);
+          if (!gatewayReady(GATEWAY, env) ||
+              String(customer.schemeId) !== String(storedHostedCalculation(row)?.scheme?.id) ||
+              !(await repository.listOffers(row.user_id)).length) throw unavailable();
+        }
         await provider.assertReady();
         provider.validateCheckoutUrl?.(row.payment_link);
       } catch {
@@ -285,6 +291,7 @@ function createPayinLifecycle({
       // record a payment already completed by the provider.
       if (settlementType !== undefined && !storedHostedCalculation(replay))
         throw unavailable();
+      // Return the existing receipt even after a service is disabled.
       return replayCheckout(replay, previous?.policy !== LEGACY_HOSTED_POLICY);
     }
     if (gateway.checkoutPaused) throw unavailable();
@@ -323,6 +330,7 @@ function createPayinLifecycle({
       !/^[A-Za-z0-9._:-]{8,64}$/.test(reference)
     )
       throw unavailable();
+    await health?.requireAvailable(GATEWAY);
     const creation = await repository.create({
       userId,
       requestId: reference,
@@ -343,6 +351,8 @@ function createPayinLifecycle({
         amount: formatPaise(creation.payment.payable_amount_paise),
         requestId: creation.payment.request_id,
       });
+      if (payment.diagnosticReason === "SERVICE_REJECTED")
+        await health?.observe(GATEWAY, { reason: payment.diagnosticReason, providerStatus: "TXF" });
       // TXN means link created, never paid. Only a status check can settle money.
       stage = "persist_initiation";
       const result = view(
@@ -367,6 +377,7 @@ function createPayinLifecycle({
         )
           ? error.code
           : "PG5_UNCLASSIFIED_ERROR";
+      if (stage === "provider_initiation") await health?.observe(GATEWAY, error?.details);
       console.error("[PayTeam pay-in initiation]", {
         gatewayCode: GATEWAY,
         requestId: creation.payment.request_id,
@@ -395,7 +406,7 @@ function createPayinLifecycle({
   }
   async function refresh({ userId, requestId }, ownedRow) {
     const row = await get(userId, requestId, ownedRow);
-    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status))
+    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status) && !repository.awaitingClearing?.(row))
       return view(row);
     const key = JSON.stringify([GATEWAY, userId, requestId]);
     const existing = inFlightVerification.get(key);
@@ -409,118 +420,40 @@ function createPayinLifecycle({
         inFlightVerification.delete(key);
     }
   }
-  // Admin reconciliation needs the actual authenticated gateway outcome, even
-  // when the immutable pricing/settlement checks reject applying that outcome.
-  // Only the existing refresh path may perform settlement; this method never
-  // overrides it or retries a failed financial write.
+  // Admin diagnostics reuse normal verification; never bypass settlement checks.
   async function refreshForReconciliation(input, ownedRow) {
-    const row = await get(input.userId, input.requestId, ownedRow);
-    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status))
-      return {
-        ...view(row),
-        verificationResult: "NOT_CHECKED",
-        providerStatus: null,
-      };
-    if (provider.canVerify?.() === false) throw unavailable();
-    // Historical inconsistent rows cannot enter the settlement engine. A
-    // read-only lookup uses the immutable request/amount and any saved order ID.
-    // Do not attach an order ID or rewrite a legacy payment snapshot here.
-    const inconsistentOrderState =
-      (row.status === "PENDING" && !row.provider_order_id) ||
-      (row.status === "INITIATED" && Boolean(row.provider_order_id));
-    const recordedSuccess = row.status === "PENDING" && hasStoredProviderSuccess(row);
-    if (inconsistentOrderState || recordedSuccess) {
-      if (getRuntimeEnvironment() === "production")
-        await repository.requireFinancialKyc(input.userId);
-      try {
-        const verified = await readProviderStatus(row);
-        if (!["SUCCESS", "PENDING", "FAILED"].includes(verified.status))
-          throw unavailable();
-        return {
-          verificationResult: "VERIFIED_NOT_APPLIED",
-          providerStatus: verified.status,
-          verificationIssue: inconsistentOrderState
-            ? "INCONSISTENT_SAVED_ORDER_STATE"
-            : "STORED_PROVIDER_SUCCESS",
-        };
-      } catch (error) {
-        if (error?.code === gateway.prefix + "_ORDER_NOT_FOUND")
-          return { verificationResult: "NOT_FOUND", providerStatus: null };
-        // Match existing refresh error semantics and diagnostics.
-        throw verificationFailure("provider_status", error);
-      }
-    }
     try {
-      const result = await refresh(input, row);
+      const result = await refresh(input, ownedRow);
       const observed = providerObservations.get(result);
       return {
         ...result,
         providerStatus: observed ?? null,
-        verificationResult: observed
-          ? "VERIFIED"
-          : result.providerLookup === "NOT_FOUND"
-            ? "NOT_FOUND"
-            : result.verificationRetryAfterSeconds
-              ? "DEFERRED"
-              : "NOT_CHECKED",
+        verificationResult: observed ? "VERIFIED"
+          : result.providerLookup === "NOT_FOUND" ? "NOT_FOUND"
+          : result.verificationRetryAfterSeconds ? "DEFERRED" : "NOT_CHECKED",
       };
     } catch (error) {
       const observed = providerObservations.get(error);
-      if (observed && error.verificationStage === "apply_verified_status")
-        return {
-          verificationResult: "VERIFIED_NOT_APPLIED",
-          providerStatus: observed,
-          verificationIssue: error.verificationCause,
-        };
-      if (
-        error.verificationStage === "provider_status" &&
-        error.verificationCause === gateway.prefix + "_ORDER_NOT_FOUND"
-      )
+      if (observed) return {
+        verificationResult: "VERIFIED_NOT_APPLIED",
+        providerStatus: observed,
+        verificationIssue: error.verificationCause ?? error.code,
+      };
+      if (error.verificationStage === "provider_status" &&
+          error.verificationCause === gateway.prefix + "_ORDER_NOT_FOUND")
         return { verificationResult: "NOT_FOUND", providerStatus: null };
       throw error;
     }
   }
-  function hasStoredProviderSuccess(row) {
-    const stored = storedHostedCalculation(row);
-    const response =
-      typeof row.provider_response === "string"
-        ? JSON.parse(row.provider_response)
-        : row.provider_response;
-    return Boolean(stored && response?.status === "SUCCESS");
-  }
-  function readProviderStatus(row) {
-    return provider.checkStatus({
-      requestId: row.request_id,
-      orderId: row.provider_order_id,
-      amount: formatPaise(row.payable_amount_paise),
-    });
-  }
-  function verificationFailure(stage, error) {
-    const failure = uncertain();
-    // Internal only: preserve machine-readable causes, not raw provider data.
-    failure.verificationStage = stage;
-    if (stage === "provider_status")
-      Object.defineProperty(failure, "verificationDiagnostic", {
-        value: safeProviderDiagnostic(error?.details),
-      });
-    failure.verificationCause =
-      typeof error?.code === "string" &&
-      /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(
-        error.code,
-      )
-        ? error.code
-        : "PG5_UNCLASSIFIED_ERROR";
-    return pg5Failure(failure, stage, error);
-  }
   async function verifyPayment(userId, row) {
     const requestId = row.request_id;
-    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status))
+    if (["SUCCESS", "FAILED", "REVERSED"].includes(row.status) && !repository.awaitingClearing?.(row))
       return view(row);
     if (provider.canVerify?.() === false) return view(row);
-    if (getRuntimeEnvironment() === "production")
-      await repository.requireFinancialKyc(userId);
+    // Checking an existing provider order creates no payment. Wallet posting is authorized under lock.
+    if (isProductionPaymentRuntime(env)) repository.requireProductionOrder(row);
     const recovering = row.status === "INITIATED" && !row.provider_order_id;
-    if (!recovering && (!row.provider_order_id || row.status !== "PENDING"))
+    if (!recovering && !repository.awaitingClearing?.(row) && (!row.provider_order_id || row.status !== "PENDING"))
       throw uncertain();
     // Give the original request (maximum provider timeout 60s) time to finish.
     if (recovering) {
@@ -537,18 +470,28 @@ function createPayinLifecycle({
           verificationRetryAfterSeconds: Math.ceil(remaining / 1000),
         };
     }
-    if (hasStoredProviderSuccess(row)) return view(row);
-    let verificationStage = "provider_status",
-      observed;
+    const stored = storedHostedCalculation(row);
+    const response =
+      typeof row.provider_response === "string"
+        ? JSON.parse(row.provider_response)
+        : row.provider_response;
+    if (stored && response?.status === "SUCCESS" && !repository.awaitingClearing?.(row)) return view(row);
+    let verificationStage = "provider_status";
+    let observed;
     try {
-      const verified = await readProviderStatus(row);
-      observed = verified.status;
+      // Historical mapped PG2/5 orders only consumed mode. Extra provider
+      // metadata must not change their original verification contract.
+      const readInstrument = stored?.callbackOperatorPricing === true ||
+        !["SILVER_PG_2", "SILVER_PG_5"].includes(GATEWAY);
+      const verified = await provider.checkStatus({
+        requestId: row.request_id,
+        orderId: row.provider_order_id,
+        amount: formatPaise(row.payable_amount_paise),
+      }, { readInstrument });
+      if (["SUCCESS", "PENDING", "FAILED"].includes(verified.status)) observed = verified.status;
       verificationStage = "apply_verified_status";
-      const result = view(
-        await repository.applyVerifiedStatus(userId, row.request_id, verified),
-      );
-      if (["SUCCESS", "PENDING", "FAILED"].includes(observed))
-        providerObservations.set(result, observed);
+      const result = view(await repository.applyVerifiedStatus(userId, row.request_id, verified));
+      if (observed) providerObservations.set(result, observed);
       return result;
     } catch (error) {
       if (
@@ -568,23 +511,30 @@ function createPayinLifecycle({
         return view(current);
       }
       await repository.markUncertain(userId, row.request_id).catch(() => {});
-      const failure = verificationFailure(verificationStage, error);
-      if (
-        verificationStage === "apply_verified_status" &&
-        ["SUCCESS", "PENDING", "FAILED"].includes(observed)
-      )
-        providerObservations.set(failure, observed);
-      throw failure;
+      if (["FINANCIAL_KYC_REQUIRED", "FINANCIAL_KYC_CONFIG_INVALID", "PG5_RECOVERY_REVIEW"].includes(error?.code)) {
+        if (observed) providerObservations.set(error, observed);
+        throw error;
+      }
+      const failure = uncertain();
+      // Internal only: preserve the machine-readable cause, not raw provider
+      // messages, customer fields, checkout URLs or credentials.
+      failure.verificationStage = verificationStage;
+      if (verificationStage === "provider_status")
+        Object.defineProperty(failure, "verificationDiagnostic", {
+          value: safeProviderDiagnostic(error?.details),
+        });
+      failure.verificationCause =
+        typeof error?.code === "string" &&
+        /^(?:PG5_|PG3_|PG2_|PG1_|PREMIUM_PG3_|ER_)[A-Z0-9_]{1,80}$/.test(
+          error.code,
+        )
+          ? error.code
+          : "PG5_UNCLASSIFIED_ERROR";
+      if (observed) providerObservations.set(failure, observed);
+      throw pg5Failure(failure, verificationStage, error);
     }
   }
-  return Object.freeze({
-    preview,
-    overview,
-    initiate,
-    getStatus,
-    refresh,
-    refreshForReconciliation,
-  });
+  return Object.freeze({ preview, overview, initiate, getStatus, refresh, refreshForReconciliation });
 }
 function validateOwner(userId) {
   if (

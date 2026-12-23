@@ -7,7 +7,7 @@ import { payinServicePermission } from "./serviceAvailability.js";
 import { verifiedGatewayCode } from "./serviceIntegration.js";
 import { getPayinGateway, independentGatewayReady, payinPolicyEnv } from "../payments/payin/payinGateways.js";
 import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/payin/checkoutPolicy.js";
-import { BBPS_SERVICE_CODE, requireBbpsPricing } from "../payments/credit-card-bill-2/bbpsPricing.js";
+import { BBPS_SERVICE_CODE, requireBbpsPricing } from "../payments/bbps/bbpsPricing.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
 import { write, requireScheme, requireIdentity, readServiceIntegration } from "./schemeManagementContext.js";
 

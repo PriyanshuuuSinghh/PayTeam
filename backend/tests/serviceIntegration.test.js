@@ -106,7 +106,7 @@ test("Silver PG 5 and PG 3 require their own explicit runtime configuration", ()
   const silver = { ...gateway, code: "SILVER_PG_5", endpoint: "nixa-silver-5" };
   const env = {
     NIXASOFT_SILVER_PG_5_ENABLED: "true",
-    NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+    NIXASOFT_SILVER_PG_5_API_TOKEN: "unit-test-token",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test",
     NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice",
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5",

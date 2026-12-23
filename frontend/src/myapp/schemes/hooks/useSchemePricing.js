@@ -42,8 +42,8 @@ export function useSchemePricing({
   const editable = !historical && !separate;
   const versionId = service.version?.id;
   const review = useReadApi({
-    key: ["publication-review", schemeId, versionId, service.revision],
-    load: ({ signal }) => getPublicationReview(schemeId, versionId, signal),
+    key: ["publication-review", schemeId, versionId, service.uuid, service.revision],
+    load: ({ signal }) => getPublicationReview(schemeId, versionId, signal, service.uuid),
     enabled: dialog?.type === "publish" && Boolean(service.version) && !retry,
   });
   const blocker = useBlocker(
@@ -108,6 +108,7 @@ export function useSchemePricing({
             schemeId,
             request.versionId,
             request.body.reviewToken,
+            service.uuid,
           );
       if (
         workspace

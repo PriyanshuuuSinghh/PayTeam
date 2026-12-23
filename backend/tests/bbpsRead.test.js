@@ -3,8 +3,8 @@ import { test } from "node:test";
 import {
   assertBbpsCustomer,
   createBbpsService,
-} from "../src/modules/payments/credit-card-bill-2/bbps.service.js";
-import { requireBbpsPricing } from "../src/modules/payments/credit-card-bill-2/bbpsPricing.js";
+} from "../src/modules/payments/bbps/bbps.service.js";
+import { requireBbpsPricing } from "../src/modules/payments/bbps/bbpsPricing.js";
 
 const pricing = {
   charge: { type: "percentage", value: "1" },
@@ -20,6 +20,7 @@ function fixture(options = {}) {
   const calls = [];
   const data = new Map();
   const redis = {
+    async get(key) { return data.get(key)?.value ?? null; },
     async set(key, value, flags) {
       calls.push(["redis", key, flags]);
       if (data.has(key) && flags.NX) return null;
@@ -260,4 +261,69 @@ test("failed Redis snapshot never returns an enquiry that cannot be recovered", 
   await assert.rejects(service.fetchBill("10", input), {
     code: "BBPS_UNAVAILABLE",
   });
+});
+
+test("slow provider fetch does not extend the advertised or stored enquiry validity", async () => {
+  let clock = 1000;
+  const { service, data } = fixture({
+    now: () => clock,
+    client: { async fetchBill() {
+      clock += 45000;
+      return { fetch_id: "reference", customerName: "Test", billDate: "2026-12-01",
+        billDueDate: "2026-12-25", billAmount: "100.00", minimum_due: "10.00" };
+    }},
+    readPolicy: () => ({ minimum: 100n, maximum: 100000n, fetchSeconds: 120 }),
+  });
+  const result = await service.fetchBill("10", input);
+  assert.equal(result.expiresAt, new Date(121000).toISOString());
+  assert.equal(result.paymentAvailable, true);
+  assert.equal(data.get(`payteam:test:bbps:enquiry:10:${enquiryId}`).flags.EX, 75);
+});
+
+test("provider response arriving after the approved validity cannot create a payable enquiry", async () => {
+  let clock = 1000;
+  const { service, data } = fixture({
+    now: () => clock,
+    client: { async fetchBill() {
+      clock += 10000;
+      return { fetch_id: "reference", customerName: "Test", billDate: "2026-12-01",
+        billDueDate: "2026-12-25", billAmount: "100.00", minimum_due: "10.00" };
+    }},
+    readPolicy: () => ({ minimum: 100n, maximum: 100000n, fetchSeconds: 10 }),
+  });
+  await assert.rejects(service.fetchBill("10", input), { code: "BBPS_ENQUIRY_EXPIRED" });
+  assert.equal(data.size, 1); // cooldown only
+});
+
+test("customer can quote a partial payment below minimum due without fetching again", async () => {
+  const { service, calls } = fixture({
+    readPolicy: () => ({ minimum: 10000n, maximum: 5000000n, fetchSeconds: 300 }),
+  });
+  const result = await service.fetchBill("10", input);
+  assert.deepEqual(result.paymentLimits, { minimum: "100.00", maximum: "10000.00" });
+  const partial = await service.quoteAmount("10", { enquiryId, amount: "100.00" });
+  assert.deepEqual(partial, { quote: { billAmount: "100.00", serviceCharge: "1.00",
+    customerPayable: "101.00", coinsEarned: "50.000000" }, panRequired: false });
+  await assert.rejects(service.quoteAmount("11", { enquiryId, amount: "100" }), { code: "BBPS_ENQUIRY_EXPIRED" });
+  for (const amount of ["99.99", "10000.01", "50000.01"])
+    await assert.rejects(service.quoteAmount("10", { enquiryId, amount }), { code: "BBPS_AMOUNT_UNSUPPORTED" });
+  assert.equal(calls.filter(([name]) => name === "fetch").length, 1);
+});
+
+test("a bill above the platform cap remains payable up to the cap", async () => {
+  const { service } = fixture({
+    client: { async fetchBill() {
+      return { fetch_id: "ref", customerName: "Test", billAmount: "90000.00", minimum_due: "1000.00" };
+    }},
+    readPolicy: () => ({ minimum: 10000n, maximum: 5000000n, fetchSeconds: 300 }),
+  });
+  const result = await service.fetchBill("10", input);
+  assert.equal(result.bill.billAmount, "90000.00");
+  assert.deepEqual(result.paymentLimits, { minimum: "100.00", maximum: "50000.00" });
+  assert.equal(result.quote, null);
+  assert.equal(result.panRequired, false);
+  const maximum = await service.quoteAmount("10", { enquiryId, amount: "50000.00" });
+  assert.equal(maximum.quote.billAmount, "50000.00");
+  assert.equal(maximum.panRequired, true);
+  assert.equal((await service.quoteAmount("10", { enquiryId, amount: "49999.99" })).panRequired, false);
 });

@@ -1,4 +1,8 @@
+import { checkStatusClearing } from "./nixaPayin.client.js";
 import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
+import { fingerprintPayinRecovery } from "../../kyc/bank-details/bankAccountEncryption.js";
+import { hashIdempotencyPayload } from "../paymentIdempotency.js";
+import { grantPayoutEligibility, readPayoutEligibility, verifyEligibilityProof } from "../payout/payoutEligibility.js";
 import { activePayoutReservationPaise } from "../payout/payoutWallet.js";
 import { pg5Failure } from "./pg5Diagnostics.js";
 import { createHash } from "node:crypto";
@@ -13,10 +17,11 @@ import {
   storedHostedCalculation,
   readCheckoutPolicy,
   resolveVerifiedMethod,
+  statusPricingPrefix,
   assertSilverSettlementContract,
 } from "./checkoutPolicy.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "./payinGateways.js";
-import { verifiedPg1StatusOperator } from "./payinCallback.js";
+import { verifiedStatusOperator } from "./payinCallback.js";
 
 const isProviderSettled = (snapshot) =>
   snapshot?.policy === HOSTED_POLICY &&
@@ -68,10 +73,29 @@ function coinsArePositive(value) {
 }
 const digest = (value) => createHash("sha256").update(value).digest("hex");
 
+// MySQL JSON can reorder keys. Use the same canonical hash as payment idempotency.
+function orderProof(userId, requestId, gateway, calculation) {
+  return fingerprintPayinRecovery(hashIdempotencyPayload([
+    "order", userId, requestId, gateway, calculation,
+  ]));
+}
+
+function releaseProof(row, evidence, credit, coins) {
+  return fingerprintPayinRecovery(hashIdempotencyPayload([
+    "release", storedHostedCalculation(row).productionProof, row.provider_order_id,
+    evidence, credit, decimalCoins(coins),
+  ]));
+}
+
+function reviewRequired() {
+  return new ApiError(409, "Payment requires provenance review", [], "PG5_RECOVERY_REVIEW");
+}
+
 function createPayinRepository(
   db,
   {
     env = process.env,
+    verifyPayoutClearingEvidence,
     gatewayCode = "SILVER_PG_5",
     overviewAcrossGateways = false,
   } = {},
@@ -79,6 +103,46 @@ function createPayinRepository(
   const gateway = getPayinGateway(gatewayCode);
   if (!gateway) throw unavailable();
   const GATEWAY = gateway.code;
+  // No default provider contract. Configure only after the provider confirms
+  // the dedicated final clearing indicator and permitted withdrawal sources.
+  const prefix = GATEWAY.replace("SILVER_PG_", "PG");
+  function clearingPolicy() {
+    const raw = env[`PAYTEAM_${prefix}_PAYOUT_CLEARING`];
+    if (!raw || verifyPayoutClearingEvidence || !/^PG[1235]$/.test(prefix)) return null;
+    try {
+      const { field, value, revision, operators } = JSON.parse(raw);
+      if (typeof field !== "string" || !/^(settlement|clearing)_?status$/i.test(field) ||
+          !["CLEARED", "SETTLED"].includes(value) || typeof revision !== "string" ||
+          !/^[A-Za-z0-9._-]{1,64}$/.test(revision) || !Array.isArray(operators) ||
+          !operators.length || !operators.every(op => ["UPI", "VISA", "RUPAY", "MASTERCARD", "CORPORATE"].includes(op)))
+        return null;
+      return { field, value, revision, operators };
+    } catch { return null; }
+  }
+
+  function awaitingClearing(row) {
+    if (row.status !== "SUCCESS" || Number(row.reconciliation_required) !== 0) return false;
+    const policy = clearingPolicy();
+    if (!policy) return false;
+    const saved = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
+    return saved?.source === "check-status" && saved.status === "SUCCESS" &&
+      saved.settlementStatus === "SETTLED" && saved.awaitingClearing === policy.revision &&
+      policy.operators.includes(saved.appliedPricing?.operator?.code);
+  }
+
+  function requireProductionOrder(row) {
+    if (!isProductionPaymentRuntime(env)) return;
+    const snapshot = storedHostedCalculation(row);
+    if (!isProviderSettled(snapshot) || !snapshot.productionProof) throw reviewRequired();
+    const { productionProof, ...calculation } = snapshot;
+    if (
+      row.gateway_code !== GATEWAY || calculation.selectedGateway?.code !== GATEWAY ||
+      row.currency !== "INR" || calculation.totalCustomerPayable !== formatPaise(row.payable_amount_paise) ||
+      calculation.requestedAmount !== formatPaise(row.requested_amount_paise) ||
+      unsigned(row.cashback_paise) !== 0n || unsigned(row.reward_points) !== 0n ||
+      productionProof !== orderProof(row.user_id, row.request_id, GATEWAY, calculation)
+    ) throw reviewRequired();
+  }
   const overviewCodes = overviewAcrossGateways ? gatewayCodes : [GATEWAY];
   const settlement = pendingSettlementPaise(overviewCodes);
   const overviewPlaceholders = overviewCodes.map(() => "?").join(", ");
@@ -127,7 +191,7 @@ function createPayinRepository(
     calculate,
     listOffers,
     listPublishedStandardRates,
-  } = createPayinPricing({ gateway, env, transaction, customerFor });
+  } = createPayinPricing({ gateway, env, transaction, customerFor, readCustomer });
 
   async function overview(userId, { loadAdditional } = {}) {
     // Read access to an owner's wallet and recent PG5 orders does not initiate
@@ -139,7 +203,7 @@ function createPayinRepository(
   `SELECT CAST(w.mainbalance AS CHAR) AS balance,
    ${settlement.sql} AS settlementPaise
    FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
-   WHERE u.id=CAST(? AS CHAR) AND u.status='active' AND r.slug='US'`,
+   WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`,
   [...settlement.params, userId],
 );
     if (!wallet) throw denied();
@@ -293,7 +357,9 @@ function createPayinRepository(
                     totalTaxes: calculation.totalTaxes,
                   },
             ),
-            JSON.stringify(calculation),
+            JSON.stringify(hosted && isProductionPaymentRuntime(env)
+              ? { ...calculation, productionProof: orderProof(userId, requestId, GATEWAY, calculation) }
+              : calculation),
           ],
         );
         const payment = await requireOwned(userId, requestId, connection);
@@ -389,12 +455,36 @@ function createPayinRepository(
     );
   }
 
+  function verifiedMethod(hosted, evidence) {
+    let confirmedPolicy = null;
+    if (hosted.deferredMethodVerification === true) {
+      try {
+        confirmedPolicy = readCheckoutPolicy(
+          payinPolicyEnv(GATEWAY, env),
+        );
+      } catch {
+        /* Unconfirmed mode policy: retain pending order. */
+      }
+    }
+    const operator =
+      hosted.callbackOperatorPricing === true
+        ? statusPricingPrefix(GATEWAY)
+          ? verifiedStatusOperator(evidence, hosted)
+          : null
+        : evidence.paymentMode;
+    return resolveVerifiedMethod(
+      hosted,
+      operator,
+      confirmedPolicy,
+    );
+  }
+
   async function applyVerifiedStatus(userId, requestId, evidence) {
     let stage = "verify_transaction";
     return transaction(async (connection) => {
       stage = "verify_payment_lock";
       let row = await requireOwned(userId, requestId, connection, true);
-      await requireFinancialKyc(connection, row.user_id);
+      requireProductionOrder(row);
       stage = "verify_evidence";
       if (
         evidence.requestId !== row.request_id ||
@@ -433,6 +523,8 @@ function createPayinRepository(
           );
           return requireOwned(userId, requestId, connection);
         }
+        if (evidence.status === "SUCCESS" && awaitingClearing(row))
+          await confirmClearing(connection, row, evidence);
         return row;
       }
       if (row.status !== "PENDING") throw unavailable();
@@ -462,27 +554,7 @@ function createPayinRepository(
         if (!isProviderSettled(hosted) || hosted.reservedPaise !== "0")
           throw mismatch();
         if (next === "SUCCESS") {
-          let confirmedPolicy = null;
-          if (hosted.deferredMethodVerification === true) {
-            try {
-              confirmedPolicy = readCheckoutPolicy(
-                payinPolicyEnv(GATEWAY, env),
-              );
-            } catch {
-              /* Unconfirmed mode policy: retain pending order. */
-            }
-          }
-          const operator =
-            hosted.callbackOperatorPricing === true
-              ? GATEWAY === "SILVER_PG_1"
-                ? verifiedPg1StatusOperator(evidence, hosted)
-                : null
-              : evidence.paymentMode;
-          const method = resolveVerifiedMethod(
-            hosted,
-            operator,
-            confirmedPolicy,
-          );
+          const method = verifiedMethod(hosted, evidence);
           // Only verified provider-settlement orders may post money. Never
           // spend from a merchant reserve or rewrite a historical snapshot.
           if (!method || !["INSTANT", "T_PLUS_1"].includes(hosted.settlementType))
@@ -500,14 +572,18 @@ function createPayinRepository(
             walletCredit: method.walletCredit,
             coinsEarned: coins,
           };
+          const policy = clearingPolicy();
+          if (policy?.operators.includes(method.operator.code))
+            safeEvidence.awaitingClearing = policy.revision;
           const instant = hosted.settlementType === "INSTANT";
           if (instant) {
+            await requireFinancialKyc(connection, row.user_id);
             stage = "wallet_posting";
             await creditWallet(connection, {
               ...row,
               wallet_credit_paise: credit.toString(),
               coins_earned: coins,
-            }, evidence);
+            }, evidence, hosted.settlementType);
           }
           const settlementStatus = instant ? "SETTLED" : "AWAITING_RELEASE";
           const reason = instant ? "INSTANT_WALLET_CREDITED" : "T1_PROVIDER_SETTLED";
@@ -519,6 +595,8 @@ function createPayinRepository(
             providerMode: evidence.paymentMode ?? null,
             verifiedAt: new Date().toISOString(),
           };
+          if (settlementStatus === "AWAITING_RELEASE" && isProductionPaymentRuntime(env))
+            storedEvidence.releaseProof = releaseProof(row, storedEvidence, credit.toString(), coins);
           stage = "verify_status_update";
           await connection.execute(
             `UPDATE payment_transactions SET status='SUCCESS', provider_response=?, reconciliation_required=?,
@@ -543,6 +621,10 @@ function createPayinRepository(
             reason,
             storedEvidence,
           );
+          if (instant && storedEvidence.awaitingClearing && checkStatusClearing(evidence)) {
+            const posted = await requireOwned(userId, requestId, connection);
+            if (awaitingClearing(posted)) await confirmClearing(connection, posted, evidence);
+          }
           return requireOwned(userId, requestId, connection);
         }
       }
@@ -551,16 +633,23 @@ function createPayinRepository(
         // production successes without a provider settlement policy need review.
         if (isProductionPaymentRuntime(env)) throw mismatch();
         stage = "wallet_posting";
+        await requireFinancialKyc(connection, row.user_id);
         await creditWallet(connection, row, evidence);
       }
       stage = "verify_status_update";
+      // PENDING is not evidence that an earlier uncertainty has been resolved.
+      // A customer may already have paid while the provider is reconciling.
+      // Never re-enable the saved checkout link until final evidence arrives.
+      const reconciliationRequired =
+        next === "PENDING" && Number(row.reconciliation_required) !== 0 ? 1 : 0;
       await connection.execute(
-        `UPDATE payment_transactions SET status = ?, provider_response = ?, reconciliation_required = 0,
+        `UPDATE payment_transactions SET status = ?, provider_response = ?, reconciliation_required = ?,
         utr = ?, payment_method = ?, completed_at = CASE WHEN ? IN ('SUCCESS', 'FAILED') THEN UTC_TIMESTAMP(3) ELSE NULL END,
         failure_reason = CASE WHEN ? = 'FAILED' THEN 'PG5_PAYMENT_FAILED' ELSE NULL END WHERE id = CAST(CAST(? AS CHAR) AS UNSIGNED)`,
         [
           next,
           JSON.stringify(safeEvidence),
+          reconciliationRequired,
           evidence.utr ?? null,
           evidence.paymentMode ?? null,
           next,
@@ -584,7 +673,7 @@ function createPayinRepository(
     });
   }
 
-  async function creditWallet(connection, row, evidence) {
+  async function creditWallet(connection, row, evidence, settlementType = null) {
     // Payment lock (already held) + wallet lock + immutable ledger keys + single
     // DB transaction prevent concurrent or repeated verification from double crediting.
     const [[wallet]] = await connection.execute(
@@ -652,6 +741,68 @@ function createPayinRepository(
       [formatPaise(balance), row.user_id],
     );
     if (updated.affectedRows !== 1) throw unavailable();
+
+    // Only newly posted, settlement-checked principal can qualify. The trusted
+    // verifier must independently establish clearing and source permission
+    // from local evidence. Never perform provider I/O under the wallet lock.
+    if (!settlementType || !verifyPayoutClearingEvidence || credit === 0n) return;
+    await qualifyCredit(connection, row, evidence, settlementType, balance, verifyPayoutClearingEvidence);
+  }
+
+  async function confirmClearing(connection, row, evidence) {
+    const saved = typeof row.provider_response === "string" ? JSON.parse(row.provider_response) : row.provider_response;
+    const policy = clearingPolicy();
+    const signal = checkStatusClearing(evidence);
+    const snapshot = storedHostedCalculation(row);
+    if (!policy || !isProviderSettled(snapshot) || snapshot.reservedPaise !== "0" ||
+        !["INSTANT", "T_PLUS_1"].includes(snapshot.settlementType) ||
+        saved.settlementAmount !== evidence.settlementAmount ||
+        (row.utr && row.utr !== evidence.utr) || saved.providerMode !== evidence.paymentMode)
+      throw mismatch();
+    if (signal?.prefix === prefix && signal.field === policy.field && signal.value === policy.value) {
+      const credit = unsigned(row.wallet_credit_paise);
+      assertProviderSettlement(row, evidence, credit);
+      const method = verifiedMethod(snapshot, evidence);
+      if (!method || method.operator.code !== saved.appliedPricing.operator.code ||
+          decimalPaise(method.walletCredit) !== credit ||
+          decimalPaise(saved.appliedPricing.walletCredit) !== credit) throw mismatch();
+      await requireFinancialKyc(connection, row.user_id);
+      const [[wallet]] = await connection.execute(
+        "SELECT CAST(mainbalance AS CHAR) AS mainbalance FROM user_wallets WHERE user_id=CAST(? AS UNSIGNED) FOR UPDATE",
+        [row.user_id],
+      );
+      if (!wallet) throw unavailable();
+      await qualifyCredit(connection, row, evidence, snapshot.settlementType, decimalPaise(wallet.mainbalance),
+        ({ userId, ledgerEntryId, walletCreditPaise }) => ({
+          userId, ledgerEntryId, amountPaise: walletCreditPaise, policyVersion: policy.revision,
+          evidenceKey: digest(JSON.stringify(["nixasoft", evidence.utr])),
+        }));
+      delete saved.awaitingClearing;
+      saved.clearing = { ...signal, revision: policy.revision };
+    }
+    saved.clearingCheckedAt = new Date().toISOString();
+    await connection.execute("UPDATE payment_transactions SET provider_response=?, updated_at=UTC_TIMESTAMP(3) WHERE id=CAST(? AS UNSIGNED)",
+      [JSON.stringify(saved), row.id]);
+  }
+
+  async function qualifyCredit(connection, row, evidence, settlementType, balance, verifier) {
+    const credit = unsigned(row.wallet_credit_paise);
+    const userId = row.user_id;
+    const state = await readPayoutEligibility(connection, userId, balance);
+    const entry = state.ledger.findLast(item => item.entry_type === "CREDIT" && item.payment_id === row.id);
+    if (!entry ||
+        BigInt(entry.after_paise) - BigInt(entry.before_paise) !== credit)
+      throw mismatch();
+    const input = {
+      userId, ledgerEntryId: entry.id, proofReference: row.request_id,
+      paymentId: row.id, gatewayCode: GATEWAY, providerOrderId: row.provider_order_id,
+      settlementType, walletCreditPaise: credit.toString(),
+      paymentMethod: evidence.paymentMode ?? evidence.providerMode,
+      settlementAmount: evidence.settlementAmount,
+      fundingReference: evidence.fundingReference,
+    };
+    const proof = await verifyEligibilityProof(verifier, input, { allowPending: true });
+    if (proof) await grantPayoutEligibility(connection, state, input, proof);
   }
 
   function assertProviderSettlement(row, evidence, credit) {
@@ -680,10 +831,15 @@ function createPayinRepository(
       BigInt(afterId) > 18446744073709551615n
     )
       throw unavailable();
+    const retryClearing = kind === "verify" && clearingPolicy();
     const filter =
       kind === "verify"
         ? `(p.status='PENDING' OR (p.status='INITIATED' AND p.provider_order_id IS NULL
-        AND p.created_at <= UTC_TIMESTAMP(3) - INTERVAL 2 MINUTE))`
+        AND p.created_at <= UTC_TIMESTAMP(3) - INTERVAL 2 MINUTE)
+        ${retryClearing ? `OR (p.status='SUCCESS' AND p.reconciliation_required=0
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response,'$.awaitingClearing'))=?
+          AND JSON_UNQUOTE(JSON_EXTRACT(p.provider_response,'$.settlementStatus'))='SETTLED'
+          AND p.updated_at <= UTC_TIMESTAMP(3) - INTERVAL 15 MINUTE)` : ""})`
         : `p.status='SUCCESS' AND p.reconciliation_required=0
         AND p.wallet_credit_paise>0 AND p.completed_at <= UTC_TIMESTAMP(3) - INTERVAL 24 HOUR
         AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.settlementType'))='T_PLUS_1'
@@ -696,7 +852,7 @@ function createPayinRepository(
       AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.policy'))=?
       AND JSON_UNQUOTE(JSON_EXTRACT(p.calculation_snapshot, '$.fundingPolicy'))=? AND ${filter}
       ORDER BY p.id LIMIT 10`,
-      [GATEWAY, afterId, HOSTED_POLICY, PROVIDER_SETTLEMENT_POLICY],
+      [GATEWAY, afterId, HOSTED_POLICY, PROVIDER_SETTLEMENT_POLICY, ...(retryClearing ? [retryClearing.revision] : [])],
     );
     return rows;
   }
@@ -713,6 +869,7 @@ function createPayinRepository(
       if (!row) return false;
       stage = "release_evidence";
       await requireFinancialKyc(connection, row.user_id);
+      requireProductionOrder(row);
       const snapshot = storedHostedCalculation(row);
       const evidence =
         typeof row.provider_response === "string"
@@ -731,17 +888,22 @@ function createPayinRepository(
         evidence?.source !== "check-status" ||
         evidence?.status !== "SUCCESS" ||
         evidence.settlementStatus !== "AWAITING_RELEASE" ||
-        row.elapsedSeconds == null ||
+        !Number.isFinite(Number(row.elapsedSeconds)) ||
         Number(row.elapsedSeconds) < T1_DELAY_HOURS * 3600
       )
         return false;
+      if (isProductionPaymentRuntime(env)) {
+        const { releaseProof: proof, ...verified } = evidence;
+        if (!proof || proof !== releaseProof(row, verified, row.wallet_credit_paise, row.coins_earned))
+          throw reviewRequired();
+      }
       assertProviderSettlement(
         row,
         evidence,
         unsigned(row.wallet_credit_paise),
       );
       stage = "wallet_posting";
-      await creditWallet(connection, row, { utr: row.utr });
+      await creditWallet(connection, row, { ...evidence, utr: row.utr }, snapshot.settlementType);
       const settled = {
         ...evidence,
         settlementStatus: "SETTLED",
@@ -770,9 +932,9 @@ function createPayinRepository(
   }
 
   return Object.freeze({
+    requireProductionOrder,
     customerFor,
     readCustomer,
-    requireFinancialKyc: userId => requireFinancialKyc(db, userId),
     calculate,
     listOffers,
     listPublishedStandardRates,
@@ -783,6 +945,7 @@ function createPayinRepository(
     saveInitiation,
     markUncertain,
     applyVerifiedStatus,
+    awaitingClearing,
     listProviderSettlementJobs,
     releaseProviderT1,
   });

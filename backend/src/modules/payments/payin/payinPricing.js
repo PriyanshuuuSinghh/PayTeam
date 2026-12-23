@@ -109,7 +109,7 @@ function buildPg5Calculation(
 }
 
 // Pricing reads share the repository's transaction and customer eligibility checks.
-function createPayinPricing({ gateway, env, transaction, customerFor }) {
+function createPayinPricing({ gateway, env, transaction, customerFor, readCustomer }) {
   const { code: GATEWAY, service: SERVICE, endpoint } = gateway;
   const policyEnv = payinPolicyEnv(GATEWAY, env);
   async function resolvePricing(connection, schemeId, requestedAmount) {
@@ -372,7 +372,7 @@ function createPayinPricing({ gateway, env, transaction, customerFor }) {
 
   async function listOffers(userId, { preparationOnly = false } = {}) {
     return transaction(async (connection) => {
-      const customer = await customerFor(userId, connection, true);
+      const customer = await readCustomer(userId, connection, true);
       // PayTeam transaction-local offer reads: reuse identical locked SELECTs
       // across settlement types only. Never cache across transactions or payments.
       const reads = new Map();
@@ -430,7 +430,7 @@ function createPayinPricing({ gateway, env, transaction, customerFor }) {
     )
       return [];
     return transaction(async (connection) => {
-      const customer = await customerFor(userId, connection, true);
+      const customer = await readCustomer(userId, connection, true);
       const [rows] = await connection.execute(
         `SELECT CAST(v.id AS CHAR) AS versionId,
           CAST(o.id AS CHAR) AS operatorId, o.code AS operatorCode, o.name AS operatorName,

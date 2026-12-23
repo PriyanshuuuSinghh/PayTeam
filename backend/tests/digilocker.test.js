@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 import {
   createRealDigilockerProvider,
   ENDPOINTS,

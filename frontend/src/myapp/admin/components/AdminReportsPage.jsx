@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import RouteSkeleton from "../../../routes/RouteSkeleton";
 import api from "../../../api/axios";
@@ -84,12 +85,46 @@ function Metric({ label, icon: Icon, tone, value, loading }) {
 
 function TransactionReport({ includeWallet, draft, setDraft, query, page, setPage, pageSize, setPageSize, apply, reset, exportReport, exporting, notice }) {
   const [showFilters, setShowFilters] = useState(false);
+  const [bbpsAction, setBbpsAction] = useState(null);
+  const [bbpsNotice, setBbpsNotice] = useState("");
+  const bbpsRequest = useRef(null);
+  useEffect(() => () => bbpsRequest.current?.abort(), []);
+  async function resolveBbps(row, action) {
+    if (bbpsRequest.current || row.kind !== "bbps") return;
+    if (action === "refund" && (row.rawStatus !== "FAILED" ||
+      !/^\d+\.\d{2}$/.test(row.customerPayable ?? "") ||
+      !window.confirm("Refund " + invoiceMoney(row.customerPayable) + " to the customer's main wallet (full original BBPS debit including scheme charge)?"))) return;
+    const controller = new AbortController();
+    bbpsRequest.current = controller;
+    setBbpsAction(row.requestId);
+    setBbpsNotice("");
+    try {
+      const { data } = await api.post("/admin/reports/bbps/" + encodeURIComponent(row.requestId) + "/" + action,
+        {}, { signal: controller.signal, timeout: 70000 });
+      if (controller.signal.aborted) return;
+      const receipt = data?.data;
+      if (receipt?.orderId !== row.requestId) throw new Error("Order mismatch");
+      setBbpsNotice(receipt.status === "REFUNDED" ? "Full original debit refunded."
+        : receipt.status === "FAILED" ? "Verified failure. Full refund is available."
+        : receipt.status === "SUCCESS" ? "Payment confirmed."
+        : "Payment remains pending. Do not issue another payment or refund.");
+      await query.refresh();
+    } catch {
+      if (!controller.signal.aborted)
+        setBbpsNotice("Could not complete the action. Refresh the report before trying again.");
+    } finally {
+      if (bbpsRequest.current === controller) {
+        bbpsRequest.current = null;
+        if (!controller.signal.aborted) setBbpsAction(null);
+      }
+    }
+  }
   const data = query.failed ? null : query.data;
   const stats = data?.available ? data.stats : null;
   const rows = data?.available ? data.rows : [];
   const maxPage = Math.max(1, Math.ceil((stats?.total ?? 0) / pageSize));
   const change = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
-  const tableColumns = includeWallet ? [...columns, "Wallet balance"] : columns;
+  const tableColumns = [...columns, ...(includeWallet ? ["Wallet balance"] : []), "Invoice"];
   const today = analyticsToday();
   return (
     <section className="pt-panel pt-report-panel" aria-label="Transaction report">
@@ -211,12 +246,13 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
             </button>
           </div>
           {notice && <p role="status" className="pt-report-notice">{notice}</p>}
+          {bbpsNotice && <p role="status" className="pt-report-notice">{bbpsNotice}</p>}
           <div className="pt-table-wrap" tabIndex={0} role="region" aria-label="Transaction table">
             <table className="pt-table">
               <thead>
                 <tr>
                   {tableColumns.map((label) => (
-                    <th scope="col" key={label} title={label === "Wallet balance" ? "MAIN wallet balance after the latest ledger posting linked to this transaction" : undefined}>
+                    <th scope="col" key={label}>
                       {label}
                     </th>
                   ))}
@@ -227,7 +263,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
                   const [date, time] = reportDate(row.createdAt);
                   return (
                     <tr key={row.kind + "-" + row.id}>
-                                            <td><strong>{date}</strong><small>{time} IST</small></td>
+                      <td><strong>{date}</strong><small>{time} IST</small></td>
                       <td>
                         <strong>{row.customerName || "—"}</strong>
                         <small>ID: {row.customerId || "—"}</small>
@@ -235,9 +271,19 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
                       <td><strong>{row.service || "—"}</strong><small>{row.kind === "pg" ? transactionDetail(row) : row.kind === "bbps" ? "Inspay" : "Bank transfer"}</small></td>
                       <td><strong>TXN: {row.requestId || "—"}</strong><small>Provider: {row.providerReference || transactionDetail(row) || "—"}</small></td>
                       <td><strong>UTR: {row.bankReference || "—"}</strong><small>Method: {row.paymentMethod || "—"}</small></td>
-                      <td>{invoiceMoney(row.amount)}</td>
-                      <td data-tone={row.status === "SUCCESS" ? "success" : row.status === "FAILED" ? "danger" : "warning"}>{reportStatus(row)}</td>
-                      {includeWallet && <td data-tone={row.mainWalletBalance == null ? "warning" : "success"}>{row.mainWalletBalance == null ? "Not available" : invoiceMoney(row.mainWalletBalance)}</td>}
+                      <td>{invoiceMoney(row.amount)}{row.kind === "bbps" && row.customerPayable != null &&
+                        <small>Original debit: {invoiceMoney(row.customerPayable)}</small>}</td>
+                      <td data-tone={row.status === "SUCCESS" ? "success" : row.status === "FAILED" ? "danger" : "warning"}>
+                        {reportStatus(row)}
+                        {row.kind === "bbps" && ["PENDING", "FAILED"].includes(row.rawStatus) && (
+                          <button type="button" className="pt-button" disabled={Boolean(bbpsAction) || (row.rawStatus === "FAILED" && !row.customerPayable)}
+                            onClick={() => void resolveBbps(row, row.rawStatus === "FAILED" ? "refund" : "status")}>
+                            {bbpsAction === row.requestId ? "Processing…" : row.rawStatus === "FAILED" ? "Refund full debit" : "Check status"}
+                          </button>
+                        )}
+                      </td>
+                      {includeWallet && <td title="MAIN wallet balance after the latest ledger posting linked to this transaction" data-tone={row.mainWalletBalance == null ? "warning" : "success"}>{row.mainWalletBalance == null ? "Not available" : invoiceMoney(row.mainWalletBalance)}</td>}
+                      <td><Link className="pt-button" to={"/admin/reports/invoice?kind=" + encodeURIComponent(row.kind) + "&id=" + encodeURIComponent(row.id)}>View invoice</Link></td>
                     </tr>
                   );
                 })}

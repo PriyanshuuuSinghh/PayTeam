@@ -5,16 +5,16 @@ import {
   createInspayClient,
   normalizeCreditCardOperators,
   normalizeOrderStatus,
-} from "../src/modules/payments/credit-card-bill-2/inspay.client.js";
+} from "../src/modules/payments/bbps/inspay.client.js";
 import {
   CACHE_KEY,
   CACHE_TTL_SECONDS,
   createInspayOperatorCatalogue,
-} from "../src/modules/payments/credit-card-bill-2/inspayOperators.js";
+} from "../src/modules/payments/bbps/inspayOperators.js";
 import {
-  assertSufficientBalances,
+  assertSufficientCustomerBalance,
   quoteCreditCardBill,
-} from "../src/modules/payments/credit-card-bill-2/bbpsPricing.js";
+} from "../src/modules/payments/bbps/bbpsPricing.js";
 
 const credentials = { INSPAY_USERNAME: "test-user", INSPAY_TOKEN: "test-token" };
 const card = { mobile: "9876543210", card: "0008", opcode: "HDFCPIXEL", orderid: "TEST-1" };
@@ -169,11 +169,10 @@ test("flat charge is independent of bill amount and uses paise exactly", () => {
   assert.equal(query.providerRequiredPaise, "748692");
 });
 
-test("customer and provider balance checks reject one paise short separately", () => {
+test("customer balance check rejects one paise short without checking provider funds", () => {
   const quote = quoteCreditCardBill("10000", pricing({ type: "flat", value: "100" }));
-  assert.doesNotThrow(() => assertSufficientBalances(quote, 1010000n, 1001180n));
-  assert.throws(() => assertSufficientBalances(quote, 1009999n, 1001180n), { code: "BBPS_INSUFFICIENT_WALLET" });
-  assert.throws(() => assertSufficientBalances(quote, 1010000n, 1001179n), { code: "BBPS_PROVIDER_FUNDS_UNAVAILABLE" });
+  assert.doesNotThrow(() => assertSufficientCustomerBalance(quote, 1010000n));
+  assert.throws(() => assertSufficientCustomerBalance(quote, 1009999n), { code: "BBPS_INSUFFICIENT_WALLET" });
 });
 
 test("BBPS rejects instant settlement, monetary cashback and nonpositive amounts", () => {
@@ -212,4 +211,34 @@ test("a provider catalogue failure is not cached and a later request can recover
   assert.equal(raw, null);
   assert.deepEqual(await catalogue.list(), cc);
   assert.equal(calls, 2);
+});
+
+test("₹1000 bill with 5% scheme charge debits exactly ₹1050, not ₹1061.80", () => {
+  const quote = quoteCreditCardBill("1000", pricing({ type: "percentage", value: "5" }));
+  assert.equal(quote.billPaise, "100000");
+  assert.equal(quote.serviceChargePaise, "5000");
+  assert.equal(quote.customerPayablePaise, "105000");
+  assert.equal(quote.providerRequiredPaise, "101180");
+  assert.doesNotThrow(() => assertSufficientCustomerBalance(quote, 105000n));
+  assert.throws(() => assertSufficientCustomerBalance(quote, 104999n), { code: "BBPS_INSUFFICIENT_WALLET" });
+});
+
+
+test("matching terminal failed order is evidence; missing, mismatched and ambiguous failures are not", async () => {
+  // Synthetic identifiers and amount; same shape as the confirmed provider response.
+  const failure = { status: "Failure", orderid: "TEST-1", txid: "TX-FAILED", amount: 100, opid: "" };
+  const expected = { status: "FAILED", orderId: "TEST-1", amountPaise: 10000n, evidenceReference: "TX-FAILED" };
+  assert.deepEqual(await mockClient(failure).getOrderStatus({ orderid: "TEST-1", amountPaise: 10000n }), expected);
+  assert.deepEqual(normalizeOrderStatus({ ...failure, amount: "100.00" }, "TEST-1", 10000n), expected);
+  for (const response of [
+    { status: "Failure", message: "Order ID not found" },
+    { ...failure, message: "Order ID not found" },
+    { ...failure, orderid: "OTHER" },
+    { ...failure, amount: 101 },
+    { ...failure, txid: "" },
+    { ...failure, txid: undefined },
+    { ...failure, opid: "OP-1" },
+    { ...failure, opid: undefined },
+    { ...failure, status: "Pending" },
+  ]) assert.deepEqual(normalizeOrderStatus(response, "TEST-1", 10000n), { status: "UNKNOWN" });
 });

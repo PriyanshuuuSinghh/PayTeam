@@ -1,9 +1,9 @@
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
-import { productionEnv, documentFixture } from "./fixtures/productionKyc.fixture.js";
+import { productionEnv, documentFixture } from "../src/modules/kyc/productionKyc.fixture.js";
 import { createDigilockerModel } from "../src/modules/kyc/document-verification/digilocker/digilocker.model.js";
 import { createDigilockerService } from "../src/modules/kyc/document-verification/digilocker/digilocker.service.js";
 import { createDigilockerStateStore } from "../src/modules/kyc/document-verification/digilocker/digilockerStateStore.js";

@@ -115,6 +115,12 @@ test("BBPS activity and spending are displayed separately from DMT payouts", () 
   const result=mapDashboardOverview(data);
   assert.deepEqual(result.categories,[0,0,10100]);
   assert.equal(result.transactions[2].service,"Credit card bill payment");
-  assert.equal(result.transactions[2].invoiceUrl,"/user/reports/bbps");
+  assert.equal(result.transactions[2].invoiceUrl,"/user/payments/bbps/invoice?orderId=BBPS-TEST");
   assert.equal(new Set(result.transactions.map(row=>row.id)).size,3);
+});
+
+test("BBPS refunded history keeps a distinct status and a durable invoice link", () => {
+  const row = mapTransactionRow({ source: "BBPS", id: "3", requestId: "ref", amount: "100.00", status: "REFUNDED" });
+  assert.equal(row.status, "Refunded");
+  assert.equal(row.invoiceUrl, "/user/payments/bbps/invoice?orderId=ref");
 });

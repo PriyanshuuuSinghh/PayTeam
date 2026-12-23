@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 import { createSecurityAudit } from "../src/modules/admin/security-logs/securityLogs.middleware.js";
 import { listSecurityLogs, writeLoginLog, readSecurityLogHealth } from "../src/modules/admin/security-logs/securityLogs.model.js";
 import { parseLogQuery } from "../src/modules/admin/security-logs/securityLogs.utils.js";

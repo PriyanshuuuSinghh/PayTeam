@@ -34,7 +34,6 @@ export function createDmtCustomerController({
   startVerification,
   payoutRepositoryForMode,
   payoutProvider,
-  developmentPayoutService,
   policyForMode,
 }) {
   if (
@@ -56,13 +55,22 @@ export function createDmtCustomerController({
       })
     : [];
 
-  async function withCapabilities(recipient, userId) {
+  async function withCapabilities(recipient, userId, financialKycReason) {
+    if (financialKycReason) {
+      const masked = ({ id, maskedAccount, bankName }) => ({ id, maskedAccount, bankName });
+      return {
+        recipientId: recipient.recipientId,
+        verifiedBanks: recipient.verifiedBanks.map(masked),
+        otherBanks: recipient.otherBanks.map(masked),
+        capabilities: { previewModes: [], payoutModes: [], verificationAvailable: false,
+          verificationRequests: "RECORD_ONLY", financialKycReason },
+      };
+    }
     return {
       ...recipient,
       capabilities: {
         previewModes: dmtPreviewModes,
         payoutModes,
-        ...(developmentPayoutService ? { developmentUnfunded: true } : {}),
         verificationRequests: startVerification ? "SUBMISSION" : "RECORD_ONLY",
         verificationAvailable:
           await repository.canRequestDmtVerification(userId),
@@ -88,8 +96,9 @@ export function createDmtCustomerController({
       const recipient = await repository.getDmtRecipient({
         ...details,
         userId,
+        ...(req.financialKycReason && { readOnly: true }),
       });
-      return withCapabilities(recipient, userId);
+      return withCapabilities(recipient, userId, req.financialKycReason);
     },
 
     async registerRecipient(req, userId) {
@@ -114,8 +123,9 @@ export function createDmtCustomerController({
       const recipient = await repository.getDmtRecipient({
         recipientId: req.params.recipientId,
         userId,
+        ...(req.financialKycReason && { readOnly: true }),
       });
-      return withCapabilities(recipient, userId);
+      return withCapabilities(recipient, userId, req.financialKycReason);
     },
 
     readVerifiedDestination(req, userId) {
@@ -303,16 +313,8 @@ export function createDmtCustomerController({
           ? ["fundingMode"]
           : []),
       ]);
-      if (fundingMode !== "WALLET" && fundingMode !== "DEVELOPMENT_TEST") {
+      if (fundingMode !== "WALLET") {
         throw invalid("Choose a valid payout funding mode");
-      }
-      if (fundingMode === "DEVELOPMENT_TEST" && !developmentPayoutService) {
-        throw new ApiError(
-          403,
-          "Development provider testing is unavailable",
-          [],
-          "PAYOUT_POLICY_BLOCKED",
-        );
       }
       const repo = payoutRepository(mode);
       const preview = await repository.previewDmtPayout(
@@ -384,24 +386,6 @@ export function createDmtCustomerController({
         latitude,
         longitude,
       };
-      if (fundingMode === "DEVELOPMENT_TEST") {
-        if (!developmentPayoutService) {
-          throw new ApiError(
-            403,
-            "Development provider testing is unavailable",
-            [],
-            "PAYOUT_POLICY_BLOCKED",
-          );
-        }
-        return developmentPayoutService.confirm({
-          userId,
-          quoteId,
-          fingerprint,
-          idempotencyKey,
-          mode,
-          dispatchDetails,
-        });
-      }
       if (fundingMode !== "WALLET") {
         throw invalid("Invalid payout funding mode");
       }
@@ -427,35 +411,18 @@ export function createDmtCustomerController({
 
     async readPayoutAttempt(req, userId) {
       const key = req.params.idempotencyKey;
-      const development =
-        developmentPayoutService &&
-        (await developmentPayoutService.readByKey({
-          userId,
-          idempotencyKey: key,
-        }));
-      const funded = await repository.findIdempotentPayout({
+      const previous = await repository.findIdempotentPayout({
         userId,
         operation: "PAYOUT",
         idempotencyKey: key,
       });
-      if (development && funded) {
-        throw new ApiError(
-          409,
-          "Payout request key is ambiguous; contact support",
-          [],
-          "PAYOUT_OUTCOME_CONFLICT",
-        );
-      }
-      const previous = development || funded;
       if (!previous) {
         throw new ApiError(404, "Payout attempt not found", [], "NOT_FOUND");
       }
-      return previous.developmentUnfunded
-        ? previous
-        : createPayoutService({ repository }).getPayout({
-            userId,
-            payoutId: previous.id,
-          });
+      return createPayoutService({ repository }).getPayout({
+        userId,
+        payoutId: previous.id,
+      });
     },
   });
 }

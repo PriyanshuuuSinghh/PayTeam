@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ArrowUpRight, ChartNoAxesCombined, LogOut, Menu, Moon, Search, Sun, UserRound, X } from "lucide-react";
 import { adminNavigationGroups } from "../../menu-items/admin.js";
 import { customerLinks } from "../../menu-items/customer.js";
+import { useCustomerServices } from "../../myapp/services/useCustomerServices.js";
 import { services } from "../../myapp/services/serviceCatalog.js";
 import { customerReportPages } from "../../myapp/reports/reportPages";
 import CustomerAccountMenu from "../../components/workspace/CustomerAccountMenu";
@@ -40,6 +41,7 @@ function WorkspaceSearch({ admin, customerKycApproved }) {
   const input = useRef(null);
   const location = useLocation();
   const term = query.trim().toLowerCase();
+  const available = useCustomerServices(!admin && customerKycApproved && open);
   const items = admin
     ? [
         ...adminNavigationGroups.flatMap(({ items }) =>
@@ -55,11 +57,11 @@ function WorkspaceSearch({ admin, customerKycApproved }) {
     : [
         ...customerLinks.filter(link => link.to !== "/user/reports" && (!customerKycApproved || link.to !== "/kyc")),
         ...customerReportPages.map(page => ({ ...page, icon: ChartNoAxesCombined })),
-        ...services.filter(({ name }) => name !== "Wallet").map(({ name, icon }) => ({
+        ...services.filter(({ name }) => name !== "Wallet" && (name !== "BBPS" || available.bbps)).map(({ name, icon }) => ({
           label: name,
-          to: "/user/dashboard#service-" + encodeURIComponent(name),
+          to: name === "BBPS" ? "/user/payments/bbps" : "/user/dashboard#service-" + encodeURIComponent(name),
           icon,
-          locked: true,
+          locked: name !== "BBPS" || !customerKycApproved,
         })),
       ];
   const results = term

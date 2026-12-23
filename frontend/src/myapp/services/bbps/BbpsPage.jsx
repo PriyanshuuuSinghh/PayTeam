@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useOutletContext } from "react-router-dom";
+import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { CreditCard, Search } from "lucide-react";
 import api from "../../../api/axios";
 import { getSessionRevision } from "../../../api/sessionState.js";
 import { useReadApi } from "../../../hooks/useReadApi.js";
 import { useAuth } from "../../auth/useAuth.js";
+import { createBbpsAttempt, definiteBbpsRejection, validBbpsReceipt, canReviewBbpsAmount, normalizeBbpsAmount, bbpsInvoicePath } from "./bbpsPaymentView.js";
 import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 
 const field =
@@ -67,6 +68,7 @@ function safeError(error) {
 
 export default function BbpsPage() {
   const { user, sessionTag } = useAuth();
+  const navigate = useNavigate();
   const kyc = useOutletContext();
   const approved = !kyc?.failed && kyc?.data?.view === "approved";
   const catalogue = useReadApi({
@@ -81,17 +83,39 @@ export default function BbpsPage() {
   const [mobile, setMobile] = useState("");
   const [card, setCard] = useState("");
   const [result, setResult] = useState(null);
+  const [amount, setAmount] = useState("");
+  const [expired, setExpired] = useState(false);
+  const [cooldown, setCooldown] = useState(false);
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = setTimeout(() => setCooldown(false), 15000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+  useEffect(() => {
+    if (!result?.expiresAt) return;
+    const timer = setTimeout(() => setExpired(true), Math.max(0, Date.parse(result.expiresAt) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [result?.expiresAt]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef(null);
+  const attempt = useRef(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [pan, setPan] = useState("");
+  const [action, setAction] = useState(null);
 
   useEffect(() => {
     setSelected(null);
     setMobile("");
     setCard("");
     setResult(null);
+    setAmount("");
     setError("");
     setBusy(false);
+    setPan("");
+    setUncertain(false);
+    setAction(null);
+    attempt.current = null;
     return () => {
       request.current?.abort();
       request.current = null;
@@ -102,14 +126,16 @@ export default function BbpsPage() {
   const visible = operators.filter((operator) =>
     operator.operator_name.toLowerCase().includes(search.trim().toLowerCase()),
   );
+  const showFetch = !uncertain && (!result || expired || !result.paymentAvailable || !result.paymentLimits);
   const canFetch =
+    showFetch && !cooldown &&
     approved &&
     !catalogue.failed &&
     selected &&
     operators.some((operator) => operator.opcode === selected.opcode) &&
     /^\d{10}$/.test(mobile) &&
     /^\d{4}$/.test(card) &&
-    !busy;
+    !busy && !uncertain;
 
   async function fetchBill(event) {
     event.preventDefault();
@@ -118,7 +144,8 @@ export default function BbpsPage() {
     request.current = controller;
     const revision = getSessionRevision();
     setBusy(true);
-    setResult(null);
+    setCooldown(true);
+    setPan("");
     setError("");
     try {
       const response = await api.post(
@@ -130,8 +157,12 @@ export default function BbpsPage() {
         },
         { signal: controller.signal, timeout: 70000 },
       );
-      if (!controller.signal.aborted && revision === getSessionRevision())
-        setResult(response.data.data);
+      if (!controller.signal.aborted && revision === getSessionRevision()) {
+        const fetched = response.data.data;
+        setExpired(false);
+        setResult({ ...fetched, quote: null });
+        setAmount("");
+      }
     } catch (error) {
       if (!controller.signal.aborted && revision === getSessionRevision())
         setError(safeError(error));
@@ -143,11 +174,112 @@ export default function BbpsPage() {
     }
   }
 
+  const reviewed = Boolean(result?.quote && normalizeBbpsAmount(amount) === result.quote.billAmount);
+  const canReview = approved && !expired && result?.paymentAvailable &&
+    canReviewBbpsAmount(amount, result.paymentLimits) && !busy && !uncertain;
+  async function reviewAmount() {
+    if (!canReview || request.current || attempt.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const revision = getSessionRevision();
+    const enquiryId = result.enquiryId;
+    const selectedAmount = normalizeBbpsAmount(amount);
+    setBusy(true);
+    setAction("quote");
+    setError("");
+    try {
+      const response = await api.post("/bbps/quote", { enquiryId, amount: selectedAmount },
+        { signal: controller.signal });
+      if (controller.signal.aborted || revision !== getSessionRevision()) return;
+      const quoted = response.data.data;
+      if (quoted?.quote?.billAmount !== selectedAmount) throw new Error("Unrecognized quote");
+      setResult(previous => previous?.enquiryId === enquiryId
+        ? { ...previous, quote: quoted.quote, panRequired: quoted.panRequired } : previous);
+    } catch (error) {
+      if (!controller.signal.aborted && revision === getSessionRevision()) {
+        const code = error?.response?.data?.code;
+        if (code === "BBPS_ENQUIRY_EXPIRED" || code === "BBPS_QUOTE_CHANGED") setExpired(true);
+        setError(definiteBbpsRejection(code) || safeError(error));
+      }
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+        setAction(null);
+      }
+    }
+  }
+
+  async function pay() {
+    if (!approved || request.current || (expired && !attempt.current)) return;
+    const recovering = Boolean(attempt.current);
+    if (!recovering) {
+      const next = createBbpsAttempt({
+        result, amount, opcode: selected?.opcode, mobile, card, pan,
+        key: globalThis.crypto?.randomUUID?.(),
+      });
+      if (!next) {
+        setError("Payment details are unavailable or expired. Fetch the bill again.");
+        return;
+      }
+      attempt.current = next;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    const revision = getSessionRevision();
+    const current = () => !controller.signal.aborted && revision === getSessionRevision();
+    setBusy(true);
+    setAction("pay");
+    setError("");
+    try {
+      const { key, body } = attempt.current;
+      const response = await api.post("/bbps/bill-pay", body, {
+        headers: { "Idempotency-Key": key },
+        signal: controller.signal, timeout: 70000,
+      });
+      if (!current()) return;
+      const order = response.data.data;
+      if (!validBbpsReceipt(order, null, result.quote)) throw new Error("Unrecognized receipt");
+      navigate(bbpsInvoicePath(order.orderId), { replace: true });
+      setUncertain(false);
+      setPan("");
+      setResult(null);
+      setMobile("");
+      setCard("");
+      attempt.current = null;
+    } catch (error) {
+      if (!current()) return;
+      const rejection = !recovering && definiteBbpsRejection(error?.response?.data?.code);
+      if (rejection) {
+        attempt.current = null;
+        if (error.response.data.code === "BBPS_INSUFFICIENT_WALLET") {
+          setResult(previous => ({ ...previous, quote: null, panRequired: false }));
+        } else {
+          setExpired(true);
+        }
+        setPan("");
+        setError(rejection);
+      } else {
+        setUncertain(true);
+        setError("Payment outcome is not confirmed. Check transaction history or recover the same payment. Do not start another payment for this bill.");
+      }
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+        setAction(null);
+      }
+    }
+  }
+
   function choose(operator) {
+    if (request.current || attempt.current) return;
+    setPan("");
     setSelected(operator);
     setMobile("");
     setCard("");
     setResult(null);
+    setAmount("");
     setError("");
   }
 
@@ -176,11 +308,11 @@ export default function BbpsPage() {
             </Link>
           )}
         </div>
-      ) : catalogue.loading ? (
+      ) : catalogue.loading && !uncertain ? (
         <p className="ptg-panel" role="status">
           Loading credit card issuers…
         </p>
-      ) : catalogue.failed ? (
+      ) : catalogue.failed && !uncertain ? (
         <div className="ptg-panel space-y-3" role="alert">
           <p>{safeError(catalogue.error)}</p>
           <button
@@ -231,7 +363,7 @@ export default function BbpsPage() {
             <button
               type="button"
               className="ptg-pill"
-              disabled={busy}
+              disabled={busy || uncertain}
               onClick={() => choose(null)}
             >
               Change
@@ -248,7 +380,7 @@ export default function BbpsPage() {
                 placeholder="10-digit mobile number"
                 value={mobile}
                 required
-                disabled={busy}
+                disabled={busy || uncertain}
                 onChange={(e) => {
                   setMobile(e.target.value.replace(/\D/g, ""));
                   setResult(null);
@@ -266,7 +398,7 @@ export default function BbpsPage() {
                 placeholder="Last four digits"
                 value={card}
                 required
-                disabled={busy}
+                disabled={busy || uncertain}
                 onChange={(e) => {
                   setCard(e.target.value.replace(/\D/g, ""));
                   setResult(null);
@@ -274,9 +406,11 @@ export default function BbpsPage() {
                 }}
               />
             </label>
-            <button className={button + " w-full"} disabled={!canFetch}>
-              {busy ? "Fetching bill…" : "Fetch bill"}
-            </button>
+            {showFetch && (
+              <button type="submit" className={button + " w-full"} disabled={!canFetch}>
+                {busy && !action ? "Fetching bill…" : cooldown ? "Please wait before fetching again" : "Fetch bill"}
+              </button>
+            )}
           </form>
           {error && <p role="alert">{error}</p>}
           {result && (
@@ -289,22 +423,6 @@ export default function BbpsPage() {
                   ["Due date", result.bill.billDueDate],
                   ["Total bill", money.format(result.bill.billAmount)],
                   ["Minimum due", money.format(result.bill.minimumDue)],
-                  ...(result.quote
-                    ? [
-                        [
-                          "Service charge",
-                          money.format(result.quote.serviceCharge),
-                        ],
-                        [
-                          "Total payable",
-                          money.format(result.quote.customerPayable),
-                        ],
-                        [
-                          "Coins on successful payment",
-                          result.quote.coinsEarned,
-                        ],
-                      ]
-                    : []),
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between gap-3">
                     <dt className="opacity-80">{label}</dt>
@@ -312,11 +430,84 @@ export default function BbpsPage() {
                   </div>
                 ))}
               </dl>
-              <p role="status">
-                {result.quote
-                  ? "Bill fetched. Payment is not enabled yet; no wallet balance has been debited."
-                  : "No outstanding bill amount was returned."}
-              </p>
+              {expired && !uncertain ? (
+                !error && <p role="status">Fetch the bill again to get a fresh quote.</p>
+              ) : !result.paymentAvailable || !result.paymentLimits ? (
+                <p role="status">
+                  {Number(result.bill.billAmount) === 0
+                    ? "No outstanding bill amount was returned."
+                    : "Bill fetched. Payment is currently unavailable; no wallet balance has been debited."}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  <label className="block space-y-1">
+                    <span>Payment amount (₹)</span>
+                    <input
+                      className={field}
+                      inputMode="decimal"
+                      placeholder="Enter amount"
+                      maxLength={8}
+                      autoComplete="off"
+                      value={amount}
+                      disabled={busy || uncertain}
+                      onChange={(e) => {
+                        setAmount(e.target.value);
+                        setPan("");
+                        setResult(previous => ({ ...previous, quote: null, panRequired: false }));
+                        setError("");
+                      }}
+                    />
+                    <span className="text-sm opacity-75">
+                      {money.format(result.paymentLimits.minimum)} – {money.format(result.paymentLimits.maximum)}
+                    </span>
+                  </label>
+                  {amount && !canReviewBbpsAmount(amount, result.paymentLimits) && (
+                    <p role="alert">Enter an amount within the range shown, with up to two decimal places.</p>
+                  )}
+                  {!reviewed ? (
+                    <button type="button" className={button + " w-full"}
+                      disabled={!canReview} onClick={reviewAmount}>
+                      {action === "quote" ? "Calculating charges…" : "Review payment amount"}
+                    </button>
+                  ) : (
+                    <>
+                      <dl className="space-y-2">
+                        {[
+                          ["Service charge", money.format(result.quote.serviceCharge)],
+                          ["Total payable", money.format(result.quote.customerPayable)],
+                          ["Coins on successful payment", result.quote.coinsEarned.replace(/\.?0+$/, "") || "0"],
+                        ].map(([label, value]) => (
+                          <div key={label} className="flex justify-between gap-3">
+                            <dt className="opacity-80">{label}</dt>
+                            <dd className="text-right font-medium">{value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                        {result.panRequired && !uncertain && (
+                          <label className="block space-y-1">
+                            <span>PAN (required for this payment amount)</span>
+                            <input
+                              className={field}
+                              autoComplete="off"
+                              maxLength={10}
+                              value={pan}
+                              disabled={busy}
+                              onChange={(e) => setPan(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+                            />
+                          </label>
+                        )}
+                        <button
+                          type="button"
+                          className={button + " w-full"}
+                          disabled={busy || (!uncertain && result.panRequired && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan))}
+                          onClick={pay}
+                        >
+                          {action === "pay" ? "Checking payment…" : uncertain ? "Recover same payment" : "Confirm and pay " + money.format(result.quote.customerPayable)}
+                        </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

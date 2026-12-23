@@ -33,6 +33,7 @@ Do not pipe migration files directly to MySQL or rerun them without checking `sc
 Keep the existing real provider configuration in the ignored local `.env`:
 
 ```dotenv
+APP_ENV=development
 NODE_ENV=development
 IDTO_PROVIDER_MODE=idto
 IDTO_BASE_URL=https://prod.idto.ai
@@ -84,7 +85,9 @@ Set-LocalEncryptionKey 'KYC_PROVIDER_SESSION_DEV_ENCRYPTION_KEY_V1'
 
 Use a separate secret-manager key in production for each key family. Retain prior key versions until encrypted rows and retained backups have been re-encrypted or expired. Back up keys separately from database backups; loss of a key makes its corresponding encrypted data unrecoverable. Never reuse a local key in production.
 
-The application still validates the existing signature-policy configuration because PAN retains its existing verification behavior. `IDTO_PAN_XML_TRUSTED_CERT_PATH` is a PAN setting. No Aadhaar certificate setting or Aadhaar signature bypass is used by the Aadhaar validator.
+For live KYC, the default `PAYTEAM_AADHAAR_TRUST_MODE=issuer_signature` requires
+`IDTO_AADHAAR_XML_TRUSTED_CERT_PATH`. Keep the global signature bypass disabled.
+See the [environment reference](../.env.example) for the separate production prerequisites.
 
 ## Local workflow
 
@@ -122,8 +125,8 @@ This performs real IDTO requests. Automated tests use local provider fakes and f
 
 Aadhaar XML parsing is not XML signature verification. AquaPay requires well-formed, size-limited XML; a `Certificate/CertificateData/KycRes/UidData` structure; exactly one `ret="Y"`; a valid timestamp; valid Aadhaar, name, DOB, and required address fields; and any document type or issuer evidence present in the XML to match the expected Aadhaar/UIDAI values. Optional POA country and photo content are not persisted. The parser never claims the XML signature is verified.
 
-The public IDTO integration guide currently documents `issued_docs` and `get_issued_docs_xml`, and does not document the `user_details` or `fetch_aadhaar` operations described in this integration request. Confirm that the production tenant exposes the three configured `/verify/digilocker/...` operations and that `fetch_aadhaar` accepts the reference key directly, without a prior `user_details` request, before live testing. Because this implementation intentionally does not verify XML signatures, it cannot establish cryptographic document authenticity; use only if the organization's approved trust model accepts IDTO's returned XML as the source and obtain that assurance from IDTO/compliance separately.
+Confirm that the production tenant supports the configured DigiLocker operations before live testing. Live issuer-signature mode verifies the XML before parsing. The alternative `idto_provider` trust mode relies on authenticated IDTO retrieval without independent signature verification and requires separate provider and compliance approval.
 
 ## PAN
 
-PAN remains in the existing PAN module and retains its existing `issued_docs` / `get_issued_docs_xml` retrieval, parser, persistence, and signature policy. Aadhaar-only provider changes do not replace PAN behavior.
+The current PAN module uses PAN Lite. It does not consume a PAN XML certificate path.

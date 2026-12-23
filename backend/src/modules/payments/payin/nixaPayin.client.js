@@ -231,7 +231,7 @@ function createNixaPayinProvider(
     const value = override || env.NIXASOFT_ADD_MONEY_REDIRECT_URL;
     return redirectUrl(value, env);
   }
-  function config(initiation = false) {
+  function config() {
     const token = env[profile.tokenKey]?.trim();
     const timeout = Number(env.NIXASOFT_TIMEOUT_MS || 15000);
     if (
@@ -245,22 +245,15 @@ function createNixaPayinProvider(
     ) {
       fail("CONFIGURATION_REQUIRED");
     }
-    let authorization;
-    if (initiation && profile.basicAuthKey) {
-      authorization = env[profile.basicAuthKey]?.trim();
-      if (!authorization || !/^Basic [A-Za-z0-9+/]+={0,2}$/.test(authorization))
-        fail("BASIC_AUTH_REQUIRED");
-    }
-    return { token, timeout, authorization };
+    return { token, timeout };
   }
-  async function post(path, payload, { token, timeout, authorization }) {
+  async function post(path, payload, { token, timeout }) {
     let response;
     try {
       response = await fetchImpl(`${BASE}/${path}`, {
         method: "POST",
         headers: {
           apiToken: token,
-          ...(authorization ? { Authorization: authorization } : {}),
           "Content-Type": "application/json",
           Accept: "application/json",
         },
@@ -330,7 +323,7 @@ function createNixaPayinProvider(
   }
   function checkoutSettings() {
     if (env[profile.enabledKey] !== "true") fail("DISABLED");
-    const settings = config(true);
+    const settings = config();
     const returnUrl = configuredReturnUrl();
     checkoutHosts();
     expectedStatusService();
@@ -444,7 +437,7 @@ function createNixaPayinProvider(
   }
 
   // Worker readiness only: existing orders need no enabled flag, return URL,
-  // checkout hosts or initiation-only Basic authorization.
+  // or checkout hosts.
   function statusConfigured() {
     try {
       config();
@@ -457,7 +450,7 @@ function createNixaPayinProvider(
 
   // Check existing orders even when new initiations are disabled. The caller must
   // supply the immutable stored order, NOT IDs or amounts supplied by the browser.
-  async function checkStatus({ requestId, orderId, amount } = {}) {
+  async function checkStatus({ requestId, orderId, amount } = {}, { readInstrument = true } = {}) {
     const settings = config();
     const expectedService = expectedStatusService();
     const reference = requestReference(requestId);
@@ -484,15 +477,18 @@ function createNixaPayinProvider(
     // Exact enum is a provisional policy pending provider confirmation.
     // Any unknown spelling/code must remain unresolved, never imply success.
     if (!STATUSES.has(body.status)) fail("STATUS_UNCONFIRMED");
+    // PG1 treats an explicit empty payment_mode as incomplete evidence.
+    // Null or absent can use standalone UPI only without conflicting details.
     const methodDetails =
-      profile.prefix === "PG1" && body.payment_mode != null
+      readInstrument && ["PG1", "PG2", "PG5"].includes(profile.prefix) &&
+      (body.payment_mode != null || [body.network, body.subtype].some(value => value != null && value !== ""))
         ? {
             paymentMode: optionalText(body.payment_mode, 64),
             network: optionalText(body.network, 64),
             subtype: optionalText(body.subtype, 64),
           }
         : null;
-    return {
+    const result = {
       requestId: reference,
       orderId: verifiedOrder,
       amount: payable,
@@ -503,6 +499,14 @@ function createNixaPayinProvider(
       paymentMode: optionalText(body.mode, 64),
       ...(methodDetails ? { methodDetails } : {}),
     };
+    // Only the server-to-server response can carry this signal. Never copy it
+    // from callbacks, request JSON, or the checkout initiation response.
+    if (result.status === "SUCCESS" && result.utr && result.settlementAmount) {
+      const fields = Object.keys(body).filter(key => /^(settlement|clearing)_?status$/i.test(key));
+      if (fields.length === 1 && ["CLEARED", "SETTLED"].includes(body[fields[0]]))
+        clearing.set(result, { prefix: profile.prefix, field: fields[0], value: body[fields[0]] });
+    }
+    return result;
   }
   return Object.freeze({
     assertReady,
@@ -519,3 +523,8 @@ export {
   makeProviderError,
   STATUSES,
 };
+
+const clearing = new WeakMap();
+export function checkStatusClearing(result) {
+  return clearing.get(result);
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 import pool from "../src/config/db.js";
 import statusModel from "../src/modules/kyc/status/status.model.js";
 import statusService from "../src/modules/kyc/status/status.service.js";

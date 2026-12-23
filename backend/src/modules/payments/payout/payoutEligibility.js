@@ -20,6 +20,7 @@ async function readPayoutEligibility(connection, userId, mainPaise) {
   const [ledger] = await connection.execute(
     `SELECT CAST(l.id AS CHAR) AS id, entry_type, reason,
     CAST(payment_id AS CHAR) AS payment_id,
+    CAST(bbps_order_id AS CHAR) AS bbps_order_id, CAST(related_entry_id AS CHAR) AS related_entry_id,
     CAST(CAST(balance_before * 100 AS SIGNED) AS CHAR) AS before_paise,
     CAST(CAST(balance_after * 100 AS SIGNED) AS CHAR) AS after_paise
     FROM wallet_ledger_entries l FORCE INDEX (uq_wallet_ledger_owner_entry)
@@ -46,11 +47,12 @@ async function readPayoutEligibility(connection, userId, mainPaise) {
     if (available < 0n) complete = false;
     if (event.kind === "PAYOUT_HOLD")
       heldByDebit.set(event.ledger_entry_id, -delta);
-    if (["PAYOUT_HOLD", "MAIN_DEBIT", "PAYOUT_RELEASE"].includes(event.kind)) {
+    if (["PAYOUT_HOLD", "MAIN_DEBIT", "PAYOUT_RELEASE", "BBPS_REFUND"].includes(event.kind)) {
       trackedMovements.set(event.ledger_entry_id, { kind: event.kind, delta });
     }
   }
 
+  const ledgerById = new Map(ledger.map(entry => [entry.id, entry]));
   let balance = 0n;
   for (const entry of ledger) {
     const before = BigInt(entry.before_paise);
@@ -66,6 +68,16 @@ async function readPayoutEligibility(connection, userId, mainPaise) {
           complete = false;
       } else if (after < before) {
         if (movement?.kind !== "MAIN_DEBIT" || movement.delta < after - before)
+          complete = false;
+      } else if (entry.reason === "BBPS_REFUND") {
+        const debit = ledgerById.get(entry.related_entry_id);
+        const original = trackedMovements.get(entry.related_entry_id);
+        if (entry.entry_type !== "CREDIT" || !entry.bbps_order_id ||
+          debit?.bbps_order_id !== entry.bbps_order_id || debit?.reason !== "BBPS_RESERVATION" ||
+          BigInt(debit.id) >= BigInt(entry.id) ||
+          BigInt(debit.before_paise) - BigInt(debit.after_paise) !== after - before ||
+          original?.kind !== "MAIN_DEBIT" || movement?.kind !== "BBPS_REFUND" ||
+          movement.delta !== -original.delta || movement.delta > after - before)
           complete = false;
       } else if (entry.reason === "PAYOUT_RELEASE") {
         if (
@@ -133,7 +145,7 @@ async function recordPayoutEligibility(
 }
 
 // Internal boundary only. No clearing verifier is configured by the application.
-async function verifyEligibilityProof(verifier, input) {
+async function verifyEligibilityProof(verifier, input, { allowPending = false } = {}) {
   if (typeof verifier !== "function")
     throw notConfigured("Payout clearing evidence");
   if (
@@ -142,7 +154,8 @@ async function verifyEligibilityProof(verifier, input) {
     !isReference(input.proofReference)
   )
     throw invalid("A MAIN credit and proof reference are required");
-  const proof = await verifier(input);
+  const proof = await verifier(Object.freeze({ ...input }));
+  if (allowPending && proof === null) return null;
   if (
     !proof ||
     proof.userId !== input.userId ||

@@ -1,13 +1,6 @@
 # Inspay BBPS credit card foundation — phase 1
 
-Target branch: feature/shared-payin-callbacks.
-Inspected remote baseline: 2d080b374018c6cad9b1c7b88c5e944d63a4d7eb.
-
-This phase adds pricing and read-side provider integration functions to the
-existing credit-card-bill-2 module. It does not register customer routes, enable
-the BBPS service, migrate data, mutate customer balances, credit Coins, or
-submit provider payments. The generic legacy credit-card-bill-2 services remain
-untouched until their replacement can be reviewed on the updated branch.
+This document records the original read-side foundation. The current BBPS code is in `src/modules/payments/bbps/`. See [BBPS read](BBPS_READ.md) and [BBPS payment](BBPS_PAYMENT.md) for later route and payment contracts. Legacy credit-card bill services remain in the same module; this folder rename does not change public routes.
 
 ## Provider configuration
 

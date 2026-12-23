@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import pool from "../../../../config/db.js";
-import { DEVELOPMENT_AGREEMENT_CODE, getLiveKycConfig } from "../../liveKycConfig.js";
-import { getRuntimeEnvironment } from "../../../../config/env.js";
+import { DEVELOPMENT_AGREEMENT_CODE, getLiveKycConfig, requiresReviewedKyc } from "../../liveKycConfig.js";
 import { getDigiLockerSignaturePolicy } from "./digilocker.signatureConfig.js";
 
 const PROVIDER_NAME = "idto_digilocker_v1";
@@ -68,8 +67,8 @@ function validatePreparedAuthorization(prepared) {
 }
 
 function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
-  function productionProvider(type) {
-    if (type !== "aadhaar" || getRuntimeEnvironment(env) !== "production") return null;
+  function reviewedProvider(type) {
+    if (type !== "aadhaar" || !requiresReviewedKyc(env)) return null;
     const config = getLiveKycConfig();
     if (!config?.policy || env.IDTO_PROVIDER_MODE !== "idto" ||
         env.PAYTEAM_LIVE_KYC_ENABLED !== "true" ||
@@ -87,7 +86,7 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
     const config = VERIFICATION_STEPS[verificationType];
     if (!config) throw new Error("UNSUPPORTED_KYC_VERIFICATION_TYPE");
     validatePreparedAuthorization(preparedAuthorization);
-    const sessionProvider = productionProvider(verificationType) || PROVIDER_NAME;
+    const sessionProvider = reviewedProvider(verificationType) || PROVIDER_NAME;
 
     const authorizationSessionId = crypto.randomBytes(32).toString("base64url");
     const sessionReference = getAuthorizationSessionReference(
@@ -305,11 +304,11 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
     if (typeof persistIdentity !== "function")
       throw new Error("INVALID_IDENTITY_DATA");
     let providerName = PROVIDER_NAME;
-    const productionName = productionProvider(verificationType);
-    if (productionName) {
+    const reviewedName = reviewedProvider(verificationType);
+    if (reviewedName) {
       if (aadhaarTrustMode !== env.PAYTEAM_AADHAAR_TRUST_MODE)
         throw new Error("AADHAAR_PROVIDER_TRUST_NOT_ALLOWED");
-      providerName = productionName;
+      providerName = reviewedName;
     } else if (aadhaarTrustMode === "idto_provider") {
       if (
         verificationType !== "aadhaar" ||
@@ -408,7 +407,7 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
       if (
         !digilockerSessions[0] ||
         digilockerSessions[0].status !== "processing" ||
-        (productionName && (digilockerSessions[0].provider !== productionName ||
+        (reviewedName && (digilockerSessions[0].provider !== reviewedName ||
           digilockerSessions[0].verification_type !== verificationType ||
           digilockerSessions[0].provider_init_status !== "success" ||
           digilockerSessions[0].provider_init_code !== "1000")) ||
@@ -655,8 +654,8 @@ function createDigilockerModel({ dbPool = pool, env = process.env } = {}) {
       throw new Error("AADHAAR_VERIFICATION_AMBIGUOUS");
     }
 
-    const expectedProvider = productionProvider("aadhaar");
-    if (expectedProvider && verifications[0].provider !== expectedProvider)
+    const expectedProvider = reviewedProvider("aadhaar");
+    if (expectedProvider && !getLiveKycConfig().policy.acceptedAadhaarProviders.includes(verifications[0].provider))
       throw new Error("AADHAAR_VERIFICATION_NOT_COMPLETED");
     const verifiedName = verifications[0].verified_name;
 

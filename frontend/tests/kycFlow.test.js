@@ -79,3 +79,10 @@ test("incomplete, rejected or missing profiles cannot bypass the workspace statu
     assert.equal(approvedKycFromProfile(profile), null);
   }
 });
+
+test("resuming a pending submission checks current terms even when step 6 was completed", () => {
+  const completedSteps = [1, 2, 3, 4, 5, 6];
+  const { state } = interpretKycOverview({ ...pending(completedSteps), submission: { status: "pending" } });
+  assert.equal(state.currentStep, 6);
+  assert.deepEqual(state.completedSteps, completedSteps);
+});

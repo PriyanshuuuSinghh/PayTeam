@@ -8,7 +8,7 @@ import ApiError from "../../utils/ApiError.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../../config/auth.js";
 import { normalizeMobile } from "../../utils/validationHelper.js";
 import { isDevelopmentEnvironment } from "../../config/env.js";
-import { createMobirouteLoginSender, createMobirouteOtpSender } from "./mobirouteLoginSms.js";
+import { createMobirouteLoginSender, createMobirouteOtpSender, hasMobiroutePurposeConfig } from "./mobirouteLoginSms.js";
 import registrationOtpStore from "./registrationOtpStore.js";
 
 const AUTH_CONFIG = getAuthConfig();
@@ -76,7 +76,9 @@ function invalidRegistrationOtp() {
 }
 
 function getRegistrationOtpSender() {
-  if (isDevelopmentEnvironment()) {
+  if (!hasMobiroutePurposeConfig("registration") && isDevelopmentEnvironment() &&
+      process.env.PAYTEAM_REGISTRATION_CONSOLE_OTP === "true" &&
+      ["localhost", "127.0.0.1", "::1"].includes(process.env.DB_HOST?.trim())) {
     return {
       deliveryMode: "development_console",
       send: async ({ otp }) => console.info(`[PayTeam DEVELOPMENT REGISTRATION OTP] ${otp}`),

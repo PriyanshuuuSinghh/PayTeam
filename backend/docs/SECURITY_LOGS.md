@@ -2,8 +2,8 @@
 
 ## Development setup
 
-Apply migrations `044_security_logs.sql` and `045_security_log_hardening.sql`
-using the existing migration runner before starting the modified backend. Apply
+Apply migrations `052_security_logs.sql` and `053_security_log_hardening.sql`
+using the existing migration runner before starting the modified backend. These are new pending migrations after main's 051. If the original 044/045 from UI-anal were ever applied, stop and reconcile the migration history before running migrations. Apply
 registration OTP and the first security-log patches before this hardening patch.
 The Login Logs and Admin Activity Logs pages are available under System.
 

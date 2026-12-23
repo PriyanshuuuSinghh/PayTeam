@@ -5,7 +5,7 @@ import pricingModel from "./schemePricing.model.js";
 import { parsePricing, parseActivePricing } from "./schemePricing.validator.js";
 import { parseId, parseConfiguration, validateEmptyAction } from "./schemeManagement.validator.js";
 import { assertNoMonetaryCashback, parseWorkspaceSave, revisionFor } from "./pricingWorkspace.js";
-import { BBPS_SERVICE_CODE, BBPS_OPERATOR_CODE, validateBbpsPricing } from "../payments/credit-card-bill-2/bbpsPricing.js";
+import { BBPS_SERVICE_CODE, BBPS_OPERATOR_CODE, validateBbpsPricing } from "../payments/bbps/bbpsPricing.js";
 import { DMT, dmtOperatorBasis, validateDmtOperator } from "./transferPricing.js";
 import { UUID, database, write, requireScheme, requireVersion, requireIdentity, getCurrentVersions, readServiceIntegration, requireManualCatalogueAccess } from "./schemeManagementContext.js";
 import { validateServiceEnable } from "./schemeAvailability.service.js";

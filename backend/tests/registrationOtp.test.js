@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 import bcrypt from "bcryptjs";
 import authModel from "../src/modules/auth/auth.model.js";
 import authService from "../src/modules/auth/auth.service.js";
@@ -17,9 +17,11 @@ const registrationToken = "a".repeat(43);
 const challenge = { registrationToken, mobile: details.mobile, otp: "123456" };
 
 function development(t) {
-  const previous = { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV };
-  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development" });
-  t.after(() => Object.assign(process.env, previous));
+  const previous = { ...process.env };
+  Object.assign(process.env, { APP_ENV: "development", NODE_ENV: "development", DB_HOST: "127.0.0.1", PAYTEAM_REGISTRATION_CONSOLE_OTP: "true" });
+  delete process.env.MOBIROUTE_REGISTRATION_TEMPLATE_ID;
+  delete process.env.MOBIROUTE_REGISTRATION_OTP_TEMPLATE;
+  t.after(() => { process.env = previous; });
   t.mock.method(console, "info", () => {});
 }
 

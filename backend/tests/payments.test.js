@@ -10,10 +10,10 @@ import {
 import { createPaymentStatusService } from "../src/modules/payments/operations/paymentStatus.service.js";
 import { createReconciliationService } from "../src/modules/payments/operations/reconciliation.service.js";
 import { createPayoutProvider } from "../src/modules/payments/payout/payout.provider.js";
-import { createCreditCardBillProvider } from "../src/modules/payments/credit-card-bill-2/bill.provider.js";
+import { createCreditCardBillProvider } from "../src/modules/payments/bbps/bill.provider.js";
 import { createPayoutService } from "../src/modules/payments/payout/payout.service.js";
 import { hashIdempotencyPayload } from "../src/modules/payments/paymentIdempotency.js";
-import { createCreditCardBill2Service } from "../src/modules/payments/credit-card-bill-2/creditCardBill2.service.js";
+import { createCreditCardBill2Service } from "../src/modules/payments/bbps/creditCardBill2.service.js";
 
 test("money uses integer paise and rejects invalid precision", () => {
   assert.equal(parsePaise("10.25"), 1025n);

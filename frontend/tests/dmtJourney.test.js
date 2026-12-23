@@ -2,18 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   bankRowAction,
-  dmtBankFieldErrors,
   dmtBankRows,
-  dmtBankSaveError,
-  dmtError,
-  dmtReviewCharges,
   dmtStatusBadge,
-  formatDmtPaise,
-  payoutSubmissionBlock,
-  validateDmtBankDetails,
   verificationOffer,
   verificationStatus,
-} from "../src/myapp/services/payout/dmtJourney.js";
+} from "../src/myapp/services/payout/bank/bankVerificationRules.js";
+import {
+  dmtBankFieldErrors,
+  payoutSubmissionBlock,
+  validateDmtBankDetails,
+} from "../src/myapp/services/payout/utils/dmtValidation.js";
+import {
+  dmtBankSaveError,
+  dmtError,
+} from "../src/myapp/services/payout/utils/dmtErrors.js";
+import {
+  dmtReviewCharges,
+  formatDmtPaise,
+} from "../src/myapp/services/payout/utils/dmtFormatters.js";
 
 test("Pay explains each missing requirement and a stored previous attempt before submission", () => {
   const ready = {
@@ -28,22 +34,6 @@ test("Pay explains each missing requirement and a stored previous attempt before
   assert.match(
     payoutSubmissionBlock({ ...ready, previousAttempt: true }),
     /earlier payout/,
-  );
-  assert.match(
-    payoutSubmissionBlock({
-      ...ready,
-      fundingMode: "DEVELOPMENT_TEST",
-      developmentAvailable: false,
-    }),
-    /Development provider testing is unavailable/,
-  );
-  assert.equal(
-    payoutSubmissionBlock({
-      ...ready,
-      fundingMode: "WALLET",
-      developmentAvailable: false,
-    }),
-    "",
   );
   assert.match(payoutSubmissionBlock({ ...ready, email: "" }), /email address/);
   assert.match(
@@ -181,6 +171,15 @@ test("pricing and refresh errors show allowlisted text without echoing bank deta
     /pricing is unavailable/,
   );
   assert.match(dmtError(error("DMT_SCHEME_INACTIVE")), /inactive/);
+  const kyc = error("FINANCIAL_KYC_REQUIRED");
+  assert.match(dmtError(kyc), /approved KYC/);
+  assert.match(
+    dmtError(error("FINANCIAL_KYC_CONFIG_INVALID")),
+    /checks are unavailable/,
+  );
+  kyc.response.data.errors = [{ reason: "REVERIFICATION_REQUIRED" }];
+  assert.match(dmtError(kyc), /verified again/);
+  assert.doesNotMatch(dmtError(kyc), /sensitive input/);
   assert.doesNotMatch(dmtError(error("UNEXPECTED")), /sensitive input/);
   assert.match(
     dmtBankSaveError(error("PAYMENT_CAPABILITY_UNAVAILABLE")),
@@ -343,9 +342,5 @@ test("the payout review shows the gross debit, published charges and net bank tr
       transferAmountPaise: "48500",
     }).at(-1).amount,
     "₹485.00",
-  );
-  assert.equal(
-    dmtReviewCharges(review, true)[0].label,
-    "Entered amount (unfunded test)",
   );
 });

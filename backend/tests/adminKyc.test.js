@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { loadReviewedKycFixture, verifiedKycRows } from "../src/modules/kyc/productionKyc.fixture.js";
 import adminKycModel from "../src/modules/admin/kyc/adminKyc.model.js";
 import adminKycService from "../src/modules/admin/kyc/adminKyc.service.js";
 import { getKycApplicationsController } from "../src/modules/admin/kyc/adminKyc.controller.js";
@@ -54,6 +55,7 @@ function mockApprovalDependencies(
     historyError = null,
   } = {},
 ) {
+  loadReviewedKycFixture();
   const originalMethods = {
     getConnection: adminKycModel.getConnection,
     findKycCaseForUpdate: adminKycModel.findKycCaseForUpdate,
@@ -64,6 +66,10 @@ function mockApprovalDependencies(
   const events = [];
 
   const connection = {
+    execute: async sql => {
+      assert.match(sql, /SELECT v.verification_type/);
+      return verifiedKycRows();
+    },
     beginTransaction: async () => {
       events.push("begin");
     },
@@ -635,7 +641,7 @@ test("adminKyc.service: approves a submitted application transactionally", async
         oldStatus: "submitted",
         newStatus: "approved",
         actorUserId: 5,
-        reason: null,
+        reason: "reviewed-v1:2:25:idto_digilocker_v1_prod_provider_trust:v2",
       },
     ],
     "commit",
@@ -741,7 +747,7 @@ test("adminKyc.service: rolls back approval when status history insertion fails"
         oldStatus: "submitted",
         newStatus: "approved",
         actorUserId: 5,
-        reason: null,
+        reason: "reviewed-v1:2:25:idto_digilocker_v1_prod_provider_trust:v2",
       },
     ],
     "rollback",

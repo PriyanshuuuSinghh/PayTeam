@@ -73,6 +73,14 @@ Integration readiness is checked on the server; missing approved consent text
 still prevents consent-dependent actions. DigiLocker returns in the same tab, and
 the combined KYC overview restores server-confirmed progress.
 
+## Agreement and final submission
+
+- Live KYC reads approved terms from the JSON file referenced by `PAYTEAM_KYC_DISCLOSURES_PATH`. Disclosure and agreement versions are independent. Use the same approved agreement on localhost and Render.
+- Display the agreement returned by the API verbatim. Obtain explicit consent and send the exact returned agreement code and version; acceptance is scoped to the KYC case and version. On `409 AGREEMENT_VERSION_MISMATCH`, reload the terms and obtain fresh consent. Missing terms block agreement and submission with `503 AGREEMENT_NOT_CONFIGURED` when applicable.
+- Media restart requires renewed confirmation. Preserve the original acceptance timestamp and all historical acceptance records; a new version has its own row. Development acknowledgements cannot authorize financial activity.
+- Submission requires Steps 1–6 and current terms. Missing steps fail with `400 INCOMPLETE_KYC_STEPS`; reviewed evidence failures use `409 KYC_EVIDENCE_REQUIRED` with the relevant review, reverification, bank or agreement reason. Financial access retains the separate `403 FINANCIAL_KYC_REQUIRED` contract.
+- Final submission updates the KYC case to submitted, completes Step 7 and records the status history transactionally. Submission readiness and progress come from `data.submission` in the consolidated status response; submission does not itself confer approval.
+
 ## Aadhaar callback URL
 
 `PUBLIC_BACKEND_URL` is an HTTPS origin, not a complete callback URL.
@@ -93,4 +101,3 @@ with the project's supported Node version. Test all seven steps with approved
 test identities; test expired/replayed callbacks, provider failures, unauthorized
 requests, consent mismatch, refresh, rejected-case restart, and financial access
 before and after approval. Verify the same-tab return and manual status recovery.
-The existing database schema and provider contracts are unchanged in this refactor.

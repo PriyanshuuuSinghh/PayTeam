@@ -161,7 +161,7 @@ export default function SchemeServicesPage({ schemeId }) {
                     openStatus(event, { versionId: draft.id })
                   }
                 >
-                  Save &amp; Publish
+                  Review entire draft
                 </button>
               </div>
             )}

@@ -29,6 +29,9 @@ const AdminReportsPage = lazy(
   () => import("../myapp/admin/components/AdminReportsPage"),
 );
 const LoginLogsPage = lazy(() => import("../myapp/admin/login-logs/LoginLogsPage"));
+const DmtPayoutReconciliationPage = lazy(
+  () => import("../myapp/admin/components/DmtPayoutReconciliationPage"),
+);
 const loadSupportOperations = () => import("../myapp/admin/operations/SupportPage");
 const loadSystemOperations = () => import("../myapp/admin/operations/SystemPages");
 const RefundsPage = lazy(() => import("../myapp/admin/operations/RefundsPage"));
@@ -53,6 +56,8 @@ const CustomerReportsPage = lazy(
 );
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
 const BbpsPage = lazy(() => import("../myapp/services/bbps/BbpsPage"));
+const BbpsInvoicePage = lazy(() => import("../myapp/services/bbps/BbpsInvoicePage"));
+const AdminInvoicePage = lazy(() => import("../myapp/admin/components/AdminInvoicePage"));
 const AddMoney = lazy(() => import("../myapp/services/add-money/AddMoney"));
 const CustomerFinancePage = lazy(
   () => import("../myapp/wallet/CustomerFinancePage"),
@@ -61,7 +66,7 @@ const DmtPayoutPage = lazy(
   () => import("../myapp/services/payout/DmtPayoutPage"),
 );
 const DmtPayoutInvoicePage = lazy(
-  () => import("../myapp/services/payout/DmtPayoutInvoicePage"),
+  () => import("../myapp/services/payout/transaction/DmtPayoutInvoicePage"),
 );
 const TransactionHistoryPage = lazy(
   () => import("../myapp/transactions/TransactionHistoryPage"),
@@ -249,6 +254,14 @@ export function AppRoutes() {
             }
           />
           <Route
+            path="/user/payments/bbps/invoice"
+            element={
+              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <BbpsInvoicePage />
+              </Suspense>
+            }
+          />
+          <Route
             path="/user/payments/dmt"
             element={
               <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
@@ -307,6 +320,7 @@ export function AppRoutes() {
           <Route path="dashboard" element={<AdminOverview />} />
           <Route path="login-logs" element={<LoginLogsPage />} />
           <Route path="activity-logs" element={<LoginLogsPage mode="admin" />} />
+          <Route path="reports/invoice" element={<Suspense fallback={<RouteSkeleton />}><AdminInvoicePage /></Suspense>} />
           <Route path="reports" element={<AdminReportsPage report="all" />} />
           <Route path="reports/pg" element={<AdminReportsPage report="pg" />} />
           <Route
@@ -335,6 +349,7 @@ export function AppRoutes() {
           <Route path="wallet" element={<Navigate to="/admin/reports" replace />} />
           <Route path="refunds" element={<RefundsPage />} />
           <Route path="reconciliation" element={<ReconciliationPage />} />
+          <Route path="reconciliation/payout" element={<DmtPayoutReconciliationPage />} />
           <Route path="support" element={<SupportPage />} />
           <Route path="notifications" element={<NotificationsPage />} />
           {adminNavigationGroups.flatMap((group) =>

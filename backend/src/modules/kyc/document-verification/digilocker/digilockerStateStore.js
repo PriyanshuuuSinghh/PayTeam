@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import pool from "../../../../config/db.js";
-import { getLiveKycConfig } from "../../liveKycConfig.js";
+import { getLiveKycConfig, requiresReviewedKyc } from "../../liveKycConfig.js";
 import {
   encryptReferenceKey,
   decryptReferenceKey,
@@ -158,7 +158,7 @@ function createDigilockerStateStore({
       );
       const row = rows[0];
       if (!row || row.status !== "pending" ||
-          (process.env.APP_ENV === "production" && (
+          (requiresReviewedKyc() && (
             row.verification_type !== "aadhaar" || !row.provider ||
             row.provider !== getLiveKycConfig()?.policy?.aadhaarProvider ||
             row.provider_init_status !== "success" || row.provider_init_code !== "1000"

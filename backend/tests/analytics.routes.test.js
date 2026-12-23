@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { test } from "node:test";
 import express from "express";
 import jwt from "jsonwebtoken";
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 import pool from "../src/config/db.js";
 import {
   getAuthConfig,

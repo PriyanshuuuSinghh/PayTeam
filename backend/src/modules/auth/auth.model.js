@@ -1,4 +1,5 @@
-﻿import crypto from "node:crypto";
+import crypto from "node:crypto";
+import { secureHashEquals } from "../../utils/secureHashEquals.js";
 import pool from "../../config/db.js";
 import userModel from "../users/user.model.js";
 import ApiError from "../../utils/ApiError.js";
@@ -310,22 +311,6 @@ async function lockActiveResetToken(connection, userId, tokenHash) {
   return rows[0] || null;
 }
 
-function secureHashEquals(storedHash, expectedHash) {
-  if (
-    typeof storedHash !== "string" ||
-    typeof expectedHash !== "string" ||
-    !/^[a-f0-9]{64}$/i.test(storedHash) ||
-    !/^[a-f0-9]{64}$/i.test(expectedHash)
-  ) {
-    return false;
-  }
-  const stored = Buffer.from(storedHash, "hex");
-  const expected = Buffer.from(expectedHash, "hex");
-  return (
-    stored.length === expected.length &&
-    crypto.timingSafeEqual(stored, expected)
-  );
-}
 
 async function lockActiveResetOtp(connection, userId, resetTokenId, otpHash) {
   const [rows] = await connection.execute(

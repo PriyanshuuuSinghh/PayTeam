@@ -6,12 +6,12 @@ import {
   getPayinGateway,
   payinRoutesEnabled,
 } from "../../payments/payin/payinGateways.js";
-import { createBbpsPaymentService } from "../../payments/credit-card-bill-2/bbpsPayment.service.js";
-import { createBbpsOrdersRepository } from "../../payments/credit-card-bill-2/bbpsOrders.repository.js";
+import { createBbpsPaymentService } from "../../payments/bbps/bbpsPayment.service.js";
+import { createBbpsOrdersRepository } from "../../payments/bbps/bbpsOrders.repository.js";
 import {
   createInspayClient,
   inspayConfigured,
-} from "../../payments/credit-card-bill-2/inspay.client.js";
+} from "../../payments/bbps/inspay.client.js";
 import { one } from "./repository.js";
 import { actorId, choice, fields, invalid, reference } from "./validation.js";
 

@@ -49,6 +49,16 @@ function getAuthConfig() {
   }
 
   const passwordConfig = getPasswordConfig();
+  const recoveryLimits = {
+    windowSeconds: positiveInteger(
+      process.env,
+      "AUTH_RECOVERY_WINDOW_SECONDS",
+      3600,
+      60,
+      86400,
+    ),
+    ip: positiveInteger(process.env, "AUTH_RECOVERY_IP_LIMIT", 30, 1),
+  };
 
   return {
     secret,
@@ -85,14 +95,7 @@ function getAuthConfig() {
         ),
       },
       forgotPassword: {
-        windowSeconds: positiveInteger(
-          process.env,
-          "AUTH_RECOVERY_WINDOW_SECONDS",
-          3600,
-          60,
-          86400,
-        ),
-        ip: positiveInteger(process.env, "AUTH_RECOVERY_IP_LIMIT", 30, 1),
+        ...recoveryLimits,
         identifier: positiveInteger(
           process.env,
           "AUTH_RECOVERY_IDENTIFIER_LIMIT",
@@ -101,14 +104,7 @@ function getAuthConfig() {
         ),
       },
       resetPassword: {
-        windowSeconds: positiveInteger(
-          process.env,
-          "AUTH_RECOVERY_WINDOW_SECONDS",
-          3600,
-          60,
-          86400,
-        ),
-        ip: positiveInteger(process.env, "AUTH_RECOVERY_IP_LIMIT", 30, 1),
+        ...recoveryLimits,
         identifier: positiveInteger(
           process.env,
           "AUTH_RESET_TOKEN_LIMIT",

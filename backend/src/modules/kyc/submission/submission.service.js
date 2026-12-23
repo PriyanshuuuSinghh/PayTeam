@@ -1,4 +1,6 @@
-import { getLiveKycConfig } from "../liveKycConfig.js";
+import { releaseConnection } from "../../../utils/releaseConnection.js";
+import { serviceUnavailable } from "../kyc.errors.js";
+import { requireCustomerAgreement, requiresReviewedKyc } from "../liveKycConfig.js";
 import { requireReviewEvidence } from "../financialEligibility.js";
 import agreementModel from "../agreement/agreement.model.js";
 import submissionModel from "./submission.model.js";
@@ -13,35 +15,9 @@ const STEP_NAMES = Object.freeze({
   3: "PAN Document Verification",
   4: "Bank Account Details",
   5: "Media Uploads (Shop image, Selfie, Video)",
-  6: "Agent Agreement Acceptance",
+  6: "Customer Agreement Acceptance",
   7: "Final Submission Confirmation",
 });
-
-function serviceUnavailable() {
-  return new ApiError(
-    httpStatus.SERVICE_UNAVAILABLE,
-    "KYC service is temporarily unavailable",
-    [],
-    "SERVICE_UNAVAILABLE",
-  );
-}
-
-async function releaseConnection(connection, rollback = false) {
-  if (!connection) return;
-
-  try {
-    if (rollback) {
-      await connection.rollback();
-    }
-    connection.release();
-  } catch (error) {
-    try {
-      connection.destroy();
-    } catch {
-      // Ignored
-    }
-  }
-}
 
 // Submission readiness projection for the combined overview.
 export function buildSubmissionStatus(kycCase, steps) {
@@ -202,29 +178,22 @@ async function submitKycApplication(userId, { notes } = {}) {
       );
     }
 
-    const liveConfig = getLiveKycConfig();
-    if (liveConfig) {
-      const approved = liveConfig.agreement;
-      if (
-        !approved ||
-        !(await agreementModel.findAgreementAcceptance(
-          connection,
-          kycCase.id,
-          approved.code,
-          approved.version,
-        ))
-      ) {
-        throw new ApiError(
-          409,
-          "Accept the current approved PayTeam agreement before submission",
-          [],
-          "AGREEMENT_VERSION_MISMATCH",
-        );
-      }
+    const approved = requireCustomerAgreement();
+    if (!(await agreementModel.findAgreementAcceptance(
+      connection, kycCase.id, approved.code, approved.version,
+    ))) {
+      throw new ApiError(
+        409,
+        "Accept the current approved PayTeam agreement before submission",
+        [{ reason: "AGREEMENT_REQUIRED" }],
+        "AGREEMENT_VERSION_MISMATCH",
+      );
     }
 
-    await requireReviewEvidence(connection, kycCase.id);
+    if (requiresReviewedKyc()) await requireReviewEvidence(connection, kycCase.id);
     const submittedAt = new Date();
+    // Match the whole-second precision of reviewed_at, even for an immediate review.
+    submittedAt.setMilliseconds(0);
 
     // 1. Update KYC Case to 'submitted'
     await submissionModel.submitKycCase(connection, kycCase.id, submittedAt);

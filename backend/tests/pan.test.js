@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 import app from "../src/app.js";
 import panController from "../src/modules/kyc/document-verification/pan/pan.controller.js";
 import panService from "../src/modules/kyc/document-verification/pan/pan.service.js";

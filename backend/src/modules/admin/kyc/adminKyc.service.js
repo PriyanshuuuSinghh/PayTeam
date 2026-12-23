@@ -1,3 +1,4 @@
+import { isIntegerInput } from "../../../utils/validationHelper.js";
 
 import adminKycModel, { findDirectorySelfies } from "./adminKyc.model.js";
 import ApiError from "../../../utils/ApiError.js";
@@ -57,13 +58,6 @@ function parsePositiveId(value, fieldName) {
   }
 
   return parsed;
-}
-
-// HTTP query values must be decimal strings; internal callers may use integers.
-function isIntegerInput(value) {
-  return typeof value === "number"
-    ? Number.isSafeInteger(value)
-    : typeof value === "string" && /^\d+$/.test(value);
 }
 
 async function getKycApplications({ status, view, page, limit, from, to, step, userId } = {}) {
@@ -365,7 +359,7 @@ async function reviewKycApplication(caseId, actorUserId, status, reason) {
       );
     }
 
-    if (approving) await requireReviewEvidence(connection, caseId);
+    const reviewReason = approving ? await requireReviewEvidence(connection, caseId) : reason;
     const updated = approving
       ? await adminKycModel.approveKycCase(connection, caseId)
       : await adminKycModel.rejectKycCase(connection, caseId, reason);
@@ -384,7 +378,7 @@ async function reviewKycApplication(caseId, actorUserId, status, reason) {
       oldStatus,
       newStatus: status,
       actorUserId,
-      reason,
+      reason: reviewReason,
     });
 
     await connection.commit();

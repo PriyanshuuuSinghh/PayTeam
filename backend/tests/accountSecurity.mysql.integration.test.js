@@ -48,7 +48,7 @@ test("S06 migrations and account security routes on disposable MySQL", {
   t.after(() => db.end());
 
   // Use synthetic settings. Never inherit configured provider credentials.
-  await import("./setupEnv.js");
+  await import("../src/modules/auth/setupEnv.js");
   Object.assign(process.env, {
     DB_HOST: options.host, DB_PORT: String(port), DB_USER: "root",
     DB_PASSWORD: "s06-fixture-password", DB_NAME: "payteam_kyc", DB_SSL_CA: "",

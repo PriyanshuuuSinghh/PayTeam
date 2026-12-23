@@ -1,4 +1,4 @@
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";

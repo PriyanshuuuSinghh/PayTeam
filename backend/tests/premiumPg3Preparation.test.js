@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
+import { createGatewayHealth } from "../src/modules/payments/payin/gatewayHealth.js";
 import { createPayinRepository } from "../src/modules/payments/payin/payin.repository.js";
 import { createPayinService, applicableStandardRates } from "../src/modules/payments/payin/payin.service.js";
 import { gatewayCodes, getPayinGateway } from "../src/modules/payments/payin/payinGateways.js";
-
+import { verifiedKycRows } from "../src/modules/kyc/productionKyc.fixture.js";
 const env = {
   NIXASOFT_PREMIUM_PG3_ENABLED: "false",
   PAYTEAM_PREMIUM_PG3_MIN_AMOUNT: "100",
@@ -16,6 +17,8 @@ function fixture({ configured = 1, databaseEnabled = 0 } = {}) {
   const connection = {
     async beginTransaction() {}, async commit() {}, async rollback() {}, release() {},
     async execute(sql, args) {
+      if (sql.includes("SELECT decision.reason")) return [[{ review: null }]];
+      if (sql.includes("SELECT v.verification_type")) return verifiedKycRows();
       if (sql.includes("FROM users u JOIN roles")) return [[{ schemeId: "5" }]];
       if (sql.includes("JOIN payment_gateway_configs g")) {
         assert.equal(args[0], "Diamond 4");
@@ -58,6 +61,7 @@ test("paused Premium gateway is absent from customer offers and cannot preview a
   const contexts = new Map(gatewayCodes.map(code => [code, {
     gateway: getPayinGateway(code), repository: {
       async customerFor() {},
+      async readCustomer() {},
       async listOffers(_id, options) {
         assert.equal(code, "PREMIUM_PG_3");
         assert.equal(options.preparationOnly, true);
@@ -66,7 +70,7 @@ test("paused Premium gateway is absent from customer offers and cannot preview a
     },
     service: { preview() { assert.fail("Unavailable gateway must not preview"); } },
   }]));
-  const service = createPayinService({}, { env, contexts });
+  const service = createPayinService({}, { env, contexts, health: { available: async () => true } });
   const offers = await service.listGateways({ userId: "1" });
   assert.deepEqual(offers, []);
   await assert.rejects(service.preview({ gatewayCode: "PREMIUM_PG_3" }), { statusCode: 503 });
@@ -87,7 +91,7 @@ test("five standard rates are disclosed only when every rule applies to actual c
 
 test("incomplete non-uniform offers do not query impossible standard displays", async () => {
   const enabled = { ...env, PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true",
-    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-test-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-test-token",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice",
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5", PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED: "true",
     PAYTEAM_PG5_MIN_AMOUNT: "100", PAYTEAM_PG5_MAX_AMOUNT: "5000", PAYTEAM_PG5_T1_MIN_DELAY_HOURS: "24",
@@ -95,11 +99,12 @@ test("incomplete non-uniform offers do not query impossible standard displays", 
   const mode = { settlementType: "INSTANT", uniformPricing: false, methods: [{ operator: { code: "UPI" } }] };
   let fallbackReads = 0;
   const repository = {
+    async customerFor() {},
     async listOffers() { return [mode]; },
     async listPublishedStandardRates() { fallbackReads++; return []; },
   };
   const contexts = new Map([["SILVER_PG_5", { gateway: getPayinGateway("SILVER_PG_5"), repository }]]);
-  const service = createPayinService({}, { env: enabled, contexts });
+  const service = createPayinService({}, { env: enabled, contexts, health: { available: async () => true } });
   const offers = await service.listGateways({ userId: "1" });
   assert.equal(offers.length, 1);
   assert.deepEqual(offers[0].modes, [mode]);
@@ -113,7 +118,7 @@ test("incomplete non-uniform offers do not query impossible standard displays", 
 
 test("gateway selection independently honours scheme permission and technical configuration", async () => {
   const enabled = { ...env, PAYTEAM_SILVER_PG5_ROUTES_ENABLED: "true",
-    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-test-token", NIXASOFT_SILVER_PG_5_BASIC_AUTH: "Basic dGVzdDp0ZXN0",
+    NIXASOFT_SILVER_PG_5_ENABLED: "true", NIXASOFT_SILVER_PG_5_API_TOKEN: "synthetic-test-token",
     NIXASOFT_CHECKOUT_ALLOWED_HOSTS: "checkout.test", NIXASOFT_ADD_MONEY_REDIRECT_URL: "https://merchant.test/invoice",
     NIXASOFT_SILVER_PG_5_STATUS_SERVICE: "Silver-5", PAYTEAM_PG5_CHECKOUT_METHODS_CONFIRMED: "true",
     PAYTEAM_PG5_MIN_AMOUNT: "100", PAYTEAM_PG5_MAX_AMOUNT: "5000", PAYTEAM_PG5_T1_MIN_DELAY_HOURS: "24",
@@ -125,11 +130,26 @@ test("gateway selection independently honours scheme permission and technical co
     gateway: getPayinGateway("SILVER_PG_5"),
     repository: {
       async customerFor() {},
+      async readCustomer() {},
       async listOffers() { reads++; return allowed ? [mode] : []; },
     },
   }]]);
-  const service = createPayinService({}, { env: enabled, contexts });
+  const cache = new Map();
+  const health = createGatewayHealth(async () => ({
+    get: async key => cache.get(key) ?? null,
+    set: async (key, value, options) => {
+      assert.deepEqual(options, { EX: 300 });
+      cache.set(key, value);
+    },
+  }), () => "test");
+  const service = createPayinService({}, { env: enabled, contexts, health });
   const list = async () => (await service.listGateways({ userId: "1" })).map(item => item.gatewayCode);
+  assert.deepEqual(await list(), ["SILVER_PG_5"]);
+  const beforeOutage = reads;
+  await health.observe("SILVER_PG_5", { reason: "SERVICE_REJECTED", httpStatus: 403, providerStatus: "ERR" });
+  assert.deepEqual(await list(), []);
+  assert.equal(reads, beforeOutage);
+  cache.clear(); // Simulate expiry without a live Redis server.
   assert.deepEqual(await list(), ["SILVER_PG_5"]);
   allowed = false;
   assert.deepEqual(await list(), []);

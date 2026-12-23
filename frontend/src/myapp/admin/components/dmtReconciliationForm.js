@@ -1,6 +1,6 @@
 export function canSubmitDmtReconciliation(row, fields) {
   return Boolean(
-    row?.reconciliationAvailable &&
+    row?.source === "WALLET" && row.reconciliationAvailable &&
     ["PENDING", "UNKNOWN"].includes(row.status) &&
     fields?.checked === true &&
     fields.requestId === row.requestId &&

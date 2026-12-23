@@ -733,31 +733,21 @@ async function ensureServiceIdentity(connection, schemeId, serviceId, actor) {
   );
   await connection.execute(
     `INSERT INTO scheme_service_availability (scheme_id, service_id, status, revision, updated_by)
-    SELECT ${ID}, ${ID}, is_default, is_default, ${ID}
-    FROM (SELECT EXISTS(SELECT 1 FROM scheme_default WHERE scheme_id=${ID}) AS is_default) defaults_row`,
-    [schemeId, serviceId, actor, schemeId],
+    VALUES (${ID}, ${ID}, 1, 1, ${ID})`,
+    [schemeId, serviceId, actor],
   );
   return findServiceIdentity(schemeId, uuid, connection);
 }
 
-// Copy the template permission once. Later edits are independent.
-async function initializeClonedAvailability(connection, schemeId, versionId, actor, defaultId) {
-  const registered = registeredServiceFilter();
+// New assignments start enabled. Explicit changes use the per-scheme switch.
+async function initializeClonedAvailability(connection, schemeId, versionId, actor) {
   const [rows] = await connection.execute(
-    `SELECT CAST(link.service_id AS CHAR) AS serviceId,
-       CASE WHEN service.status = 0 OR NOT ${registered.sql} THEN 0
-         WHEN service.code IN ('DMT','BBPS') OR live.revision > 0 THEN COALESCE(live.status, 0)
-         ELSE link.status END AS permission
-     FROM scheme_services link JOIN services service ON service.id=link.service_id
-     LEFT JOIN scheme_service_availability live ON live.scheme_id=${ID} AND live.service_id=link.service_id
-     WHERE link.scheme_version_id = ${ID} ORDER BY link.service_id`,
-    [...registered.params, defaultId, versionId],
+    `SELECT CAST(service_id AS CHAR) AS serviceId FROM scheme_services
+     WHERE scheme_version_id = ${ID} ORDER BY service_id`,
+    [versionId],
   );
-  for (const { serviceId, permission } of rows) {
+  for (const { serviceId } of rows)
     await ensureServiceIdentity(connection, schemeId, serviceId, actor);
-    if (!(await setLiveAvailability(connection, schemeId, serviceId, permission, "0", actor)))
-      throw new Error("Unable to initialize cloned service availability");
-  }
   return rows.length;
 }
 

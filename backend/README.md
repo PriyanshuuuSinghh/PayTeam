@@ -1,8 +1,8 @@
-﻿# PayTeam backend
+# PayTeam backend
 
-PayTeam's Node.js/Express API uses MySQL for account/KYC records and Redis for OTP challenges and rate limits. DigiLocker, PAN, and bank verification adapters use the existing IDTO integration. KYC media is stored through Cloudflare R2. AquaPay-specific source contracts remain reference material and require PayTeam approval before customer use.
+PayTeam's Node.js/Express API uses MySQL for customer, KYC and financial records, and Redis for browser sessions, OTP challenges and rate limits. DigiLocker, PAN, and bank verification adapters use the existing IDTO integration. KYC media is stored through Cloudflare R2. AquaPay-specific source contracts remain reference material and require PayTeam approval before customer use.
 
-The Aadhaar, PAN, bank, DigiLocker, and media HTTP routes are intentionally not mounted until PayTeam approves customer disclosures, provider permissions, and media retention rules. Their modules remain available for audit and tests. The agreement endpoints fail closed until approved PayTeam terms are configured.
+Live Aadhaar/DigiLocker, PAN, bank and media routes are gated by the reviewed KYC configuration in `src/modules/kyc/liveKycConfig.js`. Disabled operations return an explicit unavailable response; the live provider callback is not mounted when Aadhaar is disabled. Agreement acceptance requires configured, approved customer terms. See [live KYC configuration](docs/payteam-kyc-live-testing.md).
 
 ## Configuration
 
@@ -18,7 +18,34 @@ Provision a separate `payteam_*` database before migration. The migrations do no
 npm run migrate
 ```
 
-The default migration directory also contains the reviewed Add Money payment and scheme schema (`008`/`009`). Customer payment and scheme-manager routes are not registered; the only payment-related HTTP route is `POST /api/webhooks/nixasoft`, which fails closed without a real injected provider authenticator. Legacy prototype SQL remains under `database/future-migrations/` until PayTeam's B2C eligibility and product contracts are approved.
+The migration directory contains the customer, KYC, schemes, payments, payouts and BBPS schemas. Apply migrations to a dedicated database; do not modify already-applied migration files.
+
+## Module layout
+
+| Path | Responsibility |
+|---|---|
+| `src/app.js` | Express middleware and route registration |
+| `src/server.js` | Startup checks and background workers |
+| `src/modules/auth/` | Registration, OTP, password recovery and browser sessions |
+| `src/modules/users/` | Customer directory and profile operations |
+| `src/modules/kyc/` | Digital KYC and submission |
+| `src/modules/admin/` | Admin KYC, analytics, operations and security logs |
+| `src/modules/scheme-management/` | Published pricing, schemes and service availability |
+| `src/modules/payments/` | Pay-in, payout, BBPS, receipt and reporting services |
+| `src/middlewares/` | Authentication, authorization, rate limiting and errors |
+| `tests/` | Automated unit and opt-in integration tests |
+
+Route availability depends on deployment configuration. Customer payment reads and receipts are mounted independently of execution readiness. Provider writes, financial eligibility, admin catalogue/schemes and pricing preview operations are gated by their existing policies. The registered router composition in `src/app.js` is authoritative; do not use historical prototype routes as a live API inventory.
+
+## Authentication and customer accounts
+
+- Registration creates the customer, default scheme assignment, wallet and initial KYC case transactionally. Customers read their own profile via `GET /api/auth/me`.
+- Login requires password and OTP. Non-browser API clients receive a Bearer JWT; browser OTP completion uses `X-PayTeam-Browser: 1` and an approved Origin to issue an opaque session cookie instead.
+- Browser sessions are Redis-backed, expire after one hour, and have a five-minute idle timeout. A new browser login replaces the previous session for that account. Redis failures fail closed; replicas must share the trusted namespace. Use a fresh session namespace when restoring stale Redis data.
+- The host-only cookie is HttpOnly and SameSite=Lax. Production uses Secure `__Host-payteam_session` at path `/`; local HTTP uses `payteam_session` at path `/api`. Browser writes require the approved Origin, browser header and current `X-PayTeam-Session` binding. The binding is not an authentication credential. Restore the session with `GET /api/auth/me`, record activity through `POST /api/auth/activity`, and end it through `POST /api/auth/logout`.
+- Local Vite proxies `/api` to the backend. Hosted deployments must preserve the original Origin and Set-Cookie headers, avoid caching authenticated responses and configure exact allowed HTTPS origins in `CORS_ORIGINS`. Cross-site SPA/API hosting is unsupported.
+- Active-account and credential-version checks apply to browser sessions and Bearer JWTs. Password changes and resets revoke existing credentials transactionally. Recovery requires an active account and verified delivery destination, uses hashed single-use credentials and returns generic public issuance responses.
+- Only active admins can edit customer details, change customer status or reset customer passwords. Admin self-edits use the separate OTP flow. Changed contacts clear the affected verification timestamps, invalidate recovery credentials and advance the credential version. Privileged account changes are audited; status updates invalidate the directory cache after commit.
 
 ## Commands
 
@@ -29,4 +56,4 @@ The default migration directory also contains the reviewed Add Money payment and
 - `npm run migrate` — PayTeam database migrations.
 - `npm run bootstrap:admin` — [Provision the first Admin from a trusted shell](src/modules/admin/README.MD).
 
-OTP email/SMS delivery for KYC has not been approved or integrated. Development OTPs are logged locally; non-development KYC OTP requests fail closed. Review `docs/PAYTEAM_PHASE_0_AUDIT.md` before enabling any customer flow.
+KYC Step 1 uses the configured Mobiroute SMS sender when available and requires it for enabled production KYC. Development-only OTP behavior does not establish production approval. Review the current KYC policy and deployment configuration before enabling live operations.

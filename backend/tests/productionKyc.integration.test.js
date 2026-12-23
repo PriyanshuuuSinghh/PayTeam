@@ -1,4 +1,4 @@
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import auth from "../src/modules/auth/auth.model.js";
 import admin from "../src/modules/admin/kyc/adminKyc.model.js";
 import agreements from "../src/modules/kyc/agreement/agreement.model.js";
 import submission from "../src/modules/kyc/submission/submission.model.js";
-import { productionEnv, documentFixture } from "./fixtures/productionKyc.fixture.js";
+import { productionEnv, documentFixture, verifiedKycRows } from "../src/modules/kyc/productionKyc.fixture.js";
 
 test("hosted KYC enforces consent, current terms, customer and admin roles and audited review", async t => {
   const previous = process.env;
@@ -33,10 +33,7 @@ test("hosted KYC enforces consent, current terms, customer and admin roles and a
     async execute(sql, args) {
       assert.match(sql, /SELECT v.verification_type/);
       assert.equal(String(args[0]), "25");
-      return [evidence ? [
-        { kind: "aadhaar", provider: "idto_digilocker_v1_prod_provider_trust", identityId: "5", authenticated: 1, timely: 1 },
-        { kind: "pan", provider: "idto_pan_lite_prod", identityId: "6", timely: 1 },
-      ] : []];
+      return evidence ? verifiedKycRows() : [[]];
     },
   };
   for (const model of [submission, admin]) {
@@ -68,6 +65,10 @@ test("hosted KYC enforces consent, current terms, customer and admin roles and a
     });
     const data = await result.json();
     assert.equal(result.status, status, path + " " + data.message);
+    if (status === 409 && (path === "kyc/submit" || path.endsWith("/approve"))) {
+      assert.equal(data.code, "KYC_EVIDENCE_REQUIRED");
+      assert.deepEqual(data.errors, [{ reason: "REVIEW_REQUIRED" }]);
+    }
     return data.code;
   }
   for (const step of ["digilocker/aadhaar/initiate", "pan/verify", "bank-details/verify", "media/upload"]) {

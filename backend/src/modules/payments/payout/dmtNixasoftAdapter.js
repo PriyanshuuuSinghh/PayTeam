@@ -11,6 +11,7 @@ export function createDmtNixasoftAdapter({
   fetchImpl = globalThis.fetch,
   evidenceTtlSeconds,
   timeoutMs = 15000,
+  diagnostics = false,
 }) {
   if (
     typeof token !== "string" ||
@@ -34,33 +35,81 @@ export function createDmtNixasoftAdapter({
   });
   return Object.freeze({
     async submit(command) {
+      const startedAt = Date.now();
+      const report = (reason, details = {}) => {
+        if (!diagnostics) return;
+        console.info("[DMT verification]", {
+          requestId: command.requestId,
+          reason,
+          elapsedMs: Date.now() - startedAt,
+          ...details,
+        });
+      };
+      const reject = (reason, details) => {
+        report(reason, details);
+        return unknown(command);
+      };
       const form = new FormData();
       form.set("type", "bankverification");
       form.set("accountNumber", command.accountNumber);
       form.set("ifscCode", command.ifscCode);
       form.set("requestId", command.requestId);
-      const response = await fetchImpl(endpoint, {
-        method: "POST",
-        headers: { apiToken: token, Accept: "application/json" },
-        body: form,
-        signal: AbortSignal.timeout(timeoutMs),
-        redirect: "error",
-      });
-      if (!response.ok) return unknown(command);
+      let response;
+      try {
+        response = await fetchImpl(endpoint, {
+          method: "POST",
+          headers: { apiToken: token, Accept: "application/json" },
+          body: form,
+          signal: AbortSignal.timeout(timeoutMs),
+          redirect: "error",
+        });
+      } catch (error) {
+        report("TRANSPORT_ERROR");
+        throw error;
+      }
+      const httpStatus = response.status;
+      if (!response.ok) return reject("HTTP_ERROR", { httpStatus });
       let result;
       try {
         result = await response.json();
       } catch {
-        return unknown(command);
+        return reject("INVALID_JSON", { httpStatus });
       }
       const data = result?.data;
-      const sameDestination =
-        data?.account_ifsc === command.ifscCode &&
+      const ifscMatches = data?.account_ifsc === command.ifscCode;
+      const accountMatches =
         maskedSuffix(data?.account_number) === command.accountNumber.slice(-4);
-      if (!sameDestination) return unknown(command);
+      const sameDestination = ifscMatches && accountMatches;
+      // Only fixed field names, types and match flags; never provider values.
+      const fieldType = (value) =>
+        value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+      const details = {
+        httpStatus,
+        fields: {
+          data: fieldType(data),
+          statuscode: fieldType(result?.statuscode),
+          status: fieldType(result?.status),
+          code: fieldType(result?.code),
+          account_number: fieldType(data?.account_number),
+          account_ifsc: fieldType(data?.account_ifsc),
+          is_valid: fieldType(data?.is_valid),
+          npci_error_code: fieldType(data?.npci_error_code),
+          failure_reason: fieldType(data?.failure_reason),
+          account_holder_name: fieldType(data?.account_holder_name),
+        },
+        ifscMatches,
+        accountMatches,
+      };
+      if (!sameDestination)
+        return reject(
+          data == null ? "MISSING_DATA" : "DESTINATION_MISMATCH",
+          details,
+        );
       const providerReference = `NIXASOFT:${command.requestId}`;
-      if (data?.is_valid === false)
+      if (data?.is_valid === false) {
+        report("FAILED", details);
         return { ...unknown(command), status: "FAILED", providerReference };
+      }
       const holder =
         typeof data?.account_holder_name === "string"
           ? data.account_holder_name.trim()
@@ -71,7 +120,14 @@ export function createDmtNixasoftAdapter({
         data?.failure_reason != null ||
         !isVerifiedHolderName(holder)
       )
-        return unknown(command);
+        return reject("INVALID_VERIFICATION_EVIDENCE", {
+          ...details,
+          isValid: data?.is_valid === true,
+          npciSuccess: data?.npci_error_code === "00",
+          noFailureReason: data?.failure_reason == null,
+          holderValid: isVerifiedHolderName(holder),
+        });
+      report("VERIFIED", details);
       return {
         ...unknown(command),
         status: "VERIFIED",
@@ -105,6 +161,9 @@ export function configuredDmtNixasoftExecution(
       fetchImpl,
       evidenceTtlSeconds,
       timeoutMs,
+      diagnostics:
+        env.APP_ENV === "development" &&
+        (!env.NODE_ENV || env.NODE_ENV === "development"),
     }),
     eligible: (terms) => Boolean(terms.catalogueBankId),
     timeoutMs: Math.min(timeoutMs + 1000, 30000),

@@ -1,18 +1,6 @@
-import { getRuntimeEnvironment } from "../../../config/env.js";
-
-export function developmentVerificationFeeWaiver(env = process.env) {
-  if (env.DMT_DEV_VERIFICATION_FEE_WAIVER !== "true") return false;
-  const runtime = getRuntimeEnvironment(env);
-  if (
-    !new Set(["development", "test"]).has(runtime) ||
-    !env.APP_ENV ||
-    env.APP_ENV !== runtime
-  ) {
-    throw new Error(
-      "DMT_DEV_VERIFICATION_FEE_WAIVER is prohibited in production",
-    );
-  }
-  return true;
+export function assertVerificationBilling(env = process.env) {
+  if (env.DMT_DEV_VERIFICATION_FEE_WAIVER === "true")
+    throw new Error("DMT_DEV_VERIFICATION_FEE_WAIVER is prohibited");
 }
 
 export function canAffordVerificationFee(balance, chargePaise) {

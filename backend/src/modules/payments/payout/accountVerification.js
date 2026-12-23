@@ -26,7 +26,7 @@ import {
 import { createAccountVerificationWorkflow } from "./accountVerificationWorkflow.js";
 import {
   canAffordVerificationFee,
-  developmentVerificationFeeWaiver,
+  assertVerificationBilling,
 } from "./dmtVerificationBilling.js";
 
 export const LOCAL_BANK_DESTINATION = "PAYTEAM_LOCAL_BANK";
@@ -216,7 +216,7 @@ export function createAccountVerification({
   quoteTtlSeconds,
   execution,
 }) {
-  const feeWaived = developmentVerificationFeeWaiver();
+  assertVerificationBilling();
   const { queue, getWorkflowStatus, ...operations } =
     createAccountVerificationWorkflow({
       db,
@@ -224,7 +224,6 @@ export function createAccountVerification({
       execution,
       revalidate,
       requireVerificationScheme,
-      feeWaived,
     });
   return {
     async quoteDmtVerificationFee({ userId, beneficiaryId }) {
@@ -240,9 +239,8 @@ export function createAccountVerification({
         return {
           chargePaise: terms.pricing.chargePaise,
           schemeVersionId: terms.pricing.versionId,
-          feeWaived,
+          feeWaived: false,
           sufficientFunds:
-            feeWaived ||
             canAffordVerificationFee(
               wallet?.balance,
               terms.pricing.chargePaise,
@@ -322,12 +320,11 @@ export function createAccountVerification({
             (expectedChargePaise !== terms.pricing.chargePaise ||
               expectedSchemeVersionId !== terms.pricing.versionId ||
               (expectedFeeWaived !== undefined &&
-                expectedFeeWaived !== feeWaived))
+                expectedFeeWaived !== false))
           ) {
             throw changed();
           }
           if (
-            !feeWaived &&
             !canAffordVerificationFee(
               wallet?.balance,
               terms.pricing.chargePaise,

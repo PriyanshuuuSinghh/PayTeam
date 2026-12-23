@@ -354,7 +354,12 @@
   background: #d3f2e2;
   color: #135b3c;
 }
+.pt-pay-status[data-status="REFUNDED"] {
+  background: #e5edf9;
+  color: #294b7f;
+}
 .pt-pay-status[data-status="FAILED"],
+.pt-pay-status[data-status="CANCELLED"],
 .pt-pay-status[data-status="REVERSED"] {
   background: #ffe3e5;
   color: #922639;
@@ -476,7 +481,8 @@
     border: 0 !important;
   }
   .pt-payment-invoice .pt-pay-actions,
-  .pt-payment-invoice .pt-pay-actions * {
+  .pt-payment-invoice .pt-pay-actions *,
+  .pt-payment-invoice > .pt-pay-alert {
     display: none !important;
   }
 }

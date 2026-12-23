@@ -10,8 +10,6 @@ import {
 export function Step7ReviewSubmit({
   formData,
   onEditStep,
-  onSubmitKyc,
-  isSubmitting,
   isRestartFlow = false,
 }) {
   // Display the last four Aadhaar digits only if available from the
@@ -228,7 +226,7 @@ export function Step7ReviewSubmit({
             <p>
               <span className="text-slate-500">Customer agreement:</span>{" "}
               <strong className="text-emerald-700">
-                {formData.agreedTerms ? "Accepted" : "Pending"}
+                {formData.currentAgreementAccepted ? "Accepted" : "Pending"}
               </strong>
             </p>
           </div>

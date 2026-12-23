@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import { once } from "node:events";
 import jwt from "jsonwebtoken";
 
-import "./setupEnv.js";
+import "../src/modules/auth/setupEnv.js";
 
 import app from "../src/app.js";
 import {

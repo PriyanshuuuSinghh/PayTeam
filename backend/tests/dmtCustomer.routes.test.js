@@ -12,8 +12,18 @@ import {
 import { errorHandler } from "../src/middlewares/error.middleware.js";
 import { createDmtCustomerRouter } from "../src/modules/payments/payout/dmtCustomer.routes.js";
 import { createBankCatalogue, importBankCatalogue } from "../src/modules/payments/payout/bankCatalogue.js";
-
+import pool from "../src/config/db.js";
+import { verifiedKycRows } from "../src/modules/kyc/productionKyc.fixture.js";
 test("customer DMT routes use the authenticated payer and expose only safe operations", async (t) => {
+  let missingEvidence = false;
+  let schemeEnabled = true;
+  t.mock.method(pool, "execute", async sql => {
+    if (sql.includes("SELECT decision.reason")) return [[{ review: null }]];
+    assert.match(sql, /SELECT v.verification_type/);
+    const [rows] = verifiedKycRows();
+    if (missingEvidence) rows[0].untrusted = 1;
+    return [rows];
+  });
   t.mock.method(authService, "getCurrentUser", async (id) => ({
     role_id: id === "1" ? 1 : 2,
   }));
@@ -24,6 +34,12 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   const feeReads = [];
   const repository = {
     async getDmtRecipient(input) {
+      if (missingEvidence) {
+        assert.equal(input.userId, "2");
+        assert.equal(input.readOnly, true);
+        return { recipientId: "4", recipientDetails: { fullName: "private" },
+          verifiedBanks: [{ id: "7", maskedAccount: "xxxx1234", accountHolderName: "private" }], otherBanks: [] };
+      }
       calls.push(input);
       return { recipientId: null, verifiedBanks: [], otherBanks: [] };
     },
@@ -95,7 +111,7 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
   );
   app.use(
     "/api/dmt",
-    createDmtCustomerRouter({ repository, catalogue: () => catalogue }),
+    createDmtCustomerRouter({ serviceEnabled: async () => schemeEnabled, repository, catalogue: () => catalogue }),
   );
   app.use(errorHandler);
   const server = app.listen(0, "127.0.0.1");
@@ -122,6 +138,17 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
     });
   };
   const lookup = { recipientNumber: "9999999999" };
+  schemeEnabled = false;
+  for (const [path, body] of [["/recipients/lookup", lookup], ["/payout-pay", {}],
+    ["/verification-requests", {}], ["/payout-quotes", {}]]) {
+    const response = await request(path, body, "2");
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).code, "DMT_UNAVAILABLE");
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(preparations.length, 0);
+  schemeEnabled = true;
+
   assert.equal((await request("/recipients/lookup", lookup)).status, 401);
   assert.equal((await request("/recipients/lookup", lookup, "1")).status, 403);
   assert.equal(
@@ -129,6 +156,23 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
       .status,
     400,
   );
+  missingEvidence = true;
+  schemeEnabled = false;
+  const blockedByKyc = await request("/payout-pay", {}, "2");
+  assert.equal(blockedByKyc.status, 403);
+  assert.equal((await blockedByKyc.json()).code, "FINANCIAL_KYC_REQUIRED");
+  schemeEnabled = true;
+  const restricted = await request("/recipients/lookup", lookup, "2");
+  assert.equal(restricted.status, 200);
+  const maskedView = (await restricted.json()).data;
+  assert.equal(maskedView.capabilities.financialKycReason, "REVERIFICATION_REQUIRED");
+  assert.deepEqual(maskedView.capabilities.payoutModes, []);
+  assert.equal(maskedView.capabilities.verificationAvailable, false);
+  assert.doesNotMatch(JSON.stringify(maskedView), /private/);
+  assert.equal((await request("/recipients", lookup, "2")).status, 403);
+  assert.equal((await request("/verification-requests", { beneficiaryId: "7" }, "2")).status, 403);
+  assert.equal((await request("/recipients/4/banks/7/destination", undefined, "2")).status, 403);
+  missingEvidence = false;
   const response = await request("/recipients/lookup", lookup, "2");
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Cache-Control"), "no-store");
@@ -338,6 +382,11 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
 });
 
 test("live bank retry forwards the explicit choice and does not accept extra fields", async (t) => {
+  t.mock.method(pool, "execute", async sql => {
+    if (sql.includes("SELECT decision.reason")) return [[{ review: null }]];
+    assert.match(sql, /SELECT v.verification_type/);
+    return verifiedKycRows();
+  });
   t.mock.method(authService, "getCurrentUser", async () => ({ role_id: 2 }));
   const calls = [];
   const repository = {
@@ -356,11 +405,10 @@ test("live bank retry forwards the explicit choice and does not accept extra fie
   app.use(express.json());
   app.use(
     "/api/dmt",
-    createDmtCustomerRouter({
+    createDmtCustomerRouter({ serviceEnabled: async () => true,
       repository,
       startVerification: true,
       payoutProvider: null,
-      developmentPayoutService: null,
     }),
   );
   app.use(errorHandler);

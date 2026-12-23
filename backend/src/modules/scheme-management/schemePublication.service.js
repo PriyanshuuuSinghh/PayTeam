@@ -7,20 +7,22 @@ import { readGatewayCheckoutPolicy, assertMappedMethods } from "../payments/payi
 import { getPayinGateway, payinPolicyEnv, gatewayCodes } from "../payments/payin/payinGateways.js";
 import { standardPayinGroups } from "./payinOperatorTransition.js";
 import { comparePricingVersions, hasMonetaryCashback, revisionFor, validRevision } from "./pricingWorkspace.js";
-import { BBPS_SERVICE_CODE, requireBbpsPricing } from "../payments/credit-card-bill-2/bbpsPricing.js";
+import { BBPS_SERVICE_CODE, requireBbpsPricing } from "../payments/bbps/bbpsPricing.js";
 import { DMT, requireDmtPricing } from "./transferPricing.js";
 import { PAYIN_OPERATOR_CODES } from "../schemes/serviceCatalogue.js";
-import { write, requireScheme, requireVersion, readServiceIntegration } from "./schemeManagementContext.js";
+import { write, requireIdentity, requireScheme, requireVersion, readServiceIntegration } from "./schemeManagementContext.js";
 
 function publishVersion(rawId, rawVersionId, actor, body) {
   const schemeId = parseId(rawId, "scheme");
   const versionId = parseId(rawVersionId, "version");
-  const reviewed =
-    body && Object.keys(body).length === 1 && validRevision(body.reviewToken);
+  const scoped = body && Object.hasOwn(body, "serviceUuid");
+  const reviewed = body && Object.keys(body).length === (scoped ? 2 : 1) &&
+    validRevision(body.reviewToken);
   if (!reviewed) validateEmptyAction(body);
   return write(async (connection) => {
     await requireScheme(schemeId, connection, true);
     const version = await requireVersion(schemeId, versionId, connection, true);
+    const identity = scoped ? await requireIdentity(schemeId, body.serviceUuid, connection) : null;
     if (version.status !== "draft") {
       if (
         reviewed &&
@@ -66,6 +68,7 @@ function publishVersion(rawId, rawVersionId, actor, body) {
         schemeId,
         version,
         domains,
+        identity,
       );
       if (!review.token || review.token !== body.reviewToken) {
         throw new ApiError(
@@ -82,6 +85,7 @@ function publishVersion(rawId, rawVersionId, actor, body) {
           versionId,
           actor,
           review.token,
+          identity?.serviceId,
         );
       reviewToken = review.token;
     }
@@ -134,8 +138,9 @@ function publishVersion(rawId, rawVersionId, actor, body) {
 // will be published, leaving historical records intact.
 const currentPricing = (row) => ({ ...row, commission: { type: "disabled" } });
 
-async function validatePricingPublication(connection, schemeId, versionId) {
-  const rows = (await pricingModel.publicationRows(connection, versionId)).map(currentPricing);
+async function validatePricingPublication(connection, schemeId, versionId, serviceId = null) {
+  const rows = (await pricingModel.publicationRows(connection, versionId, serviceId)).map(currentPricing);
+  if (serviceId && !rows.length) throw new ApiError(409, "Service missing from draft.");
   validateTransferPublication(rows);
   // Pricing can be published while all services are OFF. Availability is
   // independent, and activation always rechecks the required published prices.
@@ -299,7 +304,10 @@ function keepsAddMoneyHistory(draft, domains) {
   );
 }
 
-async function readPublicationReview(connection, schemeId, version, domains) {
+async function readPublicationReview(connection, schemeId, version, domains, identity = null) {
+  if (identity && domains.some(row => row.addMoney))
+    throw new ApiError(409, "Use the separate Add Money publication workflow.");
+  const selected = rows => identity ? rows.filter(row => row.serviceId === identity.serviceId) : rows;
   const draft = domains.find((row) => row.status === "draft");
   const addMoneyWithTransfers = keepsAddMoneyHistory(draft, domains);
   if (domains.some((row) => row.addMoney) && !addMoneyWithTransfers) {
@@ -325,16 +333,14 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     "published",
     connection,
   );
-  const before = await pricingModel.versionConfiguration(
-    connection,
-    previous?.id,
-  );
-  const storedAfter = await pricingModel.versionConfiguration(connection, version.id);
+  const before = selected(await pricingModel.versionConfiguration(connection, previous?.id));
+  const storedAfter = selected(await pricingModel.versionConfiguration(connection, version.id));
   const after = version.status === "draft" && !addMoneyWithTransfers
     ? storedAfter.map(currentPricing)
     : storedAfter;
   const changes = comparePricingVersions(before, after);
-  const context = { version, previous, changes };
+  const context = { version, previous, changes, ...(identity ? { serviceName: identity.name } : {}) };
+  if (identity && !changes.length) return { ...context, blocker: "No changes for this service." };
   const cashbackTransitions = legacyCashbackRows(before, after);
   if (cashbackTransitions.length) {
     return {
@@ -366,6 +372,7 @@ async function readPublicationReview(connection, schemeId, version, domains) {
         connection,
         schemeId,
         version.id,
+        identity?.serviceId,
       );
   } catch (error) {
     if (!(error instanceof ApiError) || error.statusCode !== 409) throw error;
@@ -384,7 +391,7 @@ async function readPublicationReview(connection, schemeId, version, domains) {
     operatorTransition: pendingGroups.length > 0,
     gatewayActivation: false,
     token: revisionFor(
-      schemeId,
+      schemeId, identity?.uuid ?? null,
       version.id,
       previous?.id ?? null,
       before,
@@ -426,7 +433,7 @@ function legacyCashbackRows(before, after) {
   return [...affected.values()];
 }
 
-function getPublicationReview(rawId, rawVersionId) {
+function getPublicationReview(rawId, rawVersionId, uuid) {
   const schemeId = parseId(rawId, "scheme");
   const versionId = parseId(rawVersionId, "version");
   return write(async (connection) => {
@@ -439,7 +446,8 @@ function getPublicationReview(rawId, rawVersionId) {
       schemeId,
       versionId,
     );
-    return readPublicationReview(connection, schemeId, version, domains);
+    const identity = uuid === undefined ? null : await requireIdentity(schemeId, uuid, connection);
+    return readPublicationReview(connection, schemeId, version, domains, identity);
   });
 }
 
@@ -453,6 +461,7 @@ async function publishPricing(
   versionId,
   actor,
   reviewToken,
+  serviceId = null,
 ) {
   if (!reviewToken) {
     const previous = await model.findLatestVersion(
@@ -476,12 +485,27 @@ async function publishPricing(
       );
     }
   }
-  await validatePricingPublication(connection, schemeId, versionId);
+  await validatePricingPublication(connection, schemeId, versionId, serviceId);
+  const latest = await model.findLatestVersion(schemeId, "draft", connection);
+  if (latest?.id !== versionId) throw new ApiError(409, "Reload the latest draft.");
+  if (serviceId) {
+    const previous = await model.findLatestVersion(schemeId, "published", connection);
+    const others = async id => (await pricingModel.versionConfiguration(connection, id))
+      .filter(row => row.serviceId !== serviceId);
+    const pending = comparePricingVersions(await others(previous?.id), await others(versionId));
+    const next = pending.length ? await model.insertDraft(connection, schemeId, actor) : null;
+    await pricingModel.isolateService(connection, versionId, previous?.id, serviceId, next?.id);
+    if (next) await model.appendAudit(connection, {
+      schemeId, versionId: next.id, actor, action: "DRAFT_CLONED",
+      after: { sourceVersionId: versionId, versionNumber: next.versionNumber, status: "draft" },
+    });
+  }
   const retiredVersionIds = await pricingModel.publishVersion(
     connection,
     schemeId,
     versionId,
     actor,
+    serviceId,
   );
   await model.appendAudit(connection, {
     schemeId,
@@ -492,6 +516,7 @@ async function publishPricing(
     after: {
       status: "published",
       retiredVersionIds,
+      ...(serviceId ? { serviceId } : {}),
       ...(reviewToken ? { reviewToken } : {}),
     },
   });

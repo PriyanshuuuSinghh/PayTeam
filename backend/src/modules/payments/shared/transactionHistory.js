@@ -58,8 +58,12 @@ export function createTransactionHistory({ db = pool } = {}) {
         FROM payment_transactions p WHERE p.user_id=CAST(? AS UNSIGNED)
       UNION ALL
       ${payoutHistoryRows()}
+      UNION ALL
+      SELECT 'BBPS' AS source, CAST(p.id AS CHAR) AS id, p.request_id AS requestId,
+        p.status, CAST(p.bill_paise AS CHAR) AS amountPaise, NULL AS transferAmountPaise, p.created_at AS createdAt
+        FROM bbps_orders p WHERE p.user_id=CAST(? AS UNSIGNED)
     ) history ORDER BY createdAt DESC, source, CAST(id AS UNSIGNED) DESC LIMIT ? OFFSET ?`,
-      [userId, userId, userId, PAGE_SIZE + 1, offset],
+      [userId, userId, userId, userId, PAGE_SIZE + 1, offset],
     );
     return {
       items: rows

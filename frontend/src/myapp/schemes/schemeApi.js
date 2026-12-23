@@ -152,13 +152,14 @@ export function getSchemeVersions(schemeId, options, signal) {
 }
 
 // 07. Publication and Review
-export function getPublicationReview(schemeId, versionId, signal) {
-  return read(`${versionPath(schemeId, versionId)}/publication-review`, signal);
+export function getPublicationReview(schemeId, versionId, signal, serviceUuid) {
+  return read(`${versionPath(schemeId, versionId)}/publication-review` + (serviceUuid ? "?serviceUuid=" + encodeURIComponent(serviceUuid) : ""), signal);
 }
 
-export function publishSchemeVersion(schemeId, versionId, reviewToken) {
+export function publishSchemeVersion(schemeId, versionId, reviewToken, serviceUuid) {
   return write("POST", `${versionPath(schemeId, versionId)}/publish`, {
     reviewToken,
+    ...(serviceUuid ? { serviceUuid } : {}),
   });
 }
 

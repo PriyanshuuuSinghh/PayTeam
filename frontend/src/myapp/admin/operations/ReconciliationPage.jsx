@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -176,6 +177,7 @@ export default function ReconciliationPage() {
       icon={ClipboardCheck}
       description="Track unresolved payments and check their latest status."
     >
+      <Link to="/admin/reconciliation/payout">Funded payout reconciliation</Link>
       <Tabs
         items={[
           ["queue", "Unresolved transactions"],

@@ -9,8 +9,6 @@ export default defineConfig({
 
   build: {
     manifest: true,
-    // Do not publish original source maps with production assets.
-    sourcemap: false,
   },
 
   server: {

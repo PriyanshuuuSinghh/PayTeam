@@ -1,3 +1,5 @@
+import { secureHashEquals } from "../../../utils/secureHashEquals.js";
+import { serviceUnavailable } from "../kyc.errors.js";
 import crypto from "node:crypto";
 import basicDetailsModel from "./basicDetails.model.js";
 import kycOtpStore from "./kycOtpStore.js";
@@ -14,15 +16,6 @@ import {
 } from "../../../utils/validationHelper.js";
 
 const BASIC_DETAILS_STEP = 1;
-
-function serviceUnavailable() {
-  return new ApiError(
-    httpStatus.SERVICE_UNAVAILABLE,
-    "KYC service is temporarily unavailable",
-    [],
-    "SERVICE_UNAVAILABLE",
-  );
-}
 
 function logDevelopmentFailure(operation, error) {
   if (!isDevelopmentEnvironment()) return;
@@ -125,23 +118,6 @@ function hashRateScope(secret, kind, value) {
     .createHmac("sha256", secret)
     .update(`payteam:kyc:step1:rate:${kind}:${String(value || "unknown")}`)
     .digest("hex");
-}
-
-function secureHashEquals(storedHash, expectedHash) {
-  if (
-    typeof storedHash !== "string" ||
-    typeof expectedHash !== "string" ||
-    !/^[a-f0-9]{64}$/i.test(storedHash) ||
-    !/^[a-f0-9]{64}$/i.test(expectedHash)
-  ) {
-    return false;
-  }
-  const stored = Buffer.from(storedHash, "hex");
-  const expected = Buffer.from(expectedHash, "hex");
-  return (
-    stored.length === expected.length &&
-    crypto.timingSafeEqual(stored, expected)
-  );
 }
 
 async function findStep1Context(connection, userId) {

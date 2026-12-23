@@ -24,7 +24,7 @@ import {
   invoicePath,
   invoiceMoney,
 } from "../services/add-money/payinInvoice";
-import { dmtInvoicePath } from "../services/payout/dmtInvoice";
+import { dmtInvoicePath } from "../services/payout/transaction/dmtInvoice";
 import "./customerFinance.css";
 
 const addMoney = "/user/payments/add-money";

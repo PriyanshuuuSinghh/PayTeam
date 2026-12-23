@@ -1,4 +1,4 @@
-import { paymentErrorMessage as errorText } from "./paymentErrors.js";
+import { gatewayErrorMessage, paymentErrorMessage as errorText } from "./paymentErrors.js";
 import { getSessionTag } from "../../../api/sessionState";
 import { Component, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -27,7 +27,8 @@ import {
   publishedQuoteMatches,
 } from "./publishedRates.js";
 import { GatewaySkeletonCards, GatewayRates } from "./GatewayCards.jsx";
-import { ReviewAmounts, PaymentInvoice, downloadReceipt } from "./PaymentInvoice.jsx";
+import { ReviewAmounts, PaymentInvoice } from "./PaymentInvoice.jsx";
+import { downloadReceipt } from "./downloadReceipt.js";
 import { readAttempts, readAttempt, rememberAttempt } from "./paymentAttempts.js";
 import { usePaymentDetails } from "./usePaymentDetails.js";
 import { usePaymentPreview } from "./usePaymentPreview.js";
@@ -203,16 +204,14 @@ function PaymentWorkspace({ owner, customer }) {
             "Published pricing or availability changed. Review the latest charges before paying.",
           );
         } else {
-          setRatesNotice((previousNotice) =>
-            previousNotice.startsWith("Could not") ? "" : previousNotice,
-          );
+          setRatesNotice("");
         }
       } catch (failure) {
         if (active()) {
           // PayTeam distinguish gateway load failure from a successful empty list.
           setGateways([]);
           setQuote(null);
-          setRatesNotice("Could not refresh published charges. Refresh charges to try again.");
+          setRatesNotice(gatewayErrorMessage(failure));
         }
       } finally {
         inFlight = false;
@@ -223,9 +222,11 @@ function PaymentWorkspace({ owner, customer }) {
       }
     }
     refreshRates.current = load;
+    window.addEventListener("focus", load);
     void load();
     return () => {
       controller.abort();
+      window.removeEventListener("focus", load);
       refreshRates.current = null;
       ratesBusy.current = false;
     };
@@ -382,6 +383,11 @@ function PaymentWorkspace({ owner, customer }) {
         value = await initiatePayment(next);
       } catch (failure) {
         const payload = failure?.response?.data;
+        if (sameSession(session) && (payload?.reason === "SERVICE_REJECTED" || payload?.code === "PG5_UNAVAILABLE")) {
+          setGateways(items => items?.filter(item => item.gatewayCode !== next.gatewayCode) ?? []);
+          setQuote(null);
+          setGatewayCode("");
+        }
         if (
           sameSession(session) &&
           payload?.code === "PG5_RECONCILIATION_REQUIRED" &&
@@ -389,8 +395,8 @@ function PaymentWorkspace({ owner, customer }) {
           /^[A-Za-z0-9._:-]{8,64}$/.test(payload.requestId)
         ) {
           remember({ ...next, requestId: payload.requestId });
-          // Keep the committed reference, but do not display an invoice when no checkout link was issued.
-          setError(errorText(failure));
+          // A committed order is viewable even if checkout was not issued.
+          navigate(invoicePath(payload.requestId), { replace: true });
           return;
         }
         if (
@@ -422,9 +428,12 @@ function PaymentWorkspace({ owner, customer }) {
         checkoutIssued: value.checkoutIssued === true,
       });
       if (value.status === "PENDING" && value.payment_url && !value.reconciliation_required) {
-        const url = new URL(value.payment_url);
-        if (url.protocol !== "https:" || url.username || url.password || url.port || url.hash)
-          throw new Error("Invalid checkout URL");
+        let url;
+        try { url = new URL(value.payment_url); } catch { /* saved order below */ }
+        if (!url || url.protocol !== "https:" || url.username || url.password || url.port || url.hash) {
+          navigate(invoicePath(value.request_id), { replace: true });
+          return;
+        }
         // PG3 local returns may omit the reference; recover it only from this tab.
         try {
           sessionStorage.setItem(key + ":return", value.request_id);
@@ -435,20 +444,7 @@ function PaymentWorkspace({ owner, customer }) {
         return;
       }
       if (invoiceIsFinal(value)) remember(null, next);
-      if (requestId === value.request_id) setData(value);
-      setError(
-        value.status === "FAILED"
-          ? value.initiationReason
-            ? errorText({
-                response: {
-                  data: { code: "PG5_RECONCILIATION_REQUIRED", reason: value.initiationReason },
-                },
-              })
-            : "The gateway rejected checkout creation. No checkout link was issued. Check transaction history for the saved reference."
-          : invoiceIsFinal(value)
-            ? "This payment has already ended. Check its status in transaction history."
-            : "No usable checkout link was returned. Check the saved payment before retrying. No new invoice was generated.",
-      );
+      navigate(invoicePath(value.request_id), { replace: true });
     });
   };
   const refresh = () =>
@@ -510,7 +506,7 @@ function PaymentWorkspace({ owner, customer }) {
     setPayIntent(null);
   }
   function pay() {
-    if (lock.current || ratesBusy.current || !previewEligible || payIntentRef.current) return;
+    if (lock.current || ratesBusy.current || !previewEligible || payIntentRef.current || (previewFailed && previewState.blocked)) return;
     if (quoteReady) {
       void submitPayment();
       return;
@@ -890,10 +886,8 @@ function PaymentWorkspace({ owner, customer }) {
               {gateways === null ? (
                 <GatewaySkeletonCards />
               ) : !gateways.length ? (
-                <p className="pt-pay-muted" role="status">
-                  {ratesNotice.startsWith("Could not")
-                    ? "Could not load gateways. Use Refresh charges to retry."
-                    : "No payment gateway is currently available for your scheme."}
+                !ratesNotice && <p className="pt-pay-muted" role="status">
+                  No payment gateway is currently available for your scheme.
                 </p>
               ) : (
                 <div className="pt-pay-card-grid" role="group" aria-label="Select payment gateway">
@@ -1153,7 +1147,7 @@ function PaymentWorkspace({ owner, customer }) {
                       verification is not configured.
                     </p>
                   )}
-                  {previewEligible && !quoteReady && previewFailed && (
+                  {previewEligible && !quoteReady && previewFailed && !previewState.blocked && (
                     <button
                       type="button"
                       className="ptg-pill pt-pay-refined-retry"
@@ -1171,7 +1165,7 @@ function PaymentWorkspace({ owner, customer }) {
                         ? "pt-pay-review-warning pt-pay-quote-status"
                         : "pt-pay-quote-status"
                     }
-                    disabled={locked || !previewEligible || waitingToPay}
+                    disabled={locked || !previewEligible || waitingToPay || (previewFailed && previewState.blocked)}
                     onClick={pay}
                   >
                     {busy

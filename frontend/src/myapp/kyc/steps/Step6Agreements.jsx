@@ -41,7 +41,7 @@ export function Step6Agreements({
     return () => {
       cancelled = true;
     };
-  }, [isStepCompleted]);
+  }, [isStepCompleted, onChange]);
   const confirmed = Boolean(isStepCompleted && document?.isAccepted);
   return (
     <section className="space-y-4">
@@ -50,8 +50,8 @@ export function Step6Agreements({
         <p>
           {document
             ? `Version ${document.agreementVersion}`
-            : isStepCompleted
-              ? "Acceptance recorded"
+            : error
+              ? "Agreement unavailable"
               : "Loading agreement…"}
         </p>
       </header>

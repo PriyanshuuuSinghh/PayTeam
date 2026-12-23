@@ -16,9 +16,7 @@ const emptyFields = {
 const input =
   "w-full rounded-xl border border-current/20 bg-[var(--payteam-field)] px-3 py-2.5";
 
-export default function DmtPayoutReconciliationPage({ embedded = false } = {}) {
-  const Container = embedded ? 'section' : 'main';
-  const Heading = embedded ? 'h2' : 'h1';
+export default function DmtPayoutReconciliationPage() {
   const { sessionTag } = useAuth();
   const [rows, setRows] = useState([]);
   const [nextOffset, setNextOffset] = useState(null);
@@ -94,10 +92,10 @@ export default function DmtPayoutReconciliationPage({ embedded = false } = {}) {
   }
 
   return (
-    <Container className={embedded ? "pt-panel ops-dmt-panel space-y-5" : "gw-panel mx-auto max-w-6xl space-y-5 p-5"}>
+    <main className="gw-panel mx-auto max-w-6xl space-y-5 p-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Heading className="text-xl font-semibold">DMT payout reconciliation</Heading>
+          <h1 className="text-xl font-semibold">DMT payout reconciliation</h1>
           <p className="text-sm">
             Check each request in the NixaSoft dashboard before recording its
             final outcome.
@@ -162,7 +160,7 @@ export default function DmtPayoutReconciliationPage({ embedded = false } = {}) {
                       : "—"}
                   </td>
                   <td>
-                    {row.source === "WALLET" ? "Wallet" : "Provider test"}
+                    {row.source === "WALLET" ? "Wallet" : "Historical unfunded"}
                   </td>
                   <td className="break-all">{row.requestId}</td>
                   <td>{row.userId}</td>
@@ -181,7 +179,7 @@ export default function DmtPayoutReconciliationPage({ embedded = false } = {}) {
                         Review
                       </button>
                     ) : (
-                      "Test mode unavailable"
+                      "Read only"
                     )}
                   </td>
                 </tr>
@@ -210,7 +208,7 @@ export default function DmtPayoutReconciliationPage({ embedded = false } = {}) {
             Request {selected.requestId} · ₹{selected.amount} to bank ·{" "}
             {selected.source === "WALLET"
               ? "₹" + selected.enteredAmount + " held from wallet"
-              : "development provider test"}
+              : "historical unfunded payout"}
           </p>
           <p className="mt-2 text-sm">
             A matching request ID identifies the transfer. Verify its final
@@ -323,6 +321,6 @@ export default function DmtPayoutReconciliationPage({ embedded = false } = {}) {
           </form>
         </section>
       )}
-    </Container>
+    </main>
   );
 }

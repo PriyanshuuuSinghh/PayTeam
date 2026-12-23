@@ -37,11 +37,11 @@ test("admin queue returns submitted, unresolved funded and development payouts w
       },
     },
   });
-  const result = await list({ offset: 20, developmentAvailable: false });
+  const result = await list({ offset: 20 });
   assert.deepEqual(calls[0].args, [21, 20]);
   assert.match(calls[0].sql, /JOIN dmt_payout_dispatch_details/);
   assert.match(calls[0].sql, /p\.status IN \('PENDING','UNKNOWN'\)/);
-  assert.match(calls[0].sql, /o\.state IN \('SUBMITTING','UNCERTAIN'\)/);
+  assert.match(calls[0].sql, /o\.state='UNCERTAIN'/);
   assert.match(calls[0].sql, /p\.dispatch_state IN \('SUBMITTING','WAITING'\)/);
   assert.deepEqual(
     result.requests.map((row) => [

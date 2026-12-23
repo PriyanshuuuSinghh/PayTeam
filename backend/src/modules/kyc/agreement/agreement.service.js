@@ -1,96 +1,12 @@
-import { getLiveKycConfig } from "../liveKycConfig.js";
+import { releaseConnection } from "../../../utils/releaseConnection.js";
+import { serviceUnavailable } from "../kyc.errors.js";
+import { requireCustomerAgreement } from "../liveKycConfig.js";
 import agreementModel from "./agreement.model.js";
 import ApiError from "../../../utils/ApiError.js";
 import httpStatus from "../../../utils/httpStatus.js";
 
-const DEFAULT_AGREEMENT_CODE = "AQUAPAY_AGENT_AGREEMENT";
-const DEFAULT_AGREEMENT_VERSION = "v1.0";
-const AGREEMENT_TITLE = "AquaPay Agent Agreement";
-
-const AGREEMENT_CLAUSES = [
-  'I hereby undertake to use Payment Gateway services with my "user ID" only after agreeing to the online agreement on AquaPay portal.',
-  "I hereby declare that I will use my own Credit Card/Debit Card/Net banking/UPI only.",
-  "In case of any chargeback or fraud transaction claim, AquaPay reserves the right to recover the amount.",
-  "AquaPay may suspend settlement during suspicious activities.",
-  "I agree to use services only for legal business purposes.",
-  "I will not tamper, hack, or misuse the services.",
-  "AquaPay shall not be liable for any damages arising from misuse.",
-  "I confirm all information provided by me is correct.",
-  "I do not have any criminal background.",
-  "This declaration is made voluntarily and knowingly.",
-];
-
-function formatDate(date = new Date()) {
-  return date.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-}
-
-function generateAgreementContent({ agentName, city, mobile, dateString }) {
-  const place = city ? `${city} City` : "India";
-  const date = dateString || formatDate();
-
-  return `
-AquaPay Agent Agreement
-
-This Agent Agreement ("Agreement") is made on this ${date} by and between:
-
-AquaPay, a company incorporated under the Companies Act, 2013, hereinafter referred to as the "Company".
-
-AND
-
-${agentName || "Agent"}, residing at ${place}, hereinafter referred to as the "Agent"
-
-1. I hereby undertake to use Payment Gateway services with my "user ID" only after agreeing to the online agreement on AquaPay portal.
-2. I hereby declare that I will use my own Credit Card/Debit Card/Net banking/UPI only.
-3. In case of any chargeback or fraud transaction claim, AquaPay reserves the right to recover the amount.
-4. AquaPay may suspend settlement during suspicious activities.
-5. I agree to use services only for legal business purposes.
-6. I will not tamper, hack, or misuse the services.
-7. AquaPay shall not be liable for any damages arising from misuse.
-8. I confirm all information provided by me is correct.
-9. I do not have any criminal background.
-10. This declaration is made voluntarily and knowingly.
-
-Date: ${date}
-Place: ${place}
-Signature Name: ${agentName || ""}
-Mobile Number: ${mobile || ""}
-
-This is a system generated document. No physical signature required.
-`.trim();
-}
-
-function serviceUnavailable() {
-  return new ApiError(
-    httpStatus.SERVICE_UNAVAILABLE,
-    "KYC service is temporarily unavailable",
-    [],
-    "SERVICE_UNAVAILABLE",
-  );
-}
-
-async function releaseConnection(connection, rollback = false) {
-  if (!connection) return;
-
-  try {
-    if (rollback) {
-      await connection.rollback();
-    }
-    connection.release();
-  } catch (error) {
-    try {
-      connection.destroy();
-    } catch {
-      // Ignored
-    }
-  }
-}
-
 async function getAgreementDetails(userId) {
-  const approved = assertAgreementConfigured();
+  const approved = requireCustomerAgreement();
 
   if (!userId) {
     throw new ApiError(
@@ -152,7 +68,7 @@ async function acceptAgreement(
   userId,
   { agreementCode, agreementVersion, accepted } = {},
 ) {
-  const approved = assertAgreementConfigured();
+  const approved = requireCustomerAgreement();
 
   if (!userId) {
     throw new ApiError(
@@ -284,14 +200,18 @@ async function acceptAgreement(
       );
     }
 
-    const acceptedAt = new Date();
-
-    await agreementModel.insertAgreementAcceptance(connection, {
-      caseId: kycCase.id,
-      agreementCode: code,
-      agreementVersion: version,
-      acceptedAt,
-    });
+    // A media restart resets step 6. Require an explicit confirmation again,
+    // but keep the original acceptance timestamp for this case and version.
+    const acceptedAt = currentAcceptance ? new Date(currentAcceptance.accepted_at) : new Date();
+    if (!currentAcceptance) {
+      acceptedAt.setMilliseconds(0);
+      await agreementModel.insertAgreementAcceptance(connection, {
+        caseId: kycCase.id,
+        agreementCode: code,
+        agreementVersion: version,
+        acceptedAt,
+      });
+    }
 
     const step6Completed =
       step6.status === "completed" ||
@@ -333,39 +253,5 @@ async function acceptAgreement(
   }
 }
 
-function agreementNotConfigured() {
-  return new ApiError(
-    httpStatus.SERVICE_UNAVAILABLE,
-    "PayTeam agreement terms are not configured",
-    [],
-    "AGREEMENT_NOT_CONFIGURED",
-  );
-}
-
-function assertAgreementConfigured() {
-  const agreement = getLiveKycConfig()?.agreement;
-  if (!agreement) throw agreementNotConfigured();
-  return agreement;
-}
-
-const agreementService = {
-  DEFAULT_AGREEMENT_CODE,
-  DEFAULT_AGREEMENT_VERSION,
-  AGREEMENT_TITLE,
-  AGREEMENT_CLAUSES,
-  generateAgreementContent,
-  getAgreementDetails,
-  acceptAgreement,
-};
-
-export {
-  DEFAULT_AGREEMENT_CODE,
-  DEFAULT_AGREEMENT_VERSION,
-  AGREEMENT_TITLE,
-  AGREEMENT_CLAUSES,
-  generateAgreementContent,
-  getAgreementDetails,
-  acceptAgreement,
-};
-
-export default agreementService;
+export { getAgreementDetails, acceptAgreement };
+export default { getAgreementDetails, acceptAgreement };

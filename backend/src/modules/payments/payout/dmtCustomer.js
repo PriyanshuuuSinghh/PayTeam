@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import ApiError from "../../../utils/ApiError.js";
 import { resolveCustomerScheme } from "../../scheme-management/schemeResolution.js";
 import { resolvePublishedTransferPricing } from "../../scheme-management/transferPricing.service.js";
@@ -250,7 +251,7 @@ export function createDmtCustomerRepository({ transaction }) {
       });
     },
 
-    async getDmtRecipient({ userId, recipientNumber, recipientId }) {
+    async getDmtRecipient({ userId, recipientNumber, recipientId, readOnly = false }) {
       payoutId(userId);
       const byNumber = recipientId === undefined;
       const key = byNumber
@@ -268,11 +269,7 @@ export function createDmtCustomerRepository({ transaction }) {
         const verifiedBanks = [];
         const otherBanks = [];
         if (!recipient) return { recipientId: null, verifiedBanks, otherBanks };
-        await recoverExpiredRecipientSubmissions(
-          connection,
-          userId,
-          recipient.id,
-        );
+        if (!readOnly) await recoverExpiredRecipientSubmissions(connection, userId, recipient.id);
         const [rows] = await connection.execute(
           `SELECT ${destinationFields} FROM payout_beneficiaries b
           WHERE b.user_id=? AND b.recipient_id=? AND b.status='ACTIVE' ORDER BY b.id`,
@@ -381,6 +378,7 @@ export function createDmtCustomerRepository({ transaction }) {
       const canonicalAmount = `${principal / 100n}.${String(principal % 100n).padStart(2, "0")}`;
       if (review) quoteCredentials(review.id, review.fingerprint);
       return transaction(async (connection) => {
+        await requireFinancialKyc(connection, userId);
         const { effectiveScheme } = await resolveCustomerScheme(
           userId,
           connection,

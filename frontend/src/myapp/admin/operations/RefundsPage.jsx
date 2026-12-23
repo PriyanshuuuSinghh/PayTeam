@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useState } from "react";
 import {
   ArrowLeft,
@@ -82,6 +83,7 @@ export default function RefundsPage() {
       }
     >
       <Notice>{notice}</Notice>
+      <Link to="/admin/reports/bbps">BBPS refunds and payment status</Link>
       <div className="refunds-metrics">
         <article className="pt-metric">
           <span className="pt-metric-icon">

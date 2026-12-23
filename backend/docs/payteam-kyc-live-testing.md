@@ -4,8 +4,8 @@ This change uses the real IDTO and Cloudflare R2 integrations. It does not enabl
 
 ## Setup
 
-1. No external disclosure JSON is required for authorized development testing. Remove `PAYTEAM_KYC_DISCLOSURES_PATH` from `.env` to use the built-in versioned test notices and development acknowledgement. Only an explicitly authorized participant may use real identity data; review the notices and agree before submitting. The built-in acknowledgement is not production customer terms. Media is stored privately using Cloudflare R2 and automatic retention/deletion is not implemented; operators must arrange authorized test-data cleanup. An optional approved document override remains supported if needed; never use placeholder or incomplete approval text. The development acknowledgement cannot qualify a production customer.
-2. Select an approved Aadhaar trust model. By default `issuer_signature` requires an independently trusted signing certificate. The original AquaPay workflow uses a different trust boundary: the authenticated IDTO response and strict Aadhaar XML parsing, without local XML signature verification. If IDTO and your organization's responsible compliance/security owner confirm this trust model for authorized development testing, explicitly set `PAYTEAM_AADHAAR_TRUST_MODE=idto_provider`; no local Aadhaar certificate is required for that mode. These results are tagged `idto_digilocker_v1_provider_trust`, and the tag remains development-only. Production uses distinct provenance for new verifications. Do not use this opt-in as a substitute for provider assurance or approval. PAN's signature policy is unchanged.
+1. Set `PAYTEAM_KYC_DISCLOSURES_PATH` to the server-only approved JSON. Use the same customer agreement code, title, content and version as Render. The example file contains blank fields and cannot supply consent. Without the file, development notices cover provider testing only. Agreement and submission remain unavailable. Use only authorized participants and arrange private media cleanup. New approvals require the full [reviewed onboarding configuration](../../RENDER_TESTING.md).
+2. Select an approved Aadhaar trust model. By default `issuer_signature` requires an independently trusted signing certificate. The original AquaPay workflow uses a different trust boundary: the authenticated IDTO response and strict Aadhaar XML parsing, without local XML signature verification. If IDTO and your organization's responsible compliance/security owner confirm this trust model for authorized development testing, explicitly set `PAYTEAM_AADHAAR_TRUST_MODE=idto_provider`; no local Aadhaar certificate is required for that mode. Without a reviewed policy these results are tagged `idto_digilocker_v1_provider_trust` and remain ineligible. Reviewed deployments retain distinct provenance and use the same financial checks across environments. Do not use this opt-in as a substitute for provider assurance or approval. PAN's signature policy is unchanged.
 3. Configure the existing IDTO credentials, encryption keys, Redis and MySQL as before. Cloudflare R2 credentials are needed only for the media step. Do not paste credentials into source files, logs or Postman exports. Configure a stable, publicly reachable HTTPS origin for the backend deployment; IDTO redirects to `<PUBLIC_BACKEND_URL>/api/kyc/digilocker/callback`. Localhost HTTP is not sufficient for live mode, and a temporary tunnel is not a stable deployment URL. Use a restricted development environment; do not expose the entire dev API publicly just to receive the callback.
 4. Set these additional values in `backend/.env` (replace domain placeholders):
 
@@ -19,6 +19,7 @@ DIGILOCKER_RETURN_ORIGIN=http://localhost:5173
 IDTO_SKIP_XML_SIGNATURE_VERIFICATION=false
 PAYTEAM_AADHAAR_TRUST_MODE=issuer_signature
 IDTO_AADHAAR_XML_TRUSTED_CERT_PATH=C:/private/issuer-aadhaar-signing.crt
+PAYTEAM_KYC_DISCLOSURES_PATH=C:/private/payteam-kyc.json
 PAYTEAM_LIVE_KYC_ENABLED=true
 ```
 
@@ -45,7 +46,7 @@ Set `baseUrl` to the existing backend API base, `accessToken` to a newly verifie
 | GET | `/kyc/bank-details` | Masked saved bank details. |
 | POST | `/kyc/media/upload` | multipart fields `file` and `assetType`; allowed types `selfie`, `shop_image`, `consent_video`; add consent header. Use frontend recorder for live consent video. |
 | GET | `/kyc/media/status` | Confirm upload types; no storage URLs returned. |
-| GET | `/kyc/agreement` | Read the current development acknowledgement or configured agreement. |
+| GET | `/kyc/agreement` | Read the current configured customer agreement. |
 | POST | `/kyc/agreement/accept` | `{"accepted":true,"agreementCode":"<returned code>","agreementVersion":"<returned version>"}` |
 | POST | `/kyc/submit` | `{"confirm":true}`; sends application for review, does not approve it. |
 

@@ -28,9 +28,7 @@ const fetchLabels = {
 export function serviceAvailabilityLabel(item, schemeActive) {
   if (!schemeActive) return "Scheme inactive";
   if (Number(item.catalogueStatus) !== 1)
-    return item.serviceCode === "BBPS"
-      ? "BBPS inactive · open Global service availability in Scheme Manager"
-      : "Catalogue inactive";
+    return "Catalogue inactive. Scheme permission alone cannot enable checkout.";
   if (item.publishedStatus == null) return "Pricing not published";
   if (item.liveStatus == null) return "Service switch missing";
   if (Number(item.liveStatus) !== 1) return "Disabled in this scheme";

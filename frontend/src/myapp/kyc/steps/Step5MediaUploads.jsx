@@ -117,9 +117,7 @@ export function Step5MediaUploads({
   uploadStates = {},
 }) {
   const [cameraOwner, setCameraOwner] = useState(null);
-  const cameraLease = useRef(null);
-  if (!cameraLease.current)
-    cameraLease.current = createCameraLease(setCameraOwner);
+  const [cameraLease] = useState(() => createCameraLease(setCameraOwner));
   const allUploaded = ["selfie", "video", "shop"].every(
     (key) => uploadStates[key]?.status === "uploaded",
   );
@@ -154,7 +152,7 @@ export function Step5MediaUploads({
             uploadState={uploadStates.selfie}
             onUpload={onFileUpload}
             busy={busy || cameraOwner === "video"}
-            acquireCamera={cameraLease.current.acquire}
+            acquireCamera={cameraLease.acquire}
           />
           {PHOTO_FIELDS.map(({ key, type, field, title, Icon }) => (
             <PhotoUploadCard
@@ -177,7 +175,7 @@ export function Step5MediaUploads({
               uploadState={uploadStates.video}
               onUpload={onFileUpload}
               busy={busy || cameraOwner === "selfie"}
-              acquireCamera={cameraLease.current.acquire}
+              acquireCamera={cameraLease.acquire}
             />
           </div>
         </div>

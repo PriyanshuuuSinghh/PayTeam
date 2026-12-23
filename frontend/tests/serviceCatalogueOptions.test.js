@@ -40,5 +40,5 @@ test("availability separates scheme permission, registration and provider config
   item.serviceCode = "BBPS";
   item.integration = { fetchStatus: "configured", paymentConfigured: false };
   assert.match(serviceAvailabilityLabel(item, true), /Bill fetch configured · Payments disabled/);
-  assert.match(serviceAvailabilityLabel({ ...item, catalogueStatus: 0 }, true), /Global service availability/);
+  assert.equal(serviceAvailabilityLabel({ ...item, catalogueStatus: 0 }, true), "Catalogue inactive. Scheme permission alone cannot enable checkout.");
 });
