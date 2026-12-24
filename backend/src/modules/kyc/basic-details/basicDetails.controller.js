@@ -1,3 +1,4 @@
+import { getClientIp } from "../../../utils/clientIp.js";
 import basicDetailsService from "./basicDetails.service.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
@@ -39,7 +40,7 @@ const requestStep1Otp = asyncHandler(async (req, res) => {
 
   const { deliveryMode, message } = await basicDetailsService.requestStep1Otp(
     userId,
-    req.ip || req.socket?.remoteAddress,
+    getClientIp(req) || undefined,
   );
   return res
     .status(httpStatus.OK)
@@ -60,7 +61,7 @@ const verifyStep1Otp = asyncHandler(async (req, res) => {
   const data = await basicDetailsService.verifyStep1Otp(
     userId,
     req.validatedOtp,
-    req.ip || req.socket?.remoteAddress,
+    getClientIp(req) || undefined,
   );
   return res
     .status(httpStatus.OK)

@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isOverviewPage, mapDashboardOverview, shouldRefreshOverview } from "../src/myapp/dashboard/dashboardOverview.js";
+import { isOverviewPage, mapDashboardOverview, overviewKind } from "../src/myapp/dashboard/dashboardOverview.js";
 import { mapTransactionRow } from "../src/myapp/transactions/transactionHistory.js";
 const overview = () => ({
   balance: "0.00",
   settlementBalance: "96.53",
   transactionCount: "25",
+  monthTransactionCount: "7",
   monthSpent: "0.00",
   savings: "0.00",
   coinsCredited: "0.000000",
@@ -38,6 +39,7 @@ test("zero balances remain real values, full count not recent length, and invoic
   assert.equal(value.balance, "0.00");
   assert.equal(value.settlementBalance, "96.53");
   assert.equal(value.transactionCount, 25);
+  assert.equal(value.monthTransactionCount, 7);
   assert.deepEqual(value.categories, [0, 0, 0]);
   assert.equal(value.trend.length, 7);
   assert.equal(value.transactions[0].invoiceUrl, "/user/payments/invoice?requestId=ABC-12345");
@@ -86,28 +88,20 @@ test("invalid response is rejected instead of inventing zeros", () => {
 });
 
 
-test("only dashboard, transactions and wallet share the overview", () => {
-  for (const path of ["/user/dashboard", "/user/transactions", "/user/wallet/"]) {
+test("only dashboard and wallet enable financial summary reads", () => {
+  for (const path of ["/user/dashboard", "/user/wallet/"]) {
     assert.equal(isOverviewPage(path), true);
   }
-  for (const path of ["/user/payments/add-money", "/user/payments/invoice", "/user/payments/dmt", "/user/profile", "/kyc", "/admin/dashboard"]) {
+  for (const path of ["/user/transactions", "/user/payments/transactions", "/user/reports", "/user/payments/add-money", "/user/payments/invoice", "/user/payments/dmt", "/user/profile", "/kyc", "/admin/dashboard"]) {
     assert.equal(isOverviewPage(path), false);
   }
 });
 
-test("navigation reuses fresh data, refreshes stale or failed data, and avoids overlapping reads", () => {
-  const now = 100_000;
-  const current = { updatedAt: now - 29_999, fetching: false, failed: false };
-  const from = "/user/dashboard", to = "/user/transactions";
-  assert.equal(shouldRefreshOverview(from, to, current, now), false);
-  assert.equal(shouldRefreshOverview(from, to, { ...current, updatedAt: now - 30_000 }, now), true);
-  assert.equal(shouldRefreshOverview(from, to, { ...current, failed: true }, now), true);
-  assert.equal(shouldRefreshOverview(from, to, { ...current, updatedAt: undefined }, now), true);
-  assert.equal(shouldRefreshOverview(from, to, { ...current, fetching: true, failed: true }, now), false);
-  assert.equal(shouldRefreshOverview(from, from, { ...current, failed: true }, now), false);
-  assert.equal(shouldRefreshOverview("/user/payments/invoice", to, { ...current, failed: true }, now), false);
+test("wallet and dashboard use distinct summary identities", () => {
+  assert.equal(overviewKind("/user/wallet/"), "wallet");
+  assert.equal(overviewKind("/USER/DASHBOARD"), "dashboard");
+  assert.equal(overviewKind("/user/reports"), null);
 });
-
 test("BBPS activity and spending are displayed separately from DMT payouts", () => {
   const data=overview();
   data.categories=["0.00","0.00","10100.00"];
@@ -123,4 +117,16 @@ test("BBPS refunded history keeps a distinct status and a durable invoice link",
   const row = mapTransactionRow({ source: "BBPS", id: "3", requestId: "ref", amount: "100.00", status: "REFUNDED" });
   assert.equal(row.status, "Refunded");
   assert.equal(row.invoiceUrl, "/user/payments/bbps/invoice?orderId=ref");
+});
+
+test("monthly count is independent of lifetime count, including zero and older API responses", () => {
+  const data = overview();
+  data.monthTransactionCount = "0";
+  assert.equal(mapDashboardOverview(data).monthTransactionCount, 0);
+  delete data.monthTransactionCount;
+  assert.equal(mapDashboardOverview(data).monthTransactionCount, null);
+  for (const bad of ["-1", "1.5", "26", "9007199254740992"]) {
+    data.monthTransactionCount = bad;
+    assert.throws(() => mapDashboardOverview(data), /monthly transaction count/);
+  }
 });

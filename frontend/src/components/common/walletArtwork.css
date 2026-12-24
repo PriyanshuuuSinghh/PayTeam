@@ -1,0 +1,29 @@
+/* Both dashboards use the same ribbon artwork, sizing and motion. */
+:is(.ptg-refined-dashboard, .pt-fin-dashboard) .ptg-wallet-ribbon {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  z-index: 0;
+  width: clamp(250px, 31cqi, 420px);
+  height: auto;
+  max-width: none;
+  right: -5%;
+  top: 50%;
+  opacity: .46;
+  transform: translateY(-50%) rotate(-12deg);
+  animation: ptg-wallet-ribbon-drift 5s ease-in-out infinite alternate;
+  animation-play-state: paused;
+}
+:is(.ptg-refined-dashboard, .pt-fin-dashboard) .ptg-wallet-ribbon[data-moving="true"] {
+  animation-play-state: running;
+}
+@keyframes ptg-wallet-ribbon-drift {
+  from { transform: translate(0, -50%) rotate(-12deg); }
+  to { transform: translate(-5%, -54%) rotate(7deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.ptg-refined-dashboard, .pt-fin-dashboard) .ptg-wallet-ribbon { animation: none; }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  :is(.ptg-refined-dashboard, .pt-fin-dashboard) .ptg-wallet-ribbon { display: none; }
+}

@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { AnimatePresence, MotionConfig, motion, useReducedMotion } from "motion/react";
 import SeamlessBack from "./SeamlessBack";
 import { useAuth } from "../../myapp/auth/useAuth.js";
 import { useTheme } from "../../context/ThemeContext";
 import { isCustomerKycPath } from "../../myapp/kyc/utils/kycAccess";
-import Velaris from "../../components/common/Velaris";
-import { selectWorkspacePreset } from "../../components/common/velarisRenderer";
+import WorkspaceBackground from "../../components/common/WorkspaceBackground.jsx";
+import { selectWorkspaceBackground } from "../../components/common/backgroundPresets.js";
 import WorkspaceDialog from "./WorkspaceDialog";
+import { paymentReportPath } from "../../myapp/reports/reportPages.js";
 import WorkspaceHeader from "./WorkspaceHeader";
 import WorkspaceNavigation from "./WorkspaceNavigation";
 import WorkspaceSidebar, { AdminSignOut } from "./WorkspaceSidebar";
@@ -112,19 +113,14 @@ export default function GlassWorkspace({
       panel.removeEventListener("pointerdown", stopRestoring);
     };
   }, [admin, location.key, location.pathname, location.hash, navigationType]);
-  const closeDialog = () => setDialog("");
+  const closeDialog = useCallback(() => setDialog(""), []);
+  const openMenu = useCallback(() => setDialog("nav"), []);
 
-  function navigation(drawer = false) {
-    return (
-      <WorkspaceNavigation
-        admin={admin}
-        drawer={drawer}
-        collapsed={collapsed}
-        customerKycApproved={customerKycApproved}
-        close={closeDialog}
-      />
-    );
-  }
+  // Reuse the sidebar subtree across data refreshes and dialog changes.
+  const navigation = useMemo(() => (
+    <WorkspaceNavigation admin={admin} collapsed={collapsed}
+      customerKycApproved={customerKycApproved} close={closeDialog} />
+  ), [admin, collapsed, customerKycApproved, closeDialog]);
 
   const compactClass = collapsed ? " gw-compact" : "";
   const workspace = (
@@ -136,7 +132,7 @@ export default function GlassWorkspace({
           setCollapsed={setCollapsed}
           logout={adminLogout}
         >
-          {navigation()}
+          {navigation}
         </WorkspaceSidebar>
       )}
       <WorkspaceHeader
@@ -146,7 +142,7 @@ export default function GlassWorkspace({
         theme={theme}
         toggleTheme={toggleTheme}
         logout={admin ? adminLogout : logout}
-        openMenu={() => setDialog("nav")}
+        openMenu={openMenu}
         customerKycApproved={customerKycApproved}
       />
       <main className="gw-main" id="workspace-main" ref={mainRef}>
@@ -177,11 +173,11 @@ export default function GlassWorkspace({
               {!customerKycPage && compactPaymentNavigation && (
                 <nav className="gw-payment-toolbar" aria-label="Payment navigation">
                   <SeamlessBack
-                    to={isPaymentInvoice ? "/user/transactions" : "/user/dashboard"}
-                    label={isPaymentInvoice ? "Back to transactions" : "Back to dashboard"}
+                    to={isPaymentInvoice ? paymentReportPath(normalizedPath) : "/user/dashboard"}
+                    label={isPaymentInvoice ? "Back to reports" : "Back to dashboard"}
                   />
-                  <Link className="ptg-pill" to="/user/transactions">
-                    Transaction history
+                  <Link className="ptg-pill" to={paymentReportPath(normalizedPath)}>
+                    Reports
                   </Link>
                 </nav>
               )}
@@ -200,12 +196,12 @@ export default function GlassWorkspace({
             ? "gw gw-admin-shell gw-admin-floating" + compactClass
             : customerKycPage
               ? "gw gw-kyc-shell"
-              : "gw gw-customer-floating") + " pt-live-gradient-host"
+              : "gw gw-customer-floating") + " pt-workspace-background-host"
         }
         data-theme={theme}
       >
-        <Velaris
-          preset={selectWorkspacePreset(location.pathname, { admin, kyc: customerKycPage })}
+        <WorkspaceBackground
+          preset={selectWorkspaceBackground(location.pathname, { admin, kyc: customerKycPage })}
           theme={theme}
         />
         {admin ? (
@@ -218,8 +214,9 @@ export default function GlassWorkspace({
         {!customerKycPage && (
           <AnimatePresence>
             {dialog === "nav" && (
-              <WorkspaceDialog key="nav" title="Navigation" drawer close={() => setDialog("")}>
-                {navigation(true)}
+              <WorkspaceDialog key="nav" title="Navigation" drawer close={closeDialog}>
+                <WorkspaceNavigation admin={admin} drawer collapsed={collapsed}
+                  customerKycApproved={customerKycApproved} close={closeDialog} />
                 {admin && (
                   <div className="gw-admin-sidebar-footer">
                     <AdminSignOut logout={adminLogout} />

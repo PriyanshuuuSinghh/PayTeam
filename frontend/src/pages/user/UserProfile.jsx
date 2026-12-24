@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import CustomerProfileView from "../../myapp/profile/CustomerProfileView.jsx";
 import { useReadApi } from "../../hooks/useReadApi.js";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -64,6 +65,10 @@ export default function UserProfile({ targetUserId, resource }) {
     (profileResource.error.response?.data?.message || "Could not load this profile.");
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [adminAction, setAdminAction] = useState(null);
+
+  if (!id && location.pathname === "/user/profile" && !isAdminRole(authenticatedUser)) {
+    return <CustomerProfileView key={sessionTag} resource={profileResource} />;
+  }
 
   if (loading)
     return (

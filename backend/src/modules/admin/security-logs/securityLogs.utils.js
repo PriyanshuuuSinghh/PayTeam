@@ -1,13 +1,4 @@
-import { isIP } from "node:net";
-
-export function observedIp(value) {
-  if (typeof value !== "string") return null;
-  const mapped = value.replace(/^::ffff:/i, "");
-  if (isIP(mapped) === 4) return mapped;
-  if (isIP(value) !== 6) return null;
-  try { return new URL(`http://[${value}]/`).hostname.slice(1, -1); }
-  catch { return null; }
-}
+export { normalizeClientIp as observedIp } from "../../../utils/clientIp.js";
 
 export function deviceDetails(value) {
   const ua = typeof value === "string" ? value.slice(0, 1024) : "";

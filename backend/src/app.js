@@ -2,7 +2,7 @@ import express from "express";
 import { frontendHandler } from "./frontend.js";
 import helmet from "helmet";
 import cors from "cors";
-import { isIP } from "node:net";
+import { configureTrustedProxies } from "./utils/clientIp.js";
 
 import healthRoutes from "./routes/health.routes.js";
 import { createCustomerOperationsRouter } from "./modules/admin/operations/operations.routes.js";
@@ -29,11 +29,7 @@ import { getAppConfig } from "./config/env.js";
 getAppConfig();
 const app = express();
 
-// Trust only explicitly configured, verified proxy addresses. Never trust every hop.
-const trustedProxies = (process.env.PAYTEAM_TRUSTED_PROXIES || "")
-  .split(",").map(value => value.trim()).filter(Boolean);
-if (trustedProxies.some(value => !isIP(value))) throw new Error("PAYTEAM_TRUSTED_PROXIES must contain exact IP addresses");
-if (trustedProxies.length) app.set("trust proxy", trustedProxies);
+configureTrustedProxies(app);
 
 app.use(measureApiLatency);
 app.use(helmet());

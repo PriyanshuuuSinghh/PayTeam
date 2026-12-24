@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { formatMoney } from "../../../components/workspace/format.js";
 import RouteSkeleton from "../../../routes/RouteSkeleton";
 import { useReadApi } from "../../../hooks/useReadApi.js";
@@ -76,17 +76,10 @@ function CustomerSelfieAvatar({ userId, name, selfieUrl }) {
   );
 }
 
-function AnimatedStatCard({
-  label,
-  value,
-  index,
-  chartValues,
-  chartMode = "composition",
-}) {
+const AnimatedDirectoryCount = memo(function AnimatedDirectoryCount({ value }) {
   const [displayValue, setDisplayValue] = useState(0);
   const previousValue = useRef(0);
   const animationFrame = useRef(null);
-  const style = CUSTOMER_STAT_STYLES[index] || CUSTOMER_STAT_STYLES[0];
 
   useEffect(() => {
     const target = Math.max(0, Number(value) || 0);
@@ -132,6 +125,24 @@ function AnimatedStatCard({
   }, [value]);
 
   return (
+    <p
+      className="mt-1 text-[34px] leading-[1.05] font-extrabold tabular-nums tracking-tight text-slate-950"
+      aria-live="polite"
+    >
+      {displayValue.toLocaleString("en-IN")}
+    </p>
+  );
+});
+
+function AnimatedStatCard({
+  label,
+  value,
+  index,
+  chartValues,
+  chartMode = "composition",
+}) {
+  const style = CUSTOMER_STAT_STYLES[index] || CUSTOMER_STAT_STYLES[0];
+  return (
     <div
       className={`customer-stat-card group flex min-h-[146px] min-w-0 items-center justify-between gap-4 rounded-[20px] px-5 py-[18px] transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-1 ${style.card} motion-safe:animate-[customerStatEnter_420ms_ease-out_both]`}
       style={{ animationDelay: `${index * 85}ms` }}
@@ -140,12 +151,7 @@ function AnimatedStatCard({
         <p className="text-[15px] font-bold leading-5 tracking-tight text-slate-900">
           {label}
         </p>
-        <p
-          className="mt-1 text-[34px] leading-[1.05] font-extrabold tabular-nums tracking-tight text-slate-950"
-          aria-live="polite"
-        >
-          {displayValue.toLocaleString("en-IN")}
-        </p>
+        <AnimatedDirectoryCount value={value} />
         <p className="mt-2 text-[13px] font-medium leading-4 text-slate-700">
           Current directory
         </p>

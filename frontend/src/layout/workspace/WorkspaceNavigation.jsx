@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { adminNavigationGroups } from "../../menu-items/admin.js";
@@ -5,7 +6,7 @@ import { customerLinks } from "../../menu-items/customer.js";
 import { customerReportPages } from "../../myapp/reports/reportPages";
 import { preloadAdminPage } from "../../myapp/admin/adminPageLoaders";
 
-export default function WorkspaceNavigation({
+function WorkspaceNavigation({
   admin,
   drawer = false,
   collapsed,
@@ -130,14 +131,18 @@ export default function WorkspaceNavigation({
           );
         }
         const [path, hash] = to.split("#");
-        const active = hash
-          ? overview &&
-            (location.hash === "#" + hash ||
-              (hash === "services" && location.hash.startsWith("#service-")))
-          : (location.pathname === path.split("?")[0] && !location.hash) ||
-            (label === "KYC" && location.pathname.startsWith("/user/kyc"));
+        const active = to === "/user/services"
+          ? normalizedPath === to
+          : hash
+            ? overview &&
+              (location.hash === "#" + hash ||
+                (hash === "services" && location.hash.startsWith("#service-")))
+            : (location.pathname === path.split("?")[0] && !location.hash) ||
+              (label === "KYC" && location.pathname.startsWith("/user/kyc"));
         return renderLink({ label, to, icon, active });
       })}
     </nav>
   );
 }
+
+export default memo(WorkspaceNavigation);

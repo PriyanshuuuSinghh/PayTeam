@@ -64,6 +64,7 @@ function safeUser(user) {
     company_id: user.company_id,
     parent_id: user.parent_id,
     status: user.status,
+    created_at: user.created_at ?? null,
     role_name: user.role_name,
     company_name: user.company_name,
     parent_name: user.parent_name,

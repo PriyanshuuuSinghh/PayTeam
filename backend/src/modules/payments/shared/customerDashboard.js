@@ -33,11 +33,17 @@ function decimalPaise(value) {
 }
 const rupees = (paise) =>
   `${paise / 100n}.${String(paise % 100n).padStart(2, "0")}`;
-function decimalCoins(value) {
+export function decimalCoins(value) {
   if (!/^\d+(?:\.\d{1,6})?$/.test(String(value)))
     throw new Error("Invalid dashboard coins");
   return String(value);
 }
+export const coinsCreditedSql = (placeholders) => `CAST(COALESCE((SELECT SUM(c.coins) FROM coin_ledger_entries c
+          LEFT JOIN payment_transactions p ON p.id=c.payment_id AND p.user_id=c.user_id
+          LEFT JOIN bbps_orders b ON b.id=c.bbps_order_id AND b.user_id=c.user_id
+          WHERE c.user_id=CAST(? AS UNSIGNED) AND c.entry_type='CREDIT'
+            AND ((p.status='SUCCESS' AND p.gateway_code IN (${placeholders})) OR b.status='SUCCESS')),0) AS CHAR)`;
+
 function recentPayin(row) {
   return {
     kind: "payin",
@@ -87,21 +93,27 @@ export function createCustomerDashboardReader({
           + (SELECT COUNT(*) FROM payouts p WHERE p.user_id=CAST(? AS UNSIGNED))
           + (SELECT COUNT(*) FROM dmt_dev_unfunded_payouts p WHERE p.user_id=CAST(? AS UNSIGNED))
           + (SELECT COUNT(*) FROM bbps_orders b WHERE b.user_id=CAST(? AS UNSIGNED)) AS CHAR) AS transactionCount,
+        CAST((SELECT COUNT(*) FROM payment_transactions p WHERE p.user_id=CAST(? AS UNSIGNED) AND p.gateway_code IN (${placeholders}) AND p.created_at>=? AND p.created_at<?)
+          + (SELECT COUNT(*) FROM payouts p WHERE p.user_id=CAST(? AS UNSIGNED) AND p.created_at>=? AND p.created_at<?)
+          + (SELECT COUNT(*) FROM dmt_dev_unfunded_payouts p WHERE p.user_id=CAST(? AS UNSIGNED) AND p.created_at>=? AND p.created_at<?)
+          + (SELECT COUNT(*) FROM bbps_orders b WHERE b.user_id=CAST(? AS UNSIGNED) AND b.created_at>=? AND b.created_at<?) AS CHAR) AS monthTransactionCount,
         CAST(COALESCE((SELECT SUM(l.amount) FROM wallet_ledger_entries l
           JOIN payment_transactions p ON p.id=l.payment_id AND p.user_id=l.user_id
           WHERE l.user_id=CAST(? AS UNSIGNED) AND l.entry_type='CASHBACK' AND p.status='SUCCESS'
             AND p.gateway_code IN (${placeholders})),0) AS CHAR) AS cashback,
-        CAST(COALESCE((SELECT SUM(c.coins) FROM coin_ledger_entries c
-          LEFT JOIN payment_transactions p ON p.id=c.payment_id AND p.user_id=c.user_id
-          LEFT JOIN bbps_orders b ON b.id=c.bbps_order_id AND b.user_id=c.user_id
-          WHERE c.user_id=CAST(? AS UNSIGNED) AND c.entry_type='CREDIT'
-            AND ((p.status='SUCCESS' AND p.gateway_code IN (${placeholders})) OR b.status='SUCCESS')),0) AS CHAR) AS coinsCredited`,
+        ${coinsCreditedSql(placeholders)} AS coinsCredited`,
           [
             userId,
             ...gatewayCodes,
             userId,
             userId,
             userId,
+            userId,
+            ...gatewayCodes,
+            w.monthStart, w.end,
+            userId, w.monthStart, w.end,
+            userId, w.monthStart, w.end,
+            userId, w.monthStart, w.end,
             userId,
             ...gatewayCodes,
             userId,
@@ -152,7 +164,7 @@ export function createCustomerDashboardReader({
           `SELECT CAST(id AS CHAR) AS id, request_id AS requestId,
             CAST(bill_paise AS CHAR) AS amountPaise, status,
             created_at AS createdAt FROM bbps_orders
-            WHERE user_id=CAST(? AS UNSIGNED) ORDER BY created_at DESC,id DESC LIMIT 3`,
+            WHERE user_id=CAST(? AS UNSIGNED) ORDER BY created_at DESC,id DESC LIMIT 5`,
           [userId],
         ),
       ]);
@@ -185,11 +197,12 @@ export function createCustomerDashboardReader({
         (a, b) =>
           new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       )
-      .slice(0, 3);
+      .slice(0, 5);
     return {
       balance: overview.balance,
       settlementBalance: overview.settlementBalance,
       transactionCount: unsigned(stats.transactionCount).toString(),
+      monthTransactionCount: unsigned(stats.monthTransactionCount).toString(),
       monthSpent: rupees(payoutSpend + verificationSpend + bbpsSpend),
       savings: rupees(decimalPaise(stats.cashback)),
       coinsCredited: decimalCoins(stats.coinsCredited),

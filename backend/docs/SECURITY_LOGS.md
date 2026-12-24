@@ -26,14 +26,57 @@ The Login Logs and Admin Activity Logs pages are available under System.
 
 ## Network and location
 
-The server uses Express `req.ip`, not a client-supplied IP. The default is the
-observed connection address. Only if the deployment's reverse proxy topology
-is verified, set `PAYTEAM_TRUSTED_PROXIES` to a comma-separated list of exact
-trusted proxy IP addresses. Never trust arbitrary forwarded headers. The proxy
-must sanitize incoming forwarding headers and append the observed client IP.
-The first line of the login log cell shows the recorded address. The IPv6
-loopback address `::1` can indicate a same-machine browser or local proxy.
-PayTeam does not query a third party for the machine's public IP.
+Audit records, authentication rate limits and KYC OTP rate limits use a
+shared, normalized client IP derived from Express's trusted proxy policy.
+IPv4-mapped IPv6 and alternate spellings of the same IPv6 address share the
+same canonical address. By default forwarding headers are ignored.
+
+### Local development
+
+For direct access to the backend, leave `PAYTEAM_TRUSTED_PROXIES` blank.
+If the Vite development server runs on the same trusted computer and proxies
+all browser API requests, set `PAYTEAM_TRUSTED_PROXIES=::1,127.0.0.1` in the
+backend's local environment and restart both processes. Vite replaces incoming
+forwarding headers with the actual browser connection address. Use this
+configuration only when other processes on that computer are trusted.
+A browser on the same computer genuinely has a loopback address (`::1` or
+`127.0.0.1`); a LAN browser accessing Vite will have its LAN address.
+No browser-supplied or externally looked-up public IP is substituted.
+
+### Render / production reverse proxy
+
+Render's public ingress forwards client addresses through its reverse proxy
+chain. The exact trusted addresses and header behavior must be verified for
+the deployed service before enabling proxy trust. See
+https://render.com/articles/how-render-handles-ddos-attacks and
+https://expressjs.com/en/guide/behind-proxies.html.
+
+Set `PAYTEAM_TRUSTED_PROXIES` in the backend service environment to the
+comma-separated exact addresses of verified, exclusively trusted proxy hops,
+including the immediate connection peer. For example, if the verified ingress
+peer is exclusively a loopback proxy, its exact address may be `::1` or
+`127.0.0.1`. Do not assume loopback trust just because the service is hosted on
+Render. Each trusted proxy must replace untrusted forwarding headers or append
+the actual observed preceding address. Express walks the chain from the socket
+toward the client, stopping at the first untrusted hop. A fixed hop count,
+trust-all, arbitrary CIDRs, and independently supplied CF-Connecting-IP,
+True-Client-IP, X-Real-IP or Forwarded headers are not accepted. If there is a
+private ingress or other route that can bypass these safeguards, do not trust
+its peer. If the proxy topology cannot be established, leave the setting blank
+rather than allowing clients to evade rate limits with forged IP headers.
+
+After applying the verified configuration, use a separate test account to
+generate new login records from two different networks and compare each
+recorded address with the corresponding network's actual public IP. Repeat a
+controlled login request with an intentionally forged X-Forwarded-For and
+CF-Connecting-IP header and verify the record is unchanged. Do not enable the
+setting in production until the ingress contract has been validated.
+If records show an intermediate proxy, verify the remaining chain with the
+hosting provider before adding any further addresses. No old records are
+rewritten, and no database migration is required.
+
+The first line of the login and admin activity log cell shows the recorded
+address. PayTeam does not query a third party for the machine's public IP.
 
 The second line shows the available city, state and country in that order.
 A dash means that no names were available. A place name describes the

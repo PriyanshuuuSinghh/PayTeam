@@ -228,6 +228,7 @@
 .gw.gw-customer-floating:not(.gw-admin-shell) {
   --customer-floating-gap: 16px;
   --customer-control-height: 48px;
+  --customer-scroll-start: calc(var(--customer-control-height) + 2 * var(--customer-floating-gap));
   --customer-float-surface: rgba(255, 255, 255, 0.3);
   --customer-float-rim: rgba(255, 255, 255, 0.78);
   --customer-float-shadow: 0 4px 14px rgba(37, 72, 119, 0.09);
@@ -341,7 +342,10 @@
   min-width: 0;
   min-height: 0;
   margin: 0;
-  padding: calc(var(--customer-control-height) + var(--customer-floating-gap)) 0 12px !important;
+  /* Let content pass behind the floating controls up to the frame edge,
+     while preserving its original starting position when scrollTop is 0. */
+  margin-block-start: calc(-1 * var(--customer-floating-gap));
+  padding: var(--customer-scroll-start) 0 12px !important;
   background: none !important;
   border: 0 !important;
   border-radius: 0 !important;
@@ -350,7 +354,7 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
-  scroll-padding-block-start: calc(var(--customer-control-height) + var(--customer-floating-gap));
+  scroll-padding-block-start: var(--customer-scroll-start);
 }
 .gw.gw-customer-floating:not(.gw-admin-shell)
   > .gw-frame

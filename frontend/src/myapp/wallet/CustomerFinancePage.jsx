@@ -4,9 +4,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ArrowLeftRight,
-  Clock,
   Gift,
-  Wallet,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
@@ -15,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../auth/useAuth.js";
 import { useReadApi } from "../../hooks/useReadApi.js";
+import WalletStatementPage from "./WalletStatementPage.jsx";
 import { getSessionTag, getSessionRevision } from "../../api/sessionState";
 import { getCustomerActivity } from "./walletApi.js";
 import {
@@ -29,7 +28,6 @@ import "./customerFinance.css";
 
 const addMoney = "/user/payments/add-money";
 const payout = "/user/payments/dmt";
-const transactions = "/user/transactions";
 const labels = {
   payin: "Add Money",
   payout: "Payout",
@@ -302,17 +300,15 @@ function HistoryPanel({ wallet, session }) {
     </section>
   );
 }
-function FinanceContent({ wallet, session, summary }) {
+function FinanceContent({ session, summary }) {
   const f = summary.data;
   return (
     <div className="pt-fin-page">
       <header className="pt-fin-page-head">
         <div>
-          <h1>{wallet ? "Wallet" : "Transactions"}</h1>
+          <h1>Transactions</h1>
           <p>
-            {wallet
-              ? "Manage your balances and review recorded wallet movements."
-              : "Track your payments, transfers and financial activity."}
+            Track your payments, transfers and financial activity.
           </p>
         </div>
         <div className="pt-fin-actions">
@@ -324,14 +320,8 @@ function FinanceContent({ wallet, session, summary }) {
           >
             <RefreshCw aria-hidden="true" /> Refresh summary
           </button>
-          <Link className="ptg-pill" to={payout}>
-            <ArrowUpRight aria-hidden="true" />
-            Payout
-          </Link>
-          <Link className="ptg-pill pt-fin-primary" to={addMoney}>
-            <ArrowDownLeft aria-hidden="true" />
-            Add Money
-          </Link>
+          <Link className="ptg-pill" to={payout}><ArrowUpRight aria-hidden="true" /> Payout</Link>
+          <Link className="ptg-pill pt-fin-primary" to={addMoney}><ArrowDownLeft aria-hidden="true" /> Add Money</Link>
         </div>
       </header>
       {summary.failed && (
@@ -346,73 +336,31 @@ function FinanceContent({ wallet, session, summary }) {
           </button>
         </div>
       )}
-      <div className={`pt-fin-metrics${wallet ? " pt-fin-wallet-metrics" : ""}`}>
-        {wallet ? (
-          <>
-            <Metric
-              icon={Wallet}
-              title="Main wallet"
-              value={money(f?.balance)}
-              note="Recorded main-wallet balance"
-              loading={summary.loading}
-              wallet
-            />
-            <Metric
-              icon={Clock}
-              title="Settlement wallet"
-              value={money(f?.settlementBalance)}
-              note="Verified T+1 funds awaiting release · not spendable"
-              loading={summary.loading}
-            />
-            <Metric
-              icon={Gift}
-              title="Cashback credited"
-              value={money(f?.savings)}
-              note={`${f?.coinsCredited ?? "—"} Coins credited · lifetime`}
-              loading={summary.loading}
-            />
-          </>
-        ) : (
-          <>
-            <Metric
-              icon={ArrowLeftRight}
-              title="Total transactions"
-              value={f ? numberFormat.format(f.transactionCount) : "—"}
-              note="Add Money and payouts · all statuses"
-              loading={summary.loading}
-            />
-            <Metric
-              icon={IndianRupee}
-              title="This month spent"
-              value={money(f?.monthSpent)}
-              note="Completed payouts and verification fees"
-              loading={summary.loading}
-            />
-            <Metric
-              icon={Gift}
-              title="Total savings"
-              value={money(f?.savings)}
-              note={`${f?.coinsCredited ?? "—"} Coins credited · lifetime`}
-              loading={summary.loading}
-            />
-          </>
-        )}
+      <div className="pt-fin-metrics">
+        <Metric
+          icon={ArrowLeftRight}
+          title="Total transactions"
+          value={f ? numberFormat.format(f.transactionCount) : "—"}
+          note="Add Money and payouts · all statuses"
+          loading={summary.loading}
+        />
+        <Metric
+          icon={IndianRupee}
+          title="This month spent"
+          value={money(f?.monthSpent)}
+          note="Completed payouts and verification fees"
+          loading={summary.loading}
+        />
+        <Metric
+          icon={Gift}
+          title="Total savings"
+          value={money(f?.savings)}
+          note={`${f?.coinsCredited ?? "—"} Coins credited · lifetime`}
+          loading={summary.loading}
+        />
       </div>
-      {wallet ? (
-        <div className="pt-fin-wallet-note">
-          <Clock size={18} aria-hidden="true" />
-          <p>
-            Settlement funds become available only after verified release. Pending transfers and
-            reservations can affect spendable funds.
-          </p>
-          <Link to={transactions} className="pt-fin-detail">
-            Transaction history <ArrowUpRight size={14} aria-hidden="true" />
-          </Link>
-        </div>
-      ) : (
-        <ActivityChart trend={f?.trend} loading={summary.loading} />
-      )}
-      <HistoryPanel wallet={wallet} session={session} />
+      <ActivityChart trend={f?.trend} loading={summary.loading} />
+      <HistoryPanel wallet={false} session={session} />
     </div>
   );
 }
@@ -447,5 +395,7 @@ export default function CustomerFinancePage({ wallet = false }) {
       </section>
     );
   const session = `${sessionTag}:${getSessionRevision()}`;
-  return <FinanceContent key={`${session}:${wallet}`} wallet={wallet} session={session} summary={kyc.summary} />;
+  return wallet
+    ? <WalletStatementPage key={session} session={session} summary={kyc.summary} />
+    : <FinanceContent key={session} session={session} summary={kyc.summary} />;
 }

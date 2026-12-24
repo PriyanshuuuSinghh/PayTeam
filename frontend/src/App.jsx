@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useIdleTimer } from "react-idle-timer";
 import { useSelector } from "react-redux";
 import {
@@ -8,11 +8,11 @@ import {
 import { ThemeContext } from "./context/ThemeContext";
 import AppRoutes from "./routes/AppRoutes";
 
-const themeKey = "payteam.workspace.theme";
+import { normalizeThemePreference, resolveTheme, themeKey } from "./context/themePreference.js";
 
 function savedTheme() {
   try {
-    return localStorage.getItem(themeKey) === "dark" ? "dark" : "light";
+    return normalizeThemePreference(localStorage.getItem(themeKey));
   } catch {
     return "light";
   }
@@ -42,7 +42,18 @@ function App() {
   const authenticated = useSelector(
     (state) => state.auth.status === "authenticated",
   );
-  const [theme, setTheme] = useState(savedTheme);
+  const [themePreference, setPreference] = useState(savedTheme);
+  const [systemDark, setSystemDark] = useState(() => Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches));
+  const theme = resolveTheme(themePreference, systemDark);
+
+  useEffect(() => {
+    if (themePreference !== "system" || !window.matchMedia) return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setSystemDark(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [themePreference]);
 
   useEffect(startSession, []);
 
@@ -50,18 +61,26 @@ function App() {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
 
-  function toggleTheme() {
-    const next = theme === "dark" ? "light" : "dark";
-    setTheme(next);
+  const setThemePreference = useCallback((value) => {
+    const next = normalizeThemePreference(value);
+    if (next === "system") setSystemDark(Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches));
+    setPreference(next);
     try {
       localStorage.setItem(themeKey, next);
     } catch {
       // Keep the selection for this tab.
     }
-  }
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemePreference(theme === "dark" ? "light" : "dark");
+  }, [theme, setThemePreference]);
+
+  const themeContext = useMemo(() => ({ theme, themePreference, setThemePreference, toggleTheme }),
+    [theme, themePreference, setThemePreference, toggleTheme]);
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={themeContext}>
       {authenticated && <SessionActivity />}
       <AppRoutes />
     </ThemeContext.Provider>

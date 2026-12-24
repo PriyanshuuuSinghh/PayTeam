@@ -1,8 +1,9 @@
+import { getClientIp } from "../../../utils/clientIp.js";
 import authModel from "../../auth/auth.model.js";
 import { normalizeIdentifier } from "../../auth/auth.validator.js";
 import registrationOtpStore from "../../auth/registrationOtpStore.js";
 import { isValidMobile, normalizeMobile } from "../../../utils/validationHelper.js";
-import { adminAction, approximateLocation, authenticationEvent, deviceDetails, observedIp } from "./securityLogs.utils.js";
+import { adminAction, approximateLocation, authenticationEvent, deviceDetails } from "./securityLogs.utils.js";
 import { findAttemptAccount, writeAdminLog, writeLoginLog } from "./securityLogs.model.js";
 import { lookupCity, resolveLocationNames } from "./reverseGeocode.js";
 import { auditMonitor } from "./securityLogs.reliability.js";
@@ -59,7 +60,7 @@ export function createSecurityAudit({
     const action = adminAction(req.method, path);
     if (!authentication && !action) return next();
 
-    const ipAddress = observedIp(req.ip);
+    const ipAddress = getClientIp(req);
     const device = deviceDetails(req.get("user-agent"));
     const body = req.body || {};
     const identifier = authPath === "/login" ? attemptedIdentifier(body) : null;

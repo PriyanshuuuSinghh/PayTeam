@@ -1,0 +1,47 @@
+/* Decoration stays outside the layout and never intercepts interaction. */
+.pt-workspace-background-host {
+  isolation: isolate;
+}
+.pt-workspace-background {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+.pt-workspace-background picture,
+.pt-workspace-background img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pt-workspace-background img {
+  object-fit: fill;
+}
+.pt-workspace-background video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  opacity: 0;
+}
+.pt-workspace-background video[data-ready="true"] {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce),
+  (prefers-contrast: more),
+  (prefers-reduced-transparency: reduce) {
+  .pt-workspace-background :is(picture, video) {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .pt-workspace-background {
+    background: Canvas !important;
+  }
+  .pt-workspace-background :is(picture, video) {
+    display: none;
+  }
+}

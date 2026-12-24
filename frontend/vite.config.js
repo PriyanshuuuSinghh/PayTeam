@@ -2,6 +2,7 @@ import path from "path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { configureDevProxy } from "./devProxy.js";
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -15,7 +16,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      "/api": { target: "http://localhost:3000", xfwd: true },
+      "/api": { target: "http://localhost:3000", xfwd: false, configure: configureDevProxy },
     },
   },
   resolve: {

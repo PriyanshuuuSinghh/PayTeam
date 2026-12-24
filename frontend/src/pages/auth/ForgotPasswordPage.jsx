@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { LockKeyhole, Mail, ShieldCheck } from "lucide-react";
-import { ErrorAlert } from "../../components/common/ErrorAlert";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { parseApiError } from "../../utils/errorHandler";
 import { forgotPassword, verifyRecoveryOtp, resetPassword } from "../../myapp/auth/authApi.js";
-import OtpDialog from "./OtpDialog";
-import { AuthShell, AuthHeading, AuthField, AuthButton, AuthSuccess } from "./AuthShell";
+import { AuthShell } from "./AuthShell";
+import RecoverySteps from "./RecoverySteps.jsx";
 import {
   isResetToken, readRecoveryResponse, validateRecoveryPassword, confirmPasswordReset,
   confirmRecoveryOtp, RECOVERY_OTP_SECONDS,
@@ -151,57 +149,18 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <AuthShell mode="recovery" verification={step === "otp"}>
-      {(step === "request" || step === "otp") && (
-        <>
-          <AuthHeading title="Forgot password?" description="Enter the email or mobile number registered to your PayTeam account." />
-          <form className="pt-form" onSubmit={requestRecovery} noValidate>
-            {step === "request" && <ErrorAlert error={error} onDismiss={() => setError(null)} />}
-            <AuthField id="forgot-identifier" label="Email or mobile number" icon={Mail}
-              value={identifier} onChange={(event) => setIdentifier(event.target.value)}
-              autoComplete="username" autoCapitalize="none" spellCheck={false}
-              placeholder="Enter your email or mobile" disabled={busy || step === "otp"} required />
-            <AuthButton busy={busy} disabled={remaining > 0 || step === "otp"}>
-              {busy ? "Requesting recovery…" : remaining ? `Try again in ${remaining}s` : "Send verification code"}
-            </AuthButton>
-            <p className="pt-note">If your account is eligible, an OTP will be sent to your registered, verified mobile number.</p>
-          </form>
-        </>
-      )}
-      {step === "otp" && (
-        <OtpDialog mode="recovery" otp={otp} setOtp={setOtp}
-          remaining={otpRemaining} duration={RECOVERY_OTP_SECONDS} resendWait={remaining}
-          busy={busy} error={error} dismissError={() => setError(null)}
-          onVerify={submitOtp} onResend={identifier.trim() ? requestRecovery : undefined}
-          onBack={restart} />
-      )}
-      {step === "reset" && (
-        <>
-          <AuthHeading title="Set a new password" description="Your verification code has been confirmed. Choose a new password for your PayTeam account." />
-          <form className="pt-form" onSubmit={submitReset} noValidate>
-            <ErrorAlert error={error} onDismiss={() => setError(null)} />
-            <AuthField id="new-password" label="New password" icon={LockKeyhole} type="password"
-              value={password} onChange={(event) => setPassword(event.target.value)}
-              autoComplete="new-password" placeholder="At least 8 characters" disabled={busy} required />
-            <AuthField id="confirm-password" label="Confirm new password" icon={ShieldCheck} type="password"
-              value={confirmation} onChange={(event) => setConfirmation(event.target.value)}
-              autoComplete="new-password" placeholder="Re-enter new password" disabled={busy} required />
-            <AuthButton busy={busy} disabled={!otpRemaining}>{busy ? "Updating password…" : "Reset password"}</AuthButton>
-            <p className="pt-note">{otpRemaining ? `Complete your reset within ${Math.floor(otpRemaining / 60)}:${String(otpRemaining % 60).padStart(2, "0")}.` : "Verification expired. Request a new code."}</p>
-            {identifier.trim() && (
-              <button type="button" className="pt-link pt-recovery-action"
-                disabled={busy || remaining > 0} onClick={requestRecovery}>
-                {remaining ? `Resend code in ${remaining}s` : "Resend code"}
-              </button>
-            )}
-            <button type="button" className="pt-link pt-recovery-action" disabled={busy} onClick={restart}>Start over</button>
-          </form>
-        </>
-      )}
-      {step === "success" && (
-        <AuthSuccess title="Password updated" description="Sign in with your new password to access your PayTeam account." />
-      )}
-      <p className="pt-switch"><Link to="/login" className="pt-link">Back to sign in</Link></p>
+    <AuthShell mode="recovery">
+      <RecoverySteps
+        step={step}
+        identifier={identifier} setIdentifier={setIdentifier}
+        otp={otp} setOtp={setOtp}
+        password={password} setPassword={setPassword}
+        confirmation={confirmation} setConfirmation={setConfirmation}
+        error={error} dismissError={() => setError(null)}
+        busy={busy} remaining={remaining} otpRemaining={otpRemaining}
+        requestRecovery={requestRecovery} submitOtp={submitOtp} submitReset={submitReset}
+        restart={restart}
+      />
     </AuthShell>
   );
 }

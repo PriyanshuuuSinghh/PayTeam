@@ -18,12 +18,12 @@ function payoutHistoryRows(includeLegacy = false, recentOnly = false) {
     p.status, CAST(p.amount_paise+p.fee_paise AS CHAR) AS amountPaise,
     CAST(p.amount_paise AS CHAR) AS transferAmountPaise, p.created_at AS createdAt
     FROM dmt_dev_unfunded_payouts p WHERE p.user_id=CAST(? AS UNSIGNED)`;
-  // Each source contributes at most three candidates to the combined top three.
+  // Each source contributes at most five candidates to the combined top five.
   // Within a source, numeric ID is the same tie-breaker used by the outer query.
   if (recentOnly) {
-    const topThree = (sql) =>
-      `(${sql} ORDER BY p.created_at DESC, p.id DESC LIMIT 3)`;
-    return `${topThree(wallet)} UNION ALL ${topThree(development)}`;
+    const topFive = (sql) =>
+      `(${sql} ORDER BY p.created_at DESC, p.id DESC LIMIT 5)`;
+    return `${topFive(wallet)} UNION ALL ${topFive(development)}`;
   }
   return `${wallet} UNION ALL ${development}`;
 }
@@ -32,7 +32,7 @@ export async function readRecentPayouts(db, userId) {
   const [rows] = await db.execute(
     `SELECT source, id, requestId, status, transferAmountPaise AS amountPaise, createdAt
     FROM (${payoutHistoryRows(true, true)}) history
-    ORDER BY createdAt DESC, source, CAST(id AS UNSIGNED) DESC LIMIT 3`,
+    ORDER BY createdAt DESC, source, CAST(id AS UNSIGNED) DESC LIMIT 5`,
     [userId, userId],
   );
   return rows;

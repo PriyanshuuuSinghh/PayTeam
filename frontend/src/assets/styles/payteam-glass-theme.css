@@ -237,11 +237,11 @@
   }
 }
 
-/* The old curved artwork is superseded by the Velaris canvas and its CSS fallback.
+/* The old curved artwork is superseded by the pre-rendered themed background.
    Keep these rules scoped to the shared auth/KYC shells; no card styling changes. */
-.pt-auth.pt-live-gradient-host::before,
-.pt-auth.pt-live-gradient-host::after,
-.gw.gw-kyc-shell.pt-live-gradient-host:not(.gw-admin-shell)::before,
-.gw.gw-kyc-shell.pt-live-gradient-host:not(.gw-admin-shell)::after {
+.pt-auth.pt-workspace-background-host::before,
+.pt-auth.pt-workspace-background-host::after,
+.gw.gw-kyc-shell.pt-workspace-background-host:not(.gw-admin-shell)::before,
+.gw.gw-kyc-shell.pt-workspace-background-host:not(.gw-admin-shell)::after {
   content: none;
 }

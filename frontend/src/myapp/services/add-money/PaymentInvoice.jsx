@@ -223,7 +223,7 @@ export function PaymentInvoice({ data, customer }) {
   return <ReceiptDocument doc={invoiceDocument(data, customer)} />;
 }
 
-export function ReceiptDocument({ doc }) {
+export function ReceiptDocument({ doc, outcomeBanner }) {
   return (
     <article className="pt-receipt" aria-label="Payment invoice">
       <header className="pt-receipt-heading">
@@ -239,6 +239,7 @@ export function ReceiptDocument({ doc }) {
           <p>{doc.date}</p>
         </div>
       </header>
+      {outcomeBanner}
       <div className="pt-receipt-columns">
         <section>
           <h3>Customer details</h3>
@@ -286,7 +287,7 @@ export function ReceiptDocument({ doc }) {
         <span>{doc.settlementLabel ?? "Wallet settlement"}</span>
         <strong>{doc.settlement}</strong>
       </div>
-      {doc.notice && (
+      {doc.notice && !outcomeBanner && (
         <p className="pt-receipt-notice" role="status">
           {doc.notice}
         </p>

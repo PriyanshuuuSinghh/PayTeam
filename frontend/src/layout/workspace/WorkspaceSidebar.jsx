@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 import { useReducedMotion } from "motion/react";
 import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { WorkspaceBrand } from "./WorkspaceHeader";
+import { dockScale, applyDockScales } from "./dockMotion.js";
 
 export function AdminSignOut({ logout }) {
   return (
@@ -19,7 +20,7 @@ export function AdminSignOut({ logout }) {
   );
 }
 
-export default function WorkspaceSidebar({
+function WorkspaceSidebar({
   admin,
   collapsed,
   setCollapsed,
@@ -29,12 +30,15 @@ export default function WorkspaceSidebar({
   const reduced = useReducedMotion();
   const collapseLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
   const dockFrame = useRef(0);
-  const dockIcons = useRef(new Set());
+  const dockIcons = useRef(new Map());
+  const latestPointer = useRef(null);
+  const hoverMedia = useRef(null);
 
   const resetDock = useCallback(() => {
     if (dockFrame.current) cancelAnimationFrame(dockFrame.current);
     dockFrame.current = 0;
-    for (const icon of dockIcons.current) {
+    latestPointer.current = null;
+    for (const icon of dockIcons.current.keys()) {
       icon.style.removeProperty("--pt-dock-scale");
       icon.style.removeProperty("--pt-dock-shift");
     }
@@ -43,12 +47,14 @@ export default function WorkspaceSidebar({
 
   useEffect(() => {
     const media = window.matchMedia("(hover: hover) and (pointer: fine)");
+    hoverMedia.current = media;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     media.addEventListener("change", resetDock);
     motion.addEventListener("change", resetDock);
     window.addEventListener("blur", resetDock);
     return () => {
       resetDock();
+      hoverMedia.current = null;
       media.removeEventListener("change", resetDock);
       motion.removeEventListener("change", resetDock);
       window.removeEventListener("blur", resetDock);
@@ -62,17 +68,21 @@ export default function WorkspaceSidebar({
       !collapsed || reduced || event.pointerType !== "mouse" ||
       !nav || !sidebar.contains(nav) ||
       sidebar.closest("[data-ptg-sidebar-transition]") ||
-      !window.matchMedia("(hover: hover) and (pointer: fine)").matches
+      !hoverMedia.current?.matches
     ) {
       resetDock();
       return;
     }
 
-    const pointerY = event.clientY;
-    if (dockFrame.current) cancelAnimationFrame(dockFrame.current);
+    // Keep only the latest pointer sample; never cancel and requeue the same frame.
+    latestPointer.current = { sidebar, nav, pointerY: event.clientY };
+    if (dockFrame.current) return;
     dockFrame.current = requestAnimationFrame(() => {
       dockFrame.current = 0;
-      if (!sidebar.isConnected || sidebar.closest("[data-ptg-sidebar-transition]")) {
+      const point = latestPointer.current;
+      if (!point) return;
+      const { sidebar, nav, pointerY } = point;
+      if (!sidebar.isConnected || !nav.isConnected || sidebar.closest("[data-ptg-sidebar-transition]")) {
         resetDock();
         return;
       }
@@ -82,23 +92,10 @@ export default function WorkspaceSidebar({
       for (const icon of nav.querySelectorAll(".gw-nav-icon")) {
         const rect = icon.getBoundingClientRect();
         if (!rect.width || !rect.height) continue;
-        const distance = Math.abs(pointerY - rect.top - rect.height / 2);
-        const influence = Math.max(0, 1 - distance / 85);
-        const scale = 1 + 0.20 * Math.pow(influence, 1.8);
-        updates.push([icon, scale]);
+        updates.push([icon, dockScale(pointerY, rect)]);
       }
       // Batch writes after reads; no state changes or layout animation on hover.
-      const nextIcons = new Set(updates.map(([icon]) => icon));
-      for (const icon of dockIcons.current) {
-        if (!nextIcons.has(icon)) {
-          icon.style.removeProperty("--pt-dock-scale");
-          icon.style.removeProperty("--pt-dock-shift");
-        }
-      }
-      for (const [icon, scale] of updates) {
-        icon.style.setProperty("--pt-dock-scale", scale.toFixed(4));
-      }
-      dockIcons.current = nextIcons;
+      dockIcons.current = applyDockScales(dockIcons.current, updates);
     });
   }
 
@@ -175,3 +172,5 @@ export default function WorkspaceSidebar({
     </aside>
   );
 }
+
+export default memo(WorkspaceSidebar);

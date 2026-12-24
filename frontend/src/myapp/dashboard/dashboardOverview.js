@@ -27,8 +27,15 @@ export function mapDashboardOverview(data) {
     !Array.isArray(data.transactions)
   )
     throw new Error("Invalid dashboard response");
+  // Older backends have only a lifetime count. Never label that as monthly.
+  const monthCount = data.monthTransactionCount == null ? null : String(data.monthTransactionCount);
+  if (monthCount !== null && !/^\d+$/.test(monthCount))
+    throw new Error("Invalid monthly transaction count");
+  const monthly = monthCount === null ? null : BigInt(monthCount);
   const count = BigInt(data.transactionCount);
   if (count > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Unsupported transaction count");
+  if (monthly !== null && (monthly > count || monthly > BigInt(Number.MAX_SAFE_INTEGER)))
+    throw new Error("Unsupported monthly transaction count");
   const categories = data.categories.map(chartAmount);
   // Temporary backward compatibility with the existing production dashboard.
   if (categories.length === 2) categories.push(0);
@@ -41,6 +48,7 @@ export function mapDashboardOverview(data) {
     balance: money(data.balance),
     settlementBalance: money(data.settlementBalance),
     transactionCount: Number(count),
+    monthTransactionCount: monthly === null ? null : Number(monthly),
     monthSpent: money(data.monthSpent),
     savings: money(data.savings),
     coinsCredited: String(data.coinsCredited),
@@ -50,16 +58,12 @@ export function mapDashboardOverview(data) {
   };
 }
 
-// Only the three summary pages share this short-lived, in-memory read.
-const overviewPaths = new Set(["/user/dashboard", "/user/transactions", "/user/wallet"]);
-const OVERVIEW_REUSE_MS = 30_000;
-
-export function isOverviewPage(pathname) {
-  return overviewPaths.has(pathname.toLowerCase().replace(/\/+$/, ""));
+// These are independent owner-scoped summary reads.
+export function overviewKind(pathname) {
+  const path = pathname.toLowerCase().replace(/\/+$/, "");
+  return path === "/user/dashboard" ? "dashboard" : path === "/user/wallet" ? "wallet" : null;
 }
 
-export function shouldRefreshOverview(previousPath, pathname, summary, now = Date.now()) {
-  return previousPath !== pathname && isOverviewPage(previousPath) &&
-    isOverviewPage(pathname) && !summary.fetching &&
-    (summary.failed || !summary.updatedAt || now - summary.updatedAt >= OVERVIEW_REUSE_MS);
+export function isOverviewPage(pathname) {
+  return overviewKind(pathname) !== null;
 }

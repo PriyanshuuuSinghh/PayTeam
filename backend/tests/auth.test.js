@@ -916,7 +916,7 @@ test("health and auth endpoints respond with the documented authorization and sa
   });
   t.mock.method(authModel, "findLoginAccountById", async () => account);
   authModel.isUserActive = async () => true;
-  authModel.findActiveUserById = async () => activeUser();
+  authModel.findActiveUserById = async () => activeUser({ created_at: "2026-12-15T00:00:00.000Z" });
   authModel.findUserByIdentifier = async () => account;
   let dashboardAccess = "admin";
   let dashboardAccessQueries = 0;
@@ -996,6 +996,7 @@ test("health and auth endpoints respond with the documented authorization and sa
     const body = await response.json();
     assert.equal(response.status, 200);
     assert.equal(body.data.name, "Example User");
+    assert.equal(body.data.created_at, "2026-12-15T00:00:00.000Z");
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(JSON.stringify(body).includes("password_hash"), false);
     const healthPath = `${base}/api/admin/platform-health`;

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import RouteSkeleton from "../../../routes/RouteSkeleton.jsx";
 import {
   CalendarDays,
@@ -31,6 +31,7 @@ import { volumeDelta } from "./analyticsChartModel.js";
 import { DailyTrend } from "./dashboard/DailyTrend.jsx";
 import { ReportFilter } from "./ReportFilter.jsx";
 import WalletSculpture from "./WalletSculpture.jsx";
+import Odometer from "../../../components/common/Odometer.jsx";
 import "./operationsOverview.css";
 import "./reportControls.css";
 
@@ -43,37 +44,6 @@ const refreshTimeFormat = new Intl.DateTimeFormat("en-IN", {
   second: "2-digit",
   timeZone: "Asia/Kolkata",
 });
-function Odometer({ value }) {
-  // Roll each digit with CSS transforms only. Screen readers receive the final
-  // formatted value once; reduced motion disables the reels' animations.
-  return (
-    <span className="num" aria-label={value}>
-      <span className="digit-display" aria-hidden="true">
-        {Array.from(value).map((character, index) =>
-          /[0-9]/.test(character) ? (
-            <span className="digit" key={index}>
-              <span
-                className="reel"
-                style={{
-                  "--digit": Number(character),
-                  "--delay": Math.min(index * 32, 240) + "ms",
-                }}
-              >
-                {Array.from({ length: 10 }, (_, number) => (
-                  <i key={number}>{number}</i>
-                ))}
-              </span>
-            </span>
-          ) : (
-            <span className="char" key={index}>
-              {character}
-            </span>
-          ),
-        )}
-      </span>
-    </span>
-  );
-}
 
 function Metric({ label, icon: Icon, value, children, delay = 0 }) {
   return (
@@ -92,7 +62,7 @@ function Metric({ label, icon: Icon, value, children, delay = 0 }) {
   );
 }
 
-function TransactionVolume({ transactions, window }) {
+const TransactionVolume = memo(function TransactionVolume({ transactions, window }) {
   const comparison = BigInt(transactions.previousPrincipalPaise) ? volumeDelta(transactions.successfulPrincipalPaise, transactions.previousPrincipalPaise).text+" · matched prior period" : "No successful principal in matched prior period";
   return (
     <article className="glass panel wallet-panel enter" aria-labelledby="fin-volume">
@@ -114,9 +84,9 @@ function TransactionVolume({ transactions, window }) {
       </div>
     </article>
   );
-}
+});
 
-function OutcomeChart({ transactions: t }) {
+const OutcomeChart = memo(function OutcomeChart({ transactions: t }) {
   const outcomes = dashboardOutcomes(t);
   const gradient = dashboardDonut(outcomes, t.total);
   const largest = outcomes.reduce((a, b) => (a.value >= b.value ? a : b));
@@ -190,7 +160,7 @@ function OutcomeChart({ transactions: t }) {
       </p>
     </article>
   );
-}
+});
 
 function ServiceActivity({ services, mode, setMode }) {
   const chart = dashboardChart(services, mode);
@@ -305,7 +275,7 @@ function LowerCard({ icon: Icon, title, detail, values, delay }) {
 
 // Export the view separately so a fixture can verify the exact financial UI
 // without accessing an admin session or creating payment records.
-export function DashboardFinancialContent({ data, mode, setMode }) {
+function DashboardFinancialContentView({ data, mode, setMode }) {
   const { customers, transactions: t, kyc, rewards, trend } = data;
   const activePercentage = customers.total
     ? dashboardRatio(customers.active, customers.total)
@@ -406,6 +376,8 @@ export function DashboardFinancialContent({ data, mode, setMode }) {
     </>
   );
 }
+
+export const DashboardFinancialContent = memo(DashboardFinancialContentView);
 
 export function OperationsOverview() {
   const today = analyticsToday(new Date(useKycReviewDay()));

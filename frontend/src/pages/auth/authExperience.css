@@ -1443,10 +1443,10 @@ body:has(.pt-auth),
     inset 0 1px 2px #cfdeff45, inset 0 -1px 1px #c1d8ff26,
     inset 0 0 13px #c1d8ff17, 0 12px 20px -11px #07132699, 0 3px 6px #07132644;
 }
-.dark .pt-auth.pt-live-gradient-host {
+.dark .pt-auth.pt-workspace-background-host {
   background: var(--payteam-page, #182232);
 }
-.dark .pt-auth .pt-velaris {
+.dark .pt-auth .pt-workspace-background {
   filter: brightness(0.42) saturate(0.7);
 }
 .dark
@@ -1537,7 +1537,7 @@ body:has(.pt-auth),
     --pt-blue: LinkText;
     --pt-line: CanvasText;
   }
-  .dark .pt-auth .pt-velaris {
+  .dark .pt-auth .pt-workspace-background {
     filter: none;
   }
 }
@@ -1554,4 +1554,131 @@ body:has(.pt-auth),
 .pt-recovery-action:disabled {
   opacity: .55;
   cursor: not-allowed;
+}
+
+/* Password recovery has its own centered layout. Login and registration keep
+   their existing split shell, artwork, and native OTP dialogs. */
+.pt-auth.pt-recovery-shell {
+  display: block;
+  padding: 0;
+}
+.pt-recovery-shell .pt-recovery-scroll {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(16px, 4vh, 40px) clamp(12px, 4vw, 28px);
+}
+.pt-recovery-shell .pt-recovery-layout {
+  width: min(100%, 480px);
+  flex: none;
+  margin: auto;
+  display: grid;
+  gap: clamp(14px, 2.5vh, 24px);
+}
+.pt-recovery-shell .pt-brand {
+  justify-self: center;
+  gap: 11px;
+}
+.pt-recovery-shell .pt-brand-rim {
+  width: 43px;
+}
+.pt-recovery-shell .pt-brand strong {
+  font-size: 27px;
+}
+.pt-recovery-shell .pt-recovery-card {
+  margin: 0;
+  max-width: none;
+  padding: clamp(22px, 4vw, 36px);
+  border-radius: 26px;
+}
+.pt-recovery-shell .pt-recovery-icon {
+  width: 60px;
+  margin-bottom: 16px;
+}
+.pt-recovery-shell .pt-heading {
+  text-align: center;
+  margin-bottom: 22px;
+}
+.pt-recovery-shell .pt-heading h1 {
+  font-size: clamp(26px, 3vw, 32px);
+  line-height: 1.2;
+  margin-bottom: 8px;
+}
+.pt-recovery-shell .pt-heading p {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pt-recovery-shell .pt-form {
+  gap: 14px;
+}
+.pt-recovery-shell .pt-form > [role="alert"] {
+  margin-bottom: 0;
+}
+.pt-recovery-shell .pt-note {
+  text-align: center;
+  font-size: 12px;
+  margin: 0;
+}
+.pt-recovery-shell .pt-otp-cell {
+  height: clamp(44px, 12vw, 54px);
+}
+.pt-recovery-shell .pt-recovery-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.pt-recovery-shell .pt-recovery-action,
+.pt-recovery-shell .pt-recovery-back {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.pt-recovery-shell .pt-recovery-back {
+  color: var(--pt-muted);
+}
+.pt-recovery-shell .pt-switch {
+  border-top: 1px solid color-mix(in srgb, var(--pt-muted) 18%, transparent);
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.pt-recovery-shell .pt-success {
+  padding: 8px 0 22px;
+}
+.pt-recovery-shell .pt-recovery-signin {
+  justify-content: center;
+  text-decoration: none;
+}
+.dark .pt-recovery-shell .pt-recovery-icon {
+  color: var(--pt-blue);
+  background: var(--pt-raised);
+  border-color: var(--pt-line);
+}
+.dark .pt-recovery-shell .pt-otp-cell.is-filled {
+  background: var(--payteam-selection, #344e70);
+  color: var(--pt-blue);
+}
+.dark .pt-recovery-shell .pt-otp-code:focus-within .pt-otp-cell.is-current {
+  border-color: var(--payteam-focus, #9ac5ff);
+}
+.dark .pt-recovery-shell .pt-success-icon {
+  color: var(--payteam-success, #81decb);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pt-recovery-shell .pt-recovery-step {
+    animation: pt-enter 438ms var(--pt-motion-ease) both;
+  }
+}
+@media (max-width: 400px) {
+  .pt-recovery-shell .pt-recovery-card {
+    padding: 18px;
+    border-radius: 22px;
+  }
 }

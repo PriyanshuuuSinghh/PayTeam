@@ -91,8 +91,10 @@ t.mock.method(pool, "execute", async (sql, args) => {
     if (sql.includes("FROM payouts") && args[0] === "9" && args[1] === "2") {
       return [[{ id: "9", amount_paise: "500", currency: "INR", status: "SUCCESS" }]];
     }
+    if (sql.includes("SELECT u.name, u.email, u.mobile") && args[0] === "2") return [[{ schemeId: "1" }]];
+    if (sql.includes("AS coinsCredited") && !sql.includes("AS transactionCount")) return [[{ coinsCredited: "123.5" }]];
     if (sql.includes("AS settlementPaise")) return [[{ balance: "5.00", settlementPaise: "0" }]];
-    if (sql.includes("AS transactionCount")) return [[{ transactionCount: "0", cashback: "0", coinsCredited: "0" }]];
+    if (sql.includes("AS transactionCount")) return [[{ transactionCount: "0", monthTransactionCount: "0", cashback: "0", coinsCredited: "0" }]];
     if (sql.includes("AS payoutSpend")) return [[{ payoutSpend: "0", verificationSpend: "0", bbpsSpend: "0" }]];
     if (sql.includes("AS availablePaise")) return [[{ availablePaise: "500" }]];
     return [[]];
@@ -205,6 +207,19 @@ assert.ok(counter.mock.callCount() > 0);
   await request(404, "/admin/payments/silver-pg5/instant-funding", "1");
   await request(404, "/admin/payments/silver-pg5/instant-funding", "2");
   await request(200, "/payments/dashboard/overview", "2");
+  await request(401, "/payments/customer/wallet-summary");
+  await request(403, "/payments/customer/wallet-summary", "4");
+  const summaryStart = queries.length;
+  const wallet = await request(200, "/payments/customer/wallet-summary", "2");
+  assert.deepEqual(wallet.data, { balance: "5.00", settlementBalance: "0.00", coinsCredited: "123.5" });
+  const walletQueries = queries.slice(summaryStart);
+  assert.equal(walletQueries.length, 3);
+  assert.ok(walletQueries.every(({ sql }) => !sql.includes("AS transactionCount") && !sql.includes("AS payoutSpend")));
+  await request(400, "/payments/customer/activity?kind=ledger&from=2026-02-30", "2");
+  await request(403, "/payments/customer/activity?kind=ledger", "4");
+  const ledger = await request(200, "/payments/customer/activity?kind=ledger&direction=in&source=bbps&from=2026-12-23&to=2026-12-23", "2");
+  assert.deepEqual(ledger.data, { items: [], nextCursor: null });
+  assert.deepEqual(queries.at(-1).args, ["2", "bbps", "2026-12-22 18:30:00", "2026-12-23 18:30:00"]);
   await request(200, "/payments/add-money/overview", "2");
   const invoice = await request(200, "/payments/" + reference, "2");
   assert.equal(invoice.data.payment_url, null);

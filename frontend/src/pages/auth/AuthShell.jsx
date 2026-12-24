@@ -11,9 +11,9 @@ import {
   ChartNoAxesCombined,
 } from "lucide-react";
 import "./authExperience.css";
-import Velaris from "../../components/common/Velaris";
+import WorkspaceBackground from "../../components/common/WorkspaceBackground.jsx";
 
-function Brand({ mobile = false }) {
+function Brand({ mobile = false, compact = false }) {
   return (
     <div className={"pt-brand" + (mobile ? " pt-mobile-brand" : "")}>
       <span className="pt-brand-rim">
@@ -21,7 +21,7 @@ function Brand({ mobile = false }) {
       </span>
       <span>
         <strong>PayTeam</strong>
-        <small>Payments for everyday life</small>
+        {!compact && <small>Payments for everyday life</small>}
       </span>
     </div>
   );
@@ -47,9 +47,24 @@ function WalletArtwork() {
 
 export function AuthShell({ mode, verification = false, children }) {
   const [year] = useState(() => new Date().getFullYear());
+  if (mode === "recovery") {
+    return (
+      <main className="pt-auth pt-recovery-shell pt-workspace-background-host">
+        <WorkspaceBackground preset="auth" />
+        <div className="pt-recovery-scroll">
+          <div className="pt-recovery-layout">
+            <Brand compact />
+            <section className="pt-form-content pt-recovery-card" aria-label="Password recovery">
+              {children}
+            </section>
+          </div>
+        </div>
+      </main>
+    );
+  }
   return (
-    <main className="pt-auth pt-live-gradient-host">
-      <Velaris preset={verification ? "kyc" : "auth"} />
+    <main className="pt-auth pt-workspace-background-host">
+      <WorkspaceBackground preset={verification ? "kyc" : "auth"} />
       <div className="pt-shell">
         <section className="pt-visual" aria-label="About PayTeam">
           <Brand />
