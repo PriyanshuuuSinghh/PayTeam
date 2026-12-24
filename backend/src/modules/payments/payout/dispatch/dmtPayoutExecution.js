@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createDmtNixasoftPayout } from "../providers/nixasoft/dmtNixasoftPayout.js";
 
-function evidenceReference(outcome) {
+export function evidenceReference(outcome) {
   return (
     "nixasoft:" +
     createHash("sha256")

@@ -17,6 +17,7 @@ import { createPayoutReceiptRouter } from "./modules/payments/operations/payment
 import { createPayinCallbackRouter } from "./modules/payments/payin/payinCallback.routes.js";
 import { createBbpsCallbackRouter } from "./modules/payments/bbps/bbpsCallback.routes.js";
 import { createBbpsRouter } from "./modules/payments/bbps/bbps.routes.js";
+import { createDmtCallbackRouter } from "./modules/payments/payout/reconciliation/dmtCallback.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
 import { createTransactionHistoryRouter } from "./modules/payments/shared/transactionHistory.routes.js";
@@ -61,6 +62,7 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/auth", authRoutes);
 app.use("/api/kyc", kycRoutes);
+app.use("/api/dmt/callback", createDmtCallbackRouter());
 app.use("/api/dmt", createDmtCustomerRouter());
 app.use("/api/bbps", createBbpsRouter());
 app.use("/api/customer/reports", createCustomerReportsRouter());

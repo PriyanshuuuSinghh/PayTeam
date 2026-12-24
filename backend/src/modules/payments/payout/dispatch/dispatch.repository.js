@@ -202,9 +202,10 @@ export function createDispatchRepository({
           await requireProductionDispatch(connection, payout, dispatch);
         await payoutWrite(
           connection,
-          `UPDATE payout_dispatch_outbox SET state = 'UNCERTAIN', lease_token = NULL, lease_until = NULL
+          `UPDATE payout_dispatch_outbox SET state = 'UNCERTAIN',
+          next_status_check_at = IF(?, COALESCE(next_status_check_at, UTC_TIMESTAMP(3) + INTERVAL 15 SECOND), NULL), lease_token = NULL, lease_until = NULL
           WHERE payout_id = CAST(? AS UNSIGNED) AND state = 'SUBMITTING'`,
-          [payout.id],
+          [Number(dispatch.isDmt), payout.id],
         );
         return savePayoutStatus(
           connection,
@@ -251,7 +252,8 @@ export function createDispatchRepository({
         }
         await payoutWrite(
           connection,
-          `UPDATE payout_dispatch_outbox SET state='UNCERTAIN', lease_token=NULL, lease_until=NULL
+          `UPDATE payout_dispatch_outbox SET state='UNCERTAIN',
+          next_status_check_at=COALESCE(next_status_check_at, UTC_TIMESTAMP(3) + INTERVAL 15 SECOND), lease_token=NULL, lease_until=NULL
           WHERE payout_id=CAST(? AS UNSIGNED) AND state='SUBMITTING'`,
           [payout.id],
         );

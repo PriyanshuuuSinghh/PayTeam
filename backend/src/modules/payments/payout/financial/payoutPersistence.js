@@ -303,7 +303,7 @@ async function finalizePayout(
   );
   await payoutWrite(
     connection,
-    `UPDATE payout_dispatch_outbox SET state = 'CLOSED', lease_token = NULL, lease_until = NULL,
+    `UPDATE payout_dispatch_outbox SET state = 'CLOSED', next_status_check_at = NULL, lease_token = NULL, lease_until = NULL,
     final_evidence_reference = ? WHERE payout_id = CAST(? AS UNSIGNED) AND state = ?`,
     [evidenceReference, payout.id, dispatch.state],
   );

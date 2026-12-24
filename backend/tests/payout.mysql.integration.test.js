@@ -49,6 +49,7 @@ const laterMigrations = [
   "055_bbps_refund_eligibility.sql",
   dmtLegacyRetirementMigration,
   "057_dmt1_confirmed_preview.sql",
+  "061_dmt1_status_checks.sql",
 ];
 const dmtBankRetriesMigration = "043_dmt_bank_verification_retries.sql";
 
@@ -2197,6 +2198,41 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
             assert.equal((await funding(payout.id)).reservation, "HELD");
           assert.equal((await funding(ready.id)).dispatch, "UNCERTAIN");
           assert.equal((await funding(interrupted.id)).dispatch, "UNCERTAIN");
+          assert.match(ready.request_id, /^PT-DMT-\d{6}-[A-F0-9]{16}$/);
+          const dueNow = payout => db.execute(
+            "UPDATE payout_dispatch_outbox SET next_status_check_at=UTC_TIMESTAMP(3) WHERE payout_id=?", [payout.id]);
+          const statusCalls = [];
+          const check = (target, statuscode) => createDmtPayoutWorker({
+            db, env: { NIXASOFT_DMT_STATUS_CHECK_ENABLED: "true",
+              NIXASOFT_DMT_PAYOUT_API_TOKEN: "synthetic", NIXASOFT_DMT_STATUS_AUTH_TOKEN: "fixture" },
+            fetchImpl: async (url, options) => {
+              const { requestId } = JSON.parse(options.body);
+              if (requestId !== target.request_id) return Response.json({});
+              statusCalls.push(requestId);
+              return Response.json({ statuscode, data: { requestId, amount: "84.00",
+                apiTxnId: "fixture-report-" + statuscode, utr: statuscode === "TXN" ? "UTRREPORT" : "" } });
+            },
+          }).checkDue();
+          const schedule = async payout => (await db.execute(
+            `SELECT status_check_attempts AS attempts, CAST(next_status_check_at AS CHAR) AS due,
+             TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(3),next_status_check_at) AS remaining
+             FROM payout_dispatch_outbox WHERE payout_id=?`, [payout.id]))[0][0];
+          const initial = await schedule(interrupted);
+          assert.ok(initial.remaining > 0 && initial.remaining <= 15);
+          await repo.scheduleDmtStatusCheck(interrupted.request_id, "84.00");
+          assert.equal((await schedule(interrupted)).due, initial.due);
+          await dueNow(interrupted);
+          await Promise.all([check(interrupted, "TXP"), check(interrupted, "TXP")]);
+          const retry = await schedule(interrupted);
+          assert.equal(retry.attempts, 1);
+          assert.ok(retry.remaining > 290 && retry.remaining <= 300);
+          await dueNow(interrupted);
+          await check(interrupted, "TXP");
+          await repo.scheduleDmtStatusCheck(interrupted.request_id, "84.00");
+          await check(interrupted, "TXF");
+          assert.deepEqual(statusCalls, [interrupted.request_id, interrupted.request_id]);
+          assert.equal((await schedule(interrupted)).due, null);
+          assert.equal((await funding(interrupted.id)).reservation, "HELD");
           // A corrupted outbox reset must not override the append-only submission marker.
           await db.execute("UPDATE payout_dispatch_outbox SET state='READY', submission_started_at=NULL WHERE payout_id=?", [ready.id]);
           await db.execute("UPDATE payouts SET provider_reference=NULL WHERE id=?", [ready.id]);
@@ -2210,12 +2246,34 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
           assert.equal((await funding(interrupted.id)).reservation, "RELEASED");
           assert.equal((await ledger("23")).filter(e => e.payout_id === interrupted.id && e.entry_type === "CREDIT").length, 1);
 
-          const delayed = await reserve(repo, "fixture-delayed-final");
-          const delayedLease = await repo.claimPayoutDispatch(delayed.request_id);
-          await repo.beginPayoutSubmission(delayed.request_id, delayedLease.leaseToken);
-          await repo.markDmtPayoutPending(delayed.request_id, delayedLease.leaseToken, "fixture-delayed");
-          const outcome = { status: "SUCCESS", providerReference: "fixture-delayed",
-            evidenceReference: "fixture-delayed-success", utr: "UTR-DELAYED" };
+          let delayed;
+          for (const code of ["TXF", "TXN"]) {
+            const target = await reserve(repo, "fixture-report-" + code);
+            if (code === "TXN") delayed = target;
+            const claimed = await repo.claimPayoutDispatch(target.request_id);
+            await repo.beginPayoutSubmission(target.request_id, claimed.leaseToken);
+            await repo.scheduleDmtStatusCheck(target.request_id, "100.00");
+            assert.equal((await schedule(target)).due, null);
+            await repo.scheduleDmtStatusCheck(target.request_id, "84.00");
+            const early = await schedule(target);
+            assert.ok(early.due);
+            await repo.markDmtPayoutPending(target.request_id, claimed.leaseToken, "fixture-report-" + code);
+            assert.equal((await schedule(target)).due, early.due);
+            await dueNow(target);
+            await Promise.all([check(target, code), check(target, code)]);
+            await repo.scheduleDmtStatusCheck(target.request_id, "84.00");
+            assert.equal((await schedule(target)).due, null);
+            assert.equal(statusCalls.filter(id => id === target.request_id).length, 1);
+            const record = await repo.findPayoutForUser({ userId: "23", payoutId: target.id });
+            assert.equal(record.status, code === "TXN" ? "SUCCESS" : "FAILED");
+            if (code === "TXN") assert.equal(record.provider_utr, "UTRREPORT");
+            assert.equal(await balance("23"), code === "TXN" ? "92.00" : "192.00");
+            assert.equal((await ledger("23")).filter(e => e.payout_id === target.id).length, code === "TXN" ? 1 : 2);
+          }
+          const { evidenceReference } = await import("../src/modules/payments/payout/dispatch/dmtPayoutExecution.js");
+          const outcome = { status: "SUCCESS", providerReference: "fixture-report-TXN",
+            requestId: delayed.request_id, utr: "UTRREPORT" };
+          outcome.evidenceReference = evidenceReference(outcome);
           for (let i = 0; i < 2; i++)
             assert.equal((await repo.applyVerifiedPayoutOutcome(delayed.request_id, outcome)).status, "SUCCESS");
           await assert.rejects(repo.reconcileDmtPayout({ ...failure, requestId: delayed.request_id }),
@@ -2803,7 +2861,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       });
       const run = runMigration();
       assert.equal(run.status, 0, run.error?.message || run.stderr);
-      assert.deepEqual(run.stdout.match(/^Applying .*\.sql\.\.\.$/gm), [`Applying ${dmtLegacyRetirementMigration}...`, "Applying 057_dmt1_confirmed_preview.sql..."]);
+      assert.deepEqual(run.stdout.match(/^Applying .*\.sql\.\.\.$/gm), [`Applying ${dmtLegacyRetirementMigration}...`, "Applying 057_dmt1_confirmed_preview.sql...", "Applying 061_dmt1_status_checks.sql..."]);
       assert.deepEqual(await snapshot(), before);
       const [budget] = await connection.query(`SELECT TABLE_NAME FROM information_schema.TABLES
         WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dmt_dev_unfunded_budget'`);

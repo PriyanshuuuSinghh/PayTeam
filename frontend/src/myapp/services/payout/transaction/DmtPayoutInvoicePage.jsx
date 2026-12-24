@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useReadApi } from "../../../../hooks/useReadApi.js";
 import { useAuth } from "../../../auth/useAuth.js";
 import { useSearchParams } from "react-router-dom";
@@ -18,6 +19,14 @@ export default function DmtPayoutInvoicePage() {
   });
   const payout = receipt.data;
   const busy = receipt.fetching;
+  const unresolved = !developmentUnfunded && ["PENDING", "UNKNOWN"].includes(payout?.status);
+  const refresh = receipt.refresh;
+  useEffect(() => {
+    if (!unresolved) return;
+    // Two owner-scoped database reads only. Provider checks belong to the worker.
+    const timers = [35000, 340000].map(delay => setTimeout(() => void refresh(), delay));
+    return () => timers.forEach(timer => clearTimeout(timer));
+  }, [unresolved, refresh]);
   const error = !validReference
     ? "A valid payout reference is required."
     : receipt.error

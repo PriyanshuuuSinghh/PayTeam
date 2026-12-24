@@ -1,3 +1,4 @@
+import { insertDmtPayout } from "./dmtRequestId.js";
 import { randomUUID } from "node:crypto";
 import ApiError from "../../../../utils/ApiError.js";
 import { conflict, invalid } from "../../payment.errors.js";
@@ -459,7 +460,6 @@ export function createPayoutTransferRepository({
             "Insufficient proven withdrawable funds",
             "PAYOUT_ELIGIBILITY_INSUFFICIENT",
           );
-        const requestId = randomUUID();
         const beneficiary =
           lockedBeneficiary ??
           (
@@ -475,7 +475,7 @@ export function createPayoutTransferRepository({
         );
         if (!availableQuote)
           throw conflict("Payout quote has expired", "PAYOUT_QUOTE_EXPIRED");
-        await payoutWrite(
+        const insert = (requestId) => payoutWrite(
           connection,
           `INSERT INTO payouts (request_id, user_id, beneficiary_id, idempotency_key,
           idempotency_payload_hash, amount_paise, currency, quote_id, total_debit_paise, beneficiary_gateway, beneficiary_masked_reference, beneficiary_verification_status)
@@ -494,6 +494,10 @@ export function createPayoutTransferRepository({
             beneficiary.verification_status,
           ],
         );
+        const requestId = validatedDispatch
+          ? await insertDmtPayout(insert)
+          : randomUUID();
+        if (!validatedDispatch) await insert(requestId);
         const [[payout]] = await connection.execute(
           `${PAYOUT_SELECT} WHERE request_id = ?`,
           [requestId],

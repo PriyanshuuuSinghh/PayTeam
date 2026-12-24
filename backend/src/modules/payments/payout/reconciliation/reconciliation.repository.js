@@ -10,12 +10,87 @@ import {
 } from "../financial/payoutPersistence.js";
 import {
   storedPaise,
+  decimalToPaise,
   paiseToDecimal,
 } from "../../shared/paymentPersistence.js";
 
 export function createReconciliationRepository({ db, transaction }) {
   return {
-    // Internal accounting boundary for a validated immediate provider response.
+    async scheduleDmtStatusCheck(requestId, amount) {
+      await db.execute(
+        `UPDATE payouts p JOIN payout_dispatch_outbox d ON d.payout_id=p.id
+         JOIN dmt_payout_dispatch_details x ON x.payout_id=p.id AND x.user_id=p.user_id
+         JOIN payout_reservations r ON r.payout_id=p.id AND r.state='HELD'
+         JOIN dmt_payout_request_claims c ON c.quote_id=p.quote_id AND c.user_id=p.user_id
+           AND c.idempotency_key=p.idempotency_key AND c.funding_mode='WALLET'
+         SET d.next_status_check_at=UTC_TIMESTAMP(3)+INTERVAL 15 SECOND
+         WHERE p.request_id=? AND p.amount_paise=CAST(? AS UNSIGNED)
+           AND p.status IN ('PENDING','UNKNOWN') AND d.state IN ('SUBMITTING','UNCERTAIN')
+           AND d.submission_started_at IS NOT NULL AND d.status_check_attempts=0
+           AND d.next_status_check_at IS NULL`,
+        [requestId, decimalToPaise(amount).toString()],
+      );
+    },
+
+    async listDueDmtChecks(cursor) {
+      const [rows] = await db.execute(
+        `SELECT CAST(d.payout_id AS CHAR) AS id, p.request_id AS requestId,
+                CAST(d.next_status_check_at AS CHAR) AS due
+         FROM payout_dispatch_outbox d JOIN payouts p ON p.id=d.payout_id
+         WHERE d.state='UNCERTAIN' AND d.next_status_check_at<=UTC_TIMESTAMP(3)
+           AND (d.next_status_check_at>? OR (d.next_status_check_at=? AND d.payout_id>CAST(? AS UNSIGNED)))
+         ORDER BY d.next_status_check_at,d.payout_id LIMIT 50`,
+        [cursor.due, cursor.due, cursor.id],
+      );
+      return rows;
+    },
+
+    async claimDmtStatusCheck(requestId) {
+      return transaction(async (connection) => {
+        const { payout, dispatch } = await lockPayoutDispatch(
+          connection,
+          requestId,
+        );
+        if (
+          !Number(dispatch.isDmt) ||
+          dispatch.state !== "UNCERTAIN" ||
+          !["PENDING", "UNKNOWN"].includes(payout.status) ||
+          payout.provider_utr ||
+          !dispatch.next_status_check_at ||
+          dispatch.status_check_attempts >= 2
+        )
+          return null;
+        await requireProductionDispatch(connection, payout, dispatch);
+        // Consume the slot before HTTP. A crash can lose a check but never replay it.
+        const [result] = await connection.execute(
+          `UPDATE payout_dispatch_outbox SET
+             next_status_check_at=IF(status_check_attempts=0,UTC_TIMESTAMP(3)+INTERVAL 5 MINUTE,NULL),
+             status_check_attempts=status_check_attempts+1
+           WHERE payout_id=CAST(? AS UNSIGNED) AND next_status_check_at<=UTC_TIMESTAMP(3)
+             AND status_check_attempts<2 AND state='UNCERTAIN'`,
+          [payout.id],
+        );
+        if (!result.affectedRows) return null;
+        // The last slot may be interrupted. Leave a durable review flag until
+        // a terminal settlement clears it, even if the worker crashes.
+        if (
+          Number(dispatch.status_check_attempts) === 1 &&
+          payout.status === "PENDING"
+        )
+          await connection.execute(
+            "UPDATE payouts SET reconciliation_required=1 WHERE id=CAST(? AS UNSIGNED)",
+            [payout.id],
+          );
+        return {
+          requestId,
+          amount: paiseToDecimal(
+            storedPaise(payout.amount_paise, "transfer amount"),
+          ),
+          providerReference: payout.provider_reference,
+        };
+      });
+    },
+    // Internal accounting boundary for validated initiation and status responses.
     // An unsigned later callback must never call this method directly.
     async applyVerifiedPayoutOutcome(
       requestId,
