@@ -4,7 +4,7 @@ import {
   createHmac,
   randomBytes,
 } from "node:crypto";
-import { recipientNumberFingerprint } from "./recipientAccess.js";
+import { recipientNumberFingerprint } from "../recipients/recipientAccess.js";
 
 const domain = "payteam:dmt-payout-dispatch:v1";
 function key() {

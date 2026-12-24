@@ -1,5 +1,5 @@
-import ApiError from "../../../utils/ApiError.js";
-import { notConfigured } from "../payment.errors.js";
+import ApiError from "../../../../utils/ApiError.js";
+import { notConfigured } from "../../payment.errors.js";
 
 const PAYOUT_OUTCOMES = Object.freeze([
   "PENDING",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readDevelopmentReceipt } from "../src/modules/payments/payout/dmtDevelopmentPayout.js";
+import { readDevelopmentReceipt } from "../src/modules/payments/payout/history/dmtDevelopmentPayout.js";
 
 test("development receipt stays explicitly unfunded, payer-scoped and has no wallet operations", async () => {
   const sql = [];

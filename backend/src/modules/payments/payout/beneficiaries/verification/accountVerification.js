@@ -1,28 +1,28 @@
 import { randomUUID } from "node:crypto";
-import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
-import ApiError from "../../../utils/ApiError.js";
-import { resolveCustomerScheme } from "../../scheme-management/schemeResolution.js";
+import { requireFinancialKyc } from "../../../../kyc/financialEligibility.js";
+import ApiError from "../../../../../utils/ApiError.js";
+import { resolveCustomerScheme } from "../../../../scheme-management/schemeResolution.js";
 import {
   hasActivePublishedDmt,
   resolvePublishedTransferPricing,
-} from "../../scheme-management/transferPricing.service.js";
-import { conflict, invalid, unavailable } from "../payment.errors.js";
+} from "../../../../scheme-management/transferPricing.service.js";
+import { conflict, invalid, unavailable } from "../../../payment.errors.js";
 import {
   hashIdempotencyPayload,
   validateIdempotencyKey,
-} from "../paymentIdempotency.js";
+} from "../../../paymentIdempotency.js";
 import {
   decryptAccountNumber,
   encryptAccountNumber,
   fingerprintPayoutBankDestination,
   fingerprintSavedBankIdentity,
-} from "../../kyc/bank-details/bankAccountEncryption.js";
-import { payoutId, quoteCredentials, safeBeneficiary } from "./payoutTerms.js";
+} from "../../../../kyc/bank-details/bankAccountEncryption.js";
+import { payoutId, quoteCredentials, safeBeneficiary } from "../../transfer/payoutTerms.js";
 import {
   currentRecipientEvidence,
   recipientNumberFingerprint,
   verificationDestinationFingerprint,
-} from "./recipientAccess.js";
+} from "../../recipients/recipientAccess.js";
 import { createAccountVerificationWorkflow } from "./accountVerificationWorkflow.js";
 import {
   canAffordVerificationFee,

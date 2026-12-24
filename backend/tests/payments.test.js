@@ -9,9 +9,9 @@ import {
 } from "../src/modules/schemes/serviceCatalogue.js";
 import { createPaymentStatusService } from "../src/modules/payments/operations/paymentStatus.service.js";
 import { createReconciliationService } from "../src/modules/payments/operations/reconciliation.service.js";
-import { createPayoutProvider } from "../src/modules/payments/payout/payout.provider.js";
+import { createPayoutProvider } from "../src/modules/payments/payout/providers/payout.provider.js";
 import { createCreditCardBillProvider } from "../src/modules/payments/bbps/bill.provider.js";
-import { createPayoutService } from "../src/modules/payments/payout/payout.service.js";
+import { createPayoutService } from "../src/modules/payments/payout/transfer/payout.service.js";
 import { hashIdempotencyPayload } from "../src/modules/payments/paymentIdempotency.js";
 import { createCreditCardBill2Service } from "../src/modules/payments/bbps/creditCardBill2.service.js";
 

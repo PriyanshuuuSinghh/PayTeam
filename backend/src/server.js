@@ -111,7 +111,7 @@ async function start() {
     }
     if (workers.payout) {
       const { configuredDmtPayoutPolicy } =
-        await import("./modules/payments/payout/dmtPayoutPolicy.js");
+        await import("./modules/payments/payout/transfer/dmtPayoutPolicy.js");
       const allowedModes =
         process.env.DMT_PAYOUT_ALLOWED_MODES?.split(",")
           .map((value) => value.trim())
@@ -127,7 +127,7 @@ async function start() {
         );
       }
       const { createDmtPayoutWorker } =
-        await import("./modules/payments/payout/dmtPayoutWorker.js");
+        await import("./modules/payments/payout/dispatch/dmtPayoutWorker.js");
       dmtPayoutWorker = createDmtPayoutWorker({ db: pool });
     }
     if (process.env.BBPS_STATUS_ENABLED === "true") {

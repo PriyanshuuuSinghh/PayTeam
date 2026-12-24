@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { checkStartup } from "../src/server.js";
 import { createDigilockerModel } from "../src/modules/kyc/document-verification/digilocker/digilocker.model.js";
-import { assertVerificationBilling } from "../src/modules/payments/payout/dmtVerificationBilling.js";
+import { assertVerificationBilling } from "../src/modules/payments/payout/beneficiaries/verification/dmtVerificationBilling.js";
 import { readLiveKycConfig } from "../src/modules/kyc/liveKycConfig.js";
 
 const production = { APP_ENV: "production", NODE_ENV: "production" };

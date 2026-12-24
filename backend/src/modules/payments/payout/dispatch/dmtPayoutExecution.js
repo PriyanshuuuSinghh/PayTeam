@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createDmtNixasoftPayout } from "./dmtNixasoftPayout.js";
+import { createDmtNixasoftPayout } from "../providers/nixasoft/dmtNixasoftPayout.js";
 
 function evidenceReference(outcome) {
   return (

@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   createDmtNixasoftPayout,
   parseAuthenticatedPayoutCallback,
-} from "../src/modules/payments/payout/dmtNixasoftPayout.js";
+} from "../src/modules/payments/payout/providers/nixasoft/dmtNixasoftPayout.js";
 
 const command = {
   amount: "100.00",

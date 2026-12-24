@@ -11,7 +11,7 @@ import {
 } from "../src/config/auth.js";
 import { errorHandler } from "../src/middlewares/error.middleware.js";
 import { createDmtCustomerRouter } from "../src/modules/payments/payout/dmtCustomer.routes.js";
-import { createBankCatalogue, importBankCatalogue } from "../src/modules/payments/payout/bankCatalogue.js";
+import { createBankCatalogue, importBankCatalogue } from "../src/modules/payments/payout/beneficiaries/bankCatalogue.js";
 import pool from "../src/config/db.js";
 import { verifiedKycRows } from "../src/modules/kyc/productionKyc.fixture.js";
 test("customer DMT routes use the authenticated payer and expose only safe operations", async (t) => {

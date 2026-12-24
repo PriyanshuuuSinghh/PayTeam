@@ -57,3 +57,35 @@ a definitive outcome is established. A lost DB session releases its lock;
 the durable submission marker still prevents resend, and a missing provider
 record or timeout alone is not authority to refund. Automated provider
 status verification is a separate phase.
+
+## DMT1 Phase 2.1 module ownership
+
+The routes and controller composition remain at the payout root. Recipient
+management, beneficiary management and bank verification, transfer preview and
+confirmation, dispatch, provider adapters, reconciliation, historical reads and
+financial persistence are in their respective payout subdirectories. The shared
+MySQL payment repository composes these implementations using its existing
+guarded transaction function; the public repository interface is unchanged.
+
+Confirmation reads KYC, the effective scheme, the owned beneficiary, current
+verification evidence and published DMT pricing once under the wallet
+transaction's locks. It reconstructs the accepted preview fingerprint and
+evaluates execution policy against those same locked inputs. The confirmed
+snapshot, request claim, debit, ledger, eligibility hold and outbox still
+commit atomically. The quote expiry condition is checked again before the
+financial write. Separate dispatch transactions still revalidate current KYC,
+funding and verification evidence; reconciliation does not depend on current
+customer KYC. Middleware remains an independent early rejection boundary.
+
+### Migration compatibility across development branches
+
+This code-only refactor does not change the migration runner, migration names
+or SQL. The feature branch contains `056_dmt1_retire_unfunded_execution.sql`
+and `057_dmt1_confirmed_preview.sql`. A development database that already
+applied DMT V3 `056_dmt_v3_recipients.sql` and
+`057_dmt_v3_beneficiaries.sql` must retain the exact applied files; the two
+DMT1 migrations were locally applied as 058 and 059 in that environment.
+Do not bypass the missing-file/checksum guard, edit schema_migrations or
+reapply either DMT1 DDL under another filename. Resolve the migration history
+as a separately reviewed compatibility task, preserving the exact applied
+files and checksums before running migration commands on that database.

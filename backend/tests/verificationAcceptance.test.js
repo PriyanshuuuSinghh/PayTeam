@@ -6,8 +6,8 @@ import {
   encryptAccountNumber,
   fingerprintPayoutBankDestination,
 } from "../src/modules/kyc/bank-details/bankAccountEncryption.js";
-import { createAccountVerificationWorkflow } from "../src/modules/payments/payout/accountVerificationWorkflow.js";
-import { verificationDestinationFingerprint } from "../src/modules/payments/payout/recipientAccess.js";
+import { createAccountVerificationWorkflow } from "../src/modules/payments/payout/beneficiaries/verification/accountVerificationWorkflow.js";
+import { verificationDestinationFingerprint } from "../src/modules/payments/payout/recipients/recipientAccess.js";
 
 const decision = { userId: "23", beneficiaryId: "7", attemptId: "8", decision: "accept" };
 const verified = { status: "VERIFIED" };

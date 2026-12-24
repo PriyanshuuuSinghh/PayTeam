@@ -305,7 +305,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   const repo = createMysqlPaymentRepository(db, { payoutPolicy, verifyPayoutClearingEvidence: async ({ proofReference }) => fixtureProofs.get(proofReference) });
   await t.test("audited approval authorizes both services and a later revocation blocks both", async () => {
     const { createPayinRepository } = await import("../src/modules/payments/payin/payin.repository.js");
-    const { currentPayoutTerms } = await import("../src/modules/payments/payout/payoutTerms.js");
+    const { currentPayoutTerms } = await import("../src/modules/payments/payout/transfer/payoutTerms.js");
     const connection = await db.getConnection();
     try {
       await connection.beginTransaction();
@@ -1024,7 +1024,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
   }
 
   await t.test("Phase 2 authenticates quote and beneficiary ownership, exposes only safe fields, and blocks absent policy or pricing", async () => {
-    const { createPayoutService } = await import("../src/modules/payments/payout/payout.service.js");
+    const { createPayoutService } = await import("../src/modules/payments/payout/transfer/payout.service.js");
     const service = createPayoutService({ repository: repo });
     const owner = await fundFixturePayout("12");
     const input = { userId: "12", beneficiaryId: owner.id, principalPaise: "10000" };
@@ -1231,8 +1231,8 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         assert.deepEqual(events.map(event => event.action), ["LIVE_SERVICE_STATUS_CHANGED", "LIVE_SERVICE_STATUS_CHANGED"]);
       });
 
-      const { createPayoutService } = await import("../src/modules/payments/payout/payout.service.js");
-      const { recipientNumberFingerprint, verificationDestinationFingerprint } = await import("../src/modules/payments/payout/recipientAccess.js");
+      const { createPayoutService } = await import("../src/modules/payments/payout/transfer/payout.service.js");
+      const { recipientNumberFingerprint, verificationDestinationFingerprint } = await import("../src/modules/payments/payout/recipients/recipientAccess.js");
       const savedBankKey = process.env.BANK_ACCOUNT_ENCRYPTION_KEY;
       process.env.BANK_ACCOUNT_ENCRYPTION_KEY = Buffer.alloc(32, 21).toString("base64");
       dmt.after(() => {
@@ -1709,7 +1709,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         const [[{ kept }]] = await db.execute(`SELECT COUNT(*) AS kept FROM dmt_account_verification_attempts
           WHERE beneficiary_id=?`, [retryBank.id]);
         assert.equal(kept, "2");
-        const { createDmtIdtoExecution } = await import("../src/modules/payments/payout/dmtIdtoAdapter.js");
+        const { createDmtIdtoExecution } = await import("../src/modules/payments/payout/providers/idto/dmtIdtoAdapter.js");
         const { requestIdtoBankVerification } = await import("../src/modules/kyc/bank-details/idtoBankClient.js");
         const submittedAccounts = new Map();
         let scenario = "valid";
@@ -1965,7 +1965,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         assert.equal(await balance("23"), "92.00");
         const payoutCredit = await postLegacyCredit("23", "fixture-dmt-execution-credit", "40000");
         await repo.grantPayoutEligibility(proof("23", payoutCredit, "40000"));
-        const { configuredDmtPayoutPolicy } = await import("../src/modules/payments/payout/dmtPayoutPolicy.js");
+        const { configuredDmtPayoutPolicy } = await import("../src/modules/payments/payout/transfer/dmtPayoutPolicy.js");
         const executionPolicy = configuredDmtPayoutPolicy({ NIXASOFT_DMT_PAYOUT_ENABLED: "true",
           DMT_PAYOUT_ALLOWED_MODES: "IMPS,NEFT,RTGS", DMT_PAYOUT_POLICY_REVISION: "fixture-v1",
           DMT_PAYOUT_MIN_PAISE: "10000", DMT_PAYOUT_MAX_PAISE: "10000000",
@@ -1982,7 +1982,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         } finally {
           await db.execute("UPDATE kyc_digilocker_sessions SET code_verifier_hash=SHA2(UUID(),256) WHERE user_id=23");
         }
-        const { configuredDmtPayoutProvider } = await import("../src/modules/payments/payout/dmtPayoutExecution.js");
+        const { configuredDmtPayoutProvider } = await import("../src/modules/payments/payout/dispatch/dmtPayoutExecution.js");
         const sent = [];
         const provider = configuredDmtPayoutProvider({
           NIXASOFT_DMT_PAYOUT_ENABLED: "true", NIXASOFT_DMT_PAYOUT_API_TOKEN: "synthetic-payout-token",
@@ -2087,10 +2087,35 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         assert.equal((await ledger("23")).filter(row => row.payout_id === receipt.payoutId && row.entry_type === "CREDIT").length, 1);
         await context.test("active provider submission excludes expiry recovery and admin refund", async () => {
           const racePreview = await controller.previewPayout({ body: transfer }, "23");
-          const reserved = await payoutRepo.confirmDmtPayout({ userId: "23", previewId: racePreview.id,
+          // Count real SQL in the reservation transaction, not provider dispatch.
+          const queries = [];
+          const countedRepo = createMysqlPaymentRepository({
+            execute: (...args) => db.execute(...args),
+            getConnection: async () => {
+              const connection = await db.getConnection();
+              return new Proxy(connection, {
+                get(target, key) {
+                  if (key === "execute") return (sql, ...args) => {
+                    queries.push(sql);
+                    return target.execute(sql, ...args);
+                  };
+                  const value = Reflect.get(target, key);
+                  return typeof value === "function" ? value.bind(target) : value;
+                },
+              });
+            },
+          }, { payoutPolicy: executionPolicy });
+          const reserved = await countedRepo.confirmDmtPayout({ userId: "23", previewId: racePreview.id,
             fingerprint: racePreview.fingerprint, idempotencyKey: "phase2-race-fixture", dispatchDetails: contact });
+          for (const fragment of [
+            "decision.reason AS review", "FROM users AS u", "FROM payout_beneficiaries b",
+            "FROM dmt_destination_verification_evidence", "FROM schemes s JOIN scheme_versions",
+            "pricing.instant_charge AS instantCharge",
+          ]) {
+            assert.equal(queries.filter(sql => sql.includes(fragment)).length, 1, fragment);
+          }
           const id = reserved.transaction.request_id;
-          const { dispatchDmtPayout } = await import("../src/modules/payments/payout/dmtPayoutExecution.js");
+          const { dispatchDmtPayout } = await import("../src/modules/payments/payout/dispatch/dmtPayoutExecution.js");
           let begin, finish;
           const begun = new Promise(resolve => { begin = resolve; });
           const gate = new Promise(resolve => { finish = resolve; });
@@ -2131,7 +2156,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         assert.equal((await ledger("23")).filter(row => row.payout_id === successPayout.transaction.id).length, 1);
 
         await context.test("production restart isolates unsigned holds, leases once and never resends submitted funds", async t => {
-          const { createDmtPayoutWorker } = await import("../src/modules/payments/payout/dmtPayoutWorker.js");
+          const { createDmtPayoutWorker } = await import("../src/modules/payments/payout/dispatch/dmtPayoutWorker.js");
           const reserve = async (repo, key) => {
             const quote = await repo.issuePayoutQuote({ userId: "23", beneficiaryId: first.bank.id, principalPaise: "10000" });
             return (await repo.confirmPayoutQuote({ ...confirmation(quote, "23", key), dispatchDetails: contact })).transaction;
@@ -2658,7 +2683,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       }
       await seedWallets(connection);
       const { encryptAccountNumber, fingerprintPayoutBankDestination } = await import("../src/modules/kyc/bank-details/bankAccountEncryption.js");
-      const { verificationDestinationFingerprint } = await import("../src/modules/payments/payout/recipientAccess.js");
+      const { verificationDestinationFingerprint } = await import("../src/modules/payments/payout/recipients/recipientAccess.js");
       const accountNumber = "000123451350";
       const ifscCode = "PUNB0244200";
       const catalogue = { id: "725", name: "Punjab National Bank" };
@@ -2731,7 +2756,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       await connection.query(`INSERT INTO payout_beneficiaries
         (id,user_id,gateway,provider_beneficiary_reference,verification_status)
         VALUES (7,2,'FIXTURE','historical-destination','VERIFIED')`);
-      const { payoutQuoteFingerprint } = await import("../src/modules/payments/payout/payoutTerms.js");
+      const { payoutQuoteFingerprint } = await import("../src/modules/payments/payout/transfer/payoutTerms.js");
       const historicalQuote = "00000000-0000-4000-a000-000000000056";
       const walletQuote = "00000000-0000-4000-a000-000000000057";
       const oldSnapshot = { schemeId: "1", schemeVersionId: "1", fundingMode: "DEVELOPMENT_TEST" };
@@ -2787,7 +2812,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
         WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME='security_log_dmt_dev_commit'`);
       assert.equal(auditTrigger.length, 1);
 
-      const { readDevelopmentReceipt } = await import("../src/modules/payments/payout/dmtDevelopmentPayout.js");
+      const { readDevelopmentReceipt } = await import("../src/modules/payments/payout/history/dmtDevelopmentPayout.js");
       const receipt = await readDevelopmentReceipt({ userId: "2", payoutId: "5" }, connection);
       assert.equal(receipt.status, "UNKNOWN");
       assert.equal(receipt.amount, "85.00");
@@ -2799,7 +2824,7 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       assert.equal(history.items.length, 1);
       assert.equal(history.items[0].source, "DMT_DEVELOPMENT");
       assert.equal(history.items[0].id, "5");
-      const { createDmtReconciliationQueue } = await import("../src/modules/payments/payout/dmtReconciliationQueue.js");
+      const { createDmtReconciliationQueue } = await import("../src/modules/payments/payout/reconciliation/dmtReconciliationQueue.js");
       const queue = await createDmtReconciliationQueue({ db: connection })();
       assert.equal(queue.requests.length, 1);
       assert.equal(queue.requests[0].source, "DEVELOPMENT_TEST");

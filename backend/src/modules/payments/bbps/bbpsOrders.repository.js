@@ -8,7 +8,7 @@ import {
   quoteCreditCardBill,
 } from "./bbpsPricing.js";
 import { formatPaise, decimalToUnits } from "../money.js";
-import { readPayoutEligibility, requirePayoutEligibility } from "../payout/payoutEligibility.js";
+import { readPayoutEligibility, requirePayoutEligibility } from "../payout/financial/payoutEligibility.js";
 import {
   assertIdempotencyPayloadMatches,
   hashIdempotencyPayload,

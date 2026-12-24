@@ -1,5 +1,5 @@
-import { createMysqlPaymentRepository } from "../mysqlPayment.repository.js";
-import { configuredDmtPayoutPolicy } from "./dmtPayoutPolicy.js";
+import { createMysqlPaymentRepository } from "../../mysqlPayment.repository.js";
+import { configuredDmtPayoutPolicy } from "../transfer/dmtPayoutPolicy.js";
 import {
   configuredDmtPayoutProvider,
   dispatchDmtPayout,
