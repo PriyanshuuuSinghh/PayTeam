@@ -11,7 +11,7 @@ import {
 } from "../src/config/auth.js";
 import { errorHandler } from "../src/middlewares/error.middleware.js";
 import { createDmtCustomerRouter } from "../src/modules/payments/payout/dmtCustomer.routes.js";
-import { createBankCatalogue, importBankCatalogue } from "../src/modules/payments/payout/bankCatalogue.js";
+import { createBankCatalogue, importBankCatalogue } from "../src/modules/payments/payout/beneficiaries/bankCatalogue.js";
 import pool from "../src/config/db.js";
 import { verifiedKycRows } from "../src/modules/kyc/productionKyc.fixture.js";
 test("customer DMT routes use the authenticated payer and expose only safe operations", async (t) => {
@@ -271,19 +271,14 @@ test("customer DMT routes use the authenticated payer and expose only safe opera
     400,
   );
   assert.equal((await request("/payout-preview", terms, "2")).status, 200);
-  const review = { id: quoteId, fingerprint: "a".repeat(64) };
-  assert.equal(
-    (await request("/payout-preview/review", { ...terms, ...review }, "2"))
-      .status,
-    200,
-  );
-  assert.equal(
-    (await request("/payout-quotes", { ...terms, ...review }, "2")).status,
-    503,
-  );
+  for (const path of ["/payout-preview/review", "/payout-quotes"])
+    assert.equal((await request(path, terms, "2")).status, 400);
+  assert.equal((await request("/payout-pay", { previewId: quoteId,
+    fingerprint: "a".repeat(64), mode: "IMPS", recipientNumber: "9000000000",
+    emailId: "recipient@example.test", latitude: "22.307159", longitude: "73.181221",
+  }, "2")).status, 503);
   assert.deepEqual(preparations, [
     { terms: { ...terms, userId: "2" }, review: undefined },
-    { terms: { ...terms, userId: "2" }, review },
   ]);
   assert.equal((await request("/banks", undefined)).status, 401);
   assert.equal((await request("/banks", undefined, "1")).status, 403);

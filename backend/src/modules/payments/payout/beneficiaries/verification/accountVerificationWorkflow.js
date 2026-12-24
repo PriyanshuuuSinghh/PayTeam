@@ -2,19 +2,19 @@ import { randomUUID } from "node:crypto";
 import {
   decryptAccountNumber,
   fingerprintPayoutBankDestination,
-} from "../../kyc/bank-details/bankAccountEncryption.js";
-import { conflict, notConfigured, unavailable } from "../payment.errors.js";
-import { hashIdempotencyPayload } from "../paymentIdempotency.js";
-import { payoutId } from "./payoutTerms.js";
+} from "../../../../kyc/bank-details/bankAccountEncryption.js";
+import { conflict, notConfigured, unavailable } from "../../../payment.errors.js";
+import { hashIdempotencyPayload } from "../../../paymentIdempotency.js";
+import { payoutId } from "../../transfer/payoutTerms.js";
 import {
   currentRecipientEvidence,
   verificationDestinationFingerprint,
-} from "./recipientAccess.js";
+} from "../../recipients/recipientAccess.js";
 import { createAccountVerificationProvider } from "./accountVerificationProvider.js";
-import { approvedDmtNixasoftExecution } from "./dmtNixasoftAdapter.js";
-import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
-import { resolveCustomerScheme } from "../../scheme-management/schemeResolution.js";
-import { resolvePublishedTransferPricing } from "../../scheme-management/transferPricing.service.js";
+import { approvedDmtNixasoftExecution } from "../../providers/nixasoft/dmtNixasoftAdapter.js";
+import { requireFinancialKyc } from "../../../../kyc/financialEligibility.js";
+import { resolveCustomerScheme } from "../../../../scheme-management/schemeResolution.js";
+import { resolvePublishedTransferPricing } from "../../../../scheme-management/transferPricing.service.js";
 
 const terminal = new Set(["VERIFIED", "FAILED"]);
 const decimalPaise = (value) => {

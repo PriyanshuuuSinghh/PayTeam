@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { requestIdtoBankVerification } from "../src/modules/kyc/bank-details/idtoBankClient.js";
-import { createAccountVerificationProvider } from "../src/modules/payments/payout/accountVerificationProvider.js";
-import { createDmtIdtoAdapter } from "../src/modules/payments/payout/dmtIdtoAdapter.js";
+import { createAccountVerificationProvider } from "../src/modules/payments/payout/beneficiaries/verification/accountVerificationProvider.js";
+import { createDmtIdtoAdapter } from "../src/modules/payments/payout/providers/idto/dmtIdtoAdapter.js";
 
 const command = {
   requestId: "db460b10-5c87-4f30-b492-e176f2b2c462",

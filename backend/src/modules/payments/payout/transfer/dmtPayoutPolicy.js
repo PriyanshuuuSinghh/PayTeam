@@ -1,4 +1,4 @@
-import { DMT } from "../../scheme-management/transferPricing.js";
+import { DMT } from "../../../scheme-management/transferPricing.js";
 
 const MODES = new Set(["IMPS", "NEFT", "RTGS"]);
 // PayTeam imposes no transaction or daily cap for DMT. Pricing, eligible

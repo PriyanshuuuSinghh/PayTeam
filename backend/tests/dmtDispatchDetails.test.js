@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { recipientNumberFingerprint } from "../src/modules/payments/payout/recipientAccess.js";
+import { recipientNumberFingerprint } from "../src/modules/payments/payout/recipients/recipientAccess.js";
 import {
   decryptDmtDispatchDetails,
   encryptDmtDispatchDetails,
   validateDmtDispatchDetails,
-} from "../src/modules/payments/payout/dmtDispatchDetails.js";
+} from "../src/modules/payments/payout/dispatch/dmtDispatchDetails.js";
 
 test("DMT dispatch contact is encrypted, payout-bound and tied to the saved recipient", () => {
   const previous = process.env.BANK_ACCOUNT_ENCRYPTION_KEY;

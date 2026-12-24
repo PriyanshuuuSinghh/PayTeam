@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { createDmtNixasoftPayout } from "./dmtNixasoftPayout.js";
+import { createDmtNixasoftPayout } from "../providers/nixasoft/dmtNixasoftPayout.js";
 
-function evidenceReference(outcome) {
+export function evidenceReference(outcome) {
   return (
     "nixasoft:" +
     createHash("sha256")
@@ -31,6 +31,11 @@ export function configuredDmtPayoutProvider(
 
 export async function dispatchDmtPayout(repository, provider, requestId, { recovery = false } = {}) {
   if (!provider) throw new Error("DMT payout provider is disabled");
+  return repository.withDmtSubmissionLock(requestId, locked =>
+    dispatchLockedPayout(locked, provider, requestId, recovery));
+}
+
+async function dispatchLockedPayout(repository, provider, requestId, recovery) {
   const claimed = await repository.claimPayoutDispatch(requestId);
   if (!claimed) return null;
   let command;

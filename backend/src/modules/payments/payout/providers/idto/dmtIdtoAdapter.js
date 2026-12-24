@@ -1,8 +1,8 @@
 import {
   hasIdtoBankSuccessEnvelope,
   requestIdtoBankVerification,
-} from "../../kyc/bank-details/idtoBankClient.js";
-import { isVerifiedHolderName } from "./accountVerificationProvider.js";
+} from "../../../../kyc/bank-details/idtoBankClient.js";
+import { isVerifiedHolderName } from "../../beneficiaries/verification/accountVerificationProvider.js";
 
 const reference = /^[A-Za-z0-9._:/-]{1,123}$/;
 

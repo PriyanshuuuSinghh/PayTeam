@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   createDmtNixasoftPayout,
   parseAuthenticatedPayoutCallback,
-} from "../src/modules/payments/payout/dmtNixasoftPayout.js";
+} from "../src/modules/payments/payout/providers/nixasoft/dmtNixasoftPayout.js";
 
 const command = {
   amount: "100.00",
@@ -57,6 +57,7 @@ test("sends the exact payout contract to the v2 endpoint once; TXP remains pendi
 test("requires matching identity and definitive evidence before mapping a final outcome", async () => {
   const cases = [
     [{ statuscode: "TXF", data }, "FAILED"],
+    [{ statuscode: "TXF", data: { ...data, utr: "UTR123456" } }, "UNKNOWN"],
     [{ statuscode: "TXN", data: { ...data, utr: "UTR123456" } }, "SUCCESS"],
     [{ statuscode: "TXN", data }, "UNKNOWN"],
     [{ statuscode: "TXP", data: { ...data, requestId: "other" } }, "UNKNOWN"],

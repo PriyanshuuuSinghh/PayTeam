@@ -1,4 +1,4 @@
-import { isVerifiedHolderName } from "./accountVerificationProvider.js";
+import { isVerifiedHolderName } from "../../beneficiaries/verification/accountVerificationProvider.js";
 
 const endpoint = "https://api.nixasoft.in/api/verification";
 const maskedSuffix = (value) =>

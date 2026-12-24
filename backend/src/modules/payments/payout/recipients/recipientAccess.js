@@ -1,10 +1,10 @@
 import {
   isValidMobile,
   normalizeMobile,
-} from "../../../utils/validationHelper.js";
-import { fingerprintPayoutRecipientNumber } from "../../kyc/bank-details/bankAccountEncryption.js";
-import { hashIdempotencyPayload } from "../paymentIdempotency.js";
-import { invalid, unavailable } from "../payment.errors.js";
+} from "../../../../utils/validationHelper.js";
+import { fingerprintPayoutRecipientNumber } from "../../../kyc/bank-details/bankAccountEncryption.js";
+import { hashIdempotencyPayload } from "../../paymentIdempotency.js";
+import { invalid, unavailable } from "../../payment.errors.js";
 
 export function recipientNumberFingerprint(payerId, number) {
   if (!isValidMobile(number))

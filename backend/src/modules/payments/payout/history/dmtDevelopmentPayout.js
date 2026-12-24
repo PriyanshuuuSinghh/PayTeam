@@ -1,6 +1,6 @@
-import pool from "../../../config/db.js";
-import { invalid } from "../payment.errors.js";
-import { payoutId } from "./payoutTerms.js";
+import pool from "../../../../config/db.js";
+import { invalid } from "../../payment.errors.js";
+import { payoutId } from "../transfer/payoutTerms.js";
 
 const format = (value) =>
   `${BigInt(value) / 100n}.${String(BigInt(value) % 100n).padStart(2, "0")}`;

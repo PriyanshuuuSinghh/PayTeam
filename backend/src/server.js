@@ -25,7 +25,7 @@ export async function checkStartup(model, db, env = process.env) {
     settlement: payinRoutesEnabled(env),
     payout: env.NIXASOFT_DMT_PAYOUT_ENABLED === "true",
   };
-  if (getAppConfig(env).environment !== "production" || (!workers.settlement && !workers.payout))
+  if (getAppConfig(env).environment !== "production" || (!workers.settlement && !workers.payout && env.NIXASOFT_DMT_STATUS_CHECK_ENABLED !== "true"))
     return workers;
 
   // Both workers validate provenance and customer evidence per transaction.
@@ -35,9 +35,9 @@ export async function checkStartup(model, db, env = process.env) {
        FROM payment_transactions LIMIT 0`,
     );
   }
-  if (workers.payout) {
+  if (workers.payout || env.NIXASOFT_DMT_STATUS_CHECK_ENABLED === "true") {
     await db.execute(
-      `SELECT d.state, d.submission_key, d.submission_started_at, d.lease_until,
+      `SELECT d.state, d.status_check_attempts, d.next_status_check_at, d.submission_key, d.submission_started_at, d.lease_until,
               r.debit_entry_id, x.encrypted_payload, q.snapshot, c.funding_mode
        FROM payout_dispatch_outbox d
        JOIN payouts p ON p.id=d.payout_id
@@ -111,7 +111,7 @@ async function start() {
     }
     if (workers.payout) {
       const { configuredDmtPayoutPolicy } =
-        await import("./modules/payments/payout/dmtPayoutPolicy.js");
+        await import("./modules/payments/payout/transfer/dmtPayoutPolicy.js");
       const allowedModes =
         process.env.DMT_PAYOUT_ALLOWED_MODES?.split(",")
           .map((value) => value.trim())
@@ -126,8 +126,10 @@ async function start() {
           "DMT payout policy and allowed modes must be configured before enabling payout",
         );
       }
+    }
+    if (workers.payout || process.env.NIXASOFT_DMT_STATUS_CHECK_ENABLED === "true") {
       const { createDmtPayoutWorker } =
-        await import("./modules/payments/payout/dmtPayoutWorker.js");
+        await import("./modules/payments/payout/dispatch/dmtPayoutWorker.js");
       dmtPayoutWorker = createDmtPayoutWorker({ db: pool });
     }
     if (process.env.BBPS_STATUS_ENABLED === "true") {
