@@ -1,29 +1,20 @@
-import { useId, useState } from "react";
+import { memo, useId, useState } from "react";
 import { History } from "lucide-react";
+import { formatMoney } from "../../components/workspace/format.js";
 
 const spendingCategories = [
-  { label: "Payouts", color: "#0668f5" },
-  { label: "Bank verification", color: "#22c8ef" },
-  { label: "Credit card bills", color: "#6d54d7" },
+  { label: "Payouts", color: "#0668f5", sourceIndex: 0 },
+  { label: "BBPS", color: "#22c8ef", sourceIndex: 2 },
+  { label: "Verification fees", color: "#6d54d7", sourceIndex: 1 },
 ];
 const money = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
   maximumFractionDigits: 2,
 });
-const formatAmount = (value) => (value == null ? "—" : money.format(value));
+const formatAmount = (value) => formatMoney(value) ?? "—";
 
-// Adapted from the supplied GlassyDashboard's midpoint cubic interpolation.
-function smoothPath(points) {
-  return points.reduce((path, [x, y], index) => {
-    if (index === 0) return `M ${x} ${y}`;
-    const [px, py] = points[index - 1];
-    const midpoint = (x + px) / 2;
-    return `${path} C ${midpoint} ${py}, ${midpoint} ${y}, ${x} ${y}`;
-  }, "");
-}
-
-export function TrendChart({ series, reduced }) {
+function TrendChartView({ series, reduced }) {
   const fillId = `ptg-area-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [selected, setSelected] = useState(null);
   const hasData =
@@ -45,11 +36,11 @@ export function TrendChart({ series, reduced }) {
   const ceiling = hasData ? step * 3 : 1;
   const points = hasData
     ? series.map((item, index) => [
-        (index * width) / (series.length - 1),
+        ((index + 0.5) * width) / series.length,
         height - (item.amount / ceiling) * height,
       ])
     : [];
-  const path = smoothPath(points);
+  const barWidth = hasData ? (width / series.length) * 0.52 : 0;
   const active = hasData && selected !== null ? points[selected] : null;
   const ticks = [1, 2 / 3, 1 / 3, 0];
   const compact = new Intl.NumberFormat("en-IN", {
@@ -74,8 +65,10 @@ export function TrendChart({ series, reduced }) {
           >
             <defs>
               <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#1688ff" stopOpacity=".45" />
-                <stop offset="1" stopColor="#1688ff" stopOpacity=".025" />
+                <stop offset="0" stopColor="#b4eaff" />
+                <stop offset=".19" stopColor="#59c0f4" />
+                <stop offset=".5" stopColor="#2388ed" />
+                <stop offset="1" stopColor="#1558d1" />
               </linearGradient>
             </defs>
             {ticks.map((_, index) => (
@@ -90,18 +83,12 @@ export function TrendChart({ series, reduced }) {
             ))}
             {hasData && (
               <g className={reduced ? "" : "ptg-line-reveal"}>
-                <path
-                  d={`${path} L ${width} ${height} H 0 Z`}
-                  fill={`url(#${fillId})`}
-                />
-                <path
-                  d={path}
-                  fill="none"
-                  stroke="#0879f9"
-                  strokeWidth="2.8"
-                  vectorEffect="non-scaling-stroke"
-                  strokeLinecap="round"
-                />
+                {points.map(([x, y], index) => (
+                  <rect className="ptg-activity-bar" key={series[index].label} x={x - barWidth / 2} y={y}
+                    width={barWidth} height={height - y}
+                    rx={Math.min(5, (height - y) / 2)}
+                    fill={selected === index ? "#0879f9" : `url(#${fillId})`} />
+                ))}
               </g>
             )}
             {active && (
@@ -144,7 +131,7 @@ export function TrendChart({ series, reduced }) {
                 <span
                   className="ptg-chart-tooltip"
                   style={{
-                    "--ptg-point": `${(selected / (series.length - 1)) * 100}%`,
+                    "--ptg-point": `${((selected + 0.5) / series.length) * 100}%`,
                   }}
                 >
                   {money.format(series[selected].amount)}
@@ -171,17 +158,20 @@ export function TrendChart({ series, reduced }) {
   );
 }
 
-export function MonthSummary({ categories, total, reduced }) {
+function MonthSummaryView({ categories, total, reduced }) {
   const maskId = `ptg-ring-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [active, setActive] = useState(null);
   const hasTotals =
     Array.isArray(categories) &&
     categories.length === spendingCategories.length &&
     categories.every((value) => Number.isFinite(value) && value >= 0);
-  const sum = hasTotals ? categories.reduce((a, b) => a + b, 0) : 0;
+  // API order stays payouts / verification / BBPS; the approved legend
+  // displays BBPS before verification without changing any financial values.
+  const displayed = hasTotals ? spendingCategories.map(({ sourceIndex }) => categories[sourceIndex]) : [];
+  const sum = hasTotals ? displayed.reduce((a, b) => a + b, 0) : 0;
   const hasData = hasTotals && sum > 0;
   const shares = hasTotals
-    ? categories.map((value) => (sum > 0 ? (value / sum) * 100 : 0))
+    ? displayed.map((value) => (sum > 0 ? (value / sum) * 100 : 0))
     : [];
   return (
     <>
@@ -189,7 +179,7 @@ export function MonthSummary({ categories, total, reduced }) {
         className="ptg-donut"
         role="img"
         aria-label={
-          hasData
+          hasTotals
             ? `Monthly spending ${formatAmount(total)}`
             : "Monthly spending data unavailable"
         }
@@ -274,7 +264,7 @@ export function MonthSummary({ categories, total, reduced }) {
         <div className="ptg-donut-center">
           <strong>
             {active !== null && hasData
-              ? money.format(categories[active])
+              ? money.format(displayed[active])
               : formatAmount(total)}
           </strong>
           <span>
@@ -291,7 +281,7 @@ export function MonthSummary({ categories, total, reduced }) {
               <i aria-hidden="true" style={{ "--ptg-category": color }} />
               <span>{label}</span>
               <strong>
-                {hasTotals ? money.format(categories[index]) : "—"}
+                {hasTotals ? money.format(displayed[index]) : "—"}
               </strong>
             </>
           );
@@ -312,3 +302,6 @@ export function MonthSummary({ categories, total, reduced }) {
     </>
   );
 }
+
+export const TrendChart = memo(TrendChartView);
+export const MonthSummary = memo(MonthSummaryView);

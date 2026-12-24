@@ -1,4 +1,4 @@
-
+import * as master from "./masterAvailability.js";
 import ApiResponse from "../../utils/ApiResponse.js";
 import asyncHandler from "../../utils/asyncHandler.js";
 import * as service from "./schemeManagement.service.js";
@@ -206,3 +206,8 @@ export {
   prepareServiceDraft,
   getAddMoneyConfiguration,
 };
+
+export const listMasterServices = respond(() => master.listMasterServices());
+export const setMasterService = respond((req) =>
+  master.setMasterService(req.params.serviceId, req.body, req.user.id),
+);

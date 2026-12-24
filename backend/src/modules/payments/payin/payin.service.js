@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import { gatewayCodes, getPayinGateway, gatewayReady, withPayinMinimum } from "./payinGateways.js";
 import { createPayinRepository, paymentProjectionFields } from "./payin.repository.js";
 import { createPayinLifecycle, projectPayment } from "./payinLifecycle.service.js";
+import { coinsCreditedSql, decimalCoins } from "../shared/customerDashboard.js";
 import { createCustomerActivityReader } from "../shared/customerActivity.js";
 import { createPayinSettlementWorker } from "./settlementWorker.js";
 
@@ -67,6 +68,16 @@ function createPayinService(db, { env = process.env, verifyPayoutClearingEvidenc
   const readActivity = createCustomerActivityReader({ db, gatewayCodes, paymentFields: paymentProjectionFields, projectPayment, authorize: userId => context().repository.readCustomer(userId) });
   return Object.freeze({
     activity: readActivity,
+    async walletSummary({ userId }) {
+      validateOwner(userId);
+      const { repository } = context();
+      await repository.readCustomer(userId);
+      const [balances, [[rewards]]] = await Promise.all([
+        repository.walletBalances(userId),
+        db.execute(`SELECT ${coinsCreditedSql(gatewayCodes.map(() => "?").join(","))} AS coinsCredited`, [userId, ...gatewayCodes]),
+      ]);
+      return { ...balances, coinsCredited: decimalCoins(rewards.coinsCredited) };
+    },
     async listGateways({ userId }) {
       validateOwner(userId);
       await context().repository.customerFor(userId);

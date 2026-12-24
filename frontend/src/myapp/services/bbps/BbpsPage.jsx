@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useOutletContext } from "react-router-dom";
 import { CreditCard, Search } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { customerPanelMotion } from "../../dashboard/customerPageMotion.js";
+import { BbpsAccountSummary, BbpsBillDetails, BbpsNotice, BbpsQuoteDetails } from "./BbpsPresentation.jsx";
+import "./bbps.css";
 import api from "../../../api/axios";
 import { getSessionRevision } from "../../../api/sessionState.js";
 import { useReadApi } from "../../../hooks/useReadApi.js";
@@ -8,10 +12,8 @@ import { useAuth } from "../../auth/useAuth.js";
 import { createBbpsAttempt, definiteBbpsRejection, validBbpsReceipt, canReviewBbpsAmount, normalizeBbpsAmount, bbpsInvoicePath } from "./bbpsPaymentView.js";
 import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 
-const field =
-  "w-full rounded-xl border border-current/20 bg-[var(--payteam-field)] px-3 py-2.5";
-const button =
-  "rounded-xl bg-[var(--payteam-action)] px-4 py-2.5 font-semibold text-white disabled:opacity-60";
+const field = "pt-bbps-field";
+const button = "pt-bbps-primary";
 const money = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
@@ -35,7 +37,7 @@ function Logo({ operator }) {
   }
   return url && !failed ? (
     <img
-      className="h-10 w-10 object-contain rounded-lg bg-white"
+      className="pt-bbps-logo-img"
       src={url}
       alt=""
       loading="lazy"
@@ -44,7 +46,7 @@ function Logo({ operator }) {
     />
   ) : (
     <CreditCard
-      className="h-10 w-10 p-2 rounded-lg border border-current/15"
+      className="pt-bbps-logo-fallback"
       aria-hidden="true"
     />
   );
@@ -96,7 +98,8 @@ export default function BbpsPage() {
     const timer = setTimeout(() => setExpired(true), Math.max(0, Date.parse(result.expiresAt) - Date.now()));
     return () => clearTimeout(timer);
   }, [result?.expiresAt]);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
+  const reduced = useReducedMotion();
   const [busy, setBusy] = useState(false);
   const request = useRef(null);
   const attempt = useRef(null);
@@ -110,7 +113,7 @@ export default function BbpsPage() {
     setCard("");
     setResult(null);
     setAmount("");
-    setError("");
+    setError(null);
     setBusy(false);
     setPan("");
     setUncertain(false);
@@ -146,7 +149,7 @@ export default function BbpsPage() {
     setBusy(true);
     setCooldown(true);
     setPan("");
-    setError("");
+    setError(null);
     try {
       const response = await api.post(
         "/bbps/bill-fetch",
@@ -165,7 +168,7 @@ export default function BbpsPage() {
       }
     } catch (error) {
       if (!controller.signal.aborted && revision === getSessionRevision())
-        setError(safeError(error));
+        setError({ code: error?.response?.data?.code, message: safeError(error), stage: "fetch" });
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -186,7 +189,7 @@ export default function BbpsPage() {
     const selectedAmount = normalizeBbpsAmount(amount);
     setBusy(true);
     setAction("quote");
-    setError("");
+    setError(null);
     try {
       const response = await api.post("/bbps/quote", { enquiryId, amount: selectedAmount },
         { signal: controller.signal });
@@ -199,7 +202,7 @@ export default function BbpsPage() {
       if (!controller.signal.aborted && revision === getSessionRevision()) {
         const code = error?.response?.data?.code;
         if (code === "BBPS_ENQUIRY_EXPIRED" || code === "BBPS_QUOTE_CHANGED") setExpired(true);
-        setError(definiteBbpsRejection(code) || safeError(error));
+        setError({ code, message: definiteBbpsRejection(code) || safeError(error), stage: "review" });
       }
     } finally {
       if (request.current === controller) {
@@ -219,7 +222,8 @@ export default function BbpsPage() {
         key: globalThis.crypto?.randomUUID?.(),
       });
       if (!next) {
-        setError("Payment details are unavailable or expired. Fetch the bill again.");
+        setExpired(true);
+        setError({ code: "BBPS_ENQUIRY_EXPIRED", message: "Payment details are unavailable or expired. Fetch the bill again.", stage: "pay" });
         return;
       }
       attempt.current = next;
@@ -230,7 +234,7 @@ export default function BbpsPage() {
     const current = () => !controller.signal.aborted && revision === getSessionRevision();
     setBusy(true);
     setAction("pay");
-    setError("");
+    setError(null);
     try {
       const { key, body } = attempt.current;
       const response = await api.post("/bbps/bill-pay", body, {
@@ -258,10 +262,10 @@ export default function BbpsPage() {
           setExpired(true);
         }
         setPan("");
-        setError(rejection);
+        setError({ code: error.response.data.code, message: rejection, stage: "pay" });
       } else {
         setUncertain(true);
-        setError("Payment outcome is not confirmed. Check transaction history or recover the same payment. Do not start another payment for this bill.");
+        setError({ code: "PAYMENT_OUTCOME_UNKNOWN", message: "Do not submit another payment for this bill. Check transaction history or recover the same payment.", stage: "pay" });
       }
     } finally {
       if (request.current === controller) {
@@ -280,237 +284,152 @@ export default function BbpsPage() {
     setCard("");
     setResult(null);
     setAmount("");
-    setError("");
+    setError(null);
   }
 
+  function editDetails() {
+    if (busy || uncertain || request.current || attempt.current) return;
+    setResult(null);
+    setAmount("");
+    setPan("");
+    setError(null);
+  }
+
+  const amountInvalid = Boolean(amount && result?.paymentLimits && !canReviewBbpsAmount(amount, result.paymentLimits));
+
   return (
-    <section className="max-w-5xl mx-auto space-y-4">
-      <header className="flex flex-wrap items-center gap-3">
+    <section className="pt-bbps">
+      <header className="pt-bbps-header">
         <SeamlessBack to="/user/dashboard" label="Back to dashboard" />
-        <div className="flex-1">
-          <h1 className="text-2xl font-semibold">BBPS</h1>
-          <p className="opacity-75">Credit card bill payment</p>
-        </div>
-        <Link className="ptg-pill" to="/user/reports/bbps">
-          Transaction history
-        </Link>
+        <h1>Credit Card Bill Payment</h1>
+        <Link className="ptg-pill" to="/user/reports/bbps">Transaction history</Link>
       </header>
       {!approved ? (
-        <div className="ptg-panel space-y-3">
-          <p>
-            {kyc?.loading
-              ? "Checking KYC status…"
-              : "BBPS requires approved KYC."}
-          </p>
-          {!kyc?.loading && (
-            <Link to="/kyc" className="ptg-pill">
-              View KYC
-            </Link>
-          )}
+        <div className="ptg-panel pt-bbps-state">
+          <p>{kyc?.loading ? "Checking KYC status…" : "BBPS requires approved KYC."}</p>
+          {!kyc?.loading && <Link to="/kyc" className="ptg-pill">View KYC</Link>}
         </div>
       ) : catalogue.loading && !uncertain ? (
-        <p className="ptg-panel" role="status">
-          Loading credit card issuers…
-        </p>
+        <p className="ptg-panel pt-bbps-state" role="status">Loading credit card issuers…</p>
       ) : catalogue.failed && !uncertain ? (
-        <div className="ptg-panel space-y-3" role="alert">
-          <p>{safeError(catalogue.error)}</p>
-          <button
-            className="ptg-pill"
-            onClick={() => catalogue.refresh()}
-            disabled={catalogue.fetching}
-          >
-            Try again
-          </button>
+        <div className="ptg-panel pt-bbps-state">
+          <BbpsNotice notice={{ message: safeError(catalogue.error) }} />
+          <button type="button" className="ptg-pill" onClick={() => catalogue.refresh()} disabled={catalogue.fetching}>Try again</button>
         </div>
       ) : !selected ? (
-        <div className="ptg-panel space-y-4">
-          <h2 className="text-lg font-semibold">
-            Select your credit card issuer
-          </h2>
-          <label className="flex items-center gap-2">
+        <motion.div key="issuers" {...customerPanelMotion(reduced)} className="ptg-panel pt-bbps-catalogue">
+          <h2>Select your credit card issuer</h2>
+          <label className="pt-bbps-search">
             <Search aria-hidden="true" size={18} />
-            <input
-              className={field}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search banks"
-              aria-label="Search credit card issuers"
-            />
+            <input className={field} value={search} onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search banks" aria-label="Search credit card issuers" />
           </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="pt-bbps-issuers">
             {visible.map((operator) => (
-              <button
-                type="button"
-                key={operator.opcode}
-                onClick={() => choose(operator)}
-                className="flex items-center gap-3 text-left rounded-xl border border-current/15 p-3 hover:border-[var(--payteam-focus)]"
-              >
-                <Logo operator={operator} />
-                <span className="font-medium">{operator.operator_name}</span>
+              <button type="button" key={operator.opcode} onClick={() => choose(operator)} className="pt-bbps-issuer">
+                <span className="pt-bbps-logo"><Logo operator={operator} /></span>
+                <span>{operator.operator_name}</span>
               </button>
             ))}
           </div>
-          {!visible.length && (
-            <p role="status">No credit card issuers match your search.</p>
-          )}
-        </div>
+          {!visible.length && <p role="status" className="pt-bbps-empty">{operators.length ? "No credit card issuers match your search." : "No credit card issuers are currently available."}</p>}
+        </motion.div>
       ) : (
-        <div className="ptg-panel space-y-5 max-w-2xl mx-auto">
-          <div className="flex items-center gap-3">
-            <Logo key={selected.opcode} operator={selected} />
-            <h2 className="font-semibold flex-1">{selected.operator_name}</h2>
-            <button
-              type="button"
-              className="ptg-pill"
-              disabled={busy || uncertain}
-              onClick={() => choose(null)}
-            >
-              Change
-            </button>
+        <motion.div key="bill" {...customerPanelMotion(reduced)} className="ptg-panel pt-bbps-form-card" aria-busy={busy}>
+          <div className="pt-bbps-bank-head">
+            <span className="pt-bbps-logo"><Logo key={selected.opcode} operator={selected} /></span>
+            <h2>{selected.operator_name}</h2>
+            <button type="button" className="ptg-pill" disabled={busy || uncertain} onClick={() => choose(null)}>Change bank</button>
           </div>
-          <form className="space-y-4" onSubmit={fetchBill}>
-            <label className="block space-y-1">
-              <span>Registered mobile number</span>
-              <input
-                className={field}
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={10}
-                placeholder="10-digit mobile number"
-                value={mobile}
-                required
-                disabled={busy || uncertain}
-                onChange={(e) => {
-                  setMobile(e.target.value.replace(/\D/g, ""));
-                  setResult(null);
-                  setError("");
-                }}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span>Last four credit card digits</span>
-              <input
-                className={field}
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={4}
-                placeholder="Last four digits"
-                value={card}
-                required
-                disabled={busy || uncertain}
-                onChange={(e) => {
-                  setCard(e.target.value.replace(/\D/g, ""));
-                  setResult(null);
-                  setError("");
-                }}
-              />
-            </label>
-            {showFetch && (
-              <button type="submit" className={button + " w-full"} disabled={!canFetch}>
-                {busy && !action ? "Fetching bill…" : cooldown ? "Please wait before fetching again" : "Fetch bill"}
-              </button>
+          <form className="pt-bbps-form" onSubmit={fetchBill}>
+            {result ? (
+              <BbpsAccountSummary mobile={mobile} card={card} disabled={busy || uncertain} onEdit={editDetails} />
+            ) : (
+              <>
+                <label className="pt-bbps-label">
+                  <span>Registered mobile number</span>
+                  <input className={field} inputMode="numeric" autoComplete="off" maxLength={10}
+                    placeholder="10-digit mobile number" value={mobile} required disabled={busy || uncertain}
+                    onChange={(e) => {
+                      setMobile(e.target.value.replace(/\D/g, ""));
+                      setResult(null);
+                      setError(null);
+                    }} />
+                </label>
+                <label className="pt-bbps-label">
+                  <span>Last four credit card digits</span>
+                  <input className={field} inputMode="numeric" autoComplete="off" maxLength={4}
+                    placeholder="Last four digits" value={card} required disabled={busy || uncertain}
+                    onChange={(e) => {
+                      setCard(e.target.value.replace(/\D/g, ""));
+                      setResult(null);
+                      setError(null);
+                    }} />
+                </label>
+              </>
             )}
-          </form>
-          {error && <p role="alert">{error}</p>}
-          {result && (
-            <div className="space-y-3 border-t border-current/15 pt-4">
-              <h3 className="font-semibold">Bill details</h3>
-              <dl className="space-y-2">
-                {[
-                  ["Cardholder", result.bill.customerName],
-                  ["Bill date", result.bill.billDate],
-                  ["Due date", result.bill.billDueDate],
-                  ["Total bill", money.format(result.bill.billAmount)],
-                  ["Minimum due", money.format(result.bill.minimumDue)],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex justify-between gap-3">
-                    <dt className="opacity-80">{label}</dt>
-                    <dd className="text-right font-medium">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              {expired && !uncertain ? (
-                !error && <p role="status">Fetch the bill again to get a fresh quote.</p>
-              ) : !result.paymentAvailable || !result.paymentLimits ? (
-                <p role="status">
-                  {Number(result.bill.billAmount) === 0
-                    ? "No outstanding bill amount was returned."
-                    : "Bill fetched. Payment is currently unavailable; no wallet balance has been debited."}
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  <label className="block space-y-1">
-                    <span>Payment amount (₹)</span>
-                    <input
-                      className={field}
-                      inputMode="decimal"
-                      placeholder="Enter amount"
-                      maxLength={8}
-                      autoComplete="off"
-                      value={amount}
-                      disabled={busy || uncertain}
-                      onChange={(e) => {
-                        setAmount(e.target.value);
-                        setPan("");
-                        setResult(previous => ({ ...previous, quote: null, panRequired: false }));
-                        setError("");
-                      }}
-                    />
-                    <span className="text-sm opacity-75">
-                      {money.format(result.paymentLimits.minimum)} – {money.format(result.paymentLimits.maximum)}
-                    </span>
-                  </label>
-                  {amount && !canReviewBbpsAmount(amount, result.paymentLimits) && (
-                    <p role="alert">Enter an amount within the range shown, with up to two decimal places.</p>
-                  )}
-                  {!reviewed ? (
-                    <button type="button" className={button + " w-full"}
-                      disabled={!canReview} onClick={reviewAmount}>
+            {result && <BbpsBillDetails bill={result.bill} />}
+            {showFetch && (
+              <>
+                {result && expired && !["BBPS_ENQUIRY_EXPIRED", "BBPS_QUOTE_CHANGED"].includes(error?.code) && <BbpsNotice notice={{ code: "BBPS_ENQUIRY_EXPIRED", message: "Bill enquiry expired. Fetch the bill again to get a fresh quote." }} />}
+                {result && !expired && (!result.paymentAvailable || !result.paymentLimits) && (
+                  Number(result.bill.billAmount) === 0
+                    ? <p className="pt-bbps-muted" role="status">No outstanding bill amount was returned.</p>
+                    : <BbpsNotice notice={{ message: "Bill fetched. Payment is currently unavailable; no wallet balance has been debited." }} />
+                )}
+                {error && (!expired || error.stage === "fetch" || error.code !== "BBPS_INSUFFICIENT_WALLET") && <BbpsNotice notice={error} />}
+                <button type="submit" className={button} disabled={!canFetch}>
+                  {busy && !action ? "Fetching bill…" : cooldown ? "Please wait before fetching again" : result ? "Fetch bill again" : "Fetch bill"}
+                </button>
+              </>
+            )}
+            {result && (!expired || uncertain) && result.paymentAvailable && result.paymentLimits && (
+              <div className="pt-bbps-payment">
+                <label className="pt-bbps-label">
+                  <span>Payment amount (₹)</span>
+                  <input className={field} inputMode="decimal" placeholder="Enter amount" maxLength={8}
+                    autoComplete="off" value={amount} disabled={busy || uncertain} aria-invalid={amountInvalid}
+                    aria-describedby={amountInvalid ? "bbps-amount-range bbps-amount-error" : "bbps-amount-range"}
+                    onChange={(e) => {
+                      setAmount(e.target.value);
+                      setPan("");
+                      setResult(previous => ({ ...previous, quote: null, panRequired: false }));
+                      setError(null);
+                    }} />
+                  <span className="pt-bbps-muted" id="bbps-amount-range">
+                    {money.format(result.paymentLimits.minimum)} – {money.format(result.paymentLimits.maximum)}
+                  </span>
+                </label>
+                {amountInvalid && <div id="bbps-amount-error"><BbpsNotice notice={{ message: "Enter an amount within the range shown, with up to two decimal places." }} /></div>}
+                {!reviewed ? (
+                  <>
+                    {error && <BbpsNotice notice={error} />}
+                    <button type="button" className={button} disabled={!canReview} onClick={reviewAmount}>
                       {action === "quote" ? "Calculating charges…" : "Review payment amount"}
                     </button>
-                  ) : (
-                    <>
-                      <dl className="space-y-2">
-                        {[
-                          ["Service charge", money.format(result.quote.serviceCharge)],
-                          ["Total payable", money.format(result.quote.customerPayable)],
-                          ["Coins on successful payment", result.quote.coinsEarned.replace(/\.?0+$/, "") || "0"],
-                        ].map(([label, value]) => (
-                          <div key={label} className="flex justify-between gap-3">
-                            <dt className="opacity-80">{label}</dt>
-                            <dd className="text-right font-medium">{value}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                        {result.panRequired && !uncertain && (
-                          <label className="block space-y-1">
-                            <span>PAN (required for this payment amount)</span>
-                            <input
-                              className={field}
-                              autoComplete="off"
-                              maxLength={10}
-                              value={pan}
-                              disabled={busy}
-                              onChange={(e) => setPan(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-                            />
-                          </label>
-                        )}
-                        <button
-                          type="button"
-                          className={button + " w-full"}
-                          disabled={busy || (!uncertain && result.panRequired && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan))}
-                          onClick={pay}
-                        >
-                          {action === "pay" ? "Checking payment…" : uncertain ? "Recover same payment" : "Confirm and pay " + money.format(result.quote.customerPayable)}
-                        </button>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+                  </>
+                ) : (
+                  <>
+                    <BbpsQuoteDetails quote={result.quote} />
+                    {result.panRequired && !uncertain && (
+                      <label className="pt-bbps-label">
+                        <span>PAN (required for this payment amount)</span>
+                        <input className={field} autoComplete="off" maxLength={10} value={pan} disabled={busy}
+                          onChange={(e) => setPan(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} />
+                      </label>
+                    )}
+                    {error && <BbpsNotice notice={error} />}
+                    <button type="button" className={button}
+                      disabled={busy || (!uncertain && result.panRequired && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan))}
+                      onClick={pay}>
+                      {action === "pay" ? "Checking payment…" : uncertain ? "Recover same payment" : "Confirm and pay " + money.format(result.quote.customerPayable)}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </form>
+        </motion.div>
       )}
     </section>
   );

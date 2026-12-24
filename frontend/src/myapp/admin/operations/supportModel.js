@@ -71,3 +71,14 @@ export const supportFilterCount = (query) =>
   Number(Boolean(query.from && query.to)) +
   Number(query.category !== "all") +
   Number(query.priority !== "all");
+
+// Messages are returned in chronological ID order. Only the most recent
+// public message determines whose turn it is; internal notes never count.
+export function customerConversationState(record, addingDetails = false) {
+  if (record.status === "RESOLVED") return "resolved";
+  const lastPublic = record.messages.findLast(
+    (entry) => entry.visibility === "PUBLIC",
+  );
+  if (lastPublic?.authorRole === "ADMIN") return "reply";
+  return addingDetails ? "details" : "waiting";
+}

@@ -61,17 +61,44 @@ test("Wallet column appears in All Reports CSV only, amounts remain numeric", ()
     status: "SUCCESS",
     rawStatus: "SUCCESS",
     walletDelta: "-96.53",
+    mainWalletBalance: "500.25",
+    customerId: "42",
+    customerName: "Test Customer",
   };
   const all = reportCsv([row], true);
   const specific = reportCsv([row], false);
+  const adminAll = reportCsv([row], true, true);
+  const adminSpecific = reportCsv([row], false, true);
   assert.match(all, /Posted wallet change/);
   assert.match(all, /,-96\.53$/);
   assert.doesNotMatch(specific, /Posted wallet change|-96\.53/);
   assert.match(all, /"'=1\+1"/);
+  assert.doesNotMatch(all, /Main wallet balance|500\.25/);
+  assert.match(adminAll, /"Customer ID","Customer name"/);
+  assert.match(adminAll, /"Main wallet balance \(INR\)"/);
+  assert.match(adminAll, /,500\.25$/);
+  assert.doesNotMatch(adminAll, /Posted wallet change|-96\.53/);
+  assert.doesNotMatch(adminSpecific, /Main wallet balance|Posted wallet change|500\.25|-96\.53/);
 });
 
 test("credit card BBPS reports show Inspay, never payout or pay-in details", () => {
   const row = { kind: "bbps", status: "PENDING", rawStatus: "PENDING", needsReconciliation: true };
   assert.equal(transactionDetail(row), "Inspay");
   assert.equal(reportStatus(row), "Pending review");
+});
+
+test("wallet CSV exports preserve zero, blank missing values, numeric precision and reject unsafe values", () => {
+  const row = { kind: "bbps", status: "PENDING", rawStatus: "PENDING", amount: "100.00" };
+  for (const [admin, field] of [[false, "walletDelta"], [true, "mainWalletBalance"]]) {
+    for (const [value, expected] of [[null, ""], [undefined, ""], ["0.00", "0.00"], ["9999999999999999.99", "9999999999999999.99"], ["=1+2", ""], ["-1+2", ""]]) {
+      const csv = reportCsv([{ ...row, [field]: value }], true, admin);
+      const line = csv.split("\r\n")[1];
+      assert.equal(line.slice(line.lastIndexOf(",") + 1), expected);
+    }
+  }
+  assert.match(reportCsv([{...row, walletDelta: "96.53"}], true), /,96\.53$/);
+  assert.match(reportCsv([{...row, walletDelta: "-96.53"}], true), /,-96\.53$/);
+  // Missing historical balance may not fall back to net change.
+  assert.match(reportCsv([{...row, walletDelta: "96.53"}], true, true), /,$/);
+  assert.match(reportCsv([{...row, mainWalletBalance: "500.25"}], true), /,$/);
 });

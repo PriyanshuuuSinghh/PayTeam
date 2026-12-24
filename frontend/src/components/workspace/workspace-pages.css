@@ -868,7 +868,7 @@
   cursor: not-allowed;
 }
 
-/* Admin floating split controls. Keep the existing scroll container and Velaris host. */
+/* Admin floating split controls. Keep the existing scroll container and background host. */
 .gw.gw-admin-shell.gw-admin-floating {
   --admin-header-height: 64px;
   --admin-sidebar-width: 256px;

@@ -55,6 +55,7 @@ const CustomerReportsPage = lazy(
   () => import("../myapp/reports/CustomerReportsPage"),
 );
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
+const CustomerServicesPage = lazy(() => import("../myapp/services/CustomerServicesPage"));
 const BbpsPage = lazy(() => import("../myapp/services/bbps/BbpsPage"));
 const BbpsInvoicePage = lazy(() => import("../myapp/services/bbps/BbpsInvoicePage"));
 const AdminInvoicePage = lazy(() => import("../myapp/admin/components/AdminInvoicePage"));
@@ -68,9 +69,6 @@ const DmtPayoutPage = lazy(
 const DmtPayoutInvoicePage = lazy(
   () => import("../myapp/services/payout/transaction/DmtPayoutInvoicePage"),
 );
-const TransactionHistoryPage = lazy(
-  () => import("../myapp/transactions/TransactionHistoryPage"),
-);
 const UserKyc = lazy(() => import("../pages/user/UserKyc"));
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
@@ -78,11 +76,11 @@ const ForgotPasswordPage = lazy(
   () => import("../pages/auth/ForgotPasswordPage"),
 );
 
-// Legacy history links and bare checkout returns resolve to one canonical history page.
+// Legacy Add Money history links resolve to PG Reports; request IDs still open invoices.
 function PaymentRoute() {
   const [params] = useSearchParams();
   if (!params.get("requestId") && params.get("history") === "1")
-    return <Navigate to="/user/transactions" replace />;
+    return <Navigate to="/user/reports/pg" replace />;
   return <AddMoney />;
 }
 
@@ -211,12 +209,12 @@ export function AppRoutes() {
             }
           />
           <Route
+            path="/user/services"
+            element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><CustomerServicesPage /></Suspense>}
+          />
+          <Route
             path="/user/transactions"
-            element={
-              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
-                <CustomerFinancePage />
-              </Suspense>
-            }
+            element={<Navigate to="/user/reports" replace />}
           />
           <Route
             path="/user/wallet"
@@ -279,11 +277,7 @@ export function AppRoutes() {
           />
           <Route
             path="/user/payments/transactions"
-            element={
-              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
-                <TransactionHistoryPage />
-              </Suspense>
-            }
+            element={<Navigate to="/user/reports" replace />}
           />
           <Route
             path="/user/payments/invoice"

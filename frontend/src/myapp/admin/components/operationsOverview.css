@@ -480,40 +480,9 @@
     inset 0 1px 2px #e5faff,
     0 4px 12px #0752a026;
 }
-/* Decorative circular metal sculpture, behind the wallet content. */
-.pt-fin-dashboard .wallet-ring-scene.wallet-sculpture {
-  position: absolute;
-  inset: 0;
+/* The shared ribbon sits behind the admin wallet text within its isolated card. */
+.pt-fin-dashboard .wallet-top > .ptg-wallet-ribbon {
   z-index: -1;
-  pointer-events: none;
-  opacity: 0.2;
-}
-.pt-fin-dashboard .wallet-sculpture canvas,
-.pt-fin-dashboard .wallet-sculpture-fallback {
-  position: absolute;
-  width: 355px;
-  height: 355px;
-  top: -85px;
-  right: -180px;
-}
-.pt-fin-dashboard .wallet-sculpture canvas {
-  opacity: 0;
-}
-.pt-fin-dashboard .wallet-sculpture canvas[data-ready="true"] {
-  opacity: 1;
-}
-.pt-fin-dashboard .wallet-sculpture:has(canvas[data-ready="true"])
-  .wallet-sculpture-fallback {
-  display: none;
-}
-.pt-fin-dashboard .wallet-sculpture-fallback {
-  border-radius: 50%;
-  transform: rotate(-28deg) scaleY(0.84);
-  background: conic-gradient(
-    #c7efff, #3d92d4, #083664, #9bdaf9, #d8f6ff,
-    #1a5488, #4eaee9, #c7efff
-  );
-  mask-image: radial-gradient(circle, transparent 46%, #000 48% 68%, transparent 70%);
 }
 .pt-fin-dashboard .wallet-title {
   font-size: 13px;

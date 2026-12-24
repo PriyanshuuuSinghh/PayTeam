@@ -311,3 +311,42 @@
   border: 0;
   box-shadow: none;
 }
+
+/* Customer conversation only. Keep the original glass dialog and button motion. */
+.pt-ops .support-customer-detail .support-ticket-confirmation,
+.pt-ops .support-customer-detail .support-awaiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.pt-ops .support-customer-detail .support-ticket-confirmation {
+  padding: 11px 13px;
+  border: 1px solid var(--payteam-panel-rim);
+  border-radius: 11px;
+  color: var(--payteam-success);
+  background: var(--payteam-success-bg);
+  font-weight: 650;
+}
+.pt-ops .support-customer-detail .support-awaiting {
+  justify-content: center;
+  color: var(--payteam-muted);
+  padding: 7px 0;
+}
+.pt-ops .support-customer-detail .support-ticket-confirmation svg,
+.pt-ops .support-customer-detail .support-awaiting svg {
+  flex: none;
+}
+.pt-ops .support-customer-detail .ops-message[data-author="CUSTOMER"] {
+  background: var(--payteam-panel);
+}
+.pt-ops .support-customer-detail .ops-message[data-author="ADMIN"] {
+  background: var(--payteam-selection);
+}
+.pt-ops .support-customer-detail .support-customer-actions > .pt-button,
+.pt-ops .support-customer-create .ops-form-actions > .pt-button {
+  width: auto;
+  min-width: 0;
+  flex: 0 0 auto;
+}

@@ -1,3 +1,4 @@
+import { getClientIp } from "../utils/clientIp.js";
 import crypto from "node:crypto";
 import authModel from "../modules/auth/auth.model.js";
 import { getAuthConfig } from "../config/auth.js";
@@ -30,7 +31,7 @@ function createRateLimiter({
       const buckets = [
         {
           kind: "ip",
-          value: req.ip || req.socket?.remoteAddress || "unknown",
+          value: getClientIp(req) || "unknown",
           maximum: policy.ip,
         },
       ];

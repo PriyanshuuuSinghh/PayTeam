@@ -37,12 +37,12 @@ test("history rejects overflowing owner IDs and pagination before querying", asy
   await assert.rejects(list({ userId: "42", offset: Number.MAX_SAFE_INTEGER }));
 });
 
-test("dashboard recent payouts bound each source before merging the latest three", async () => {
+test("dashboard recent payouts bound each source before merging the latest five", async () => {
   const rows = [{ id: "9", source: "DMT_WALLET", amountPaise: "100" }];
   const db = { async execute(sql, params) {
     assert.deepEqual(params, ["42", "42"]);
-    assert.equal((sql.match(/ORDER BY p\.created_at DESC, p\.id DESC LIMIT 3/g) ?? []).length, 2);
-    assert.match(sql, /ORDER BY createdAt DESC, source, CAST\(id AS UNSIGNED\) DESC LIMIT 3/);
+    assert.equal((sql.match(/ORDER BY p\.created_at DESC, p\.id DESC LIMIT 5/g) ?? []).length, 2);
+    assert.match(sql, /ORDER BY createdAt DESC, source, CAST\(id AS UNSIGNED\) DESC LIMIT 5/);
     assert.doesNotMatch(sql, /JOIN dmt_payout_dispatch_details/);
     assert.match(sql, /transferAmountPaise AS amountPaise/);
     return [rows];

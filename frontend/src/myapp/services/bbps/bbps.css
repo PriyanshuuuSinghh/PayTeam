@@ -1,0 +1,209 @@
+/* Scoped to the BBPS checkout and invoice. The workspace owns the backdrop. */
+.pt-bbps {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  color: var(--ptg-ink);
+  container: bbps / inline-size;
+}
+.pt-bbps-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.pt-bbps-header h1 {
+  flex: 1;
+  min-width: 0;
+  font-size: clamp(23px, 2.2vw, 36px);
+  font-weight: 720;
+  line-height: 1.15;
+  letter-spacing: -.04em;
+  margin: 0;
+}
+.pt-bbps-header .ptg-pill, .pt-bbps-bank-head .ptg-pill { flex: none; }
+.pt-bbps-catalogue, .pt-bbps-form-card, .pt-bbps-state {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: clamp(15px, 1.6cqi, 24px);
+}
+.pt-bbps-catalogue h2, .pt-bbps-bank-head h2 {
+  font-size: clamp(18px, 1.8cqi, 25px);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  margin: 0;
+}
+.pt-bbps-search { display: flex; align-items: center; gap: 10px; }
+.pt-bbps-search > svg { flex: none; }
+.pt-bbps-field {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  border: 1px solid var(--payteam-line);
+  background: var(--payteam-field);
+  color: var(--ptg-ink);
+  font: inherit;
+}
+.pt-bbps-field::placeholder { color: var(--ptg-muted); }
+.pt-bbps-field[aria-invalid="true"] { border-color: #c65b65; }
+.pt-bbps-issuers {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.pt-bbps-issuer {
+  min-width: 0;
+  min-height: 66px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 9px;
+  border-radius: 13px;
+  border: 1px solid var(--payteam-line);
+  background: var(--ptg-inner);
+  color: var(--ptg-ink);
+  font-size: 14px;
+  font-weight: 580;
+  transition: transform 180ms ease, border-color 180ms ease;
+}
+.pt-bbps-issuer:hover { border-color: var(--payteam-focus); transform: translateY(-1px); }
+.pt-bbps-issuer > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.pt-bbps-logo {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  flex: none;
+  border-radius: 11px;
+  background: #f7faff;
+  border: 1px solid #fff;
+  color: #245991;
+  box-shadow: 0 3px 8px rgb(var(--ptg-shadow) / 17%);
+  overflow: hidden;
+}
+.pt-bbps-logo-img { width: 100%; height: 100%; object-fit: contain; }
+.pt-bbps-logo-fallback { width: 25px; height: 25px; }
+.pt-bbps-empty, .pt-bbps-state { text-align: center; }
+.pt-bbps-state { justify-items: center; }
+.pt-bbps-form-card {
+  width: min(100%, 560px);
+  justify-self: center;
+}
+.pt-bbps-bank-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pt-bbps-bank-head h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pt-bbps-form, .pt-bbps-payment, .pt-bbps-label { display: grid; gap: 12px; min-width: 0; }
+.pt-bbps-label { gap: 5px; font-size: 14px; }
+.pt-bbps-label > span:first-child { font-weight: 600; }
+.pt-bbps-muted { color: var(--ptg-muted); font-size: 13px; margin: 0; }
+.pt-bbps-primary {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  color: #fff;
+  background: linear-gradient(135deg, #2175ce, #164ca0);
+  border: 1px solid #76b7ee;
+  border-radius: 13px;
+  font-weight: 650;
+  box-shadow: 0 4px 10px #174c9726;
+  transition: transform 180ms ease;
+}
+.pt-bbps-primary:not(:disabled):hover { transform: translateY(-1px); }
+.pt-bbps :is(button, input, a):focus-visible { outline: 2px solid var(--payteam-focus); outline-offset: 3px; }
+.pt-bbps button:disabled, .pt-bbps-field:disabled { opacity: .59; cursor: not-allowed; }
+.pt-bbps-account-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  background: var(--ptg-inner);
+  border: 1px solid var(--payteam-line);
+  border-radius: 13px;
+  font-size: 13px;
+}
+.pt-bbps-inline-link {
+  color: var(--payteam-link);
+  font-size: 13px;
+  font-weight: 650;
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pt-bbps-account-summary button { margin-left: auto; }
+.pt-bbps-bill { display: grid; gap: 9px; }
+.pt-bbps-bill h3 { font-size: 17px; font-weight: 700; margin: 0; }
+.pt-bbps-details { display: grid; gap: 8px; margin: 0; font-size: 14px; }
+.pt-bbps-details > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pt-bbps-details dt { color: var(--ptg-muted); min-width: 0; }
+.pt-bbps-details dd { margin: 0; text-align: right; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; min-width: 0; }
+.pt-bbps-total-bill dd { font-size: clamp(20px, 2vw, 27px); font-weight: 740; letter-spacing: -.035em; }
+.pt-bbps-payment { border-top: 1px solid var(--payteam-line); padding-top: 13px; }
+.pt-bbps-quote { background: var(--ptg-inner); border: 1px solid var(--ptg-rim); border-radius: 13px; padding: 12px; }
+.pt-bbps-quote dt:has(svg) { display: inline-flex; align-items: center; gap: 5px; }
+.pt-bbps-quote dt svg { color: #ac7c17; flex: none; }
+.pt-bbps-payable { border-block: 1px solid var(--payteam-line); padding: 9px 0; }
+.pt-bbps-payable :is(dt, dd) { color: var(--ptg-ink); font-size: 17px; font-weight: 720; }
+.pt-bbps-notice, .pt-bbps-outcome {
+  --notice-bg: #fce4e8;
+  --notice-ink: #922b37;
+  --notice-border: #d98d96;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--notice-border);
+  background: var(--notice-bg);
+  color: var(--notice-ink);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  font-size: 13px;
+}
+.pt-bbps-notice > svg, .pt-bbps-outcome > svg { flex: none; }
+.pt-bbps-notice > div, .pt-bbps-outcome > div { flex: 1; min-width: 0; }
+.pt-bbps-notice strong, .pt-bbps-outcome strong { display: block; font-size: 15px; font-weight: 700; }
+.pt-bbps-notice p, .pt-bbps-outcome p { margin: 0; overflow-wrap: anywhere; }
+:is(.pt-bbps-notice, .pt-bbps-outcome)[data-tone="warning"] { --notice-bg: #fff0d3; --notice-ink: #805508; --notice-border: #d7b36c; }
+.pt-bbps-outcome[data-tone="success"] { --notice-bg: #ddf5e7; --notice-ink: #195d3d; --notice-border: #98d7b1; }
+.pt-bbps-outcome[data-tone="refund"] { --notice-bg: #def5ef; --notice-ink: #125f60; --notice-border: #9bd6d0; }
+.pt-bbps-invoice .pt-bbps-outcome-notice { flex: 1 1 230px; }
+.pt-bbps-invoice .pt-pay-alert { border-color: #d98d96; background: #fce4e8; color: #922b37; }
+.pt-bbps-invoice .pt-receipt-total[data-status="PENDING"] { background: #fff0d3; color: #805508; }
+.pt-bbps-invoice .pt-receipt-total[data-status="FAILED"] { background: #fce4e8; color: #922b37; }
+.pt-bbps-invoice .pt-receipt-total[data-status="REFUNDED"] { background: #def5ef; color: #125f60; }
+/* Receipt remains a white document for printing; only the checkout follows dark theme. */
+.gw[data-theme="dark"] .pt-bbps-notice { --notice-bg: #49262e; --notice-ink: #ffc4ca; --notice-border: #a85a67; }
+.gw[data-theme="dark"] .pt-bbps-notice[data-tone="warning"] { --notice-bg: #46351f; --notice-ink: #ffe1a2; --notice-border: #a07e3e; }
+@container bbps (max-width: 1040px) { .pt-bbps-issuers { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container bbps (max-width: 740px) { .pt-bbps-issuers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container bbps (max-width: 420px) { .pt-bbps-issuers { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) {
+  .pt-bbps-issuer, .pt-bbps-primary { transition: none; }
+  .pt-bbps-issuer:hover, .pt-bbps-primary:not(:disabled):hover { transform: none; }
+}
+@media print { .pt-bbps-outcome { break-inside: avoid; } }
+/* Screen receipt uses the workspace glass palette; printing and PDF remain document-style. */
+@media screen {
+  .pt-bbps-invoice .pt-receipt {
+    background: var(--ptg-inner);
+    border-color: var(--ptg-rim);
+    border-radius: 20px;
+    color: var(--ptg-ink);
+    box-shadow: 0 8px 26px rgb(var(--ptg-shadow) / 13%);
+  }
+  .pt-bbps-invoice .pt-receipt :is(.pt-receipt-brand small, .pt-receipt-title p, dt, .pt-receipt-settlement, footer) {
+    color: var(--ptg-muted);
+  }
+  .pt-bbps-invoice .pt-receipt-settlement strong { color: var(--ptg-ink); }
+  .pt-bbps-invoice .pt-receipt :is(.pt-receipt-heading, .pt-receipt-columns section + section, .pt-receipt-table-wrap, td, footer) {
+    border-color: var(--payteam-line);
+  }
+  .pt-bbps-invoice .pt-receipt-table th { background: var(--ptg-track); }
+}

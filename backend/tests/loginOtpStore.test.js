@@ -157,3 +157,46 @@ test("resend retains expiry and attempts and clears the prior delivery confirmat
     rateLimited: true,
   });
 });
+
+test("only SMS-bound, confirmed login challenges attest to mobile ownership", async () => {
+  for (const deliveryMode of ["sms", "development_console", undefined]) {
+    const { store, calls, setRow } = fixture();
+    const challenge = await store.issue(account, { deliveryMode });
+    const [, , destination_hash, otp_hash] = calls[0].values;
+    setRow({
+      id: 7, destination_hash, otp_hash, attempts: 0,
+      max_attempts: MAX_ATTEMPTS, token_version_snapshot: 4, delivered_at: new Date(),
+    });
+    const verified = await store.verify(challenge.loginToken, challenge.otp);
+    assert.equal(store.matchesAccount(account, verified), true);
+    assert.equal(store.matchesSmsAccount(account, verified), deliveryMode === "sms");
+    assert.equal(store.matchesSmsAccount({ ...account, mobile: "+919876543211" }, verified), false);
+    assert.equal(store.matchesSmsAccount({ ...account, token_version: 5 }, verified), false);
+  }
+});
+
+test("resend rotates the delivery binding and clears prior confirmation", async () => {
+  for (const [before, after] of [["sms", "development_console"], ["development_console", "sms"]]) {
+    const { store, calls, setRow } = fixture();
+    const challenge = await store.issue(account, { deliveryMode: before });
+    const [, , destination_hash, otp_hash] = calls[0].values;
+    const row = {
+      id: 7, destination_hash, otp_hash, attempts: 0, max_attempts: MAX_ATTEMPTS,
+      token_version_snapshot: 4, seconds_since_send: 60, resend_count: 0,
+      ttl: "240", delivered_at: new Date(),
+    };
+    setRow(row);
+    const resent = await store.resend(challenge.loginToken, account, { deliveryMode: after });
+    const update = calls.at(-3);
+    assert.match(update.sql, /destination_hash = \?/);
+    assert.match(update.sql, /delivered_at = NULL/);
+    assert.notEqual(update.values[1], row.destination_hash);
+    row.otp_hash = update.values[0];
+    row.destination_hash = update.values[1];
+    row.delivered_at = null;
+    assert.equal(await store.verify(challenge.loginToken, resent.otp), null);
+    row.delivered_at = new Date();
+    const verified = await store.verify(challenge.loginToken, resent.otp);
+    assert.equal(store.matchesSmsAccount(account, verified), after === "sms");
+  }
+});

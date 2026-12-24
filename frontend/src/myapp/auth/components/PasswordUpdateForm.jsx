@@ -11,6 +11,8 @@ export function PasswordUpdateForm({
   targetUserId,
   onSuccess,
   compact = false,
+  showHeading = true,
+  onBusyChange,
 }) {
   const isAdminReset = Boolean(targetUserId);
   const [values, setValues] = useState({
@@ -40,6 +42,7 @@ export function PasswordUpdateForm({
       return;
     }
     setIsSaving(true);
+    onBusyChange?.(true);
     try {
       if (isAdminReset) {
         await resetBackendUserPassword(targetUserId, values);
@@ -66,6 +69,7 @@ export function PasswordUpdateForm({
       toast.error(apiMessage || "Password update failed.");
     } finally {
       setIsSaving(false);
+      onBusyChange?.(false);
     }
   };
 
@@ -74,10 +78,10 @@ export function PasswordUpdateForm({
       onSubmit={submit}
       className={`${compact ? "space-y-4" : "bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4"}`}
     >
-      <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+      {showHeading && <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
         <KeyRound className="w-4 h-4 text-blue-600" />
         {isAdminReset ? "Reset User Password" : "Change Password"}
-      </h2>
+      </h2>}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {!isAdminReset && (
           <div className="space-y-2">

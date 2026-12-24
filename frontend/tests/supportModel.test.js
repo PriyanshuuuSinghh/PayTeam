@@ -7,6 +7,7 @@ import {
   supportFilterCount,
   supportFilters,
   supportLabel,
+  customerConversationState,
 } from "../src/myapp/admin/operations/supportModel.js";
 
 test("support inbox tabs preserve filters and today uses the resolution day instead of ticket creation range", () => {
@@ -51,4 +52,29 @@ test("inbox counts use all matching statuses rather than the selected status or 
   assert.equal(supportTabCount(data, "WAITING_CUSTOMER"), 0);
   assert.equal(supportTabCount(data, "today"), 2);
   assert.equal(supportTabCount(null, "all"), null);
+});
+
+test("customer conversation follows the latest public message and allows optional details", () => {
+  const customer = { authorRole: "CUSTOMER", visibility: "PUBLIC" };
+  const admin = { authorRole: "ADMIN", visibility: "PUBLIC" };
+  const internal = { authorRole: "ADMIN", visibility: "INTERNAL" };
+  const record = (status, messages) => ({ status, messages });
+  const opened = record("OPEN", [customer]);
+  assert.equal(customerConversationState(opened), "waiting");
+  assert.equal(customerConversationState(opened, true), "details");
+  assert.equal(
+    customerConversationState(record("IN_PROGRESS", [customer, internal])),
+    "waiting",
+  );
+  const replied = record("WAITING_CUSTOMER", [customer, admin, internal]);
+  assert.equal(customerConversationState(replied), "reply");
+  assert.equal(customerConversationState(replied, true), "reply");
+  const followUp = record("OPEN", [customer, admin, customer, internal]);
+  assert.equal(customerConversationState(followUp), "waiting");
+  assert.equal(customerConversationState(followUp, true), "details");
+  assert.equal(
+    customerConversationState(record("RESOLVED", [customer, admin]), true),
+    "resolved",
+  );
+  assert.equal(customerConversationState(record("OPEN", [admin])), "reply");
 });

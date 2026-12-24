@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useOutlet, useLocation } from "react-router-dom";
+import { CustomerServiceAvailabilityProvider } from "../myapp/services/useCustomerServices.js";
 import GlassWorkspace from "./workspace/GlassWorkspace";
 import { useAuth } from "../myapp/auth/useAuth.js";
 import { getKycStatus } from "../myapp/kyc/kycApi.js";
@@ -8,8 +9,11 @@ import { isCustomerKycPath } from "../myapp/kyc/utils/kycAccess";
 import { useReadApi } from "../hooks/useReadApi.js";
 import { getSessionRevision, getSessionTag } from "../api/sessionState.js";
 import { getDashboardOverview } from "../myapp/dashboard/dashboardApi.js";
-import { isOverviewPage, mapDashboardOverview, shouldRefreshOverview } from "../myapp/dashboard/dashboardOverview.js";
+import { isOverviewPage, mapDashboardOverview, overviewKind } from "../myapp/dashboard/dashboardOverview.js";
+import { getCustomerWalletSummary } from "../myapp/wallet/walletApi.js";
+import { mapWalletSummary } from "../myapp/wallet/walletStatement.js";
 import "../components/workspace/customer-dashboard.css";
+import "../components/workspace/customer-dashboard-appearance.css";
 
 async function loadKyc(signal, customerId) {
   // The KYC wizard already loads its own authoritative status.
@@ -52,27 +56,19 @@ export function UserLayout() {
     : statusResult;
   const customerKycApproved = kycResult.data?.view === "approved";
 
-  // The workspace survives sidebar navigation. Leaving the three summary
-  // routes disables the reader and discards its data (including payment returns).
+  // Wallet and dashboard share balance semantics, not analytics payloads.
+  // Switching routes cancels the prior read and starts the appropriate one.
+  const kind = overviewKind(pathname);
   const overviewEnabled = Boolean(sessionTag) && sessionTag === getSessionTag() &&
     customerKycApproved && !kycResult.failed && isOverviewPage(pathname);
   const summary = useReadApi({
-    key: ["customer-overview", sessionTag, getSessionRevision()],
+    key: ["customer-overview", sessionTag, getSessionRevision(), kind],
     enabled: overviewEnabled,
-    load: async ({ signal }) => mapDashboardOverview(await getDashboardOverview(signal)),
+    load: async ({ signal }) => kind === "wallet"
+      ? mapWalletSummary(await getCustomerWalletSummary(signal))
+      : mapDashboardOverview(await getDashboardOverview(signal)),
   });
-  const previousPath = useRef(pathname);
-  const { fetching, failed, updatedAt, refresh, replaceData } = summary;
-
-  useEffect(() => {
-    const from = previousPath.current;
-    previousPath.current = pathname;
-    if (overviewEnabled && shouldRefreshOverview(from, pathname, { fetching, failed, updatedAt })) {
-      // Do not display an old snapshot as fresh on entry to another page.
-      replaceData(undefined);
-      void refresh();
-    }
-  }, [pathname, overviewEnabled, fetching, failed, updatedAt, refresh, replaceData]);
+  const { refresh, replaceData } = summary;
 
   useEffect(() => {
     if (!overviewEnabled) return;
@@ -90,9 +86,11 @@ export function UserLayout() {
   const outlet = useOutlet({ ...kycResult, summary });
 
   return (
-    <GlassWorkspace customerKycApproved={customerKycApproved}>
-      {outlet}
-    </GlassWorkspace>
+    <CustomerServiceAvailabilityProvider approved={customerKycApproved && !kycResult.failed && !kycResult.loading} sessionTag={sessionTag} userId={user?.id} prefetch={overviewEnabled}>
+      <GlassWorkspace customerKycApproved={customerKycApproved}>
+        {outlet}
+      </GlassWorkspace>
+    </CustomerServiceAvailabilityProvider>
   );
 }
 

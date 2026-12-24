@@ -10,3 +10,11 @@ export const customerReportPages = [
     to: "/user/reports/offline-credit-card",
   },
 ];
+
+// Invoice and checkout navigation returns to the matching service report.
+export function paymentReportPath(pathname) {
+  const path = pathname.toLowerCase().replace(/\/+$/, "");
+  if (path === "/user/payments/bbps/invoice") return "/user/reports/bbps";
+  if (path === "/user/payments/dmt/invoice") return "/user/reports/payout";
+  return "/user/reports/pg";
+}

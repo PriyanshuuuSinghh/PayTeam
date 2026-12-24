@@ -92,16 +92,14 @@ const forgotPassword = asyncHandler(async (req, res) => {
 
 const verifyRecoveryOtp = asyncHandler(async (req, res) => {
   const result = await authService.verifyRecoveryOtp(req.validatedBody);
-  res.set("Cache-Control", "no-store").status(200).json({
-    success: true, message: result.message, data: null,
-  });
+  res.set("Cache-Control", "no-store").status(200)
+    .json({ success: true, message: result.message, data: null });
 });
 
 const resetPassword = asyncHandler(async (req, res) => {
   const result = await authService.resetPassword(req.validatedBody);
-  res.set("Cache-Control", "no-store").status(200).json({
-    success: true, message: result.message, data: null,
-  });
+  res.set("Cache-Control", "no-store").status(200)
+    .json({ success: true, message: result.message, data: null });
 });
 
 const changePassword = asyncHandler(async (req, res) => {

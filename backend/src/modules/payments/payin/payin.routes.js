@@ -13,6 +13,7 @@ import asyncHandler from "../../../utils/asyncHandler.js";
 import { createPayinService } from "./payin.service.js";
 import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 import { getPayinGateway, gatewayCodes } from "./payinGateways.js";
+import { projectCustomerServiceAvailability } from "../shared/customerServiceAvailability.js";
 import { createCustomerDashboardReader } from "../shared/customerDashboard.js";
 import { SETTLEMENT_TYPES } from "./checkoutPolicy.js";
 
@@ -131,12 +132,16 @@ function createPayinRouter({
       serviceIntegration("BBPS").paymentConfigured && resolveBbpsPricing(userId),
       process.env.NIXASOFT_DMT_PAYOUT_ENABLED === "true" && customerDmtEnabled(pool, userId),
     ]);
-    res.json(new ApiResponse(200, {
-      addMoney: Boolean(money.value?.length),
-      bbps: Boolean(bill.value),
-      payout: transfer.value === true,
-    }));
+    res.json(new ApiResponse(200, projectCustomerServiceAvailability({ money, bill, transfer })));
   }));
+
+  router.get(
+    "/customer/wallet-summary",
+    asyncHandler(async (req, res) => {
+      const data = await service.walletSummary({ userId: req.user.id });
+      res.status(200).json(new ApiResponse(200, data));
+    }),
+  );
 
   router.get(
     "/customer/activity",
@@ -145,6 +150,10 @@ function createPayinRouter({
         userId: req.user.id,
         kind: req.query.kind,
         before: req.query.before,
+        direction: req.query.direction,
+        source: req.query.source,
+        from: req.query.from,
+        to: req.query.to,
       });
       res.status(200).json(new ApiResponse(200, data));
     }),

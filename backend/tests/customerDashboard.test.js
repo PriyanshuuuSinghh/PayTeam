@@ -22,6 +22,7 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
           [
             {
               transactionCount: "125",
+              monthTransactionCount: "12",
               cashback: "1.25",
               coinsCredited: "2.123456",
             },
@@ -31,7 +32,7 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
         return [[{ payoutSpend: "96.53", verificationSpend: "0.47", bbpsSpend: "11.80" }]];
       if (sql.includes("AS activity"))
         return [[{ day_key: "2026-12-08", amountPaise: "12500" }]];
-      if (sql.includes("FROM bbps_orders") && sql.includes("LIMIT 3")) return [[{id:"8",requestId:"bbps-ref",amountPaise:"1000",status:"SUCCESS",createdAt:"2026-12-08T10:00:00Z"}]];
+      if (sql.includes("FROM bbps_orders") && sql.includes("LIMIT 5")) return [[{id:"8",requestId:"bbps-ref",amountPaise:"1000",status:"SUCCESS",createdAt:"2026-12-08T10:00:00Z"}]];
       return [
         [
           {
@@ -76,6 +77,11 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
               status: "SUCCESS",
               createdAt: "2026-12-07T07:00:00Z",
             },
+            ...Array.from({ length: 3 }, (_, i) => ({
+              transactionId: String(6 - i), request_id: `older-${i}`,
+              gateway: "SILVER_PG_5", amount: "10.00", status: "FAILED",
+              createdAt: `2026-12-0${6-i}T07:00:00Z`,
+            })),
           ],
         };
       },
@@ -84,6 +90,7 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
   const data = await read({ userId });
   assert.equal(data.settlementBalance, "96.53");
   assert.equal(data.transactionCount, "125");
+  assert.equal(data.monthTransactionCount, "12");
   assert.equal(data.monthSpent, "108.80");
   assert.equal(data.savings, "1.25");
   assert.equal(data.coinsCredited, "2.123456");
@@ -93,7 +100,7 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
   assert.equal(data.trend.at(-1).amount, "125.00");
   assert.deepEqual(
     data.transactions.map((x) => x.kind),
-    ["bbps", "payout", "payout"],
+    ["bbps", "payout", "payout", "payin", "payin"],
   );
   assert.deepEqual(
     data.transactions.slice(1, 3).map((x) => [x.source, x.amount, x.status]),
@@ -105,6 +112,14 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
   assert.equal(calls.length, 5);
   assert.ok(calls.every((x) => x.args[0] === userId));
   assert.match(calls[0].sql, /COUNT\(\*\) FROM dmt_dev_unfunded_payouts/);
+  const monthlySql = calls[0].sql.split("AS transactionCount,")[1].split("AS monthTransactionCount")[0];
+  assert.equal((monthlySql.match(/created_at>=\? AND \w.created_at<\?/g) || []).length, 4);
+  assert.deepEqual(calls[0].args.slice(5, 18), [
+    userId, "SILVER_PG_5", "2026-11-30 18:30:00", "2026-12-08 18:30:00",
+    userId, "2026-11-30 18:30:00", "2026-12-08 18:30:00",
+    userId, "2026-11-30 18:30:00", "2026-12-08 18:30:00",
+    userId, "2026-11-30 18:30:00", "2026-12-08 18:30:00",
+  ]);
   assert.match(calls[0].sql, /LEFT JOIN bbps_orders b ON b.id=c.bbps_order_id/);
   assert.equal(calls[0].args.length, (calls[0].sql.match(/\?/g)||[]).length);
   assert.equal(calls[2].args.length, (calls[2].sql.match(/\?/g)||[]).length);

@@ -9,6 +9,8 @@ import { downloadInvoiceDocument } from "../add-money/downloadReceipt.js";
 import "../add-money/addMoney.css";
 import SeamlessBack from "../../../layout/workspace/SeamlessBack";
 import { validBbpsReceipt, bbpsInvoiceDocument } from "./bbpsPaymentView.js";
+import { BbpsReceiptBanner } from "./BbpsPresentation.jsx";
+import "./bbps.css";
 
 export default function BbpsInvoicePage() {
   const [params] = useSearchParams();
@@ -73,11 +75,11 @@ export default function BbpsInvoicePage() {
   return (
     <div className="pt-pay-workspace">
       <h1 className="ptg-sr">BBPS payment details</h1>
-      <section className="pt-pay-invoice pt-payment-invoice pt-pay-receipt-shell" aria-busy={busy}>
+      <section className="pt-pay-invoice pt-payment-invoice pt-pay-receipt-shell pt-bbps-invoice" aria-busy={busy}>
         {!valid && <p className="pt-pay-alert" role="alert">A valid BBPS reference is required.</p>}
         {receipt.loading && <p role="status">Loading invoice…</p>}
         {receipt.failed && <p className="pt-pay-alert" role="alert">Invoice could not be loaded.</p>}
-        {doc && <ReceiptDocument doc={doc} />}
+        {doc && <ReceiptDocument doc={doc} outcomeBanner={<BbpsReceiptBanner doc={doc} />} />}
         {notice && <p className="pt-pay-alert" role="alert">{notice}</p>}
         <div className="pt-pay-actions">
           {order && ["PENDING", "FAILED"].includes(order.status) &&

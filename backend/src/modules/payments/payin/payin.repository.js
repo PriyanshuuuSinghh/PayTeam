@@ -193,7 +193,7 @@ function createPayinRepository(
     listPublishedStandardRates,
   } = createPayinPricing({ gateway, env, transaction, customerFor, readCustomer });
 
-  async function overview(userId, { loadAdditional } = {}) {
+  async function walletBalances(userId) {
     // Read access to an owner's wallet and recent PG5 orders does not initiate
     // payments. Active customer/role validation is independent of gateway readiness.
     // Pending T+1 is a read model of verified, unreleased payments. Read both
@@ -207,6 +207,11 @@ function createPayinRepository(
   [...settlement.params, userId],
 );
     if (!wallet) throw denied();
+    return { balance: wallet.balance, settlementBalance: formatPaise(wallet.settlementPaise) };
+  }
+
+  async function overview(userId, { loadAdditional } = {}) {
+    const balances = await walletBalances(userId);
     // Dashboard analytics and recent history can run together after owner validation.
     // The ordinary history API retains its original twenty-row contract.
     const dashboard = typeof loadAdditional === "function";
@@ -214,14 +219,13 @@ function createPayinRepository(
       db.execute(
         `SELECT ${fields} FROM payment_transactions
         WHERE user_id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND gateway_code${overviewAcrossGateways ? ` IN (${overviewPlaceholders})` : "=?"}
-        ORDER BY ${dashboard ? "created_at DESC,id DESC LIMIT 3" : "id DESC LIMIT 20"}`,
+        ORDER BY ${dashboard ? "created_at DESC,id DESC LIMIT 5" : "id DESC LIMIT 20"}`,
         [userId, ...overviewCodes],
       ),
       dashboard ? Promise.resolve().then(loadAdditional) : undefined,
     ]);
     return {
-      balance: wallet.balance,
-      settlementBalance: formatPaise(wallet.settlementPaise),
+      ...balances,
       payments,
       ...(dashboard ? { additional } : {}),
     };
@@ -939,6 +943,7 @@ function createPayinRepository(
     listOffers,
     listPublishedStandardRates,
     overview,
+    walletBalances,
     findByKey,
     findOwned,
     create,

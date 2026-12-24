@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getSessionRevision } from "../api/sessionState.js";
 import { createLatestRead } from "./latestRead.js";
 
@@ -25,10 +25,13 @@ export function useReadApi({ key, load, enabled = true, group, reuseInFlight = f
     const replace = !reuseInFlight || activeRevision.current !== revision;
     activeRevision.current = revision;
 
-    setResult((previous) => ({
-      ...(previous?.identity === identity ? previous : { identity }),
-      fetching: true,
-    }));
+    setResult((previous) => {
+      if (previous?.identity === identity && previous.fetching) return previous;
+      return {
+        ...(previous?.identity === identity ? previous : { identity }),
+        fetching: true,
+      };
+    });
 
     return reader
       .run(
@@ -94,14 +97,15 @@ export function useReadApi({ key, load, enabled = true, group, reuseInFlight = f
   const error = current?.error;
   const fetching = enabled && (!current || current.fetching);
 
-  return {
+  const updatedAt = current?.updatedAt;
+  return useMemo(() => ({
     data,
     error,
     loading: fetching && data === undefined,
     fetching,
     failed: Boolean(error),
-    updatedAt: current?.updatedAt,
+    updatedAt,
     refresh: retry,
     replaceData,
-  };
+  }), [data, error, fetching, updatedAt, retry, replaceData]);
 }

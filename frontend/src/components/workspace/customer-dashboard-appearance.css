@@ -1,0 +1,530 @@
+/* Refined customer glass surfaces use the admin palette with more translucency.
+   Keep the shared card hierarchy, artwork and motion unchanged. */
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard {
+  --customer-card: linear-gradient(145deg, #faffffc2, #eaf3fc94 58%, #dfecfb9e);
+  --customer-rim: #ffffffe0;
+  --customer-card-shadow: inset 0 1px 1px #fffe, inset 0 -1px 2px #ffffff40, 0 5px 14px #2a568c18;
+  --customer-control: linear-gradient(145deg, #ffffffd9, #d6e9ffa6);
+  --customer-control-shadow: 0 2px 6px #386ca71c;
+  --customer-tile-active:
+    radial-gradient(ellipse at 10% 0%, #ffffffee, transparent 62%),
+    radial-gradient(ellipse at 100% 100%, #f7fcffca, transparent 43%),
+    linear-gradient(155deg, #f0f6ff85, #a6bfe45c 80%, #f2f9ff9c), #dce9fa70;
+  --customer-tile-disabled:
+    radial-gradient(ellipse at 12% 0%, #ffffffa8, transparent 60%),
+    linear-gradient(145deg, #f4f9ff8c, #d1e0f27a);
+  --customer-tile-active-shadow: inset 0 1px 2px #fff, inset 0 -2px 6px #ffffffc5, 0 3px 5px #294b7f24, 0 7px 12px #294b7f30;
+  --customer-tile-disabled-shadow: inset 0 1px 2px #ffffffdc, 0 3px 6px #294b7f17;
+  --customer-tile-icon-shadow: drop-shadow(0 1px 1px #fff);
+  --customer-service-aqua: #0787b9;
+  --customer-service-green: #13896a;
+  --customer-service-violet: #7758b9;
+  --customer-service-amber: #b58a22;
+  --customer-tile-backdrop: blur(3px) saturate(1.1);
+  --customer-table-head: #d4e2f295;
+  --customer-donut-center: linear-gradient(145deg, #ffffffd9, #e8f3fbc9);
+  --customer-ink: #172d48;
+  --customer-muted: #536e89;
+  --customer-link: #195eb3;
+  color: var(--customer-ink);
+  font-variant-numeric: tabular-nums;
+  gap: 13px;
+}
+.gw:not(.gw-admin-shell)[data-theme="dark"] .ptg-refined-dashboard {
+  --customer-card: linear-gradient(145deg, #314b70cc, #1f3558bd);
+  --customer-rim: #93b7da50;
+  --customer-card-shadow: inset 0 1px 1px #d6e9ff38, 0 6px 15px #06162c55;
+  --customer-control: linear-gradient(145deg, #4a678da6, #30496cb3);
+  --customer-control-shadow: 0 2px 6px #06162c33;
+  --customer-tile-active:
+    radial-gradient(ellipse at 10% 0%, #779bc460, transparent 62%),
+    linear-gradient(155deg, #4a678db0, #30496cc9 80%, #49668cb0);
+  --customer-tile-disabled: linear-gradient(145deg, #4a678d60, #30496c50);
+  --customer-tile-active-shadow: inset 0 1px 2px #cce4ff60, inset 0 -2px 6px #d5e7ff20, 0 3px 5px #06162c40, 0 7px 12px #06162c40;
+  --customer-tile-disabled-shadow: inset 0 1px 2px #cce4ff35, 0 3px 6px #06162c30;
+  --customer-tile-icon-shadow: none;
+  --customer-service-aqua: #78d5ff;
+  --customer-service-green: #7de4b3;
+  --customer-service-violet: #cfbaff;
+  --customer-service-amber: #ffce78;
+  --customer-table-head: #293e6099;
+  --customer-donut-center: linear-gradient(145deg, #3e5b7f, #273f64);
+  --customer-ink: #e6f1ff;
+  --customer-muted: #c1d3eb;
+  --customer-link: #a2d1ff;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-heading h1 {
+  font-size: clamp(26px, 2.5vw, 34px);
+  font-weight: 740;
+  line-height: 1.13;
+  letter-spacing: -.035em;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard :is(.ptg-dashboard-heading p, .ptg-dashboard-refresh, .ptg-panel-head p, .ptg-chart-period) {
+  color: var(--customer-muted);
+  font-size: 13px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard :is(.ptg-dashboard-top, .ptg-dashboard-body, .ptg-dashboard-primary, .ptg-dashboard-analytics) {
+  gap: 13px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-panel:not(.ptg-wallet) {
+  background: var(--customer-card);
+  color: var(--customer-ink);
+  border: 1px solid var(--customer-rim);
+  border-radius: 21px;
+  box-shadow: var(--customer-card-shadow);
+  padding: clamp(14px, 1.4cqi, 22px);
+}
+/* The admin card depth comes from the gradient and rim, not a second rim mask. */
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-panel:not(.ptg-wallet)::after {
+  display: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-wallet {
+  border-radius: 21px;
+  border-color: #d4f4ffb0;
+  background:
+    radial-gradient(ellipse at 0 0, #54d7fe 0, transparent 52%),
+    radial-gradient(ellipse at 105% 118%, #11c8e6ac, transparent 48%),
+    linear-gradient(115deg, #1499f9, #095bd5 35%, #043397 75%, #074bb7);
+  box-shadow: inset 0 1px 2px #e5faff, 0 4px 12px #0752a026;
+}
+/* The shared ribbon is the only decorative artwork inside the blue card. */
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-wallet::before {
+  display: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-wallet .ptg-metric-label h2 {
+  color: #e4f5ff;
+  font-size: 14px;
+  font-weight: 650;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-wallet-main .ptg-wallet-value {
+  font-size: clamp(26px, 3.05cqi, 49px);
+  font-weight: 750;
+  letter-spacing: -.04em;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-wallet-settlement {
+  background: #1858ba45;
+  border: 1px solid #d4f4ff66;
+  box-shadow: inset 0 1px 1px #ffffff30;
+  border-radius: 13px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-wallet-caption {
+  font-size: 12px;
+  line-height: 1.4;
+}
+/* Keep the existing metric grid, but use the admin's title/value/caption
+   hierarchy and its compact icon in the upper-right corner. */
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-top .ptg-metrics > .ptg-metric {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: 16px 18px;
+  min-height: 122px;
+  gap: 0;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-metric-copy h2 {
+  color: var(--customer-muted);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  min-height: 30px;
+  margin: 0 36px 4px 0;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-metric-value {
+  font-size: clamp(23px, 2.35cqi, 37px);
+  color: var(--customer-ink);
+  font-weight: 750;
+  line-height: 1.18;
+  letter-spacing: -.045em;
+  margin: 3px 0 5px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-metric-caption {
+  color: var(--customer-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard :is(.ptg-dashboard-metric-icon, .ptg-service-icon, .ptg-recent-icon) {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--customer-rim);
+  background: var(--customer-control);
+  color: var(--customer-link);
+  box-shadow: var(--customer-control-shadow);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-metric-icon {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard :is(.ptg-dashboard-metric-icon, .ptg-service-icon, .ptg-recent-icon) svg {
+  width: 18px;
+  height: 18px;
+  filter: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-savings .ptg-dashboard-metric-icon {
+  color: #926509;
+}
+.gw:not(.gw-admin-shell)[data-theme="dark"] .ptg-refined-dashboard .ptg-savings .ptg-dashboard-metric-icon {
+  color: #ffcb78;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-panel-head {
+  align-items: flex-start;
+  margin-bottom: 15px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-panel-head h2 {
+  color: var(--customer-ink);
+  font-size: clamp(19px, 1.65cqi, 23px);
+  font-weight: 730;
+  letter-spacing: -.035em;
+  line-height: 1.25;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-panel-head p {
+  margin-top: 5px;
+  line-height: 1.4;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard :is(.ptg-service, .ptg-panel-head .ptg-pill, .ptg-dashboard-refresh .ptg-pill) {
+  background: var(--customer-control);
+  border: 1px solid var(--customer-rim);
+  box-shadow: var(--customer-control-shadow);
+  border-radius: 12px;
+  color: var(--customer-ink);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service {
+  min-height: 68px;
+  gap: 10px;
+  padding: 11px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service > span:last-child {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard :is(.ptg-panel-head .ptg-pill, .ptg-dashboard-refresh .ptg-pill) {
+  color: var(--customer-link);
+  min-height: 36px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-recent-table-scroll {
+  border-radius: 12px;
+  border: 1px solid var(--ptg-line);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-recent-table :is(th, td) {
+  padding: 12px 9px;
+  font-size: 13px;
+  border-color: var(--ptg-line);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-recent-table th {
+  background: var(--customer-table-head);
+  color: var(--customer-ink);
+  font-weight: 650;
+  font-size: 12px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-recent-table td {
+  color: var(--customer-ink);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-recent-table .ptg-status {
+  border-radius: 7px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-chart-axis,
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-chart-months {
+  font-size: 11px;
+  color: var(--customer-muted);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-trend {
+  grid-template-columns: minmax(43px, auto) minmax(0, 1fr);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-chart-plot {
+  min-height: 145px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-activity-bar {
+  stroke: #ddf6ff;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-activity-bar[height="0"] {
+  stroke: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-donut {
+  filter: drop-shadow(0 5px 8px #24558c26);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-donut-center {
+  background: var(--customer-donut-center);
+  border: 1px solid var(--customer-rim);
+  box-shadow: var(--customer-card-shadow);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-month-breakdown .ptg-donut {
+  width: min(100%, 195px);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-month-breakdown .ptg-donut-center span {
+  color: var(--customer-muted);
+  font-size: 11px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-month-breakdown .ptg-category-list > :is(div, button) {
+  font-size: 13px;
+  min-height: 42px;
+  color: var(--customer-ink);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-month-breakdown .ptg-category-list i {
+  width: 10px;
+  height: 10px;
+  box-shadow: none;
+  background: var(--ptg-category);
+  border: none;
+}
+@container ptg-dashboard (max-width: 650px) {
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-top .ptg-metrics > .ptg-metric {
+    padding: 13px;
+    min-height: 115px;
+  }
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-metric-icon {
+    width: 28px;
+    height: 28px;
+    top: 12px;
+    right: 12px;
+    border-radius: 9px;
+  }
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-metric-copy h2 {
+    font-size: 12px;
+    margin-right: 31px;
+  }
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-chart-months {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard,
+  .gw:not(.gw-admin-shell)[data-theme="dark"] .ptg-refined-dashboard {
+    --customer-card: var(--payteam-surface);
+    --customer-control: var(--payteam-surface);
+    --customer-donut-center: var(--payteam-surface);
+    --customer-tile-active: var(--payteam-surface);
+    --customer-tile-disabled: var(--payteam-surface);
+    --customer-tile-active-shadow: none;
+    --customer-tile-disabled-shadow: none;
+    --customer-tile-icon-shadow: none;
+    --customer-service-aqua: var(--payteam-link);
+    --customer-service-green: var(--payteam-link);
+    --customer-service-violet: var(--payteam-link);
+    --customer-service-amber: var(--payteam-link);
+    --customer-tile-backdrop: none;
+    --customer-table-head: var(--payteam-subtle);
+    --customer-rim: var(--payteam-border);
+    --customer-card-shadow: none;
+    --customer-control-shadow: none;
+    --customer-ink: var(--payteam-text);
+    --customer-muted: var(--payteam-muted);
+    --customer-link: var(--payteam-link);
+  }
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-panel {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* A visible service is not necessarily a usable payment integration.
+   The same blue action treatment as the admin workspace makes real actions
+   distinguishable from informational, unavailable tiles. */
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 135px), 1fr));
+  gap: 10px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service-grid .ptg-service {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 72px;
+  padding: 10px;
+  gap: 9px;
+  text-align: left;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service-name {
+  font-size: 13px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service[data-service-state="available"] {
+  background: linear-gradient(145deg, #277fdc, #195ab7 55%, #164387);
+  border-color: #c5e5ff;
+  color: #fff;
+  box-shadow: inset 0 1px 1px #ffffff55, 0 4px 9px #2a568c30;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service[data-service-state="available"] .ptg-service-icon {
+  background: #ffffff28;
+  border-color: #ffffff65;
+  color: #fff;
+  box-shadow: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service[data-service-state="unavailable"] {
+  background: var(--customer-card);
+  color: var(--customer-muted);
+  border-color: var(--ptg-line);
+  box-shadow: none;
+  cursor: default;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service[data-service-state="unavailable"]:hover {
+  transform: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service[data-service-state="unavailable"]::after {
+  display: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service[data-service-state="unavailable"] .ptg-service-icon {
+  background: var(--ptg-inner);
+  color: var(--customer-muted);
+  box-shadow: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service-copy small {
+  color: var(--customer-muted);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.3;
+}
+@media (prefers-contrast: more), (forced-colors: active) {
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-service[data-service-state="available"] {
+    background: var(--payteam-action);
+    border-color: var(--payteam-focus);
+    box-shadow: none;
+  }
+}
+
+/* A shorter metric stack prevents the adjacent wallet card stretching to
+   the height of two oversized cards. The balance card itself is shared. */
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-top .ptg-metrics > .ptg-metric {
+  min-height: 100px;
+  padding: 11px 16px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-metric-copy h2 {
+  min-height: 25px;
+  margin-bottom: 2px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-metric-value {
+  margin: 1px 0 3px;
+  font-size: clamp(23px, 2.1cqi, 34px);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-wallet {
+  min-height: 175px;
+  padding: clamp(14px, 1.5cqi, 24px);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-wallet-actions {
+  margin-top: 12px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-wallet-settlement {
+  padding: 12px 16px;
+}
+/* Restore the original raised service tiles, not the full catalogue's
+   action treatment. Keep the current routes, motion and light backdrop. */
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-primary .ptg-quick-service-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 29px minmax(30px, auto);
+  justify-items: center;
+  align-items: start;
+  align-content: center;
+  min-height: 98px;
+  border-radius: 17px;
+  padding: 8px 3px;
+  gap: 8px;
+  text-align: center;
+  text-decoration: none;
+  -webkit-backdrop-filter: var(--customer-tile-backdrop);
+  backdrop-filter: var(--customer-tile-backdrop);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service-copy {
+  gap: 2px;
+  justify-items: center;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service-name {
+  font-size: 12px;
+  line-height: 1.3;
+  text-transform: capitalize;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service-copy small {
+  font-size: 10px;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service[data-service-state] .ptg-service-icon {
+  width: 29px;
+  height: 29px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--customer-service-icon, var(--customer-link));
+  box-shadow: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service-icon[data-service-color="aqua"] {
+  --customer-service-icon: var(--customer-service-aqua);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service-icon[data-service-color="green"] {
+  --customer-service-icon: var(--customer-service-green);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service-icon[data-service-color="violet"] {
+  --customer-service-icon: var(--customer-service-violet);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service-icon[data-service-color="amber"] {
+  --customer-service-icon: var(--customer-service-amber);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service-icon svg {
+  width: 29px;
+  height: 29px;
+  stroke-width: 1.8;
+  filter: var(--customer-tile-icon-shadow);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service[data-service-state="available"] {
+  background: var(--customer-tile-active);
+  border-color: var(--customer-rim);
+  color: var(--customer-ink);
+  box-shadow: var(--customer-tile-active-shadow);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service[data-service-state="unavailable"] {
+  background: var(--customer-tile-disabled);
+  border-color: var(--customer-rim);
+  color: var(--customer-ink);
+  box-shadow: var(--customer-tile-disabled-shadow);
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service[data-service-state="unavailable"] .ptg-service-icon {
+  opacity: .72;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service[data-service-state="available"] {
+    border-color: var(--payteam-focus);
+  }
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-quick-service-grid .ptg-service[data-service-state="unavailable"] .ptg-service-icon {
+    opacity: 1;
+  }
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-panel-head > .ptg-pill {
+  white-space: normal;
+  text-align: center;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-panel-head > .ptg-pill svg {
+  flex: none;
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard.ptg-services-directory .ptg-service-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+}
+.gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-directory-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+@container ptg-dashboard (max-width: 650px) {
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-wallet {
+    min-height: 0;
+  }
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-top .ptg-metrics > .ptg-metric {
+    padding: 12px;
+  }
+  .gw:not(.gw-admin-shell) .ptg-refined-dashboard .ptg-dashboard-primary .ptg-quick-service-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

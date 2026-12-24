@@ -1,11 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowUpRight, ChartNoAxesCombined, LogOut, Menu, Moon, Search, Sun, UserRound, X } from "lucide-react";
-import { adminNavigationGroups } from "../../menu-items/admin.js";
-import { customerLinks } from "../../menu-items/customer.js";
+import { ArrowUpRight, LogOut, Menu, Moon, Search, Sun, UserRound, X } from "lucide-react";
 import { useCustomerServices } from "../../myapp/services/useCustomerServices.js";
-import { services } from "../../myapp/services/serviceCatalog.js";
-import { customerReportPages } from "../../myapp/reports/reportPages";
+import { buildWorkspaceSearchItems, filterWorkspaceSearchItems } from "./workspaceSearch.js";
 import CustomerAccountMenu from "../../components/workspace/CustomerAccountMenu";
 
 export function WorkspaceBrand({ admin, verification = false }) {
@@ -34,7 +31,7 @@ export function WorkspaceBrand({ admin, verification = false }) {
   );
 }
 
-function WorkspaceSearch({ admin, customerKycApproved }) {
+const WorkspaceSearch = memo(function WorkspaceSearch({ admin, customerKycApproved }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const root = useRef(null);
@@ -42,36 +39,11 @@ function WorkspaceSearch({ admin, customerKycApproved }) {
   const location = useLocation();
   const term = query.trim().toLowerCase();
   const available = useCustomerServices(!admin && customerKycApproved && open);
-  const items = admin
-    ? [
-        ...adminNavigationGroups.flatMap(({ items }) =>
-          items.flatMap(({ label, path, icon, unavailable, children }) => [
-            { label, to: path, icon, locked: unavailable },
-            ...(children || []).map(child => ({
-              label: child.label, to: child.path, icon, locked: unavailable,
-            })),
-          ]),
-        ),
-        { label: "My profile", to: "/admin/profile", icon: UserRound },
-      ]
-    : [
-        ...customerLinks.filter(link => link.to !== "/user/reports" && (!customerKycApproved || link.to !== "/kyc")),
-        ...customerReportPages.map(page => ({ ...page, icon: ChartNoAxesCombined })),
-        ...services.filter(({ name }) => name !== "Wallet" && (name !== "BBPS" || available.bbps)).map(({ name, icon }) => ({
-          label: name,
-          to: name === "BBPS" ? "/user/payments/bbps" : "/user/dashboard#service-" + encodeURIComponent(name),
-          icon,
-          locked: name !== "BBPS" || !customerKycApproved,
-        })),
-      ];
-  const results = term
-    ? items.filter((item, index) =>
-        item.label.toLowerCase().includes(term) &&
-        !items.slice(0, index).some(previous =>
-          previous.to === item.to && previous.label.toLowerCase().includes(term),
-        ),
-      )
-    : [];
+  const items = useMemo(
+    () => buildWorkspaceSearchItems({ admin, customerKycApproved, available }),
+    [admin, customerKycApproved, available],
+  );
+  const results = useMemo(() => filterWorkspaceSearchItems(items, term), [items, term]);
   const visible = open && Boolean(term);
 
   useEffect(() => {
@@ -154,9 +126,9 @@ function WorkspaceSearch({ admin, customerKycApproved }) {
       )}
     </div>
   );
-}
+});
 
-export default function WorkspaceHeader({
+function WorkspaceHeader({
   admin,
   customerKycPage,
   userName,
@@ -213,3 +185,5 @@ export default function WorkspaceHeader({
     </header>
   );
 }
+
+export default memo(WorkspaceHeader);

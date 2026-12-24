@@ -1,9 +1,9 @@
 import {
-  ArrowLeftRight,
   Bell,
   MessageCircle,
   ChartNoAxesCombined,
   House,
+  Grid2X2,
   IdCard,
   Settings,
   UserRound,
@@ -12,8 +12,8 @@ import {
 
 export const customerLinks = [
   { label: "Dashboard", to: "/user/dashboard", icon: House },
-  { label: "Transactions", to: "/user/transactions", icon: ArrowLeftRight },
   { label: "Wallet", to: "/user/wallet", icon: Wallet },
+  { label: "Services", to: "/user/services", icon: Grid2X2 },
   { label: "Reports", to: "/user/reports", icon: ChartNoAxesCombined },
   { label: "Support", to: "/user/support", icon: MessageCircle },
   { label: "Notifications", to: "/user/notifications", icon: Bell },

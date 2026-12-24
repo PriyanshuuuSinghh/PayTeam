@@ -47,6 +47,8 @@ const laterMigrations = [
   "053_security_log_hardening.sql",
   "054_bbps_failure_refunds.sql",
   "055_bbps_refund_eligibility.sql",
+  "056_dmt_v3_recipients.sql",
+  "057_dmt_v3_beneficiaries.sql",
   dmtLegacyRetirementMigration,
   "059_dmt1_confirmed_preview.sql",
   "060_admin_operations.sql",

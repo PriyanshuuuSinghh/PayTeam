@@ -42,6 +42,9 @@ test("risk rules use observed history, not automatic blocking", () => {
 test("admin auditing allows known mutations only", () => {
   assert.equal(adminAction("PATCH", "/api/admin/kyc/20/approve").targetRef, "case:20");
   assert.equal(adminAction("GET", "/api/admin/kyc/20/approve"), null);
+  assert.equal(adminAction("POST", "/api/admin/operations/reconciliation/check-status/PG/PT-TEST-001").action, "Check transaction status");
+  assert.equal(adminAction("POST", "/api/admin/operations/reconciliation/check-status/PG/PT-TEST-001").targetRef, "request:PT-TEST-001");
+  assert.equal(adminAction("POST", "/api/admin/operations/reconciliation/check-status/PG/PT%3ATEST-001").targetRef, "request:PT:TEST-001");
   assert.equal(adminAction("POST", "/api/admin/schemes/pricing/preview"), null);
   assert.equal(adminAction("POST", "/api/auth/admin-account/password/verify").action, "Admin password update");
   assert.equal(adminAction("PUT", "/api/admin/schemes/1/versions/2/services/3/operators/4/pricing").action, "Scheme pricing or service update");
