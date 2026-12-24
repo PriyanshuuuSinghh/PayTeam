@@ -14,6 +14,7 @@ import authService from "../src/modules/auth/auth.service.js";
 import { refreshBrowserActivity } from "../src/modules/auth/browserSession.js";
 import recoveryDelivery from "../src/modules/auth/recoveryDelivery.js";
 import app from "../src/app.js";
+import { auditMonitor } from "../src/modules/admin/security-logs/securityLogs.reliability.js";
 import { getAuthConfig, JWT_ISSUER, JWT_AUDIENCE } from "../src/config/auth.js";
 import { requireAuth } from "../src/middlewares/auth.middleware.js";
 import { errorHandler } from "../src/middlewares/error.middleware.js";
@@ -472,13 +473,14 @@ test("equivalent Indian mobile identifiers share one rate-limit bucket", async (
   assert.equal(new Set(hashes.filter((_, index) => index % 2 === 1)).size, 1);
 });
 
-test("both roles require OTP before a JWT is issued; admins retain mobile login", async (t) => {
+test("both roles support email and mobile login and require OTP before JWT issuance", async (t) => {
   const delivery = mockLoginOtp(t);
   const hash = await bcrypt.hash("correct-password", 4);
   for (const [roleId, identifier, type] of [
     [1, "user@example.com", "email"],
-    [1, "+14155552671", "mobile"],
+    [1, "+919876543210", "mobile"],
     [2, "user@example.com", "email"],
+    [2, "+919876543210", "mobile"],
   ]) {
     const account = activeUser({ role_id: roleId, password_hash: hash });
     const originalFind = authModel.findUserByIdentifier;
@@ -906,6 +908,8 @@ test("JWT middleware enforces signature, expiry, and active account status", asy
 
 test("health and auth endpoints respond with the documented authorization and safe-profile behavior", async (t) => {
   const delivery = mockLoginOtp(t);
+  // Audit persistence has its own middleware and reliability suites.
+  t.mock.method(auditMonitor, "run", async () => false);
   const originalActive = authModel.isUserActive;
   const originalFind = authModel.findActiveUserById;
   const originalFindByIdentifier = authModel.findUserByIdentifier;
@@ -1512,6 +1516,8 @@ test("MobiRoute recovery accepts only confirmed delivery and returns independent
     const realHash = issue.mock.calls.at(-1).arguments[0].tokenHash;
     assert.equal(invalidate.mock.calls.at(-1).arguments[0], realHash);
     assert.notEqual(crypto.createHash("sha256").update(failed.resetToken).digest("hex"), realHash);
+    assert.match(failed.resetToken, /^[A-Za-z0-9_-]{43}$/);
+    assert.notEqual(failed.resetToken, accepted.resetToken);
   }
   assert.equal(invalidate.mock.callCount(), 2);
 });
@@ -1602,7 +1608,8 @@ test("recovery OTP verification does not consume credentials or permit a stale r
   let valid = true;
   const check = t.mock.method(authModel, "checkPasswordResetCredentials", async (input) => {
     assert.equal(input.tokenHash, tokenHash);
-    assert.match(input.attemptBucketHash, /^[a-f0-9]{64}$/);
+    assert.equal(input.attemptBucketHash, crypto.createHash("sha256")
+      .update(`payteam:password-reset:otp-attempts:${tokenHash}`).digest("hex"));
     return valid && input.otpHash === otpHash;
   });
   const consume = t.mock.method(authModel, "consumePasswordReset", async () => {
@@ -2133,6 +2140,8 @@ test("self-service password change verifies current password and updates only au
 for (const path of ["change-password", "reset-password", "admin-reset"]) {
   test(`mounted ${path} revokes sessions only after a successful password write`, async (t) => {
     const delivery = mockLoginOtp(t);
+    // Exercise password/session behavior without real audit persistence.
+    t.mock.method(auditMonitor, "run", async () => false);
     const oldPassword = "original-password";
     const newPassword = "replacement-password";
     const passwordHash = await bcrypt.hash(oldPassword, 4);

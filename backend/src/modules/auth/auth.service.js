@@ -208,9 +208,8 @@ async function login({ identifier, type, password }) {
   }
 
   const roleId = Number(user.role_id);
-  // Preserve legacy admin email/mobile login; customers must use email.
-  if (![1, 2].includes(roleId) || (roleId === 2 && type !== "email"))
-    throw authFailure();
+  // Both roles support email or mobile login, with OTP required.
+  if (![1, 2].includes(roleId)) throw authFailure();
   const sender = await withAuthDependency(getLoginOtpSender);
   const store = authModel.getLoginOtpStore();
   const challenge = await withAuthDependency(() => store.issue(user, { deliveryMode: sender.deliveryMode }));

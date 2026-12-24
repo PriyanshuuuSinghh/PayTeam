@@ -4,7 +4,7 @@ import {
   invalid,
   notConfigured,
   unavailable,
-} from "../payment.errors.js";
+} from "../../payment.errors.js";
 
 const lower = (a, b) => (a < b ? a : b);
 const hash = (value) => createHash("sha256").update(value).digest("hex");

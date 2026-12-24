@@ -8,7 +8,7 @@ import { requireFinancialKyc, requireReviewEvidence } from "../src/modules/kyc/f
 import { createPayinRepository } from "../src/modules/payments/payin/payin.repository.js";
 import { createPayinLifecycle } from "../src/modules/payments/payin/payinLifecycle.service.js";
 import { createMysqlPaymentRepository } from "../src/modules/payments/mysqlPayment.repository.js";
-import { currentPayoutTerms } from "../src/modules/payments/payout/payoutTerms.js";
+import { currentPayoutTerms } from "../src/modules/payments/payout/transfer/payoutTerms.js";
 
 function production(t) {
   const previous = process.env;

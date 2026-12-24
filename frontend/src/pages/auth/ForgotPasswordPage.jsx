@@ -58,7 +58,8 @@ export function ForgotPasswordPage() {
     const update = () => {
       const time = Date.now();
       setNow(time);
-      if (time >= deadline) setDeadline(0);
+      if (deadline && time >= deadline) setDeadline(0);
+      if (otpDeadline && time >= otpDeadline) setOtpDeadline(0);
     };
     update();
     const timer = setInterval(update, 1000);

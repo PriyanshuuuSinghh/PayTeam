@@ -13,7 +13,7 @@ import { errorHandler } from "../src/middlewares/error.middleware.js";
 import { createDmtCustomerRouter } from "../src/modules/payments/payout/dmtCustomer.routes.js";
 import pool from "../src/config/db.js";
 import { verifiedKycRows } from "../src/modules/kyc/productionKyc.fixture.js";
-test("reviewed funding mode chooses only its quoted payout path and keeps wallet replays visible", async (t) => {
+test("DMT confirmation uses the accepted preview and keeps wallet replays visible", async (t) => {
   t.mock.method(authService, "getCurrentUser", async () => ({ role_id: 2 }));
   const policyVars = {
     NIXASOFT_DMT_PAYOUT_ENABLED: "true",
@@ -41,11 +41,13 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
     assert.equal(args[0], "2");
     return eligible ? verifiedKycRows() : [[]];
   });
-  const quotes = new Map();
   const calls = [];
   const repository = {
-    async previewDmtPayout() {
+    async previewDmtPayout(terms, review) {
+      assert.equal(terms.userId, "2");
+      assert.deepEqual(review, { id: input.id, fingerprint: input.fingerprint });
       return {
+        ...review,
         enteredAmountPaise: "10000",
         transferAmountPaise: "8500",
         slabChargePaise: "1500",
@@ -69,32 +71,8 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
     },
   };
   const priced = {
-    async issuePayoutQuote({ fundingMode }) {
-      const id =
-        fundingMode === "WALLET"
-          ? "00000000-0000-4000-a000-000000000001"
-          : "00000000-0000-4000-a000-000000000002";
-      quotes.set(id, fundingMode);
-      return {
-        id,
-        fundingMode,
-        fingerprint: "a".repeat(64),
-        principalPaise: "8500",
-        enteredAmountPaise: "10000",
-        feePaise: "1500",
-        taxPaise: "0",
-        discountPaise: "0",
-        totalDebitPaise: "10000",
-        verificationEvidenceId: "4",
-        recipientId: "3",
-        transferMode: "IMPS",
-      };
-    },
-    async payoutQuoteFundingMode({ quoteId }) {
-      return quotes.get(quoteId) ?? null;
-    },
-    async confirmPayoutQuote() {
-      calls.push("WALLET");
+    async confirmDmtPayout(input) {
+      calls.push(input);
       return { created: false, transaction: { id: "7" } };
     },
     async findPayoutForUser() {
@@ -155,47 +133,36 @@ test("reviewed funding mode chooses only its quoted payout path and keeps wallet
   }
   assert.deepEqual(calls, []);
   eligible = true;
-  const walletQuote = (
-    await (
-      await post("/payout-quotes", { ...input, fundingMode: "WALLET" })
-    ).json()
-  ).data;
+  const reviewed = await post("/payout-preview/review", input);
+  assert.equal(reviewed.status, 200);
+  assert.equal((await reviewed.json()).data.id, input.id);
+  assert.equal((await post("/payout-quotes", input)).status, 400);
   assert.equal((await post("/payout-quotes", { ...input, fundingMode: "DEVELOPMENT_TEST" })).status, 400);
-  assert.equal(
-    (await (await post("/payout-quotes", input)).json()).data.fundingMode,
-    "WALLET",
-  );
-  assert.equal(
-    (await post("/payout-quotes", { ...input, fundingMode: "UNFUNDED" }))
-      .status,
-    400,
-  );
-  assert.equal(walletQuote.fundingMode, "WALLET");
-  const testQuote = { id: input.id };
-  quotes.set(testQuote.id, "DEVELOPMENT_TEST");
+  const wallet = await post("/payout-quotes", { ...input, fundingMode: "WALLET" });
+  assert.equal(wallet.status, 200);
+  const quote = (await wallet.json()).data;
+  assert.equal(quote.fundingMode, "WALLET");
+  assert.equal(quote.id, input.id);
+  assert.equal(calls.length, 0);
   const details = {
-    fingerprint: "a".repeat(64),
+    previewId: input.id,
+    fingerprint: input.fingerprint,
     mode: "IMPS",
     recipientNumber: "7005081183",
     emailId: "recipient@example.test",
     latitude: "22.307159",
     longitude: "73.181221",
   };
-  assert.equal(
-    (await post("/payout-pay", { ...details, quoteId: walletQuote.id })).status,
-    200,
-  );
-  assert.equal(
-    (
-      await post(
-        "/payout-pay",
-        { ...details, quoteId: testQuote.id },
-        "development-choice-fixture",
-      )
-    ).status,
-    400,
-  );
-  assert.deepEqual(calls, ["WALLET"]);
+  assert.equal((await post("/payout-pay", { ...details, fundingMode: "DEVELOPMENT_TEST" })).status, 400);
+  assert.equal((await post("/payout-pay", { ...details, quoteId: input.id })).status, 400);
+  assert.equal((await post("/payout-pay", details)).status, 200);
+  assert.deepEqual(calls, [{ userId: "2", previewId: input.id,
+    fingerprint: input.fingerprint, idempotencyKey: "funding-choice-fixture",
+    dispatchDetails: { mobileNumber: details.recipientNumber, emailId: details.emailId,
+      latitude: details.latitude, longitude: details.longitude } }]);
+  const { previewId, ...legacy } = details;
+  assert.equal((await post("/payout-pay", { ...legacy, quoteId: quote.id })).status, 200);
+  assert.deepEqual(calls[1], calls[0]);
   const replay = await (
     await fetch(base + "/payout-attempts/funding-choice-fixture", { headers })
   ).json();

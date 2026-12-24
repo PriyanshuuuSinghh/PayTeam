@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dispatchDmtPayout } from "../src/modules/payments/payout/dmtPayoutExecution.js";
+import { dispatchDmtPayout } from "../src/modules/payments/payout/dispatch/dmtPayoutExecution.js";
 
 function fixture(outcome) {
   const calls = [];
   const repository = {
+    async withDmtSubmissionLock(_id, work) { return work(this); },
     async claimPayoutDispatch() {
       calls.push("claim");
       return { leaseToken: "lease" };
@@ -117,7 +118,7 @@ test("a lost local commit after provider success routes to reconciliation withou
 
 test("recovery advances past a full page of rejected records and wraps", async () => {
   await import("../src/modules/auth/setupEnv.js");
-  const { createDmtPayoutWorker } = await import("../src/modules/payments/payout/dmtPayoutWorker.js");
+  const { createDmtPayoutWorker } = await import("../src/modules/payments/payout/dispatch/dmtPayoutWorker.js");
   const cursors = [], errors = [];
   const db = {
     async execute(sql, [cursor]) {

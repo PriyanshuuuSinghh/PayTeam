@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import pool from "../src/config/db.js";
+import redisConnection from "../src/config/redis.js";
 import userModel from "../src/modules/users/user.model.js";
 import updateUserService from "../src/modules/users/update-user/update-user.service.js";
 import { validateUpdateUser, validateAccountStatus } from "../src/modules/users/update-user/update-user.validator.js";
@@ -360,7 +361,7 @@ test("update-user service: rejects a non-admin and rolls back", async () => {
   }
 });
 
-test("update-user service: updates permitted fields and commits", async () => {
+test("update-user service: updates permitted fields and commits", async (t) => {
   const mock = mockUpdateUserDependencies({
     updatedUser: {
       id: 10,
@@ -369,6 +370,11 @@ test("update-user service: updates permitted fields and commits", async () => {
     },
   });
 
+  const cacheCalls = [];
+  t.mock.method(redisConnection, "getRedisClient", async () => ({
+    incr: async key => { assert.equal(mock.calls.at(-1), "release"); cacheCalls.push(["incr", key]); },
+    expire: async (key, ttl) => { cacheCalls.push(["expire", key, ttl]); },
+  }));
   const fields = { city: "Vadodara" };
 
   try {
@@ -389,6 +395,10 @@ test("update-user service: updates permitted fields and commits", async () => {
     assert.equal(mock.updateArguments[2], mock.connection);
 
     assert.deepEqual(mock.calls, ["begin", "audit", "commit", "release"]);
+    assert.deepEqual(cacheCalls, [
+      ["incr", "payteam:unit-test:users:directory:version"],
+      ["expire", "payteam:unit-test:users:directory:version", 604800],
+    ]);
   } finally {
     mock.restore();
   }
@@ -671,11 +681,16 @@ test("account status rejects blocked and unchanged states before writing", async
 });
 
 
-test("account status writes customer state and audit event before commit", async () => {
+test("account status writes customer state and audit event before commit", async (t) => {
   const mock = mockUpdateUserDependencies({
     currentUser: { id: 10, status: "active" },
     updatedUser: { id: 10, status: "inactive" },
   });
+  const cacheCalls = [];
+  t.mock.method(redisConnection, "getRedisClient", async () => ({
+    incr: async key => { assert.equal(mock.calls.at(-1), "release"); cacheCalls.push(["incr", key]); },
+    expire: async (key, ttl) => { cacheCalls.push(["expire", key, ttl]); },
+  }));
   const original = userModel.updateCustomerStatus;
   try {
     userModel.updateCustomerStatus = async (id, status, connection) => {
@@ -695,6 +710,10 @@ test("account status writes customer state and audit event before commit", async
       actorId: 1, targetUserId: "10", status: "inactive",
     }), { id: 10, status: "inactive" });
     assert.deepEqual(mock.calls, ["begin", "status", "audit", "commit", "release"]);
+    assert.deepEqual(cacheCalls, [
+      ["incr", "payteam:unit-test:users:directory:version"],
+      ["expire", "payteam:unit-test:users:directory:version", 604800],
+    ]);
   } finally {
     userModel.updateCustomerStatus = original;
     mock.restore();

@@ -15,7 +15,7 @@ test("customer transaction history is consolidated into reports without dead nav
   assert.ok(!search.some(({ to }) => old.has(to)));
   for (const { to } of customerReportPages) assert.ok(search.some(item => item.to === to));
 
-  const routes = read("../src/routes/AppRoutes.jsx");
+  const routes = read("../src/routes/AppRoutes.jsx").replace(/\r\n/g, "\n");
   for (const path of old) {
     assert.ok(routes.includes('path="' + path + '"\n            element={<Navigate to="/user/reports" replace />}'));
   }

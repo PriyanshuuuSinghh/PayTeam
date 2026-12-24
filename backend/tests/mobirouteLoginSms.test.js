@@ -143,3 +143,25 @@ test("fails closed on provider errors, missing reference, and HTTP failures", as
     /HTTPS/,
   );
 });
+
+test("recovery can use the existing OTP-only MobiRoute template without sending its browser challenge", async (t) => {
+  for (const [name, value] of Object.entries({ ...env, APP_ENV: "production", NODE_ENV: "production" })) {
+    const previous = process.env[name];
+    process.env[name] = value;
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
+  const log = t.mock.method(console, "info", () => {});
+  const request = t.mock.method(globalThis, "fetch", async (url) => {
+    assert.equal(url.searchParams.get("templateId"), env.MOBIROUTE_TEMPLATE_ID);
+    assert.equal(url.searchParams.get("message"), "Your code is 000123.\n\nPayTeam");
+    assert.equal(url.search.includes("private-challenge"), false);
+    return new Response("SUCCESS|fixture");
+  });
+  assert.equal(recoveryDelivery.isConfigured("mobile"), true);
+  await recoveryDelivery.sendPasswordReset({ type: "mobile", destination: message.mobile, otp: message.otp, token: "private-challenge" });
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(log.mock.callCount(), 0);
+});

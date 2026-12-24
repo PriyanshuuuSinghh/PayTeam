@@ -1,5 +1,5 @@
-import pool from "../../../config/db.js";
-import { invalid } from "../payment.errors.js";
+import pool from "../../../../config/db.js";
+import { invalid } from "../../payment.errors.js";
 
 const PAGE_SIZE = 20;
 

@@ -22,7 +22,13 @@ test("hosted KYC enforces consent, current terms, customer and admin roles and a
   const localFetch = globalThis.fetch;
   const unexpected = async () => assert.fail("Unexpected external dependency");
   t.mock.method(globalThis, "fetch", unexpected);
-  t.mock.method(pool, "execute", unexpected);
+  // The mounted admin routes also record the HTTP outcome, independently of KYC history.
+  const auditWrites = [];
+  t.mock.method(pool, "execute", async (sql, args) => {
+    assert.match(sql, /^INSERT INTO admin_activity_logs/);
+    auditWrites.push(args);
+    return [{ affectedRows: 1 }];
+  });
   t.mock.method(pool, "getConnection", unexpected);
   t.mock.method(auth, "isUserActive", async () => true);
   t.mock.method(auth, "isAdmin", async id => id === "1");
@@ -90,4 +96,7 @@ test("hosted KYC enforces consent, current terms, customer and admin roles and a
   await request("admin/kyc/25/reject", 200, "1", { rejectionReason: "Incomplete evidence" });
   assert.deepEqual(history.map(entry => entry.newStatus), ["submitted", "approved", "rejected"]);
   assert.equal(globalThis.fetch.mock.callCount(), 0);
+  assert.deepEqual(auditWrites.map(args => [args[0], args[4], args[5]]), [
+    ["1", "failed", 409], ["1", "success", 200], ["1", "success", 200],
+  ]);
 });

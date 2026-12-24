@@ -549,7 +549,7 @@ test(
     // Provider-side insufficient funds is not a PayTeam precheck. A real debit
     // is recorded and an unverified failure stays pending.
     await seedProvenFunds("103", 105000);
-    const { readPayoutEligibility } = await import("../src/modules/payments/payout/payoutEligibility.js");
+    const { readPayoutEligibility } = await import("../src/modules/payments/payout/financial/payoutEligibility.js");
     async function readEligibility(mainPaise) {
       const connection = await db.getConnection();
       try {

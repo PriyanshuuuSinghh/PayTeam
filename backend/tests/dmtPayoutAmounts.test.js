@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dmtNetAmount, payoutQuoteFingerprint } from "../src/modules/payments/payout/payoutTerms.js";
+import { dmtNetAmount, payoutQuoteFingerprint } from "../src/modules/payments/payout/transfer/payoutTerms.js";
 
 test("DMT transfers the entered amount after published fees without increasing the wallet debit", () => {
   for (const [gross, slab, instant, net] of [

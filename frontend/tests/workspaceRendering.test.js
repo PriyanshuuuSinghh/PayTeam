@@ -165,7 +165,7 @@ test("admin and customer wallets share the original ribbon animation and accessi
   assert.match(css, /:is\(\.ptg-refined-dashboard, \.pt-fin-dashboard\) \.ptg-wallet-ribbon\s*\{/);
   assert.match(css, /animation: ptg-wallet-ribbon-drift 5s ease-in-out infinite alternate;/);
   assert.match(css, /width: clamp\(250px, 31cqi, 420px\);/);
-  assert.match(css, /right: 0%;/);
+  assert.match(css, /right: -5%;/);
   assert.match(css, /opacity: \.46;/);
   assert.match(css, /from \{ transform: translate\(0, -50%\) rotate\(-12deg\); \}/);
   assert.match(css, /to \{ transform: translate\(-5%, -54%\) rotate\(7deg\); \}/);

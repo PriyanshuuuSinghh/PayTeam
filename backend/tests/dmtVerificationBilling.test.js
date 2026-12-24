@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   canAffordVerificationFee,
   assertVerificationBilling,
-} from "../src/modules/payments/payout/dmtVerificationBilling.js";
+} from "../src/modules/payments/payout/beneficiaries/verification/dmtVerificationBilling.js";
 
 test("the retired fee waiver cannot enable unbilled verification", () => {
   for (const APP_ENV of ["development", "test", "production"]) {
