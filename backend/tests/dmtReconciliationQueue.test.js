@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createDmtReconciliationQueue } from "../src/modules/payments/payout/dmtReconciliationQueue.js";
+import { createDmtReconciliationQueue } from "../src/modules/payments/payout/reconciliation/dmtReconciliationQueue.js";
 
 test("admin queue returns submitted, unresolved funded and development payouts without destination details", async () => {
   const calls = [];

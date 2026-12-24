@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
-import ApiError from "../../../utils/ApiError.js";
-import { invalid } from "../payment.errors.js";
+import ApiError from "../../../../utils/ApiError.js";
+import { invalid } from "../../payment.errors.js";
 
 const usableIfsc = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const validId = /^[A-Za-z0-9._-]{1,64}$/;
 export const cataloguePath = new URL(
-  "../../../../database/reference/dmt-banks.v1.json",
+  "../../../../../database/reference/dmt-banks.v1.json",
   import.meta.url,
 );
 

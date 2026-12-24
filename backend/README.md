@@ -57,3 +57,11 @@ Route availability depends on deployment configuration. Customer payment reads a
 - `npm run bootstrap:admin` — [Provision the first Admin from a trusted shell](src/modules/admin/README.MD).
 
 KYC Step 1 uses the configured Mobiroute SMS sender when available and requires it for enabled production KYC. Development-only OTP behavior does not establish production approval. Review the current KYC policy and deployment configuration before enabling live operations.
+
+### DMT1 report verification
+
+Apply migration 061 after the existing payout migrations. It adds scheduling fields to the outbox without rewriting history. Keep existing migration filenames and checksums for each database, including local 056–059 histories. Resolve any migration history mismatch before running migrations.
+
+The default is off. Before enabling, confirm Nixasoft accepts the 30-character IST request ID (for example `PT-DMT-261224-A7F92C81B6D34E20`) and verify report credentials in a sandbox. Set `NIXASOFT_DMT_STATUS_AUTH_TOKEN` to the raw Basic token, supply `NIXASOFT_DMT_PAYOUT_API_TOKEN` and set `NIXASOFT_DMT_STATUS_CHECK_ENABLED=true`. The worker can reconcile while new payout execution is disabled. It needs Redis for callback throttling and the original payout recovery key for verification.
+
+Unsigned JSON notifications to `POST /api/dmt/callback` can schedule a check only. Pending and unknown submissions also schedule it without a callback. The first trigger wins. Checks become due after 15 seconds and, if unresolved, five minutes after the first claim. Worker load or downtime can delay checks. Slots are committed before HTTP, so a crash can consume an attempt. Duplicates cannot restart the schedule. Once enabled, the worker can process outstanding scheduled checks. Verified success consumes the reservation and verified failure releases the full original debit. Inconclusive results leave funds held for review after two slots. Never resubmit an uncertain transfer.

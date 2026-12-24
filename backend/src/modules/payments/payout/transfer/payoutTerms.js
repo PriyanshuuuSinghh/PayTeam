@@ -1,12 +1,12 @@
-import ApiError from "../../../utils/ApiError.js";
-import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
-import { resolveCustomerScheme } from "../../scheme-management/schemeResolution.js";
-import { findPublishedPricing } from "../../scheme-management/pricingQuote.model.js";
-import { DMT } from "../../scheme-management/transferPricing.js";
-import { resolvePublishedTransferPricing } from "../../scheme-management/transferPricing.service.js";
-import { conflict, invalid } from "../payment.errors.js";
-import { hashIdempotencyPayload } from "../paymentIdempotency.js";
-import { currentRecipientEvidence } from "./recipientAccess.js";
+import ApiError from "../../../../utils/ApiError.js";
+import { requireFinancialKyc } from "../../../kyc/financialEligibility.js";
+import { resolveCustomerScheme } from "../../../scheme-management/schemeResolution.js";
+import { findPublishedPricing } from "../../../scheme-management/pricingQuote.model.js";
+import { DMT } from "../../../scheme-management/transferPricing.js";
+import { resolvePublishedTransferPricing } from "../../../scheme-management/transferPricing.service.js";
+import { conflict, invalid } from "../../payment.errors.js";
+import { hashIdempotencyPayload } from "../../paymentIdempotency.js";
+import { currentRecipientEvidence } from "../recipients/recipientAccess.js";
 
 const MAX_PAISE = 999999999999999999n;
 const statuses = ["PENDING", "UNKNOWN", "SUCCESS", "FAILED", "CANCELLED"];
@@ -197,15 +197,32 @@ async function currentPayoutTerms(
   connection,
   { userId, beneficiaryId, principalPaise },
   policy,
+  lockedPreparation = null,
 ) {
-  const customer = await requireFinancialKyc(connection, userId);
-  const [[beneficiary]] = await connection.execute(
-    `SELECT CAST(b.id AS CHAR) AS id, b.status, b.gateway, b.provider_beneficiary_reference,
+  // Only the confirmation repository passes a context it just loaded under
+  // this transaction's locks. Direct quote paths still independently read.
+  if (
+    lockedPreparation &&
+    (lockedPreparation.connection !== connection ||
+      lockedPreparation.snapshot.userId !== userId ||
+      lockedPreparation.snapshot.beneficiaryId !== beneficiaryId ||
+      lockedPreparation.snapshot.enteredAmountPaise !== principalPaise)
+  )
+    throw blocked();
+  const customer =
+    lockedPreparation?.customer ??
+    (await requireFinancialKyc(connection, userId));
+  const beneficiary =
+    lockedPreparation?.beneficiary ??
+    (
+      await connection.execute(
+        `SELECT CAST(b.id AS CHAR) AS id, b.status, b.gateway, b.provider_beneficiary_reference,
     b.display_name, b.masked_account_reference, b.verification_status, b.created_at,
     CAST(b.recipient_id AS CHAR) AS recipientId FROM payout_beneficiaries b
     WHERE b.id = CAST(? AS UNSIGNED) AND b.user_id = CAST(? AS UNSIGNED) FOR SHARE`,
-    [beneficiaryId, userId],
-  );
+        [beneficiaryId, userId],
+      )
+    )[0][0];
   if (!beneficiary)
     throw new ApiError(404, "Beneficiary not found", [], "NOT_FOUND");
   if (
@@ -216,12 +233,11 @@ async function currentPayoutTerms(
   const { recipientId, ...beneficiaryRecord } = beneficiary;
   let evidenceId;
   if (recipientId) {
-    evidenceId = await currentRecipientEvidence(
-      connection,
-      userId,
-      beneficiary,
-      { lock: true },
-    );
+    evidenceId =
+      lockedPreparation?.evidenceId ??
+      (await currentRecipientEvidence(connection, userId, beneficiary, {
+        lock: true,
+      }));
     if (!evidenceId) throw denied();
   }
   approvedPolicy(policy);
@@ -242,16 +258,32 @@ async function currentPayoutTerms(
       "PAYOUT_LIMIT_EXCEEDED",
     );
   }
-  const { effectiveScheme } = await resolveCustomerScheme(userId, connection, {
-    activeOnly: true,
-    lock: true,
-  });
-  const pricing = await publishedPayoutPricing(
-    connection,
-    effectiveScheme.id,
-    policy,
-    enteredAmount,
-  );
+  const effectiveScheme =
+    lockedPreparation?.effectiveScheme ??
+    (
+      await resolveCustomerScheme(userId, connection, {
+        activeOnly: true,
+        lock: true,
+      })
+    ).effectiveScheme;
+  // Preview always uses instant DMT pricing. Preserve the generic pricing
+  // path for any nonmatching policy rather than reusing incompatible terms.
+  const reusePricing =
+    lockedPreparation && policy.serviceCode === DMT && policy.instant === true;
+  const pricing = reusePricing
+    ? lockedPreparation.price
+    : await publishedPayoutPricing(
+        connection,
+        effectiveScheme.id,
+        policy,
+        enteredAmount,
+      );
+  if (
+    reusePricing &&
+    policy.serviceId !== DMT &&
+    pricing.serviceId !== policy.serviceId
+  )
+    throw blocked();
   let fees;
   let total;
   let transferAmount;

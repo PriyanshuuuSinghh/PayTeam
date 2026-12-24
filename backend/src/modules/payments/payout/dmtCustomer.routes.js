@@ -6,11 +6,11 @@ import ApiError from "../../../utils/ApiError.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import { createMysqlPaymentRepository } from "../mysqlPayment.repository.js";
-import { getBankCatalogue } from "./bankCatalogue.js";
-import { approvedDmtNixasoftExecution } from "./dmtNixasoftAdapter.js";
-import { configuredDmtPayoutPolicy } from "./dmtPayoutPolicy.js";
-import { configuredDmtPayoutProvider } from "./dmtPayoutExecution.js";
-import { readDevelopmentReceipt } from "./dmtDevelopmentPayout.js";
+import { getBankCatalogue } from "./beneficiaries/bankCatalogue.js";
+import { approvedDmtNixasoftExecution } from "./providers/nixasoft/dmtNixasoftAdapter.js";
+import { configuredDmtPayoutPolicy } from "./transfer/dmtPayoutPolicy.js";
+import { configuredDmtPayoutProvider } from "./dispatch/dmtPayoutExecution.js";
+import { readDevelopmentReceipt } from "./history/dmtDevelopmentPayout.js";
 import { checkRecipientDiscovery, requireCustomerFinancialKyc } from "../../kyc/financialEligibility.js";
 import { createDmtCustomerController } from "./dmtCustomer.controller.js";
 
@@ -91,7 +91,7 @@ export function createDmtCustomerRouter({
   router.post("/verification-decisions", send(controller.decideVerification));
   router.post("/payout-preview", send(controller.previewPayout));
   router.post("/payout-preview/review", send(controller.reviewPayout));
-  router.post("/payout-quotes", send(controller.issuePayoutQuote));
+  router.post("/payout-quotes", send(controller.reviewWalletPayout));
   router.post("/payout-pay", send(controller.payPayout));
   return router;
 }

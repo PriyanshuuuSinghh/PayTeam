@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { configuredDmtPayoutPolicy } from "../src/modules/payments/payout/dmtPayoutPolicy.js";
+import { configuredDmtPayoutPolicy } from "../src/modules/payments/payout/transfer/dmtPayoutPolicy.js";
 
 test("an unavailable configured KYC document blocks both services with a configuration error", async t => {
-  const { currentPayoutTerms } = await import("../src/modules/payments/payout/payoutTerms.js");
+  const { currentPayoutTerms } = await import("../src/modules/payments/payout/transfer/payoutTerms.js");
   const { createPayinRepository } = await import("../src/modules/payments/payin/payin.repository.js");
   const previous = process.env;
   process.env = { ...previous, PAYTEAM_KYC_DISCLOSURES_PATH: "missing-reviewed-terms.fixture" };

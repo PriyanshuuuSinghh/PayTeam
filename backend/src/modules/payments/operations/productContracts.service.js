@@ -1,4 +1,4 @@
-import { createPayoutService } from "../payout/payout.service.js";
+import { createPayoutService } from "../payout/transfer/payout.service.js";
 import { createCreditCardBill2Service } from "../bbps/creditCardBill2.service.js";
 import { createCreditCardBillProvider } from "../bbps/bill.provider.js";
 

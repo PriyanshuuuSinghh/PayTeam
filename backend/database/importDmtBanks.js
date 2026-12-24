@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import {
   cataloguePath,
   importBankCatalogue,
-} from "../src/modules/payments/payout/bankCatalogue.js";
+} from "../src/modules/payments/payout/beneficiaries/bankCatalogue.js";
 
 const sourcePath = new URL(
   "./reference/dmt-banks.source.json",

@@ -25,8 +25,8 @@ import {
 } from "./analytics/analytics.service.js";
 import { invalid } from "../payments/payment.errors.js";
 import { createMysqlPaymentRepository } from "../payments/mysqlPayment.repository.js";
-import { createPayoutService } from "../payments/payout/payout.service.js";
-import { createDmtReconciliationQueue } from "../payments/payout/dmtReconciliationQueue.js";
+import { createPayoutService } from "../payments/payout/transfer/payout.service.js";
+import { createDmtReconciliationQueue } from "../payments/payout/reconciliation/dmtReconciliationQueue.js";
 
 const router = Router();
 const listDmtReconciliation = createDmtReconciliationQueue();

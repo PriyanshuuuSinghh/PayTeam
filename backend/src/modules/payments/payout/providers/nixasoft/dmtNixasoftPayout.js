@@ -94,7 +94,7 @@ function parseOutcome(value, sent) {
   if (!providerReference) return unknown;
   if (value.statuscode === "TXP")
     return { ...unknown, status: "PENDING", providerReference };
-  if (value.statuscode === "TXF")
+  if (value.statuscode === "TXF" && (data.utr == null || data.utr === ""))
     return { ...unknown, status: "FAILED", providerReference };
   // A claimed success without a UTR needs independent reconciliation.
   if (
@@ -205,4 +205,71 @@ export function createDmtNixasoftPayout({
       }
     },
   });
+}
+
+export function reportAmount(value) {
+  if (typeof value !== "string" || !/^[1-9]\d{0,11}(?:\.\d{1,2})?$/.test(value))
+    return null;
+  const [whole, fraction = ""] = value.split(".");
+  return whole + "." + fraction.padEnd(2, "0");
+}
+
+export function configuredDmtStatusCheck(env, fetchImpl = globalThis.fetch) {
+  if (env.NIXASOFT_DMT_STATUS_CHECK_ENABLED !== "true") return null;
+  const token = env.NIXASOFT_DMT_PAYOUT_API_TOKEN;
+  const auth = env.NIXASOFT_DMT_STATUS_AUTH_TOKEN;
+  const timeout = Number(env.NIXASOFT_DMT_PAYOUT_TIMEOUT_MS || 15000);
+  if (
+    ![token, auth].every((v) => typeof v === "string" && /^[!-~]+$/.test(v)) ||
+    !Number.isSafeInteger(timeout) ||
+    timeout < 1000 ||
+    timeout > 30000 ||
+    typeof fetchImpl !== "function"
+  )
+    throw new Error("Invalid DMT report-status configuration");
+
+  return async ({ requestId, amount, providerReference }) => {
+    // Only a direct authenticated report can resolve a notification.
+    let report;
+    try {
+      const response = await fetchImpl(
+        "https://api.nixasoft.in/api/payout/report-status",
+        {
+          method: "POST",
+          headers: {
+            apiToken: token,
+            Authorization: "Basic " + auth,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ requestId }),
+          signal: AbortSignal.timeout(timeout),
+          redirect: "error",
+        },
+      );
+      if (!response.ok) return null;
+      report = await response.json();
+    } catch {
+      return null;
+    }
+    const data = report?.data;
+    if (
+      !data ||
+      data.requestId !== requestId ||
+      reportAmount(data.amount) !== amount ||
+      typeof data.apiTxnId !== "string" ||
+      !/^[A-Za-z0-9_-]{1,128}$/.test(data.apiTxnId) ||
+      (providerReference && data.apiTxnId !== providerReference)
+    )
+      return null;
+    const evidence = { requestId, providerReference: data.apiTxnId };
+    if (
+      report.statuscode === "TXN" &&
+      typeof data.utr === "string" &&
+      /^[A-Za-z0-9_-]{4,64}$/.test(data.utr)
+    )
+      return { ...evidence, status: "SUCCESS", utr: data.utr };
+    if (report.statuscode === "TXF" && data.utr === "")
+      return { ...evidence, status: "FAILED" };
+    return null;
+  };
 }
