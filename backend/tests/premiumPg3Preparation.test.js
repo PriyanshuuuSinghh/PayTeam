@@ -138,7 +138,7 @@ test("gateway selection independently honours scheme permission and technical co
   const health = createGatewayHealth(async () => ({
     get: async key => cache.get(key) ?? null,
     set: async (key, value, options) => {
-      assert.deepEqual(options, { EX: 300 });
+      assert.equal(options, undefined, "gateway outage must not expire automatically");
       cache.set(key, value);
     },
   }), () => "test");
@@ -149,7 +149,7 @@ test("gateway selection independently honours scheme permission and technical co
   await health.observe("SILVER_PG_5", { reason: "SERVICE_REJECTED", httpStatus: 403, providerStatus: "ERR" });
   assert.deepEqual(await list(), []);
   assert.equal(reads, beforeOutage);
-  cache.clear(); // Simulate expiry without a live Redis server.
+  cache.delete("test:payin:outage:SILVER_PG_5"); // Simulate confirmed recovery.
   assert.deepEqual(await list(), ["SILVER_PG_5"]);
   allowed = false;
   assert.deepEqual(await list(), []);
