@@ -18,6 +18,7 @@ import { createPayoutReceiptRouter } from "./modules/payments/operations/payment
 import { createPayinCallbackRouter } from "./modules/payments/payin/payinCallback.routes.js";
 import { createBbpsCallbackRouter } from "./modules/payments/bbps/bbpsCallback.routes.js";
 import { createBbpsRouter } from "./modules/payments/bbps/bbps.routes.js";
+import { createCoinsRouter } from "./modules/payments/coins/coins.routes.js";
 import { createDmtCallbackRouter } from "./modules/payments/payout/reconciliation/dmtCallback.routes.js";
 import { createDmtCustomerRouter } from "./modules/payments/payout/dmtCustomer.routes.js";
 import { createCustomerReportsRouter } from "./modules/payments/reports/customerReports.routes.js";
@@ -65,6 +66,7 @@ app.use("/api/dmt", createDmtCustomerRouter());
 app.use("/api/bbps", createBbpsRouter());
 app.use("/api/customer/reports", createCustomerReportsRouter());
 app.use("/api/payments/transactions", createTransactionHistoryRouter());
+app.use("/api/payments/coins", createCoinsRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
   app.use("/api/pricing", pricingPreviewRoutes);
 }
@@ -83,3 +85,4 @@ app.use(notFound);
 app.use(errorHandler);
 
 export default app;
+

@@ -216,6 +216,21 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     ]);
     assert.deepEqual(settled.rewards,[]);
     assert.deepEqual(settled.coins,[{coins:"50.500000"}]);
+    const { createCoinsService } = await import("../src/modules/payments/coins/coins.service.js");
+    const rewards = createCoinsService(db);
+    const claimBody = { sourceType: "PAYIN", requestId: payment.request_id };
+    const beforeClaim = await service.getStatus(ref(payment,userId));
+    assert.equal(beforeClaim.coinsClaimable, true);
+    const initial = await rewards.history(userId);
+    assert.equal(initial.totalCoinsBalance, "50.500000");
+    const first = await rewards.claim(userId, claimBody, randomUUID());
+    const replay = await rewards.claim(userId, claimBody, randomUUID());
+    assert.equal(first.alreadyClaimed, false);
+    assert.equal(replay.alreadyClaimed, true);
+    assert.equal(replay.totalCoinsBalance, "50.500000");
+    assert.equal((await service.getStatus(ref(payment,userId))).coinsClaimed, true);
+    assert.equal((await rewards.history(userId)).items[0].status, "CLAIMED");
+    assert.deepEqual(await read(userId,payment.transactionId),settled);
     assert.deepEqual(settled.events,["INITIATED","PENDING","SUCCESS"]);
     assert.equal(settled.row.reconciliation_required,0);
     await service.refresh(ref(payment,userId));
@@ -271,6 +286,12 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     order.mode = "fixture-VISA";
     const verified = await service.refresh(ref(payment,userId));
     assert.equal(verified.settlementStatus, "AWAITING_RELEASE");
+    assert.equal(verified.coinsClaimable, false);
+    const { createCoinsService } = await import("../src/modules/payments/coins/coins.service.js");
+    await assert.rejects(
+      createCoinsService(db).claim(userId, { sourceType: "PAYIN", requestId: payment.request_id }, randomUUID()),
+      { code: "COINS_NOT_CREDITED" },
+    );
     assert.equal(verified.walletCredit, "94.00");
     assert.equal((await read(userId,payment.transactionId)).balance, "0.00");
     assert.equal(await repository.releaseProviderT1({requestId:payment.request_id}), false);
@@ -325,3 +346,4 @@ test("Silver PG 5 on isolated MySQL 8.4 with actual migrations and settlement", 
     } finally { delete process.env.PAYTEAM_PG5_PAYOUT_CLEARING; }
   });
 });
+

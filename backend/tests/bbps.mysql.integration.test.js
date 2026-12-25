@@ -486,6 +486,28 @@ test(
     const settled = await pay.readOrder("102", order.orderId);
     assert.equal(settled.status, "SUCCESS");
     assert.equal(settled.coinsCredited, "500.000000");
+    assert.equal(settled.coinsEarned, "500.000000");
+    assert.equal(settled.coinsClaimed, false);
+    assert.equal(settled.coinsClaimable, true);
+    const { createCoinsService } = await import("../src/modules/payments/coins/coins.service.js");
+    const rewards = createCoinsService(db);
+    const claimBody = { sourceType: "BBPS", requestId: order.orderId };
+    const initialHistory = await rewards.history("102");
+    assert.equal(initialHistory.totalCoinsBalance, "500.000000");
+    assert.equal(initialHistory.items[0].status, "CREDITED");
+    await assert.rejects(rewards.claim("103", claimBody, randomUUID()), { statusCode: 404 });
+    const acknowledgements = await Promise.all([
+      rewards.claim("102", claimBody, randomUUID()),
+      rewards.claim("102", claimBody, randomUUID()),
+    ]);
+    assert.equal(acknowledgements.filter((result) => !result.alreadyClaimed).length, 1);
+    assert.ok(acknowledgements.every((result) => result.totalCoinsBalance === "500.000000"));
+    assert.equal(acknowledgements[0].ledgerEntryId, acknowledgements[1].ledgerEntryId);
+    const claimed = await pay.readOrder("102", order.orderId);
+    assert.equal(claimed.coinsClaimed, true);
+    assert.equal(claimed.coinsClaimable, false);
+    assert.equal((await rewards.history("102")).items[0].status, "CLAIMED");
+    assert.equal((await rewards.history("103")).items.length, 0);
     await pay.readOrder("102", order.orderId, { refresh: true });
     const [[coins]] = await db.execute(
       "SELECT COUNT(*) AS count,CAST(SUM(coins) AS CHAR) AS coins FROM coin_ledger_entries WHERE bbps_order_id IS NOT NULL",
@@ -613,3 +635,4 @@ test(
     assert.equal(sends, 2);
   },
 );
+
