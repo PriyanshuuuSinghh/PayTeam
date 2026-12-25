@@ -6,6 +6,8 @@ import { getRedisConfig } from "../../../config/env.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import asyncHandler from "../../../utils/asyncHandler.js";
 import { createInspayClient } from "./inspay.client.js";
+import { createNixaBbpsClient } from "./nixaBbps.client.js";
+import { BBPS_2_SERVICE_CODE } from "./bbpsPricing.js";
 import { createInspayOperatorCatalogue } from "./inspayOperators.js";
 import { assertBbpsCustomer, createBbpsService } from "./bbps.service.js";
 import { resolveBbpsPricing } from "./bbps.repository.js";
@@ -13,11 +15,12 @@ import ApiError from "../../../utils/ApiError.js";
 import { createBbpsOrdersRepository } from "./bbpsOrders.repository.js";
 import { createBbpsPaymentService } from "./bbpsPayment.service.js";
 
-export function createBbpsRouter({ service, paymentService } = {}) {
+export function createBbpsRouter({ service, paymentService, nixa = false } = {}) {
   const router = Router();
+  const readEnabledKey = nixa ? "BBPS_2_READ_ENABLED" : "BBPS_READ_ENABLED";
   function getService() {
     if (!service) {
-      if (process.env.BBPS_READ_ENABLED !== "true")
+      if (process.env[readEnabledKey] !== "true")
         throw new ApiError(
           503,
           "Credit card bill fetching is temporarily unavailable",
@@ -25,18 +28,21 @@ export function createBbpsRouter({ service, paymentService } = {}) {
           "BBPS_UNAVAILABLE",
         );
       const { keyPrefix } = getRedisConfig();
-      const client = createInspayClient();
+      const client = nixa ? createNixaBbpsClient() : createInspayClient();
       const catalogue = createInspayOperatorCatalogue({
         client,
         getRedisClient,
         keyPrefix,
+        ...(nixa ? { cacheKey: "bbps:nixa:operators:credit-card" } : {}),
       });
       service = createBbpsService({
         client,
         catalogue,
-        resolvePricing: resolveBbpsPricing,
+        resolvePricing: nixa ? userId => resolveBbpsPricing(userId, BBPS_2_SERVICE_CODE) : resolveBbpsPricing,
         getRedisClient,
         keyPrefix,
+        readEnabledKey,
+        ...(nixa ? { namespace: "bbps2", providerFee: null, readPolicy: () => { throw new ApiError(503, "BBPS 2 payment is not enabled", [], "BBPS_PAYMENT_DISABLED"); } } : {}),
       });
     }
     return service;
@@ -94,6 +100,8 @@ export function createBbpsRouter({ service, paymentService } = {}) {
       );
     }),
   );
+  // NixaSoft rollout is read-only. No quote/payment/order routes are mounted yet.
+  if (nixa) return router;
   router.post(
     "/quote",
     asyncHandler(async (req, res) => {

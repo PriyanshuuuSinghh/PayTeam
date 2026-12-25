@@ -20,7 +20,7 @@ const gatewayReasons = {
 
 const fetchLabels = {
   disabled: "Bill fetch disabled",
-  provider_configuration: "Check Inspay credentials and timeout",
+  provider_configuration: "Check provider credentials and timeout",
   binding_secret: "Check bill fetch binding secret",
   configured: "Bill fetch configured",
 };

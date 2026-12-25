@@ -63,6 +63,7 @@ app.use("/api/kyc", kycRoutes);
 app.use("/api/dmt/callback", createDmtCallbackRouter());
 app.use("/api/dmt", createDmtCustomerRouter());
 app.use("/api/bbps", createBbpsRouter());
+app.use("/api/bbps-2", createBbpsRouter({ nixa: true }));
 app.use("/api/customer/reports", createCustomerReportsRouter());
 app.use("/api/payments/transactions", createTransactionHistoryRouter());
 if (process.env.PRICING_PREVIEWS_ENABLED === "true") {
