@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { get } from "node:http";
 import express from "express";
 import jwt from "jsonwebtoken";
 import pool from "../src/config/db.js";
@@ -56,24 +57,34 @@ test("customer settings HTTP authorization blocks unauthenticated, revoked and a
   t.after(() => new Promise(resolve => server.close(resolve)));
   await new Promise(resolve => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}/settings`;
+  // An OS-assigned local port can be blocked by Fetch. Use native HTTP for this test.
+  async function request(path, options = {}) {
+    const response = await new Promise((resolve, reject) => {
+      get(base + path, options, resolve).on("error", reject);
+    });
+    let body = "";
+    response.setEncoding("utf8");
+    for await (const chunk of response) body += chunk;
+    return { status: response.statusCode, headers: new Headers(response.headers), body: JSON.parse(body) };
+  }
   const headers = { authorization: `Bearer ${jwt.sign({ ver: 0 }, getAuthConfig().secret, {
     subject: "42", issuer: JWT_ISSUER, audience: JWT_AUDIENCE, expiresIn: 300,
   })}`, "user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/120.0", "x-forwarded-for": "203.0.113.20" };
-  assert.equal((await fetch(base + "/login-history")).status, 401);
+  assert.equal((await request("/login-history")).status, 401);
   active = false;
-  assert.equal((await fetch(base + "/login-history", { headers })).status, 401);
+  assert.equal((await request("/login-history", { headers })).status, 401);
   active = true; role = 1;
-  assert.equal((await fetch(base + "/login-history", { headers })).status, 403);
+  assert.equal((await request("/login-history", { headers })).status, 403);
   role = 2;
-  assert.equal((await fetch(base + "/login-history?userId=43", { headers })).status, 400);
+  assert.equal((await request("/login-history?userId=43", { headers })).status, 400);
   assert.equal(queries.length, 0);
-  const history = await fetch(base + "/login-history?page=2", { headers });
+  const history = await request("/login-history?page=2", { headers });
   assert.equal(history.status, 200);
   assert.equal(history.headers.get("cache-control"), "no-store");
-  assert.deepEqual((await history.json()).data, { rows: [], total: 0, page: 1, pageCount: 1, pageSize: 10 });
+  assert.deepEqual(history.body.data, { rows: [], total: 0, page: 1, pageCount: 1, pageSize: 10 });
   assert.deepEqual(queries, [["42"], ["42", 10, 0]]);
-  const session = await fetch(base + "/current-session", { headers });
+  const session = await request("/current-session", { headers });
   assert.equal(session.status, 200);
-  assert.deepEqual((await session.json()).data, { deviceType: "Desktop", browser: "Chrome", operatingSystem: "Windows", ipAddress: "127.0.0.1" });
-  assert.equal((await fetch(base + "/legal", { headers })).status, 200);
+  assert.deepEqual(session.body.data, { deviceType: "Desktop", browser: "Chrome", operatingSystem: "Windows", ipAddress: "127.0.0.1" });
+  assert.equal((await request("/legal", { headers })).status, 200);
 });
