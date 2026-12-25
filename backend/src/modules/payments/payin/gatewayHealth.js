@@ -27,8 +27,8 @@ export function createGatewayHealth(getClient, prefix) {
     async observe(code, details) {
       if (!gatewayOutage(details)) return;
       try {
-        // Expiry allows a new customer attempt. No synthetic orders or retries.
-        await (await getClient()).set(key(code), "1", { EX: 300 });
+        // Time passing is not proof of recovery. Clear only after confirmed recovery.
+        await (await getClient()).set(key(code), "1");
       } catch {
         console.error("[PayTeam gateway health] could not store outage", { gatewayCode: code });
       }
