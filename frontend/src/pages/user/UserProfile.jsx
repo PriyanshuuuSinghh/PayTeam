@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import CustomerProfileView from "../../myapp/profile/CustomerProfileView.jsx";
+import { useOwnProfileSelfie } from "../../myapp/profile/useOwnProfileSelfie.js";
 import { useReadApi } from "../../hooks/useReadApi.js";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -66,8 +67,10 @@ export default function UserProfile({ targetUserId, resource }) {
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [adminAction, setAdminAction] = useState(null);
 
-  if (!id && location.pathname === "/user/profile" && !isAdminRole(authenticatedUser)) {
-    return <CustomerProfileView key={sessionTag} resource={profileResource} />;
+  const customerProfile = !id && location.pathname === "/user/profile" && !isAdminRole(authenticatedUser);
+  const selfieResource = useOwnProfileSelfie(sessionTag, customerProfile);
+  if (customerProfile) {
+    return <CustomerProfileView key={sessionTag} resource={profileResource} selfieResource={selfieResource} />;
   }
 
   if (loading)

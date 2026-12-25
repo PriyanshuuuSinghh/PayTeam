@@ -132,6 +132,7 @@ function WorkspaceHeader({
   admin,
   customerKycPage,
   userName,
+  sessionTag,
   theme,
   toggleTheme,
   logout,
@@ -178,6 +179,7 @@ function WorkspaceHeader({
       <CustomerAccountMenu
         admin={admin}
         name={userName}
+        sessionTag={sessionTag}
         theme={theme}
         onToggleTheme={toggleTheme}
         onSignOut={logout}

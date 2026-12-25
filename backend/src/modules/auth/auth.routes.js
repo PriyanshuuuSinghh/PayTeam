@@ -7,6 +7,7 @@ import {
 import { rateLimit } from "../../middlewares/authRateLimit.middleware.js";
 import adminAccountOtp from "./adminAccountOtp.routes.js";
 import customerSettings from "./customerSettings.routes.js";
+import customerProfile from "./customerProfile.routes.js";
 import {
   validateRegister,
   validateRegistrationOtp,
@@ -23,6 +24,7 @@ import {
 const router = Router();
 router.use("/admin-account", adminAccountOtp);
 router.use("/customer-settings", customerSettings);
+router.use("/customer-profile", customerProfile);
 
 router.post(
   "/register",

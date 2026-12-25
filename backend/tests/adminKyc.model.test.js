@@ -30,6 +30,7 @@ test("selfie lookup reads only eligible assets from the latest case and detects 
     assert.match(sql, /ORDER BY created_at DESC, id DESC/);
     assert.match(sql, /asset_type = 'selfie'/);
     assert.match(sql, /status IN \('uploaded', 'verified'\)/);
+    assert.match(sql, /ORDER BY \(status = 'verified'\) DESC, id DESC/);
     assert.match(sql, /LIMIT 2/);
     assert.deepEqual(params, [52]);
     return [rows];

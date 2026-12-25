@@ -2,6 +2,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { formatMoney } from "../../../components/workspace/format.js";
 import RouteSkeleton from "../../../routes/RouteSkeleton";
 import { useReadApi } from "../../../hooks/useReadApi.js";
+import ProfilePhotoImage from "../../../components/common/ProfilePhotoImage.jsx";
 import { getAdminUserSelfie } from "../services/adminKycApi";
 import {
   Search,
@@ -43,17 +44,21 @@ function CustomerSelfieAvatar({ userId, name, selfieUrl }) {
     .map((part) => part[0])
     .join("")
     .toUpperCase();
+  // The directory normally supplies a batch-signed URL. Only an actual
+  // image failure (for example a lazy image after expiry) requests a new one.
+  const source = JSON.stringify([userId, selfieUrl]);
+  const [retrySource, setRetrySource] = useState(null);
+  const renew = retrySource === source;
   const selfie = useReadApi({
-    key: ["selfie", String(userId)],
+    key: ["selfie", String(userId), renew ? source : null],
     load: ({ signal }) => getAdminUserSelfie(userId, signal),
-    enabled: userId != null && selfieUrl === undefined,
+    enabled: userId != null && (selfieUrl === undefined || renew),
+    reuseInFlight: true,
   });
-  const [imageFailed, setImageFailed] = useState(false);
-  const photoUrl = selfieUrl === undefined ? selfie.data?.documentUrl : selfieUrl;
-
-  useEffect(() => {
-    setImageFailed(false);
-  }, [photoUrl]);
+  const photoUrl = selfieUrl === undefined || renew ? selfie.data?.documentUrl : selfieUrl;
+  const retry = selfieUrl === undefined || renew
+    ? selfie.refresh
+    : () => setRetrySource(source);
 
   return (
     <span
@@ -61,17 +66,7 @@ function CustomerSelfieAvatar({ userId, name, selfieUrl }) {
       aria-label={`${name || "Customer"} profile photo`}
     >
       {initials}
-      {photoUrl && !imageFailed && (
-        <img
-          src={photoUrl}
-          alt=""
-          referrerPolicy="no-referrer"
-          decoding="async"
-          loading="lazy"
-          className="absolute inset-0 h-full w-full object-cover"
-          onError={() => setImageFailed(true)}
-        />
-      )}
+      <ProfilePhotoImage key={userId} url={photoUrl} onRetry={retry} lazy />
     </span>
   );
 }

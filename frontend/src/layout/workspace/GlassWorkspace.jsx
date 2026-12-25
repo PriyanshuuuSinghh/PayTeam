@@ -21,7 +21,7 @@ export default function GlassWorkspace({
   customerKycApproved = false,
   children,
 }) {
-  const { user, logout, adminLogout } = useAuth();
+  const { user, logout, adminLogout, sessionTag } = useAuth();
   const location = useLocation();
   const navigationType = useNavigationType();
   const reduced = useReducedMotion();
@@ -139,6 +139,7 @@ export default function GlassWorkspace({
         admin={admin}
         customerKycPage={customerKycPage}
         userName={user?.name}
+        sessionTag={sessionTag}
         theme={theme}
         toggleTheme={toggleTheme}
         logout={admin ? adminLogout : logout}

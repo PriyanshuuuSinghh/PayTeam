@@ -1,4 +1,5 @@
 import pool from "../../../config/db.js";
+import { findActiveSelfiesByUserId } from "../../kyc/media/profileSelfie.model.js";
 
 function recordFilters(filters = {}) {
   const { window, step, userId } = filters;
@@ -157,32 +158,8 @@ async function getKycReviewSummary([submitted, inReview], { start, end }) {
   };
 }
 
-/**
- * Read at most two eligible selfies from the user's latest KYC case.
- * Two results mean the selfie is ambiguous. Storage keys stay internal.
- */
-async function findActiveSelfiesByUserId(userId) {
-  const [rows] = await pool.execute(
-    `SELECT id, case_id, asset_type, storage_provider, storage_key, mime_type, status
-       FROM media_assets
-      WHERE case_id = (
-        SELECT id FROM kyc_cases
-         WHERE user_id = ?
-         ORDER BY created_at DESC, id DESC
-         LIMIT 1
-      )
-        AND asset_type = 'selfie'
-        AND status IN ('uploaded', 'verified')
-        AND mime_type IN ('image/jpeg', 'image/png', 'image/webp')
-      LIMIT 2`,
-    [userId],
-  );
-
-  return rows;
-}
-
 // Select eligible selfies only from each requested customer's latest case.
-// Include every match so the service can reject ambiguous uploads.
+// Include every match so the service can choose a unique verified selfie or reject ambiguity.
 export async function findDirectorySelfies(userIds) {
   if (!userIds.length) return [];
   const placeholders = userIds.map(() => "?").join(", ");

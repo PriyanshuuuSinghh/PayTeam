@@ -44,6 +44,8 @@
   color: var(--ptg-menu-ink);
 }
 .ptg-account-menu .ptg-account-avatar {
+  position: relative;
+  overflow: hidden;
   flex: none;
   display: grid;
   place-items: center;
