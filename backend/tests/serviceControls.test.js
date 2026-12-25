@@ -11,7 +11,7 @@ test("provider rejection blocks direct preview and initiation across instances f
   const redis = {
     get: key => cache.get(key) ?? null,
     set(key, value, options) {
-      assert.deepEqual(options, { EX: 300 });
+      assert.equal(options, undefined, "outage must not expire automatically");
       cache.set(key, value);
     },
   };
@@ -26,8 +26,11 @@ test("provider rejection blocks direct preview and initiation across instances f
   const input = { userId: "52", amount: "100.00", idempotencyKey: "test-payment-0001" };
   await assert.rejects(service.preview(input), { code: "PG5_UNAVAILABLE" });
   await assert.rejects(service.initiate(input), { code: "PG5_UNAVAILABLE" });
-  cache.clear();
-  assert.equal(await health.available(code), true);
+  await instance().observe(code, { reason: "AMOUNT_REJECTED", httpStatus: 403 });
+  assert.equal(await instance().available(code), false);
+  // Recovery is explicitly confirmed by operations, not assumed after a timeout.
+  cache.delete("test:payin:outage:" + code);
+  assert.equal(await instance().available(code), true);
 });
 
 test("unavailable shared health storage fails closed", async () => {
