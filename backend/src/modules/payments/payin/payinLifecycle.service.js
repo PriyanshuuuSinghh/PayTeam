@@ -174,15 +174,14 @@ function createPayinLifecycle({
     };
   }
   // PayTeam dashboard parallel reads: optional internal callback, never HTTP input.
-  async function overview({ userId, loadAdditional }) {
+  async function overview({ userId, loadAdditional, analyticsOnly = false }) {
     validateOwner(userId);
     const { balance, settlementBalance, payments, additional } =
       typeof loadAdditional === "function"
-        ? await repository.overview(userId, { loadAdditional })
+        ? await repository.overview(userId, { loadAdditional, ...(analyticsOnly ? { analyticsOnly } : {}) })
         : await repository.overview(userId);
     return {
-      balance,
-      settlementBalance,
+      ...(!analyticsOnly ? { balance, settlementBalance } : {}),
       transactions: payments.map((row) => {
         const result = project(row);
         return getPayinGateway(row.gateway_code)?.checkoutPaused

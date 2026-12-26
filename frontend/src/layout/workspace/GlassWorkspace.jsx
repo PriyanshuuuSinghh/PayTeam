@@ -19,6 +19,7 @@ import "../../components/workspace/workspace-pages.css";
 export default function GlassWorkspace({
   admin = false,
   customerKycApproved = false,
+  dashboardRefresh = null,
   children,
 }) {
   const { user, logout, adminLogout, sessionTag } = useAuth();
@@ -145,6 +146,7 @@ export default function GlassWorkspace({
         logout={admin ? adminLogout : logout}
         openMenu={openMenu}
         customerKycApproved={customerKycApproved}
+        dashboardRefresh={dashboardRefresh}
       />
       <main className="gw-main" id="workspace-main" ref={mainRef}>
         {admin ? (
@@ -167,8 +169,8 @@ export default function GlassWorkspace({
             <motion.div
               key={location.pathname}
               className={overview ? "gw-overview" : "gw-internal"}
-              initial={reduced ? false : { opacity: 0 }}
-              animate={{ opacity: 1, transition: { duration: reduced ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] } }}
+              initial={reduced || overview ? false : { opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: reduced || overview ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] } }}
               exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12, ease: [0.4, 0, 1, 1] } }}
             >
               {!customerKycPage && compactPaymentNavigation && (

@@ -79,7 +79,7 @@ export function createCustomerDashboardReader({
   if (!Array.isArray(gatewayCodes) || !gatewayCodes.length)
     throw new Error("Dashboard gateway catalogue missing");
   const placeholders = gatewayCodes.map(() => "?").join(",");
-  return async function readDashboard({ userId }) {
+  return async function readDashboard({ userId, analyticsOnly = false }) {
     // Existing overview validates active customer ownership and reads main and
     // pending T+1 balances atomically. Never calculate balances from history.
     // PayTeam dashboard parallel reads: the repository invokes this only after
@@ -168,7 +168,9 @@ export function createCustomerDashboardReader({
           [userId],
         ),
       ]);
-    const overview = await payinService.overview({ userId, loadAdditional });
+    const overview = await payinService.overview({
+      userId, loadAdditional, ...(analyticsOnly ? { analyticsOnly } : {}),
+    });
     const [statsResult, spendingResult, trendResult, payouts, bbpsResult] =
       overview.additional;
     const [[stats]] = statsResult;
@@ -199,8 +201,10 @@ export function createCustomerDashboardReader({
       )
       .slice(0, 5);
     return {
-      balance: overview.balance,
-      settlementBalance: overview.settlementBalance,
+      ...(!analyticsOnly ? {
+        balance: overview.balance,
+        settlementBalance: overview.settlementBalance,
+      } : {}),
       transactionCount: unsigned(stats.transactionCount).toString(),
       monthTransactionCount: unsigned(stats.monthTransactionCount).toString(),
       monthSpent: rupees(payoutSpend + verificationSpend + bbpsSpend),

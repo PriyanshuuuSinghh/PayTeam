@@ -1,11 +1,11 @@
-import React from "react";
+import React, { memo, useEffect, useState } from "react";
 import {
   Link,
   useLocation,
   useNavigate,
   useOutletContext,
 } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import {
   ArrowDownUp,
   IndianRupee,
@@ -18,16 +18,15 @@ import {
   RefreshCw,
   X,
 } from "lucide-react";
-import { useCustomerServices } from "../../myapp/services/useCustomerServices.js";
+import { useCustomerServiceAvailability } from "../../myapp/services/useCustomerServices.js";
 import { services } from "../../myapp/services/serviceCatalog.js";
 import { count, formatMoney } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import Odometer from "../../components/common/Odometer.jsx";
 import CustomerWalletCard from "../../myapp/wallet/CustomerWalletCard.jsx";
-import { customerPanelMotion } from "../../myapp/dashboard/customerPageMotion.js";
+import { dashboardPresentation, DASHBOARD_REVEAL_WINDOW_MS } from "../../myapp/dashboard/dashboardPresentation.js";
 import { paymentServices, customerServiceCatalog } from "../../myapp/services/customerServiceCatalog.js";
 import CustomerServiceTile from "../../myapp/services/CustomerServiceTile.jsx";
-import { useAuth } from "../../myapp/auth/useAuth.js";
 import {
   TrendChart,
   MonthSummary,
@@ -54,12 +53,6 @@ const formatCoins = (value) => {
   const decimal = fraction.replace(/0+$/, "");
   return count.format(BigInt(whole)) + (decimal ? "." + decimal : "");
 };
-const refreshTime = new Intl.DateTimeFormat("en-IN", {
-  timeZone: "Asia/Kolkata",
-  hour: "numeric",
-  minute: "2-digit",
-  second: "2-digit",
-});
 function transactionLabel(row) {
   if (row.service === "Payout") return "Bank Transfer";
   if (row.service === "Credit card bill payment") return "Credit Card Bill";
@@ -71,48 +64,96 @@ function transactionIcon(row) {
   return paymentServices[1];
 }
 
-function Panel({ className = "", order = 0, reduced, children, ...props }) {
-  return (
-    <motion.section
-      {...customerPanelMotion(reduced, order + 1)}
-      className={`ptg-panel ${className}`}
-      {...props}
-    >
-      {children}
-    </motion.section>
-  );
+function Panel({ className = "", children, ...props }) {
+  return <section className={`ptg-panel ${className}`} {...props}>{children}</section>;
 }
-function AnimatedValue({ value, format }) {
-  return value == null ? "—" : <Odometer value={format(value)} rollOnChange />;
+
+function Skeleton({ className = "" }) {
+  return <span className={`ptg-skeleton ${className}`} aria-hidden="true" />;
 }
-function Metric({
-  title,
-  icon: Icon,
-  value,
-  format,
-  caption,
-  reward,
-  order,
-  reduced,
-}) {
+
+function AnimatedValue({ value, format, loading }) {
+  if (value == null) return loading ? <Skeleton className="ptg-skeleton-value" /> : "—";
+  const formatted = format(value);
+  return <Odometer value={formatted} rollOnChange />;
+}
+
+const Metric = memo(function Metric({ title, icon: Icon, value, format, caption, reward, loading }) {
   return (
     <Panel
-      reduced={reduced}
-      order={order}
       className={`ptg-metric${reward ? " ptg-savings" : ""}`}
+      aria-busy={loading}
     >
-      <span className="ptg-dashboard-metric-icon">
-        <Icon aria-hidden="true" />
-      </span>
+      <span className="ptg-dashboard-metric-icon"><Icon aria-hidden="true" /></span>
       <div className="ptg-dashboard-metric-copy">
         <h2>{title}</h2>
         <strong className="ptg-metric-value">
-          <AnimatedValue value={value} format={format} />
+          <AnimatedValue value={value} format={format} loading={loading} />
         </strong>
-        <p className="ptg-metric-caption">{caption}</p>
+        <p className="ptg-metric-caption">{loading && value == null ? "Loading…" : caption}</p>
       </div>
     </Panel>
   );
+});
+
+function TransactionSkeleton() {
+  return (
+    <div className="ptg-recent-table-scroll" aria-hidden="true">
+      <table className="ptg-recent-table">
+        <thead><tr>{["Service", "Date", "Amount", "Status"].map(label => <th key={label}>{label}</th>)}</tr></thead>
+        <tbody>{Array.from({ length: 5 }, (_, index) => (
+          <tr key={index}>
+            <td><div className="ptg-recent-service"><Skeleton className="ptg-skeleton-icon" /><Skeleton /></div></td>
+            <td><Skeleton /></td><td><Skeleton /></td><td><Skeleton /></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
+function MonthSkeleton() {
+  return <>
+    <div className="ptg-donut ptg-skeleton-ring" aria-hidden="true" />
+    <div className="ptg-category-list" aria-hidden="true">
+      {["Payouts", "BBPS", "Verification fees"].map(label => (
+        <div key={label}><Skeleton className="ptg-skeleton-icon" /><span>{label}</span><Skeleton /></div>
+      ))}
+    </div>
+  </>;
+}
+
+function TrendSkeleton() {
+  return <div className="ptg-trend" aria-hidden="true">
+    <div className="ptg-chart-axis">{Array.from({length: 4}, (_, i) => <Skeleton key={i} />)}</div>
+    <div className="ptg-chart-body"><div className="ptg-chart-plot ptg-skeleton-plot" /><div className="ptg-chart-months"><Skeleton /></div></div>
+  </div>;
+}
+
+function useDashboardPresentation(approved, summary, servicePending) {
+  const [released, setReleased] = useState(false);
+  const state = dashboardPresentation({
+    approved,
+    denied: summary.denied,
+    released,
+    balancesPending: summary.balancesPending,
+    analyticsPending: summary.analyticsPending,
+    servicesPending: servicePending,
+  });
+  useEffect(() => {
+    if (!approved || summary.denied) {
+      setReleased(false);
+      return;
+    }
+    if (released) return;
+    if (!state.hold) {
+      setReleased(true);
+      return;
+    }
+    const timer = setTimeout(() => setReleased(true), DASHBOARD_REVEAL_WINDOW_MS);
+    return () => clearTimeout(timer);
+  }, [approved, summary.denied, released, state.hold]);
+  return state;
 }
 
 function KycNotice({ kyc, retryKyc }) {
@@ -162,59 +203,50 @@ export function DashboardContent({
   kyc,
   retryKyc,
   refresh,
-  userName,
+  balancesLoading = false,
+  analyticsLoading = false,
+  servicesLoading = false,
+  balancesStale = false,
+  analyticsStale = false,
 }) {
   const reduced = useReducedMotion();
   const approved = kyc.status === "approved";
-  const f = approved ? financials : unavailableFinancials;
+  const f = approved ? { ...unavailableFinancials, ...financials } : unavailableFinancials;
   const recent = Array.isArray(f.transactions)
     ? f.transactions.slice(0, 5)
     : null;
   return (
     <div
-      className="ptg-dashboard ptg-refined-dashboard"
+      className="ptg-dashboard ptg-refined-dashboard ptg-coordinated-dashboard"
       data-kyc-approved={approved}
     >
-      <motion.header className="ptg-dashboard-heading" {...customerPanelMotion(reduced)}>
-        <div>
-          <h1>Dashboard</h1>
-          {userName && <p>Welcome back, {userName}</p>}
-        </div>
-        {approved && refresh && (
-          <div className="ptg-dashboard-refresh">
-            <span role="status">
-              {refresh.failed
-                ? refresh.updatedAt
-                  ? "Refresh failed — last confirmed data"
-                  : "Dashboard data unavailable"
-                : refresh.updatedAt
-                  ? "Last confirmed " +
-                    refreshTime.format(new Date(refresh.updatedAt)) +
-                    " IST"
-                  : "Loading dashboard data…"}
-            </span>
-            <button
-              type="button"
-              className="ptg-pill"
-              onClick={refresh.retry}
-              disabled={refresh.loading}
-              aria-label={
-                refresh.failed ? "Retry dashboard" : "Refresh dashboard"
-              }
-              title={refresh.failed ? "Retry dashboard" : "Refresh dashboard"}
-            >
-              <RefreshCw aria-hidden="true" />
-            </button>
-          </div>
-        )}
-      </motion.header>
+      <h1 className="ptg-dashboard-visually-hidden">Dashboard</h1>
+      {approved && refresh && <span className="ptg-dashboard-visually-hidden" role="status">
+        {refresh.failed
+          ? refresh.updatedAt ? "Some dashboard data is unavailable — last confirmed values shown" : "Dashboard data unavailable"
+          : refresh.loading ? "Refreshing dashboard data…" : "Dashboard data confirmed"}
+      </span>}
       <KycNotice kyc={kyc} retryKyc={retryKyc} />
       <div className="ptg-dashboard-top">
-        <CustomerWalletCard balance={f.balance} settlementBalance={f.settlementBalance} available={available} approved={approved} />
+        <CustomerWalletCard balance={f.balance} settlementBalance={f.settlementBalance} available={available} approved={approved} loading={balancesLoading} stale={balancesStale} coordinated />
         <div className="ptg-metrics">
           <Metric
-            reduced={reduced}
-            order={1}
+
+            title="Total Coins Earned"
+            icon={Coins}
+            reward
+            loading={analyticsLoading}
+            value={f.coinsCredited}
+            format={formatCoins}
+            caption={
+              f.coinsCredited == null
+                ? "Data unavailable"
+                : analyticsStale ? "Last confirmed · refresh failed" : "Lifetime coins credited"
+            }
+          />
+          <Metric
+
+            loading={analyticsLoading}
             title="Monthly Transactions"
             icon={ArrowDownUp}
             value={f.monthTransactionCount}
@@ -222,12 +254,12 @@ export function DashboardContent({
             caption={
               f.monthTransactionCount == null
                 ? "Data unavailable"
-                : "This month (IST) · all statuses"
+                : analyticsStale ? "Last confirmed · refresh failed" : "This month (IST) · all statuses"
             }
           />
           <Metric
-            reduced={reduced}
-            order={2}
+
+            loading={analyticsLoading}
             title="Spent This Month"
             icon={IndianRupee}
             value={f.monthSpent}
@@ -235,21 +267,7 @@ export function DashboardContent({
             caption={
               f.monthSpent == null
                 ? "Data unavailable"
-                : "Recorded wallet spending"
-            }
-          />
-          <Metric
-            reduced={reduced}
-            order={3}
-            title="Total Coins Earned"
-            icon={Coins}
-            reward
-            value={f.coinsCredited}
-            format={formatCoins}
-            caption={
-              f.coinsCredited == null
-                ? "Data unavailable"
-                : "Lifetime coins credited"
+                : analyticsStale ? "Last confirmed · refresh failed" : "Recorded wallet spending"
             }
           />
         </div>
@@ -260,8 +278,7 @@ export function DashboardContent({
             className="ptg-services-panel"
             id="services"
             tabIndex={-1}
-            reduced={reduced}
-            order={4}
+
           >
             <header className="ptg-panel-head">
               <div>
@@ -273,16 +290,16 @@ export function DashboardContent({
             </header>
             <div className="ptg-service-grid ptg-quick-service-grid">
               {customerServiceCatalog.slice(0, 8).map((service) => (
-                <CustomerServiceTile key={service.key} service={service} available={available} approved={approved} />
+                <CustomerServiceTile key={service.key} service={service} available={available} approved={approved} directoryStatus={servicesLoading && service.to && !available[service.key] ? "checking" : undefined} />
               ))}
             </div>
           </Panel>
           <Panel
             className="ptg-transactions-panel"
+            aria-busy={analyticsLoading}
             id="transactions"
             tabIndex={-1}
-            reduced={reduced}
-            order={6}
+
           >
             <header className="ptg-panel-head">
               <div>
@@ -294,7 +311,7 @@ export function DashboardContent({
                 </Link>
               )}
             </header>
-            {recent?.length ? (
+            {analyticsLoading && !recent ? <TransactionSkeleton /> : recent?.length ? (
               <div className="ptg-recent-table-scroll">
                 <table className="ptg-recent-table">
                   <thead>
@@ -366,33 +383,33 @@ export function DashboardContent({
           </Panel>
         </div>
         <div className="ptg-dashboard-analytics">
-          <Panel className="ptg-trends-panel" reduced={reduced} order={5}>
-            <header className="ptg-panel-head">
-              <div>
-                <h2>Transaction Activity</h2>
-                <p>Confirmed Add Money, payouts and BBPS · IST</p>
-              </div>
-              <span className="ptg-chart-period">Last 7 Days</span>
-            </header>
-            <TrendChart series={f.trend} reduced={reduced} />
-          </Panel>
-          <Panel className="ptg-month-panel" reduced={reduced} order={7}>
+          <Panel className="ptg-month-panel" aria-busy={analyticsLoading}>
             <header className="ptg-panel-head">
               <div>
                 <h2>Monthly Spending</h2>
-                <p>Recorded wallet spending · IST</p>
+                <p>{analyticsStale ? "Last confirmed spending · refresh failed" : "Recorded wallet spending · IST"}</p>
               </div>
               <span className="ptg-chart-period">
-                Total <strong>{formatAmount(f.monthSpent)}</strong>
+                Total <strong>{analyticsLoading && f.monthSpent == null ? <Skeleton /> : formatAmount(f.monthSpent)}</strong>
               </span>
             </header>
             <div className="ptg-month-breakdown">
-              <MonthSummary
+              {analyticsLoading && f.categories == null ? <MonthSkeleton /> : <MonthSummary
                 categories={f.categories}
                 total={f.monthSpent}
                 reduced={reduced}
-              />
+              />}
             </div>
+          </Panel>
+          <Panel className="ptg-trends-panel" aria-busy={analyticsLoading}>
+            <header className="ptg-panel-head">
+              <div>
+                <h2>Transaction Activity</h2>
+                <p>{analyticsStale ? "Last confirmed activity · refresh failed" : "Confirmed Add Money, payouts and BBPS · IST"}</p>
+              </div>
+              <span className="ptg-chart-period">Last 7 Days</span>
+            </header>
+            {analyticsLoading && f.trend == null ? <TrendSkeleton /> : <TrendChart series={f.trend} reduced={reduced} />}
           </Panel>
         </div>
       </div>
@@ -402,7 +419,6 @@ export function DashboardContent({
 
 export default function UserDashboard() {
   const result = useOutletContext();
-  const { user } = useAuth();
   const status = result.failed
     ? "error"
     : result.loading
@@ -410,21 +426,20 @@ export default function UserDashboard() {
       : result.data?.view === "approved"
         ? "approved"
         : result.data?.status || "error";
-  const available = useCustomerServices(status === "approved");
   const summary = result.summary;
-  const financials =
-    status === "approved"
-      ? (summary.data ?? unavailableFinancials)
-      : unavailableFinancials;
-  const refresh =
-    status === "approved"
-      ? {
-          failed: summary.failed,
-          updatedAt: summary.updatedAt,
-          loading: summary.fetching,
-          retry: summary.refresh,
-        }
-      : null;
+  const approved = status === "approved" && !summary.denied;
+  const availability = useCustomerServiceAvailability(approved);
+  const servicePending = approved && availability.status === "idle";
+  const presentation = useDashboardPresentation(approved, summary, servicePending);
+  const available = approved && !presentation.hold ? availability.flags : {};
+  const financials = approved && !presentation.hold
+    ? (summary.data ?? unavailableFinancials)
+    : unavailableFinancials;
+  const refresh = status === "approved" ? {
+    failed: summary.failed,
+    updatedAt: summary.updatedAt,
+    loading: summary.fetching,
+  } : null;
 
   // Preserve legacy workspace search links to services not on the new dashboard.
   const location = useLocation();
@@ -459,7 +474,11 @@ export default function UserDashboard() {
         kyc={{ status }}
         retryKyc={result.refresh}
         refresh={refresh}
-        userName={user?.name}
+        balancesLoading={status === "loading" || presentation.balancesLoading}
+        analyticsLoading={status === "loading" || presentation.analyticsLoading}
+        servicesLoading={presentation.servicesLoading}
+        balancesStale={summary.balancesStale}
+        analyticsStale={summary.analyticsStale}
       />
       {action && (
         <FormDialog title={action} close={close}>

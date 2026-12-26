@@ -68,6 +68,12 @@ function createPayinService(db, { env = process.env, verifyPayoutClearingEvidenc
   const readActivity = createCustomerActivityReader({ db, gatewayCodes, paymentFields: paymentProjectionFields, projectPayment, authorize: userId => context().repository.readCustomer(userId) });
   return Object.freeze({
     activity: readActivity,
+    async dashboardBalances({ userId }) {
+      validateOwner(userId);
+      const { repository } = context();
+      await repository.readCustomer(userId);
+      return repository.walletBalances(userId);
+    },
     async walletSummary({ userId }) {
       validateOwner(userId);
       const { repository } = context();

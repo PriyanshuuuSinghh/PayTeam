@@ -5,7 +5,7 @@ import { createLatestRead } from "./latestRead.js";
 import { subscribeAdminRead } from "./adminRefresh.js";
 export { refreshAdminData } from "./adminRefresh.js";
 
-export function useReadApi({ key, load, enabled = true, group, reuseInFlight = false }) {
+export function useReadApi({ key, load, enabled = true, group, reuseInFlight = false, retainMs = 0 }) {
   const identity = JSON.stringify(key);
   const [reader] = useState(createLatestRead);
   const [result, setResult] = useState(null);
@@ -27,8 +27,11 @@ export function useReadApi({ key, load, enabled = true, group, reuseInFlight = f
 
     setResult((previous) => {
       if (previous?.identity === identity && previous.fetching) return previous;
+      const reusable = previous?.identity === identity &&
+        (!previous.retained || (previous.updatedAt && Date.now() - previous.updatedAt <= retainMs));
       return {
-        ...(previous?.identity === identity ? previous : { identity }),
+        ...(reusable ? previous : { identity }),
+        retained: false,
         fetching: true,
       };
     });
@@ -56,11 +59,14 @@ export function useReadApi({ key, load, enabled = true, group, reuseInFlight = f
         { replace },
       )
       .then((next) => (revision === getSessionRevision() ? next : { aborted: true }));
-  }, [enabled, identity, reader, reuseInFlight]);
+  }, [enabled, identity, reader, reuseInFlight, retainMs]);
 
   useEffect(() => {
     if (!enabled) {
-      setResult(null);
+      setResult(previous => retainMs > 0 && previous?.identity === identity &&
+        previous.data !== undefined && !previous.error && previous.updatedAt
+        ? { ...previous, fetching: false, retained: true }
+        : null);
       return undefined;
     }
     activeIdentity.current = identity;
@@ -74,13 +80,18 @@ export function useReadApi({ key, load, enabled = true, group, reuseInFlight = f
       reader.cancel();
       unsubscribe();
     };
-  }, [enabled, identity, refresh, reader, group]);
+  }, [enabled, identity, refresh, reader, group, retainMs]);
 
   const retry = useCallback(() => refresh(), [refresh]);
 
   const replaceData = useCallback(
     (data) => {
-      if (activeIdentity.current !== identity) return;
+      if (activeIdentity.current !== identity) {
+        // A financial access denial can invalidate a retained inactive route.
+        if (data === undefined)
+          setResult(previous => previous?.identity === identity ? null : previous);
+        return;
+      }
       reader.cancel();
       setResult({
         identity,
@@ -92,7 +103,8 @@ export function useReadApi({ key, load, enabled = true, group, reuseInFlight = f
     },
     [identity, reader],
   );
-  const current = enabled && result?.identity === identity ? result : null;
+  const current = enabled && result?.identity === identity &&
+    (!result.retained || Date.now() - result.updatedAt <= retainMs) ? result : null;
   const data = current?.data;
   const error = current?.error;
   const fetching = enabled && (!current || current.fetching);

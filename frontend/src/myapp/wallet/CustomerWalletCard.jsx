@@ -7,15 +7,20 @@ import WalletRibbon from "../dashboard/WalletRibbon.jsx";
 import { customerPanelMotion, walletActionMotion } from "../dashboard/customerPageMotion.js";
 import { paymentServices } from "../services/customerServiceCatalog.js";
 
-function BalanceValue({ value }) {
+function BalanceValue({ value, loading, coordinated }) {
+  if (loading && value == null)
+    return <span className="ptg-skeleton ptg-skeleton-value" aria-hidden="true" />;
   if (value == null) return "—";
   const formatted = formatMoney(value);
-  return formatted == null ? "—" : <Odometer value={formatted} rollOnChange />;
+  if (formatted == null) return "—";
+  // Preserve digit reels. Stable digit keys and memoization avoid replaying
+  // unchanged values during background refreshes.
+  return <Odometer value={formatted} rollOnChange />;
 }
 
 // The dashboard and Wallet page render the same card and ribbon. Payment
 // links remain gated by the same authoritative service eligibility flags.
-export default memo(function CustomerWalletCard({ balance, settlementBalance, available, approved, loading = false }) {
+export default memo(function CustomerWalletCard({ balance, settlementBalance, available, approved, loading = false, coordinated = false, stale = false }) {
   const reduced = useReducedMotion();
   const balanceReady = approved && formatMoney(balance) != null;
   // Reserve the controls before the availability response arrives. Unknown
@@ -25,7 +30,7 @@ export default memo(function CustomerWalletCard({ balance, settlementBalance, av
   ) : [];
   return (
     <motion.section
-      {...customerPanelMotion(reduced, 1)}
+      {...(coordinated ? { initial: false } : customerPanelMotion(reduced, 1))}
       className="ptg-panel ptg-wallet ptg-dashboard-wallet"
       id="wallet"
       tabIndex={-1}
@@ -35,8 +40,8 @@ export default memo(function CustomerWalletCard({ balance, settlementBalance, av
       <div className="ptg-wallet-balances">
         <div className="ptg-wallet-balance ptg-wallet-main">
           <div className="ptg-metric-label"><h2>Main Wallet Balance</h2></div>
-          <strong className="ptg-wallet-value"><BalanceValue value={approved ? balance : null} /></strong>
-          {(!approved || balance == null) && <p className="ptg-wallet-caption">{loading ? "Loading balance…" : "Balance unavailable"}</p>}
+          <strong className="ptg-wallet-value"><BalanceValue value={approved ? balance : null} loading={coordinated && loading} coordinated={coordinated} /></strong>
+          {(coordinated || !approved || balance == null) && <p className="ptg-wallet-caption">{approved && balance != null ? stale ? "Last confirmed balance · refresh failed" : "Balance available" : loading ? "Loading balance…" : "Balance unavailable"}</p>}
           {actions.length > 0 && (
             <div className="ptg-wallet-actions">
               {actions.map(({ key, icon: Icon, to }, index) => {
@@ -46,7 +51,7 @@ export default memo(function CustomerWalletCard({ balance, settlementBalance, av
                 // change, so confirming availability does not replay entry.
                 return (
                   <motion.span key={key} className="ptg-wallet-action-slot"
-                    {...walletActionMotion(reduced, balanceReady, index)}>
+                    {...(coordinated ? { initial: false, animate: { opacity: 1, y: 0 } } : walletActionMotion(reduced, balanceReady, index))}>
                     {available?.[key] === true
                       ? <Link to={to} className={className}>{content}</Link>
                       : <button type="button" disabled className={className}
@@ -59,11 +64,11 @@ export default memo(function CustomerWalletCard({ balance, settlementBalance, av
         </div>
         <div className="ptg-wallet-balance ptg-wallet-settlement">
           <div className="ptg-metric-label"><h2>Settlement Wallet</h2></div>
-          <strong className="ptg-wallet-value"><BalanceValue value={approved ? settlementBalance : null} /></strong>
+          <strong className="ptg-wallet-value"><BalanceValue value={approved ? settlementBalance : null} loading={coordinated && loading} coordinated={coordinated} /></strong>
           <p className="ptg-wallet-caption">
             {!approved || settlementBalance == null
               ? loading ? "Loading balance…" : "Balance unavailable"
-              : "Pending T+1 settlement · not yet spendable"}
+              : stale ? "Last confirmed T+1 · not yet spendable" : "Pending T+1 settlement · not yet spendable"}
           </p>
         </div>
       </div>

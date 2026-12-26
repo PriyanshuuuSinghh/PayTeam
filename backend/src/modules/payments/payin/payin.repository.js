@@ -210,8 +210,12 @@ function createPayinRepository(
     return { balance: wallet.balance, settlementBalance: formatPaise(wallet.settlementPaise) };
   }
 
-  async function overview(userId, { loadAdditional } = {}) {
-    const balances = await walletBalances(userId);
+  async function overview(userId, { loadAdditional, analyticsOnly = false } = {}) {
+    // Analytics still requires a current approved owner, but need not compute
+    // settlement balances a second time when the dashboard reads them separately.
+    let balances = {};
+    if (analyticsOnly) await readCustomer(userId);
+    else balances = await walletBalances(userId);
     // Dashboard analytics and recent history can run together after owner validation.
     // The ordinary history API retains its original twenty-row contract.
     const dashboard = typeof loadAdditional === "function";
