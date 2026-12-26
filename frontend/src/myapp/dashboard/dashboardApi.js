@@ -8,6 +8,7 @@ export async function getDashboardOverview(signal) {
 export async function getDashboardSection(section, signal) {
   const response = await api.get("/payments/dashboard/overview", {
     params: { section },
+    timeout: 4000,
     signal,
   });
   return response.data.data;

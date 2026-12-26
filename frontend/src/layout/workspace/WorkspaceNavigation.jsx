@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { adminNavigationGroups } from "../../menu-items/admin.js";
 import { customerLinks } from "../../menu-items/customer.js";
 import { customerReportPages } from "../../myapp/reports/reportPages";
+import { preloadCustomerPage } from "../../myapp/customerPageLoaders.js";
 import { preloadAdminPage } from "../../myapp/admin/adminPageLoaders";
 
 function WorkspaceNavigation({
@@ -22,7 +23,7 @@ function WorkspaceNavigation({
   const overview = location.pathname === "/user/dashboard";
 
   function renderLink({ label, to, icon: Icon, active, selectionId }) {
-    const preload = admin ? () => preloadAdminPage(to) : undefined;
+    const preload = () => admin ? preloadAdminPage(to) : preloadCustomerPage(to);
     return (
       <Link
         key={to}
@@ -32,6 +33,7 @@ function WorkspaceNavigation({
         aria-current={active ? "page" : undefined}
         onPointerEnter={preload}
         onFocus={preload}
+        onPointerDown={preload}
         onClick={close}
       >
         {active && (

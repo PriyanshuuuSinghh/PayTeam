@@ -1,6 +1,6 @@
 // Limit the initial grouping window; do not delay a fully resolved dashboard.
 // Presentation only: the current read state remains the source of truth.
-export const DASHBOARD_REVEAL_WINDOW_MS = 650;
+export const DASHBOARD_REVEAL_WINDOW_MS = 120;
 
 export function dashboardPresentation({
   approved, denied = false, released = false,
@@ -9,11 +9,11 @@ export function dashboardPresentation({
   if (!approved || denied) return {
     hold: false, balancesLoading: false, analyticsLoading: false, servicesLoading: false,
   };
-  const hold = !released && (balancesPending || analyticsPending || servicesPending);
+  const hold = !released && (balancesPending || analyticsPending);
   return {
     hold,
     balancesLoading: hold || balancesPending,
     analyticsLoading: hold || analyticsPending,
-    servicesLoading: hold || servicesPending,
+    servicesLoading: servicesPending,
   };
 }

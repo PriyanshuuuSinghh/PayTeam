@@ -71,8 +71,7 @@ function createPayinService(db, { env = process.env, verifyPayoutClearingEvidenc
     async dashboardBalances({ userId }) {
       validateOwner(userId);
       const { repository } = context();
-      await repository.readCustomer(userId);
-      return repository.walletBalances(userId);
+      return repository.walletBalances(userId, { approvedOnly: true });
     },
     async walletSummary({ userId }) {
       validateOwner(userId);

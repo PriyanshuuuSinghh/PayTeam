@@ -30,9 +30,12 @@ class PageErrorBoundary extends Component {
 
 export default function AdminPageBoundary({ children }) {
   const { pathname } = useLocation();
+  const variant = pathname === "/admin/dashboard" || pathname === "/admin/analytics"
+    ? "dashboard" : pathname.startsWith("/admin/reports") || pathname.startsWith("/admin/users")
+      ? "reports" : pathname.startsWith("/admin/kyc") ? "kyc" : "form";
   return (
     <PageErrorBoundary path={pathname}>
-      <Suspense fallback={<RouteSkeleton message="Loading admin page…" />}>
+      <Suspense fallback={<RouteSkeleton variant={variant} message="Loading admin page…" />}>
         {children}
       </Suspense>
     </PageErrorBoundary>

@@ -64,6 +64,7 @@ async function resolveCredentials(req) {
 }
 
 async function authenticate(req, res, next, adminOnly) {
+  const started = performance.now();
   let credentials;
   try {
     credentials = await resolveCredentials(req);
@@ -98,6 +99,7 @@ async function authenticate(req, res, next, adminOnly) {
 
   req.user = { id: subject };
   req.authVersion = version;
+  req.payteamAuthDurationMs = performance.now() - started;
   if (req.browserSession) res.set("Cache-Control", "no-store");
   return next();
 }

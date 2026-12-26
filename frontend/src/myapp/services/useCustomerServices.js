@@ -25,10 +25,12 @@ export function CustomerServiceAvailabilityProvider({ approved, sessionTag, user
     // or explicit retry rechecks eligibility; never loop on an authorization error.
     const denied = () => reader.invalidate("error");
     window.addEventListener("focus", focus);
+    window.addEventListener("online", focus);
     window.addEventListener("payteam:customer-activity-denied", denied);
     window.addEventListener("payteam:session-check", denied);
     return () => {
       window.removeEventListener("focus", focus);
+      window.removeEventListener("online", focus);
       window.removeEventListener("payteam:customer-activity-denied", denied);
       window.removeEventListener("payteam:session-check", denied);
       reader.invalidate();

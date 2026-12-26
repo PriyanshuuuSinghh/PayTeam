@@ -74,6 +74,8 @@ export default function BbpsPage() {
   const kyc = useOutletContext();
   const approved = !kyc?.failed && kyc?.data?.view === "approved";
   const catalogue = useReadApi({
+    cacheMs: 30000,
+    reuseInFlight: true,
     key: ["bbps-operators", user?.id, sessionTag],
     enabled: Boolean(user?.id && sessionTag && approved),
     load: async ({ signal }) =>
@@ -133,7 +135,7 @@ export default function BbpsPage() {
   const canFetch =
     showFetch && !cooldown &&
     approved &&
-    !catalogue.failed &&
+    !catalogue.failed && !catalogue.fetching &&
     selected &&
     operators.some((operator) => operator.opcode === selected.opcode) &&
     /^\d{10}$/.test(mobile) &&

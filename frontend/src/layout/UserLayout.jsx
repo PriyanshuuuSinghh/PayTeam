@@ -149,8 +149,7 @@ export function UserLayout() {
     ? { ...dashboardSummary, refresh: refreshDashboard }
     : wallet;
 
-  // Resolve the matched route now. The exiting animation must retain its
-  // previous route element rather than render a live Outlet for the next URL.
+  // Resolve the matched route and its current owner-scoped data together.
   const outlet = useOutlet({ ...kycResult, summary });
 
   return (

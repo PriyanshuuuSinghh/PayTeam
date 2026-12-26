@@ -204,6 +204,8 @@ function HistoryPanel({ wallet, session }) {
   const before = cursors.at(-1);
   const params = useMemo(() => ({ kind, before, session }), [kind, before, session]);
   const result = useReadApi({
+    cacheMs: 10000,
+    reuseInFlight: true,
     key: ["wallet-activity", params],
     load: ({ signal }) => loadActivity(signal, params),
   });
@@ -215,7 +217,7 @@ function HistoryPanel({ wallet, session }) {
     }
   };
   return (
-    <section className="ptg-panel pt-fin-history" aria-busy={result.loading}>
+    <section className="ptg-panel pt-fin-history" aria-busy={result.fetching}>
       <div className="pt-fin-section-head">
         <div>
           <h2>{wallet ? "Wallet activity" : "Transaction history"}</h2>
@@ -229,10 +231,10 @@ function HistoryPanel({ wallet, session }) {
           type="button"
           className="ptg-pill"
           onClick={result.refresh}
-          disabled={result.loading}
+          disabled={result.fetching}
         >
           <RefreshCw size={16} aria-hidden="true" />
-          Refresh
+          {result.fetching ? "Refreshing…" : "Refresh"}
         </button>
       </div>
       {!wallet && (

@@ -29,7 +29,7 @@ export async function retryDashboardRead(load, signal, pause = wait) {
   } catch (error) {
     if (signal?.aborted || !isRetryableDashboardError(error)) throw error;
     // One short, jittered retry; no endless retries or auth-error retries.
-    await pause(350 + Math.floor(Math.random() * 300), signal);
+    await pause(120 + Math.floor(Math.random() * 130), signal);
     if (signal?.aborted) throw signal.reason;
     return load();
   }

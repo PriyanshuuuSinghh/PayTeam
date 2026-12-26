@@ -181,6 +181,8 @@ export default function CustomerReportsPage({ report = "all" }) {
   const [notice, setNotice] = useState("");
   const exportRef = useRef(null);
   const query = useReadApi({
+    cacheMs: 15000,
+    reuseInFlight: true,
     key: [
       "customer-reports",
       sessionTag,
@@ -295,7 +297,7 @@ export default function CustomerReportsPage({ report = "all" }) {
         </header>
         {data && (
           <small className="ptr-updated">
-            Updated{" "}
+            {query.fetching ? "Refreshing · last confirmed " : "Updated "}
             {new Intl.DateTimeFormat("en-IN", {
               timeZone: "Asia/Kolkata",
               timeStyle: "short",

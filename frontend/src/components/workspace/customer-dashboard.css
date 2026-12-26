@@ -390,16 +390,10 @@
 .ptg-donut-segment {
   transition: opacity 275ms;
 }
-.ptg-donut-reveal {
-  animation: ptg-ring-in 950ms 0.16s both cubic-bezier(0.22, 1, 0.36, 1);
-}
-@keyframes ptg-ring-in {
-  from {
-    stroke-dasharray: 0 100;
-  }
-  to {
-    stroke-dasharray: 100 0;
-  }
+/* Donut geometry is drawn by the shared clockwise progress clock.
+   CSS only controls hover/selection opacity. */
+@media (prefers-reduced-motion: reduce) {
+  .ptg-donut-segment { transition: none !important; }
 }
 .ptg-category-list {
   display: grid;
@@ -2298,15 +2292,14 @@
 .ptg-coordinated-dashboard .ptg-dashboard-empty {
   min-block-size: 300px;
 }
-/* Inherit the existing 925ms bar-chart reveal and 950ms donut reveal.
-   Chart durations, easing, and original stagger are intentionally unchanged. */
+/* Bar chart and donut retain their relaxed reveal durations. */
 @keyframes ptg-dashboard-enter {
   from { opacity: .88; transform: translateY(3px); }
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .ptg-coordinated-dashboard,
-  .ptg-coordinated-dashboard :is(.reel, .ptg-line-reveal, .ptg-donut-reveal) {
+  .ptg-coordinated-dashboard :is(.reel, .ptg-line-reveal) {
     animation: none !important;
   }
 }

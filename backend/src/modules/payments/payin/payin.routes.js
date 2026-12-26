@@ -118,6 +118,10 @@ function createPayinRouter({
       if (section !== undefined && section !== "balances" && section !== "analytics")
         throw new ApiError(400, "Invalid dashboard section");
       const started = performance.now();
+      const timing = () => [
+        ...(Number.isFinite(req.payteamAuthDurationMs) ? ["auth;dur=" + req.payteamAuthDurationMs.toFixed(1)] : []),
+        "dashboard;dur=" + (performance.now() - started).toFixed(1),
+      ].join(", ");
       try {
         const data = section === "balances"
           ? await service.dashboardBalances({ userId: req.user.id })
@@ -125,7 +129,7 @@ function createPayinRouter({
               userId: req.user.id,
               ...(section === "analytics" ? { analyticsOnly: true } : {}),
             });
-        res.set("Server-Timing", "dashboard;dur=" + (performance.now() - started).toFixed(1));
+        res.set("Server-Timing", timing());
         res.status(200).json(new ApiResponse(200, data));
       } catch (error) {
         // Never log SQL text, account IDs, parameters, tokens or balances.
@@ -136,7 +140,7 @@ function createPayinRouter({
           durationMs: Math.round(performance.now() - started),
           code,
         });
-        res.set("Server-Timing", "dashboard;dur=" + (performance.now() - started).toFixed(1));
+        res.set("Server-Timing", timing());
         throw error;
       }
     }),

@@ -150,9 +150,12 @@ function useDashboardPresentation(approved, summary, servicePending) {
       setReleased(true);
       return;
     }
+    // Start the small coordination window only when one financial read settles.
+    // Slow services never participate; a hung read cannot hold the other indefinitely.
+    if (summary.balancesPending && summary.analyticsPending) return;
     const timer = setTimeout(() => setReleased(true), DASHBOARD_REVEAL_WINDOW_MS);
     return () => clearTimeout(timer);
-  }, [approved, summary.denied, released, state.hold]);
+  }, [approved, summary.denied, released, state.hold, summary.balancesPending, summary.analyticsPending]);
   return state;
 }
 
@@ -431,7 +434,7 @@ export default function UserDashboard() {
   const availability = useCustomerServiceAvailability(approved);
   const servicePending = approved && availability.status === "idle";
   const presentation = useDashboardPresentation(approved, summary, servicePending);
-  const available = approved && !presentation.hold ? availability.flags : {};
+  const available = approved ? availability.flags : {};
   const financials = approved && !presentation.hold
     ? (summary.data ?? unavailableFinancials)
     : unavailableFinancials;

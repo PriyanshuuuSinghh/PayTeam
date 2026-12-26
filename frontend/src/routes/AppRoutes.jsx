@@ -17,8 +17,13 @@ import UserProtectedRoute from "./UserProtectedRoute";
 
 // Layouts
 import RouteSkeleton from "./RouteSkeleton";
+import {
+  loadUserLayout, loadUserDashboard, loadUserWallet, loadUserServices,
+  loadUserReports, loadUserProfile, loadUserSettings, loadUserKyc,
+  loadAddMoney, loadBbps, loadDmt, loadSupportOperations, loadSystemOperations,
+} from "../myapp/customerPageLoaders.js";
 const AdminLayout = lazy(() => import("../layout/AdminLayout"));
-const UserLayout = lazy(() => import("../layout/UserLayout"));
+const UserLayout = lazy(loadUserLayout);
 
 const AdminOverview = lazy(loadAdminOverview);
 const AdminDirectory = lazy(loadAdminDirectory);
@@ -32,8 +37,6 @@ const LoginLogsPage = lazy(() => import("../myapp/admin/login-logs/LoginLogsPage
 const DmtPayoutReconciliationPage = lazy(
   () => import("../myapp/admin/components/DmtPayoutReconciliationPage"),
 );
-const loadSupportOperations = () => import("../myapp/admin/operations/SupportPage");
-const loadSystemOperations = () => import("../myapp/admin/operations/SystemPages");
 const RefundsPage = lazy(() => import("../myapp/admin/operations/RefundsPage"));
 const ReconciliationPage = lazy(() => import("../myapp/admin/operations/ReconciliationPage"));
 const SupportPage = lazy(() => loadSupportOperations().then(m => ({ default: m.SupportPage })));
@@ -41,7 +44,7 @@ const CustomerSupportPage = lazy(() => loadSupportOperations().then(m => ({ defa
 const NotificationsPage = lazy(() => loadSystemOperations().then(m => ({ default: m.NotificationsPage })));
 const CustomerNotificationsPage = lazy(() => loadSystemOperations().then(m => ({ default: m.CustomerNotificationsPage })));
 const AdminSettingsPage = lazy(() => import("../myapp/admin/operations/AdminSettingsPage"));
-const UserProfile = lazy(() => import("../pages/user/UserProfile"));
+const UserProfile = lazy(loadUserProfile);
 const AdminCustomerProfile = lazy(
   () => import("../myapp/admin/components/AdminCustomerProfile"),
 );
@@ -50,26 +53,20 @@ const AdminProfile = lazy(() =>
     default: module.AdminProfile,
   })),
 );
-const UserSettings = lazy(() => import("../pages/user/UserSettings"));
-const CustomerReportsPage = lazy(
-  () => import("../myapp/reports/CustomerReportsPage"),
-);
-const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
-const CustomerServicesPage = lazy(() => import("../myapp/services/CustomerServicesPage"));
-const BbpsPage = lazy(() => import("../myapp/services/bbps/BbpsPage"));
+const UserSettings = lazy(loadUserSettings);
+const CustomerReportsPage = lazy(loadUserReports);
+const UserDashboard = lazy(loadUserDashboard);
+const CustomerServicesPage = lazy(loadUserServices);
+const BbpsPage = lazy(loadBbps);
 const BbpsInvoicePage = lazy(() => import("../myapp/services/bbps/BbpsInvoicePage"));
 const AdminInvoicePage = lazy(() => import("../myapp/admin/components/AdminInvoicePage"));
-const AddMoney = lazy(() => import("../myapp/services/add-money/AddMoney"));
-const CustomerFinancePage = lazy(
-  () => import("../myapp/wallet/CustomerFinancePage"),
-);
-const DmtPayoutPage = lazy(
-  () => import("../myapp/services/payout/DmtPayoutPage"),
-);
+const AddMoney = lazy(loadAddMoney);
+const CustomerFinancePage = lazy(loadUserWallet);
+const DmtPayoutPage = lazy(loadDmt);
 const DmtPayoutInvoicePage = lazy(
   () => import("../myapp/services/payout/transaction/DmtPayoutInvoicePage"),
 );
-const UserKyc = lazy(() => import("../pages/user/UserKyc"));
+const UserKyc = lazy(loadUserKyc);
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const RegisterPage = lazy(() => import("../pages/auth/RegisterPage"));
 const ForgotPasswordPage = lazy(
@@ -187,7 +184,7 @@ export function AppRoutes() {
           <Route
             path="/user/profile"
             element={
-              <Suspense fallback={<RouteSkeleton message="Loading profile…" />}>
+              <Suspense fallback={<RouteSkeleton variant="form" message="Loading profile…" />}>
                 <UserProfile />
               </Suspense>
             }
@@ -195,7 +192,7 @@ export function AppRoutes() {
           <Route
             path="/user/settings"
             element={
-              <Suspense fallback={<RouteSkeleton message="Loading settings…" />}>
+              <Suspense fallback={<RouteSkeleton variant="form" message="Loading settings…" />}>
                 <UserSettings />
               </Suspense>
             }
@@ -210,7 +207,7 @@ export function AppRoutes() {
           />
           <Route
             path="/user/services"
-            element={<Suspense fallback={<RouteSkeleton variant="dashboard" />}><CustomerServicesPage /></Suspense>}
+            element={<Suspense fallback={<RouteSkeleton variant="services" />}><CustomerServicesPage /></Suspense>}
           />
           <Route
             path="/user/transactions"
@@ -219,7 +216,7 @@ export function AppRoutes() {
           <Route
             path="/user/wallet"
             element={
-              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+              <Suspense fallback={<RouteSkeleton variant="wallet" />}>
                 <CustomerFinancePage wallet />
               </Suspense>
             }
@@ -229,7 +226,7 @@ export function AppRoutes() {
               key={key}
               path={to}
               element={
-                <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+                <Suspense fallback={<RouteSkeleton variant="reports" />}>
                   <CustomerReportsPage key={key} report={key} />
                 </Suspense>
               }
@@ -238,7 +235,7 @@ export function AppRoutes() {
           <Route
             path="/user/payments/add-money"
             element={
-              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+              <Suspense fallback={<RouteSkeleton variant="form" />}>
                 <PaymentRoute />
               </Suspense>
             }
@@ -246,7 +243,7 @@ export function AppRoutes() {
           <Route
             path="/user/payments/bbps"
             element={
-              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+              <Suspense fallback={<RouteSkeleton variant="form" />}>
                 <BbpsPage />
               </Suspense>
             }
@@ -254,7 +251,7 @@ export function AppRoutes() {
           <Route
             path="/user/payments/bbps/invoice"
             element={
-              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+              <Suspense fallback={<RouteSkeleton variant="invoice" />}>
                 <BbpsInvoicePage />
               </Suspense>
             }
@@ -262,7 +259,7 @@ export function AppRoutes() {
           <Route
             path="/user/payments/dmt"
             element={
-              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+              <Suspense fallback={<RouteSkeleton variant="form" />}>
                 <DmtPayoutPage />
               </Suspense>
             }
@@ -270,7 +267,7 @@ export function AppRoutes() {
           <Route
             path="/user/payments/dmt/invoice"
             element={
-              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+              <Suspense fallback={<RouteSkeleton variant="invoice" />}>
                 <DmtPayoutInvoicePage />
               </Suspense>
             }
@@ -282,7 +279,7 @@ export function AppRoutes() {
           <Route
             path="/user/payments/invoice"
             element={
-              <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
+              <Suspense fallback={<RouteSkeleton variant="form" />}>
                 <PaymentRoute />
               </Suspense>
             }

@@ -1,3 +1,5 @@
+import { sharedReadCache } from "./readCache.js";
+
 // Only mounted readers are registered. No response data is stored here.
 const groups = new Map();
 
@@ -20,6 +22,7 @@ export function subscribeAdminRead(group, refresh) {
 }
 
 export function refreshAdminData(...affectedGroups) {
+  sharedReadCache.invalidate();
   const readers = new Set();
   for (const group of affectedGroups) {
     for (const refresh of groups.get(group) ?? []) {

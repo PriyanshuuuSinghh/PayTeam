@@ -5,9 +5,9 @@ import { dashboardPresentation, DASHBOARD_REVEAL_WINDOW_MS } from "../src/myapp/
 import { combineDashboardReads } from "../src/myapp/dashboard/dashboardRead.js";
 
 test("first reveal groups independently arriving sections, but ready data is never artificially delayed", () => {
-  assert.equal(DASHBOARD_REVEAL_WINDOW_MS, 650);
+  assert.equal(DASHBOARD_REVEAL_WINDOW_MS, 120);
   const first = dashboardPresentation({ approved: true, analyticsPending: true });
-  assert.deepEqual(first, { hold: true, balancesLoading: true, analyticsLoading: true, servicesLoading: true });
+  assert.deepEqual(first, { hold: true, balancesLoading: true, analyticsLoading: true, servicesLoading: false });
   assert.equal(dashboardPresentation({ approved: true }).hold, false);
 });
 
@@ -55,7 +55,15 @@ test("dashboard preserves the original digit reels and chart reveals with reduce
     assert.match(component, /<Odometer value=\{formatted\} rollOnChange \/>/);
   assert.match(css, /animation: ptg-dashboard-roll 1050ms/);
   assert.match(css, /animation: ptg-line-in 925ms 0\.14s/);
-  assert.match(css, /animation: ptg-ring-in 950ms 0\.16s/);
+  const ring = readFileSync(new URL("../src/myapp/dashboard/spendingRing.js", import.meta.url), "utf8");
+  assert.match(ring, /SPENDING_RING_DURATION_MS = 950/);
+  assert.match(ring, /SPENDING_RING_DELAY_MS = 160/);
   assert.doesNotMatch(css, /animation: ptg-dashboard-bars-in|animation: ptg-dashboard-value-in/);
-  assert.match(css, /\.ptg-coordinated-dashboard :is\(\.reel, \.ptg-line-reveal, \.ptg-donut-reveal\)\s*\{\s*animation: none !important/);
+  assert.match(css, /\.ptg-coordinated-dashboard :is\(\.reel, \.ptg-line-reveal\)\s*\{\s*animation: none !important/);
+});
+
+test("pending service availability does not hide ready financial data", () => {
+  assert.deepEqual(dashboardPresentation({ approved: true, servicesPending: true }), {
+    hold: false, balancesLoading: false, analyticsLoading: false, servicesLoading: true,
+  });
 });
