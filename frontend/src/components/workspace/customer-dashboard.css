@@ -2156,7 +2156,11 @@
 .ptg-refined-dashboard .ptg-recent-reference { color: var(--ptg-ink); font-weight: 650; min-width: 0; }
 .ptg-refined-dashboard .ptg-recent-reference:hover { color: var(--payteam-link); text-decoration: underline; }
 .ptg-refined-dashboard .ptg-recent-table .ptg-status { display: inline-block; max-width: 100%; padding: 4px 8px; font-size: 10px; }
-.ptg-refined-dashboard .ptg-dashboard-analytics { grid-template-rows: 1fr minmax(218px, auto); }
+.ptg-refined-dashboard .ptg-dashboard-analytics {
+  /* Keep chart rows content-sized even when the primary column is taller. */
+  grid-template-rows: auto minmax(218px, auto);
+  align-content: start;
+}
 .ptg-refined-dashboard .ptg-trends-panel { min-height: 218px; }
 .ptg-refined-dashboard .ptg-chart-period { font-size: 11px; color: var(--ptg-muted); text-align: right; }
 .ptg-refined-dashboard .ptg-chart-period strong { color: var(--ptg-ink); display: inline-block; font-size: 13px; overflow-wrap: anywhere; }
@@ -2171,7 +2175,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  flex: 1;
+  flex: none;
 }
 .ptg-refined-dashboard .ptg-month-breakdown .ptg-donut { width: min(100%, 174px); margin: auto; }
 .ptg-refined-dashboard .ptg-month-breakdown .ptg-donut-center strong { font-size: clamp(12px, 1.3cqi, 20px); }
