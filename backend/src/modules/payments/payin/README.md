@@ -86,3 +86,9 @@ Leave `PAYTEAM_PG1_PAYOUT_CLEARING`, `PAYTEAM_PG2_PAYOUT_CLEARING`, `PAYTEAM_PG3
 Each optional JSON object requires the exact provider field name in `field` (settlement or clearing status), its final string in `value` (only CLEARED or SETTLED are supported), an approved list of operator codes in `operators`, and a unique policy `revision`. Change the revision whenever the contract changes. Incompatible provider formats require adapter changes. Never substitute a generic success flag.
 
 Instant can qualify at posting. After posting, the worker rechecks eligible unresolved orders at intervals of at least 15 minutes. T+1 requires release after the full hold and a fresh status check. Grants use only the net MAIN credit and account for intervening debits. Prior credits and unmatched revisions require separate review. No automatic backfill.
+
+### Gateway outage recovery
+
+Customer checkout remains subject to gateway configuration, published scheme permission/pricing, and the shared Redis outage flag. A detected provider initiation outage hides that gateway and blocks new checkout requests across customers. The flag has no expiry; a timeout is not evidence that the provider recovered. Existing payment status checks and recovery of existing orders remain independent of new checkout availability.
+
+NixaSoft does not currently supply a confirmed gateway availability endpoint for this integration. After operations independently confirms that the specific provider gateway has recovered, an authorized operator may delete only its existing Redis key using the configured runtime key prefix (for example, `DEL <keyPrefix>:payin:outage:SILVER_PG_5`). Do not clear the entire Redis database or other gateway flags. This restores checkout eligibility, not a guarantee of provider success. Older flags created before this change retain their original expiry until rewritten by a new detected outage. Redis must retain these flags for suppression to survive a restart.

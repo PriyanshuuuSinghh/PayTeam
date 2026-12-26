@@ -50,6 +50,10 @@ export function combineDashboardReads(balances, analytics) {
   return {
     data,
     denied,
+    retainedSnapshot: !denied && Boolean(
+      (balances.data !== undefined && balances.retainedSnapshot) ||
+      (analytics.data !== undefined && analytics.retainedSnapshot)
+    ),
     balancesPending: !denied && balances.fetching && balances.data === undefined,
     analyticsPending: !denied && analytics.fetching && analytics.data === undefined,
     balancesStale: !denied && Boolean(balances.data && balances.failed),

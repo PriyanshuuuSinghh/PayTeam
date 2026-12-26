@@ -22,6 +22,7 @@ import {
 } from "./checkoutPolicy.js";
 import { getPayinGateway, gatewayCodes, payinPolicyEnv } from "./payinGateways.js";
 import { verifiedStatusOperator } from "./payinCallback.js";
+import { coinsReceiptFields } from "../coins/coins.service.js";
 
 const isProviderSettled = (snapshot) =>
   snapshot?.policy === HOSTED_POLICY &&
@@ -36,7 +37,7 @@ const fields = `CAST(id AS CHAR) AS id, CAST(user_id AS CHAR) AS user_id,
   CAST(payable_amount_paise AS CHAR) AS payable_amount_paise,
   CAST(wallet_credit_paise AS CHAR) AS wallet_credit_paise,
   CAST(cashback_paise AS CHAR) AS cashback_paise, CAST(reward_points AS CHAR) AS reward_points,
-  CAST(coins_earned AS CHAR) AS coins_earned,
+  CAST(coins_earned AS CHAR) AS coins_earned, ${coinsReceiptFields("PAYIN")},
   reconciliation_required, currency, calculation_snapshot, provider_response, payment_method, utr, completed_at, created_at, updated_at`;
 const denied = () =>
   new ApiError(
@@ -966,3 +967,4 @@ export {
   createPayinRepository,
   fields as paymentProjectionFields,
 };
+

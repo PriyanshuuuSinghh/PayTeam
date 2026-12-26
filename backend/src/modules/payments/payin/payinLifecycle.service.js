@@ -21,6 +21,7 @@ import {
 import { getPayinGateway, payinPolicyEnv, gatewayReady } from "./payinGateways.js";
 import { safeProviderDiagnostic } from "./nixaPayin.client.js";
 import { PROVIDER_SETTLEMENT_POLICY } from "./payinPricing.js";
+import { coinsReceiptFlags } from "../coins/coins.service.js";
 const unavailable = () =>
   new ApiError(
     503,
@@ -594,6 +595,7 @@ function project(row, replayed = false, includeCheckout = false) {
       requestedAmount: formatPaise(row.requested_amount_paise),
       walletCredit: actual?.walletCredit ?? null,
       coinsEarned: actual?.coinsEarned ?? null,
+      ...coinsReceiptFlags(row),
       totalDeductions: actual?.totalCharges ?? null,
       serviceCharge: actual?.serviceCharge ?? null,
       instantCharge: actual?.instantCharge ?? null,
@@ -650,6 +652,7 @@ function project(row, replayed = false, includeCheckout = false) {
     cashback: formatPaise(row.cashback_paise),
     rewardPoints: String(row.reward_points),
     coinsEarned: String(row.coins_earned ?? "0.000000"),
+    ...coinsReceiptFlags(row),
     currency: row.currency,
     settlementStatus:
       row.status === "SUCCESS"
@@ -668,3 +671,4 @@ function project(row, replayed = false, includeCheckout = false) {
   };
 }
 export { createPayinLifecycle, project as projectPayment };
+

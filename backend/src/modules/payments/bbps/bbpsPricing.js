@@ -5,6 +5,8 @@ import { parseActivePricing } from "../../scheme-management/schemePricing.valida
 import { PROVIDER_FEE_PAISE } from "./inspay.client.js";
 
 export const BBPS_SERVICE_CODE = "BBPS";
+export const BBPS_2_SERVICE_CODE = "BBPS_2";
+export const BBPS_SERVICE_CODES = Object.freeze([BBPS_SERVICE_CODE, BBPS_2_SERVICE_CODE]);
 export const BBPS_OPERATOR_CODE = "CREDIT_CARD";
 
 // This is a consumer of the existing pricing engine, not a new calculator.
@@ -50,7 +52,7 @@ export function requireBbpsPricing(operators) {
   }
 }
 
-export function quoteCreditCardBill(amount, configuration) {
+export function quoteCreditCardBill(amount, configuration, providerFee = PROVIDER_FEE_PAISE) {
   const pricing = validateBbpsPricing(configuration);
   const billPaise = parsePaise(amount);
   const result = calculatePricing(billPaise, pricing);
@@ -58,8 +60,8 @@ export function quoteCreditCardBill(amount, configuration) {
     billPaise: result.amountPaise,
     serviceChargePaise: result.chargePaise,
     customerPayablePaise: result.payablePaise,
-    providerFeePaise: PROVIDER_FEE_PAISE.toString(),
-    providerRequiredPaise: (billPaise + PROVIDER_FEE_PAISE).toString(),
+    providerFeePaise: providerFee === null ? null : providerFee.toString(),
+    providerRequiredPaise: providerFee === null ? null : (billPaise + providerFee).toString(),
     coinsMultiplier: result.coinsMultiplier,
     coinsEarned: result.coinsEarned,
   };

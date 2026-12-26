@@ -36,10 +36,15 @@ export function useReadApi({ key, load, enabled = true, group, reuseInFlight = f
       const reusable = previous?.identity === identity && previous.revision === revision &&
         (!previous.retained || (previous.generation === version && previous.updatedAt && Date.now() - previous.updatedAt <= retainMs));
       const cached = cacheKey && sharedReadCache.peek(cacheKey, cacheMs);
+      const snapshot = reusable ? previous : cached;
       return {
         ...(reusable ? previous : { identity, revision, ...(cached || {}) }),
         generation: version,
         retained: false,
+        // Keep the snapshot's origin while its background request is running.
+        // This lets the dashboard avoid reopening a cold reveal after navigation.
+        fromRetained: Boolean(snapshot?.data !== undefined &&
+          (snapshot.retained || snapshot.fromRetained || (!reusable && cached))),
         fetching: true,
       };
     });
@@ -129,6 +134,8 @@ export function useReadApi({ key, load, enabled = true, group, reuseInFlight = f
   const fetching = enabled && (!current || current.fetching);
 
   const updatedAt = current?.updatedAt;
+  const retainedSnapshot = Boolean(data !== undefined &&
+    (current?.retained || current?.fromRetained || cached));
   // Revalidate stale or failed cache-enabled reads on reconnect/focus. This
   // never retries mutations, authorization denials, or pending requests.
   useEffect(() => {
@@ -156,7 +163,8 @@ export function useReadApi({ key, load, enabled = true, group, reuseInFlight = f
     fetching,
     failed: Boolean(error),
     updatedAt,
+    retainedSnapshot,
     refresh: retry,
     replaceData,
-  }), [data, error, fetching, updatedAt, retry, replaceData]);
+  }), [data, error, fetching, updatedAt, retainedSnapshot, retry, replaceData]);
 }

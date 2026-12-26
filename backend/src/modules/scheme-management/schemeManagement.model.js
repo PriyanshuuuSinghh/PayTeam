@@ -398,9 +398,9 @@ function listPublicationDomains(connection, schemeId, versionId) {
     SELECT v.status,
       EXISTS(SELECT 1 FROM scheme_add_money_configurations AS c WHERE c.scheme_version_id = v.id) AS addMoney,
       EXISTS(SELECT 1 FROM scheme_services l JOIN services svc ON svc.id = l.service_id
-        WHERE l.scheme_version_id = v.id AND svc.code IN ('DMT','BBPS')) AS transferPricing,
+        WHERE l.scheme_version_id = v.id AND svc.code IN ('DMT','BBPS','BBPS_2')) AS transferPricing,
       (EXISTS(SELECT 1 FROM scheme_operator_pricing AS p JOIN services AS svc ON svc.id = p.service_id
-        WHERE p.scheme_version_id = v.id AND svc.code NOT IN ('DMT','ACCOUNT_VERIFY','BBPS')) OR
+        WHERE p.scheme_version_id = v.id AND svc.code NOT IN ('DMT','ACCOUNT_VERIFY','BBPS','BBPS_2')) OR
         EXISTS(SELECT 1 FROM scheme_audit_events AS a WHERE a.scheme_version_id = v.id
           AND a.action = 'SCHEME_PRICING_PUBLISHED')) AS operatorPricing
     FROM scheme_versions AS v
@@ -656,7 +656,7 @@ async function listMissingTemplateServices(connection, schemeId, sourceVersionId
 function listServiceIdentities(schemeId, draftId, publishedId, pagination) {
   const registered = registeredServiceFilter();
   return list(
-    `${IDENTITY_FIELDS}, CASE WHEN service.code IN ('DMT','BBPS') OR live.revision > 0 THEN COALESCE(live.status, 0) ELSE COALESCE(published.status, 0) END AS liveStatus, CASE WHEN service.code IN ('DMT','BBPS') THEN CAST(live.revision AS CHAR) ELSE COALESCE(CAST(live.revision AS CHAR), '0') END AS statusRevision,
+    `${IDENTITY_FIELDS}, CASE WHEN service.code IN ('DMT','BBPS','BBPS_2') OR live.revision > 0 THEN COALESCE(live.status, 0) ELSE COALESCE(published.status, 0) END AS liveStatus, CASE WHEN service.code IN ('DMT','BBPS','BBPS_2') THEN CAST(live.revision AS CHAR) ELSE COALESCE(CAST(live.revision AS CHAR), '0') END AS statusRevision,
     ${workspaceStatus("draft", "service")} AS draftStatus, ${workspaceStatus("published", "service")} AS publishedStatus`,
     `${IDENTITY_FROM}
     LEFT JOIN scheme_service_availability AS live ON live.scheme_id=identity_row.scheme_id AND live.service_id=identity_row.service_id

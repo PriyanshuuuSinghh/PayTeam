@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useState } from "react";
+import React, { memo } from "react";
 import {
   Link,
   useLocation,
@@ -20,11 +20,11 @@ import {
 } from "lucide-react";
 import { useCustomerServiceAvailability } from "../../myapp/services/useCustomerServices.js";
 import { services } from "../../myapp/services/serviceCatalog.js";
-import { count, formatMoney } from "../../components/workspace/format";
+import { count, formatCoins, formatMoney } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import Odometer from "../../components/common/Odometer.jsx";
 import CustomerWalletCard from "../../myapp/wallet/CustomerWalletCard.jsx";
-import { dashboardPresentation, DASHBOARD_REVEAL_WINDOW_MS } from "../../myapp/dashboard/dashboardPresentation.js";
+import { dashboardPresentation } from "../../myapp/dashboard/dashboardPresentation.js";
 import { paymentServices, customerServiceCatalog } from "../../myapp/services/customerServiceCatalog.js";
 import CustomerServiceTile from "../../myapp/services/CustomerServiceTile.jsx";
 import {
@@ -47,12 +47,6 @@ const unavailableFinancials = Object.freeze({
 
 const formatAmount = (value) => formatMoney(value) ?? "—";
 const formatCount = (value) => (value == null ? "—" : count.format(value));
-const formatCoins = (value) => {
-  if (value == null) return "—";
-  const [whole, fraction = ""] = String(value).split(".");
-  const decimal = fraction.replace(/0+$/, "");
-  return count.format(BigInt(whole)) + (decimal ? "." + decimal : "");
-};
 function transactionLabel(row) {
   if (row.service === "Payout") return "Bank Transfer";
   if (row.service === "Credit card bill payment") return "Credit Card Bill";
@@ -64,8 +58,13 @@ function transactionIcon(row) {
   return paymentServices[1];
 }
 
-function Panel({ className = "", children, ...props }) {
-  return <section className={`ptg-panel ${className}`} {...props}>{children}</section>;
+function Panel({ className = "", children, to, ...props }) {
+  const Surface = to ? Link : "section";
+  return (
+    <Surface {...(to ? { to } : {})} className={`ptg-panel ${className}`} {...props}>
+      {children}
+    </Surface>
+  );
 }
 
 function Skeleton({ className = "" }) {
@@ -78,10 +77,11 @@ function AnimatedValue({ value, format, loading }) {
   return <Odometer value={formatted} rollOnChange />;
 }
 
-const Metric = memo(function Metric({ title, icon: Icon, value, format, caption, reward, loading }) {
+const Metric = memo(function Metric({ title, icon: Icon, value, format, caption, reward, loading, to }) {
   return (
     <Panel
-      className={`ptg-metric${reward ? " ptg-savings" : ""}`}
+      to={to}
+      className={`ptg-metric${reward ? " ptg-savings" : ""}${to ? " ptg-coins-link" : ""}`}
       aria-busy={loading}
     >
       <span className="ptg-dashboard-metric-icon"><Icon aria-hidden="true" /></span>
@@ -91,6 +91,7 @@ const Metric = memo(function Metric({ title, icon: Icon, value, format, caption,
           <AnimatedValue value={value} format={format} loading={loading} />
         </strong>
         <p className="ptg-metric-caption">{loading && value == null ? "Loading…" : caption}</p>
+        {to && <span className="ptg-coins-link-label">View history <ArrowUpRight size={13} aria-hidden="true" /></span>}
       </div>
     </Panel>
   );
@@ -128,35 +129,6 @@ function TrendSkeleton() {
     <div className="ptg-chart-axis">{Array.from({length: 4}, (_, i) => <Skeleton key={i} />)}</div>
     <div className="ptg-chart-body"><div className="ptg-chart-plot ptg-skeleton-plot" /><div className="ptg-chart-months"><Skeleton /></div></div>
   </div>;
-}
-
-function useDashboardPresentation(approved, summary, servicePending) {
-  const [released, setReleased] = useState(false);
-  const state = dashboardPresentation({
-    approved,
-    denied: summary.denied,
-    released,
-    balancesPending: summary.balancesPending,
-    analyticsPending: summary.analyticsPending,
-    servicesPending: servicePending,
-  });
-  useEffect(() => {
-    if (!approved || summary.denied) {
-      setReleased(false);
-      return;
-    }
-    if (released) return;
-    if (!state.hold) {
-      setReleased(true);
-      return;
-    }
-    // Start the small coordination window only when one financial read settles.
-    // Slow services never participate; a hung read cannot hold the other indefinitely.
-    if (summary.balancesPending && summary.analyticsPending) return;
-    const timer = setTimeout(() => setReleased(true), DASHBOARD_REVEAL_WINDOW_MS);
-    return () => clearTimeout(timer);
-  }, [approved, summary.denied, released, state.hold, summary.balancesPending, summary.analyticsPending]);
-  return state;
 }
 
 function KycNotice({ kyc, retryKyc }) {
@@ -236,6 +208,7 @@ export function DashboardContent({
           <Metric
 
             title="Total Coins Earned"
+            to={approved && !refresh?.denied ? "/user/coins" : undefined}
             icon={Coins}
             reward
             loading={analyticsLoading}
@@ -433,13 +406,19 @@ export default function UserDashboard() {
   const approved = status === "approved" && !summary.denied;
   const availability = useCustomerServiceAvailability(approved);
   const servicePending = approved && availability.status === "idle";
-  const presentation = useDashboardPresentation(approved, summary, servicePending);
+  const presentation = dashboardPresentation({
+    ...summary,
+    approved,
+    released: summary.revealReleased,
+    servicesPending: servicePending,
+  });
   const available = approved ? availability.flags : {};
   const financials = approved && !presentation.hold
     ? (summary.data ?? unavailableFinancials)
     : unavailableFinancials;
   const refresh = status === "approved" ? {
     failed: summary.failed,
+    denied: summary.denied,
     updatedAt: summary.updatedAt,
     loading: summary.fetching,
   } : null;

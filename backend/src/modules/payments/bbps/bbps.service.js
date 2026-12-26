@@ -66,9 +66,12 @@ export function createBbpsService({
   requestId = randomUUID,
   now = Date.now,
   readPolicy = readBbpsPaymentPolicy,
+  readEnabledKey = "BBPS_READ_ENABLED",
+  namespace = "bbps",
+  providerFee,
 }) {
   function assertEnabled() {
-    if (env.BBPS_READ_ENABLED !== "true") throw unavailable();
+    if (env[readEnabledKey] !== "true") throw unavailable();
   }
 
   async function listOperators(userId) {
@@ -98,7 +101,7 @@ export function createBbpsService({
     let snapshot;
     try {
       const redis = await getRedisClient();
-      snapshot = JSON.parse(await redis.get(`${keyPrefix}:bbps:enquiry:${userId}:${body.enquiryId}`));
+      snapshot = JSON.parse(await redis.get(`${keyPrefix}:${namespace}:enquiry:${userId}:${body.enquiryId}`));
     } catch {
       throw unavailable();
     }
@@ -129,7 +132,7 @@ export function createBbpsService({
     try {
       redis = await getRedisClient();
       claimed = await redis.set(
-        `${keyPrefix}:bbps:fetch-cooldown:${userId}`,
+        `${keyPrefix}:${namespace}:fetch-cooldown:${userId}`,
         "1",
         {
           NX: true,
@@ -154,7 +157,7 @@ export function createBbpsService({
     const quote =
       bill.billAmount === "0.00"
         ? null
-        : quoteCreditCardBill(bill.billAmount, configuration.pricing);
+        : quoteCreditCardBill(bill.billAmount, configuration.pricing, providerFee);
     // The clock starts before contacting Inspay, not when its response arrives.
     // A configured shorter provider window must also be reflected in the quote.
     let validitySeconds = FETCH_TTL_SECONDS;
@@ -197,7 +200,7 @@ export function createBbpsService({
       };
       try {
         const saved = await redis.set(
-          `${keyPrefix}:bbps:enquiry:${userId}:${enquiryId}`,
+          `${keyPrefix}:${namespace}:enquiry:${userId}:${enquiryId}`,
           JSON.stringify(snapshot),
           {
             NX: true,

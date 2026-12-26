@@ -4,6 +4,8 @@ import {
   getPayinGateway,
   independentGatewayReady,
 } from "../payments/payin/payinGateways.js";
+import { nixaBbpsConfigured } from "../payments/bbps/nixaBbps.client.js";
+import { BBPS_SERVICE_CODES, BBPS_2_SERVICE_CODE } from "../payments/bbps/bbpsPricing.js";
 import { inspayConfigured } from "../payments/bbps/inspay.client.js";
 import { readBbpsPaymentPolicy } from "../payments/bbps/bbpsPaymentPolicy.js";
 import { gatewayBlocker } from "./paymentGatewayAvailability.js";
@@ -38,17 +40,18 @@ function silver1ActivationReady(gatewayEnabled, env = process.env) {
 }
 
 function serviceIntegration(serviceCode, gateway, env = process.env) {
-  if (serviceCode === "BBPS") {
+  if (BBPS_SERVICE_CODES.includes(serviceCode)) {
+    const nixa = serviceCode === BBPS_2_SERVICE_CODE;
     const fetchStatus =
-      env.BBPS_READ_ENABLED !== "true"
+      env[nixa ? "BBPS_2_READ_ENABLED" : "BBPS_READ_ENABLED"] !== "true"
         ? "disabled"
-        : !inspayConfigured(env)
+        : !(nixa ? nixaBbpsConfigured(env) : inspayConfigured(env))
           ? "provider_configuration"
           : !/^[a-fA-F0-9]{64}$/.test(env.BBPS_FETCH_BINDING_SECRET ?? "")
             ? "binding_secret"
             : "configured";
     let paymentConfigured = false;
-    if (fetchStatus === "configured") {
+    if (!nixa && fetchStatus === "configured") {
       try {
         readBbpsPaymentPolicy(env);
         paymentConfigured = true;

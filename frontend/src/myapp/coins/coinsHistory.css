@@ -1,0 +1,90 @@
+/* Scope new styles to Coins; keep PayTeam's shared workspace surfaces and motion. */
+.pt-coins-page { color: var(--payteam-text); }
+.pt-coins-heading, .pt-coins-heading-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pt-coins-heading { justify-content: space-between; flex-wrap: wrap; }
+.pt-coins-heading-main { min-width: 0; }
+.pt-coins-heading-main h1 { margin: 0; }
+.pt-coins-heading-main p { margin: 4px 0 0; }
+.pt-coins-heading button { padding: 8px 14px; font-weight: 650; }
+.pt-coins-balance {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 28px);
+  padding: clamp(20px, 3vw, 34px);
+  min-height: 160px;
+}
+.pt-coins-balance > div { min-width: 0; }
+.pt-coins-balance-icon, .pt-coins-source-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--customer-control, var(--payteam-control));
+  border: 1px solid var(--payteam-panel-rim);
+  box-shadow: var(--payteam-control-shadow);
+  border-radius: 14px;
+  color: var(--payteam-link);
+}
+.pt-coins-balance-icon { width: 76px; height: 76px; color: #926509; border-radius: 22px; }
+.pt-coins-balance-icon svg { width: 38px; height: 38px; stroke-width: 1.6; }
+.gw[data-theme="dark"] .pt-coins-balance-icon { color: #ffcb78; }
+.pt-coins-balance h2 { font-size: 14px; font-weight: 650; color: var(--payteam-muted); }
+.pt-coins-balance-value {
+  display: block;
+  font-size: clamp(26px, 4vw, 46px);
+  margin-block: 6px;
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -.045em;
+  overflow-wrap: anywhere;
+}
+.pt-coins-balance p, .pt-coins-source p, .pt-coins-amounts dt, .pt-coins-pagination > span {
+  color: var(--payteam-muted);
+  font-size: 12px;
+}
+.pt-coins-list { padding: 0; margin: 0; list-style: none; border-top: 1px solid var(--ptg-line); }
+.pt-coins-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.1fr) minmax(0, 1.6fr) 92px;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 2px;
+  border-bottom: 1px solid var(--ptg-line);
+  font-variant-numeric: tabular-nums;
+}
+.pt-coins-source { display: flex; align-items: center; min-width: 0; gap: 12px; }
+.pt-coins-source > div { min-width: 0; }
+.pt-coins-source-icon { width: 40px; height: 40px; border-radius: 12px; }
+.pt-coins-source-icon svg { width: 20px; height: 20px; }
+.pt-coins-receipt { color: var(--payteam-text); display: inline-flex; align-items: center; gap: 4px; font-weight: 650; font-size: 14px; }
+.pt-coins-receipt svg { flex: none; color: var(--payteam-link); }
+.pt-coins-receipt:hover { color: var(--payteam-link); }
+.pt-coins-source p { margin: 4px 0 0; }
+.pt-coins-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.pt-coins-amounts dd { margin: 4px 0 0; font-weight: 650; font-size: 14px; overflow-wrap: anywhere; }
+.pt-coins-amounts dd[data-debit="false"] { color: var(--payteam-success); }
+.pt-coins-amounts dd[data-debit="true"] { color: var(--payteam-danger, var(--payteam-text)); }
+.pt-coins-status { justify-self: start; padding: 5px 9px; border-radius: 8px; font-size: 12px; font-weight: 650; color: var(--payteam-muted); background: var(--payteam-control); border: 1px solid var(--payteam-line); }
+.pt-coins-status[data-status="CLAIMED"] { color: var(--payteam-success); }
+.pt-coins-status[data-status="REVERSED"] { color: var(--payteam-danger, var(--payteam-text)); }
+.pt-coins-notice { padding: 12px 16px; color: var(--payteam-text); background: var(--payteam-control); border: 1px solid var(--payteam-panel-rim); border-radius: 12px; }
+.pt-coins-empty { min-height: 164px; }
+.pt-coins-pagination, .pt-coins-pagination > div { display: flex; align-items: center; gap: 8px; }
+.pt-coins-pagination { margin-top: 16px; justify-content: space-between; flex-wrap: wrap; }
+.pt-coins-pagination button { padding: 8px 12px; font-size: 12px; font-weight: 650; }
+.pt-coins-page button:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 960px) {
+  .pt-coins-row { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+  .pt-coins-amounts { grid-column: 1 / -1; grid-row: 2; padding-left: 52px; }
+  .pt-coins-status { grid-column: 2; grid-row: 1; justify-self: end; }
+}
+@media (max-width: 480px) {
+  .pt-coins-balance-icon { width: 56px; height: 56px; border-radius: 16px; }
+  .pt-coins-balance-icon svg { width: 29px; height: 29px; }
+  .pt-coins-amounts { padding-left: 0; }
+  .pt-coins-row { gap: 10px; }
+  .pt-coins-heading, .pt-coins-heading-main { gap: 8px; }
+}

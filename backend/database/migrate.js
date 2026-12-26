@@ -178,6 +178,7 @@ async function runMigrations() {
     connection = await mysql.createConnection({
       ...config,
       ...(config.ssl ? { ssl: { ...config.ssl, verifyIdentity: true } } : {}),
+      connectTimeout: 30000,
       multipleStatements: true,
       timezone: "Z",
     });

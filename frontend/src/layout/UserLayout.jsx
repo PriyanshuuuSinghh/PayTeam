@@ -10,6 +10,7 @@ import { useReadApi } from "../hooks/useReadApi.js";
 import { getSessionRevision, getSessionTag } from "../api/sessionState.js";
 import { getDashboardSection } from "../myapp/dashboard/dashboardApi.js";
 import { combineDashboardReads, dashboardReadDenied, retryDashboardRead } from "../myapp/dashboard/dashboardRead.js";
+import { useDashboardReveal } from "../myapp/dashboard/useDashboardReveal.js";
 import { isOverviewPage, mapDashboardAnalytics, mapDashboardBalances, overviewKind } from "../myapp/dashboard/dashboardOverview.js";
 import { getCustomerWalletSummary } from "../myapp/wallet/walletApi.js";
 import { mapWalletSummary } from "../myapp/wallet/walletStatement.js";
@@ -123,6 +124,14 @@ export function UserLayout() {
   // Recheck after reconnect/focus without polling, request storms or auth retries.
   const lastRecovery = useRef(0);
   const dashboardSummary = combineDashboardReads(balances, analytics);
+  // Start the reveal deadline in the layout, where the requests are enabled.
+  // Route chunk loading, sibling response timing and service availability do
+  // not move that deadline. Valid retained snapshots bypass the cold gate.
+  const revealReleased = useDashboardReveal({
+    enabled: dashboardEnabled,
+    scope: JSON.stringify([revision, user?.id]),
+    summary: dashboardSummary,
+  });
   useEffect(() => {
     if (!dashboardEnabled || balancesDenied || analyticsDenied) return;
     const recover = () => {
@@ -146,7 +155,7 @@ export function UserLayout() {
       dashboardSummary.failed, dashboardSummary.updatedAt, refreshDashboard]);
 
   const summary = kind === "dashboard"
-    ? { ...dashboardSummary, refresh: refreshDashboard }
+    ? { ...dashboardSummary, revealReleased, refresh: refreshDashboard }
     : wallet;
 
   // Resolve the matched route and its current owner-scoped data together.
