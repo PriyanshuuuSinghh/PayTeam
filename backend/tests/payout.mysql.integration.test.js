@@ -54,6 +54,7 @@ const laterMigrations = [
   "060_admin_operations.sql",
   "061_dmt1_status_checks.sql",
   "062_bbps2_catalogue.sql",
+  "063_coin_claim_acknowledgements.sql",
 ];
 const dmtBankRetriesMigration = "043_dmt_bank_verification_retries.sql";
 
@@ -2865,7 +2866,14 @@ test("payout persistence on disposable MySQL with checked-in migrations", {
       });
       const run = runMigration();
       assert.equal(run.status, 0, run.error?.message || run.stderr);
-      assert.deepEqual(run.stdout.match(/^Applying .*\.sql\.\.\.$/gm), [`Applying ${dmtLegacyRetirementMigration}...`, "Applying 059_dmt1_confirmed_preview.sql...", "Applying 060_admin_operations.sql...", "Applying 061_dmt1_status_checks.sql...", "Applying 062_bbps2_catalogue.sql..."]);
+      assert.deepEqual(run.stdout.match(/^Applying .*\.sql\.\.\.$/gm), [
+        `Applying ${dmtLegacyRetirementMigration}...`,
+        "Applying 059_dmt1_confirmed_preview.sql...",
+        "Applying 060_admin_operations.sql...",
+        "Applying 061_dmt1_status_checks.sql...",
+        "Applying 062_bbps2_catalogue.sql...",
+        "Applying 063_coin_claim_acknowledgements.sql..."
+      ]);
       assert.deepEqual(await snapshot(), before);
       const [budget] = await connection.query(`SELECT TABLE_NAME FROM information_schema.TABLES
         WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='dmt_dev_unfunded_budget'`);

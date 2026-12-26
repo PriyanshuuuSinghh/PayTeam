@@ -3,6 +3,7 @@ import ApiError from "../../../utils/ApiError.js";
 import pool from "../../../config/db.js";
 import { requireFinancialKyc } from "../../kyc/financialEligibility.js";
 import { resolveBbpsPricingOnConnection } from "./bbps.repository.js";
+import { coinsReceiptFields, coinsReceiptFlags } from "../coins/coins.service.js";
 import {
   assertSufficientCustomerBalance,
   quoteCreditCardBill,
@@ -25,7 +26,7 @@ const conflict = (message, code) => new ApiError(409, message, [], code);
 const fields = `CAST(id AS CHAR) AS id, request_id, CAST(user_id AS CHAR) AS user_id, enquiry_id,
   idempotency_payload_hash, status, CAST(bill_paise AS CHAR) AS bill_paise,
   CAST(charge_paise AS CHAR) AS charge_paise, CAST(payable_paise AS CHAR) AS payable_paise,
-  CAST(coins_earned AS CHAR) AS coins_earned, provider_reference, provider_operator_reference, created_at, completed_at, failure_evidence_hash, refunded_at`;
+  CAST(coins_earned AS CHAR) AS coins_earned, ${coinsReceiptFields("BBPS")}, provider_reference, provider_operator_reference, created_at, completed_at, failure_evidence_hash, refunded_at`;
 
 function walletPaise(value) {
   if (typeof value !== "string" || !/^\d{1,16}\.\d{2}$/.test(value))
@@ -67,6 +68,8 @@ export function projectBbpsOrder(row) {
     serviceCharge: formatPaise(row.charge_paise),
     customerPayable: formatPaise(row.payable_paise),
     coinsCredited: row.status === "SUCCESS" ? row.coins_earned : "0.000000",
+    coinsEarned: row.coins_earned ?? "0.000000",
+    ...coinsReceiptFlags(row),
     providerReference: row.status === "SUCCESS" ? row.provider_reference : null,
     bankReference:
       row.status === "SUCCESS" ? row.provider_operator_reference : null,
@@ -425,3 +428,4 @@ export function createBbpsOrdersRepository({
     },
   });
 }
+
