@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useCustomerServices } from "../../myapp/services/useCustomerServices.js";
 import { services } from "../../myapp/services/serviceCatalog.js";
-import { count, formatMoney } from "../../components/workspace/format";
+import { count, formatCoins, formatMoney } from "../../components/workspace/format";
 import FormDialog from "../../components/workspace/FormDialog";
 import Odometer from "../../components/common/Odometer.jsx";
 import CustomerWalletCard from "../../myapp/wallet/CustomerWalletCard.jsx";
@@ -48,12 +48,6 @@ const unavailableFinancials = Object.freeze({
 
 const formatAmount = (value) => formatMoney(value) ?? "—";
 const formatCount = (value) => (value == null ? "—" : count.format(value));
-const formatCoins = (value) => {
-  if (value == null) return "—";
-  const [whole, fraction = ""] = String(value).split(".");
-  const decimal = fraction.replace(/0+$/, "");
-  return count.format(BigInt(whole)) + (decimal ? "." + decimal : "");
-};
 const refreshTime = new Intl.DateTimeFormat("en-IN", {
   timeZone: "Asia/Kolkata",
   hour: "numeric",
@@ -71,15 +65,19 @@ function transactionIcon(row) {
   return paymentServices[1];
 }
 
-function Panel({ className = "", order = 0, reduced, children, ...props }) {
+const MotionLink = motion.create(Link);
+
+function Panel({ className = "", order = 0, reduced, children, to, ...props }) {
+  const Surface = to ? MotionLink : motion.section;
   return (
-    <motion.section
+    <Surface
+      {...(to ? { to } : {})}
       {...customerPanelMotion(reduced, order + 1)}
       className={`ptg-panel ${className}`}
       {...props}
     >
       {children}
-    </motion.section>
+    </Surface>
   );
 }
 function AnimatedValue({ value, format }) {
@@ -94,12 +92,14 @@ function Metric({
   reward,
   order,
   reduced,
+  to,
 }) {
   return (
     <Panel
       reduced={reduced}
       order={order}
-      className={`ptg-metric${reward ? " ptg-savings" : ""}`}
+      to={to}
+      className={`ptg-metric${reward ? " ptg-savings" : ""}${to ? " ptg-coins-link" : ""}`}
     >
       <span className="ptg-dashboard-metric-icon">
         <Icon aria-hidden="true" />
@@ -110,6 +110,7 @@ function Metric({
           <AnimatedValue value={value} format={format} />
         </strong>
         <p className="ptg-metric-caption">{caption}</p>
+        {to && <span className="ptg-coins-link-label">View history <ArrowUpRight size={13} aria-hidden="true" /></span>}
       </div>
     </Panel>
   );
@@ -242,6 +243,7 @@ export function DashboardContent({
             reduced={reduced}
             order={3}
             title="Total Coins Earned"
+            to={approved ? "/user/coins" : undefined}
             icon={Coins}
             reward
             value={f.coinsCredited}

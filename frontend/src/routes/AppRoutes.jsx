@@ -55,6 +55,7 @@ const CustomerReportsPage = lazy(
   () => import("../myapp/reports/CustomerReportsPage"),
 );
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
+const CoinsHistoryPage = lazy(() => import("../myapp/coins/CoinsHistoryPage.jsx"));
 const CustomerServicesPage = lazy(() => import("../myapp/services/CustomerServicesPage"));
 const BbpsPage = lazy(() => import("../myapp/services/bbps/BbpsPage"));
 const BbpsInvoicePage = lazy(() => import("../myapp/services/bbps/BbpsInvoicePage"));
@@ -205,6 +206,14 @@ export function AppRoutes() {
             element={
               <Suspense fallback={<RouteSkeleton variant="dashboard" />}>
                 <UserDashboard />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/user/coins"
+            element={
+              <Suspense fallback={<RouteSkeleton message="Loading Coins history…" />}>
+                <CoinsHistoryPage />
               </Suspense>
             }
           />

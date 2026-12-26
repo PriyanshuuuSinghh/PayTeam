@@ -91,6 +91,8 @@ test("customer dashboard renders approved hierarchy, real data, and guarded serv
         for (const heading of ["Service", "Date", "Amount", "Status"])
           assert.ok(markup.includes(`<th scope="col">${heading}</th>`));
         assert.equal((markup.match(/class="num"/g) || []).length, 5);
+        assert.match(markup, /href="\/user\/coins"/);
+        assert.match(markup, /View history/);
         assert.match(markup, /<img[^>]*customer-wallet-ribbon\.webp/);
         assert.doesNotMatch(markup, /<canvas\b/);
         const artwork = readFileSync(
@@ -170,6 +172,7 @@ test("customer dashboard renders approved hierarchy, real data, and guarded serv
             /24,580|8,500|Record-0|href="\/user\/payments\//,
           );
           assert.match(markup, /Balance unavailable/);
+          assert.doesNotMatch(markup, /href="\/user\/coins"/);
           assert.equal((markup.match(/data-service-state="unavailable"/g) || []).length, 8);
         }
       },
