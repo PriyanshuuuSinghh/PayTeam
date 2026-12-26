@@ -56,6 +56,15 @@ test("customer profile, identity modal and account-update ticket render the appr
     for (const expected of ["Mayur Sanjeev Jawale", "Customer ID #34", "December 2026", "KYC approved", "Personal information", "Manage account", "Account settings", "Update account details", "Copy customer ID", "Refresh profile", "customer-wallet-ribbon.webp"]) {
       assert.ok(html.includes(expected), expected);
     }
+    assert.doesNotMatch(html, /pt-profile-photo-image/);
+    const photo = render(Profile, {
+      resource: { data: profile, refresh: noop },
+      selfieResource: { data: { documentUrl: "https://example.test/private-selfie" }, refresh: noop },
+    });
+    assert.match(photo, /src="https:\/\/example.test\/private-selfie"/);
+    assert.match(photo, /class="pt-profile-photo-image"/);
+    assert.match(photo, /referrerPolicy="no-referrer"/i);
+    assert.match(photo, /class="pt-profile-avatar"[^>]*>MJ/);
     assert.match(html, /href="\/user\/settings"/);
     assert.match(html, /href="\/user\/support\?intent=account-update"/);
     assert.doesNotMatch(html, /Business information|Private shop name|Current password|<textarea/);

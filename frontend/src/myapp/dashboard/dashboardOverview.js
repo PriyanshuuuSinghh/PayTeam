@@ -15,7 +15,14 @@ function chartAmount(value) {
   if (exact > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   return Number(exact) / 100;
 }
-export function mapDashboardOverview(data) {
+export function mapDashboardBalances(data) {
+  return {
+    balance: money(data?.balance),
+    settlementBalance: money(data?.settlementBalance),
+  };
+}
+
+export function mapDashboardAnalytics(data, { isolateHistory = true } = {}) {
   if (
     !data ||
     !/^\d+$/.test(String(data.transactionCount)) ||
@@ -43,10 +50,15 @@ export function mapDashboardOverview(data) {
     label: dayFormat.format(new Date(row.day + "T00:00:00Z")),
     amount: chartAmount(row.amount),
   }));
-  const transactions = data.transactions.map(mapTransactionRow);
+  let transactions;
+  try {
+    transactions = data.transactions.map(mapTransactionRow);
+  } catch (error) {
+    if (!isolateHistory) throw error;
+    transactions = null;
+  }
   return {
-    balance: money(data.balance),
-    settlementBalance: money(data.settlementBalance),
+    ...(transactions === null ? { partial: true } : {}),
     transactionCount: Number(count),
     monthTransactionCount: monthly === null ? null : Number(monthly),
     monthSpent: money(data.monthSpent),
@@ -56,6 +68,11 @@ export function mapDashboardOverview(data) {
     trend: trend.every((v) => v.amount !== null) ? trend : null,
     transactions,
   };
+}
+
+export function mapDashboardOverview(data) {
+  const analytics = mapDashboardAnalytics(data, { isolateHistory: false });
+  return { ...mapDashboardBalances(data), ...analytics };
 }
 
 // These are independent owner-scoped summary reads.

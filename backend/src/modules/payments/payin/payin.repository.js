@@ -194,25 +194,32 @@ function createPayinRepository(
     listPublishedStandardRates,
   } = createPayinPricing({ gateway, env, transaction, customerFor, readCustomer });
 
-  async function walletBalances(userId) {
+  async function walletBalances(userId, { approvedOnly = false } = {}) {
     // Read access to an owner's wallet and recent PG5 orders does not initiate
     // payments. Active customer/role validation is independent of gateway readiness.
     // Pending T+1 is a read model of verified, unreleased payments. Read both
     // balances in one statement so an atomic release cannot be counted twice.
     // The existing settlementwallet column is not mutated or added to this PG5 view.
-    const [[wallet]] = await db.execute(
+    const [wallets] = await db.execute(
   `SELECT CAST(w.mainbalance AS CHAR) AS balance,
    ${settlement.sql} AS settlementPaise
    FROM user_wallets w JOIN users u ON u.id=w.user_id JOIN roles r ON r.id=u.role_id
-   WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'`,
+   ${approvedOnly ? "JOIN kyc_cases k ON k.user_id=u.id AND k.status='approved'" : ""}
+   WHERE u.id=CAST(CAST(? AS CHAR) AS UNSIGNED) AND u.status='active' AND r.slug='US'
+   ${approvedOnly ? "AND u.scheme_id IS NOT NULL" : ""}`,
   [...settlement.params, userId],
 );
-    if (!wallet) throw denied();
+    if (!wallets.length || (approvedOnly && wallets.length !== 1)) throw denied();
+    const [wallet] = wallets;
     return { balance: wallet.balance, settlementBalance: formatPaise(wallet.settlementPaise) };
   }
 
-  async function overview(userId, { loadAdditional } = {}) {
-    const balances = await walletBalances(userId);
+  async function overview(userId, { loadAdditional, analyticsOnly = false } = {}) {
+    // Analytics still requires a current approved owner, but need not compute
+    // settlement balances a second time when the dashboard reads them separately.
+    let balances = {};
+    if (analyticsOnly) await readCustomer(userId);
+    else balances = await walletBalances(userId);
     // Dashboard analytics and recent history can run together after owner validation.
     // The ordinary history API retains its original twenty-row contract.
     const dashboard = typeof loadAdditional === "function";

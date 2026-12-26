@@ -1,3 +1,6 @@
+import { useState } from "react";
+import ProfilePhotoImage from "../common/ProfilePhotoImage.jsx";
+import { useOwnProfileSelfie } from "../../myapp/profile/useOwnProfileSelfie.js";
 import { LogOut, Moon, Sun, UserRound } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -11,8 +14,10 @@ import {
 } from "../ui/dropdown-menu";
 import "./customer-workspace-interactions.css";
 
-export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSignOut, admin = false }) {
+export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSignOut, admin = false, sessionTag }) {
   const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+  const selfie = useOwnProfileSelfie(sessionTag, !admin && open);
   const displayName = name?.trim() || "My account";
   const initials = displayName
     .split(/\s+/)
@@ -22,7 +27,7 @@ export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSign
     .toUpperCase();
 
   return (
-    <DropdownMenu modal={false}>
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         type="button"
         className={`gw-round ptg-account-trigger${admin ? " gw-admin-profile" : ""}`}
@@ -40,6 +45,7 @@ export default function CustomerAccountMenu({ name, theme, onToggleTheme, onSign
           <DropdownMenuLabel className="ptg-account-heading">
             <span className="ptg-account-avatar" aria-hidden="true">
               {initials}
+              {!admin && <ProfilePhotoImage key={sessionTag} url={selfie.data?.documentUrl} onRetry={selfie.refresh} />}
             </span>
             <span className="ptg-account-copy">
               <strong>{displayName}</strong>

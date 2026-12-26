@@ -23,16 +23,18 @@ test("directory batches selfies, rejects ambiguity and never mutates cached rows
     assert.equal(expiresIn, 300);
     return "https://example.test/private-photo";
   });
-  const input = { items: [{ id: 1 }, { id: 2 }, { id: 3 }], pagination: { total: 3 } };
+  const input = { items: [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }], pagination: { total: 5 } };
   let calls = 0;
   const output = await attachDirectorySelfies(input, async ids => {
     calls++;
-    assert.deepEqual(ids, ["1", "2", "3"]);
-    return [asset(1, 10), asset(2, 11), asset(2, 12)];
+    assert.deepEqual(ids, ["1", "2", "3", "4", "5"]);
+    return [asset(1, 10), asset(2, 11), asset(2, 12), asset(4, 13),
+      { ...asset(4, 14), status: "verified" }, { ...asset(5, 15), status: "verified" },
+      { ...asset(5, 16), status: "verified" }];
   });
   assert.equal(calls, 1);
-  assert.equal(sign.mock.callCount(), 1);
-  assert.deepEqual(output.items.map(row => row.selfieUrl), ["https://example.test/private-photo", null, null]);
+  assert.equal(sign.mock.callCount(), 2);
+  assert.deepEqual(output.items.map(row => row.selfieUrl), ["https://example.test/private-photo", null, null, "https://example.test/private-photo", null]);
   assert.equal(Object.hasOwn(input.items[0], "selfieUrl"), false);
   assert.equal(JSON.stringify(output).includes("private/test"), false);
   assert.deepEqual(output.pagination, input.pagination);

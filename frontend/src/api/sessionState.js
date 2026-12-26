@@ -1,3 +1,5 @@
+import { sharedReadCache } from "../hooks/readCache.js";
+
 let sessionTag = null;
 let revision = 0;
 
@@ -10,7 +12,10 @@ export function getSessionRevision() {
 }
 
 export function setSessionTag(tag) {
-  if (sessionTag !== tag || tag === null) revision++;
+  if (sessionTag !== tag || tag === null) {
+    revision++;
+    sharedReadCache.invalidate();
+  }
   sessionTag = tag;
 }
 

@@ -1,3 +1,4 @@
+import ProfilePhotoImage from "../../../components/common/ProfilePhotoImage.jsx";
 import { useId, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { formatMoney } from "../../../components/workspace/format.js";
@@ -450,18 +451,7 @@ export default function AdminCustomerProfile({ userId }) {
         <div className="pt-admin-profile-identity">
           <div className="pt-admin-profile-avatar">
             {initials}
-            {selfieQuery.data?.documentUrl && (
-              <img
-                key={selfieQuery.data.documentUrl}
-                src={selfieQuery.data.documentUrl}
-                alt={`${profile.name || "Customer"} profile`}
-                referrerPolicy="no-referrer"
-                decoding="async"
-                onError={(event) => {
-                  event.currentTarget.style.display = "none";
-                }}
-              />
-            )}
+            <ProfilePhotoImage key={profile.id} url={selfieQuery.data?.documentUrl} onRetry={selfieQuery.refresh} />
           </div>
           <div className="min-w-0">
             <h1>{profile.name || "Customer"}</h1>

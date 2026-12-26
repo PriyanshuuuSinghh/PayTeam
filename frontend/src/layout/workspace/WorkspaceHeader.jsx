@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ArrowUpRight, LogOut, Menu, Moon, Search, Sun, UserRound, X } from "lucide-react";
-import { useCustomerServices } from "../../myapp/services/useCustomerServices.js";
+import { ArrowUpRight, LogOut, Menu, Moon, RefreshCw, Search, Sun, UserRound, X } from "lucide-react";
+import { useCustomerServiceAvailability, useCustomerServices } from "../../myapp/services/useCustomerServices.js";
 import { buildWorkspaceSearchItems, filterWorkspaceSearchItems } from "./workspaceSearch.js";
 import CustomerAccountMenu from "../../components/workspace/CustomerAccountMenu";
 
@@ -128,15 +128,41 @@ const WorkspaceSearch = memo(function WorkspaceSearch({ admin, customerKycApprov
   );
 });
 
+function DashboardRefreshButton({ summary }) {
+  const availability = useCustomerServiceAvailability(true);
+  const busy = summary.fetching || availability.fetching;
+  const failed = summary.failed || ["error", "kyc"].includes(availability.status);
+  const label = busy ? "Refreshing dashboard" : failed ? "Retry dashboard" : "Refresh dashboard";
+  const confirmed = summary.updatedAt
+    ? new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", timeStyle: "medium" }).format(new Date(summary.updatedAt))
+    : null;
+  return (
+    <button
+      type="button"
+      className="gw-round ptg-dashboard-toolbar-refresh"
+      data-refresh-state={busy ? "loading" : failed ? "error" : "ready"}
+      aria-label={label}
+      aria-busy={busy}
+      disabled={busy}
+      title={confirmed ? label + " · Last confirmed " + confirmed + " IST" : label}
+      onClick={() => { void Promise.all([summary.refresh(), availability.refresh(true)]); }}
+    >
+      <RefreshCw aria-hidden="true" />
+    </button>
+  );
+}
+
 function WorkspaceHeader({
   admin,
   customerKycPage,
   userName,
+  sessionTag,
   theme,
   toggleTheme,
   logout,
   openMenu,
   customerKycApproved,
+  dashboardRefresh,
 }) {
   if (customerKycPage) {
     return (
@@ -175,9 +201,11 @@ function WorkspaceHeader({
       </button>
       <WorkspaceBrand admin={admin} />
       <WorkspaceSearch admin={admin} customerKycApproved={customerKycApproved} />
+      {!admin && dashboardRefresh && <DashboardRefreshButton summary={dashboardRefresh} />}
       <CustomerAccountMenu
         admin={admin}
         name={userName}
+        sessionTag={sessionTag}
         theme={theme}
         onToggleTheme={toggleTheme}
         onSignOut={logout}

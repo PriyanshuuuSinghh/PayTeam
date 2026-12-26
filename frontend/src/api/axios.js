@@ -1,4 +1,7 @@
 import axios from "axios";
+import { sharedReadCache } from "../hooks/readCache.js";
+
+const changesData = config => config && !["get", "head", "options"].includes(config.method) && config.url !== "/auth/activity";
 import { getSessionTag, getSessionRevision } from "./sessionState";
 
 const api = axios.create({
@@ -22,6 +25,7 @@ const publicAuth = new Set([
 api.interceptors.request.use(
   (config) => {
     config.payteamSessionRevision = getSessionRevision();
+    if (changesData(config)) sharedReadCache.invalidate();
 
     if (!["get", "head", "options"].includes(config.method)) {
       config.headers.set("X-PayTeam-Browser", "1");
@@ -53,10 +57,12 @@ function rejectStale(config) {
 api.interceptors.response.use(
   (response) => {
     rejectStale(response.config);
+    if (changesData(response.config)) sharedReadCache.invalidate();
     return response;
   },
   (error) => {
     rejectStale(error.config);
+    if (changesData(error.config) || [401, 403].includes(error.response?.status)) sharedReadCache.invalidate();
     const url = error.config?.url;
 
     if (url && !publicAuth.has(url) && !["/auth/me", "/auth/logout"].includes(url)) {

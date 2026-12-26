@@ -515,7 +515,12 @@ test("adminKyc.service: selfie access uses one scoped lookup and refuses ambiguo
   assert.equal(result.documentUrl, "https://example.test/private-selfie");
   assert.equal(Object.hasOwn(result, "storage_key"), false);
   assert.equal(signed, 1);
-  assert.equal(lookup.mock.callCount(), 3);
+  rows = [asset, { ...asset, id: 17, status: "verified" }];
+  assert.equal((await getUserSelfieDocumentAccess("52")).assetId, 17);
+  rows = [{ ...asset, status: "verified" }, { ...asset, id: 17, status: "verified" }];
+  assert.equal(await getUserSelfieDocumentAccess("52"), null);
+  assert.equal(signed, 2);
+  assert.equal(lookup.mock.callCount(), 5);
   assert.equal(documentLookup.mock.callCount(), 0);
 });
 

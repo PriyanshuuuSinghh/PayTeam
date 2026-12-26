@@ -113,14 +113,36 @@ function createPayinRouter({
   router.get(
     "/dashboard/overview",
     asyncHandler(async (req, res) => {
-      // PayTeam read timing: measure server work without exposing customer data.
+      // Keep the original unsectioned response for older clients.
+      const section = req.query.section;
+      if (section !== undefined && section !== "balances" && section !== "analytics")
+        throw new ApiError(400, "Invalid dashboard section");
       const started = performance.now();
-      const data = await dashboardReader({ userId: req.user.id });
-      res.set(
-        "Server-Timing",
+      const timing = () => [
+        ...(Number.isFinite(req.payteamAuthDurationMs) ? ["auth;dur=" + req.payteamAuthDurationMs.toFixed(1)] : []),
         "dashboard;dur=" + (performance.now() - started).toFixed(1),
-      );
-      res.status(200).json(new ApiResponse(200, data));
+      ].join(", ");
+      try {
+        const data = section === "balances"
+          ? await service.dashboardBalances({ userId: req.user.id })
+          : await dashboardReader({
+              userId: req.user.id,
+              ...(section === "analytics" ? { analyticsOnly: true } : {}),
+            });
+        res.set("Server-Timing", timing());
+        res.status(200).json(new ApiResponse(200, data));
+      } catch (error) {
+        // Never log SQL text, account IDs, parameters, tokens or balances.
+        const code = typeof error?.code === "string" && /^[A-Z0-9_]{1,48}$/.test(error.code)
+          ? error.code : "UNCLASSIFIED";
+        console.error("[PayTeam Dashboard read]", {
+          section: section ?? "overview",
+          durationMs: Math.round(performance.now() - started),
+          code,
+        });
+        res.set("Server-Timing", timing());
+        throw error;
+      }
     }),
   );
 

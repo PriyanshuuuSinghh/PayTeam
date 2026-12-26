@@ -59,13 +59,13 @@ test("customer dashboard renders approved hierarchy, real data, and guarded serv
         const markup = render();
         const headings = [
           "Main Wallet",
+          "Total Coins Earned",
           "Monthly Transactions",
           "Spent This Month",
-          "Total Coins Earned",
           "Quick Services",
           "Recent Transactions",
-          "Transaction Activity",
           "Monthly Spending",
+          "Transaction Activity",
         ];
         assert.ok(
           headings.every(
@@ -177,6 +177,21 @@ test("customer dashboard renders approved hierarchy, real data, and guarded serv
         }
       },
     );
+    await t.test("initial skeletons do not display fictional balances or unavailable errors", () => {
+      const markup = render({
+        financials: undefined,
+        available: {},
+        balancesLoading: true,
+        analyticsLoading: true,
+        servicesLoading: true,
+        refresh: { loading: true },
+      });
+      assert.match(markup, /ptg-skeleton-value/);
+      assert.match(markup, /ptg-skeleton-ring/);
+      assert.match(markup, /ptg-skeleton-plot/);
+      assert.doesNotMatch(markup, /Balance unavailable|Transaction history unavailable|₹0\.00|Welcome back/);
+      assert.doesNotMatch(markup, /href="\/user\/payments\//);
+    });
     await t.test(
       "zero and unavailable differ; refreshed failures stay visible",
       () => {

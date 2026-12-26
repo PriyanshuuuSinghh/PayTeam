@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import express from "express";
@@ -22,6 +22,13 @@ test("serve browser routes and files without swallowing API errors", async (t) =
   assert.throws(() => frontendHandler(root), /index.html/);
   writeFileSync(path.join(root, "index.html"), "shell");
   writeFileSync(path.join(root, "app.js"), "asset");
+  mkdirSync(path.join(root, "assets"));
+  mkdirSync(path.join(root, ".vite"));
+  writeFileSync(path.join(root, "assets", "app-AbCd1234.js"), "hashed asset");
+  writeFileSync(path.join(root, "assets", "public-AbCd1234.js"), "unversioned asset");
+  writeFileSync(path.join(root, ".vite", "manifest.json"), JSON.stringify({
+    "src/main.jsx": { file: "assets/app-AbCd1234.js", isEntry: true },
+  }));
   const app = express();
   app.use(helmet());
   app.get("/api/health", (_req, res) => res.json({ success: true }));
@@ -58,6 +65,10 @@ test("serve browser routes and files without swallowing API errors", async (t) =
     assert.equal(await response.text(), "shell");
   }
   assert.equal(await (await request("/app.js", "*/*")).text(), "asset");
+  assert.equal((await request("/assets/app-AbCd1234.js", "*/*")).headers.get("cache-control"),
+    "public, max-age=31536000, immutable");
+  assert.doesNotMatch((await request("/assets/public-AbCd1234.js", "*/*")).headers.get("cache-control"), /immutable/);
+  assert.doesNotMatch((await request("/app.js", "*/*")).headers.get("cache-control"), /immutable/);
   assert.deepEqual(await (await request("/api/health")).json(), {
     success: true,
   });

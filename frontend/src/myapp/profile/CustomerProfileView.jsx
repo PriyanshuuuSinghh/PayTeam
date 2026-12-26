@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, CalendarDays, CheckCircle2, Copy, Pencil, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import ProfilePhotoImage from "../../components/common/ProfilePhotoImage.jsx";
 import WorkspaceDialog from "../../layout/workspace/WorkspaceDialog.jsx";
 import WalletRibbon from "../dashboard/WalletRibbon.jsx";
 import { customerPanelMotion } from "../dashboard/customerPageMotion.js";
@@ -46,7 +47,7 @@ export function ProfileKycDetails({ kyc, close }) {
   );
 }
 
-export default function CustomerProfileView({ resource }) {
+export default function CustomerProfileView({ resource, selfieResource }) {
   const reduced = useReducedMotion();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const { data: profile, fetching, loading, error, refresh } = resource;
@@ -65,7 +66,7 @@ export default function CustomerProfileView({ resource }) {
     <div className="pt-customer-profile">
       <header className="pt-profile-heading">
         <h1>Profile</h1>
-        <button type="button" className="pt-profile-refresh" onClick={() => void refresh()} disabled={fetching} aria-label="Refresh profile" title="Refresh profile">
+        <button type="button" className="pt-profile-refresh" onClick={() => { void refresh(); void selfieResource?.refresh(); }} disabled={fetching} aria-label="Refresh profile" title="Refresh profile">
           <RefreshCw size={19} aria-hidden="true" />
         </button>
       </header>
@@ -81,7 +82,10 @@ export default function CustomerProfileView({ resource }) {
           <motion.section {...customerPanelMotion(reduced, 0)} className="ptg-panel pt-profile-account" aria-label="Account overview">
             <div className="pt-profile-cover"><WalletRibbon /></div>
             <div className="pt-profile-account-body">
-              <div className="pt-profile-avatar" aria-hidden="true">{profileInitials(profile.name)}</div>
+              <div className="pt-profile-avatar" aria-hidden="true">
+                {profileInitials(profile.name)}
+                <ProfilePhotoImage key={profile.id} url={selfieResource?.data?.documentUrl} onRetry={selfieResource?.refresh} />
+              </div>
               <h2>{profile.name || "PayTeam customer"}</h2>
               <div className="pt-profile-id">
                 <span>Customer ID {profile.id == null ? "—" : `#${profile.id}`}</span>
