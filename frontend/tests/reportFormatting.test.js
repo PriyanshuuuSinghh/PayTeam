@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   csvCell,
   initialReportFilters,
@@ -7,6 +8,7 @@ import {
   reportStatus,
   walletDisplay,
   transactionDetail,
+  pgStatusCheckMessage,
 } from "../src/myapp/reports/reportFormatting.js";
 import { customerReportPages } from "../src/myapp/reports/reportPages.js";
 test("five report routes use unique paths", () => {
@@ -101,4 +103,39 @@ test("wallet CSV exports preserve zero, blank missing values, numeric precision 
   // Missing historical balance may not fall back to net change.
   assert.match(reportCsv([{...row, walletDelta: "96.53"}], true, true), /,$/);
   assert.match(reportCsv([{...row, mainWalletBalance: "500.25"}], true), /,$/);
+});
+
+test("PG check status distinguishes verified settlement from unconfirmed provider results", () => {
+  const requestId = "PG-12345";
+  const result = { requestId, status: "PENDING", flagged: false, verificationResult: "VERIFIED" };
+  assert.match(pgStatusCheckMessage(result, requestId), /PENDING/);
+  assert.match(pgStatusCheckMessage({ ...result, status: "SUCCESS" }, requestId), /SUCCESS/);
+  assert.match(pgStatusCheckMessage({ ...result, status: "FAILED" }, requestId), /FAILED/);
+  assert.match(pgStatusCheckMessage({ ...result, status: "SUCCESS", settlementStatus: "AWAITING_RELEASE" }, requestId), /awaiting release/);
+  assert.match(pgStatusCheckMessage({ ...result, flagged: true, status: "SUCCESS" }, requestId), /requires reconciliation/);
+  for (const [verificationResult, expected] of [
+    ["VERIFIED_NOT_APPLIED", /could not safely apply/],
+    ["NOT_FOUND", /not a confirmed failure/],
+    ["DEFERRED", /not due yet/],
+    ["NOT_CHECKED", /No new provider verification/],
+  ]) {
+    const message = pgStatusCheckMessage({ ...result, providerStatus: "SUCCESS", verificationResult }, requestId);
+    assert.match(message, expected);
+    assert.doesNotMatch(message, /Recorded payment status: SUCCESS/);
+  }
+  assert.throws(() => pgStatusCheckMessage({ ...result, requestId: "other" }, requestId));
+  assert.throws(() => pgStatusCheckMessage({ ...result, verificationResult: "UNKNOWN" }, requestId));
+  assert.throws(() => pgStatusCheckMessage({ ...result, flagged: undefined, status: "SUCCESS" }, requestId));
+});
+
+test("admin Reports connects eligible PG action to the existing reconciliation API and fresh reads", () => {
+  const page = readFileSync(new URL("../src/myapp/admin/components/AdminReportsPage.jsx", import.meta.url), "utf8");
+  assert.match(page, /row.kind === "pg" && row.statusCheckAvailable === true/);
+  assert.match(page, /actionRequest.current \|\| row.kind !== "pg"/);
+  assert.ok(page.includes('/admin/operations/reconciliation/check-status/PG/'));
+  assert.ok(page.includes('encodeURIComponent(row.requestId)'));
+  assert.match(page, /group: "admin-reports"/);
+  assert.match(page, /refreshAdminData\("admin-reports"\)/);
+  assert.match(page, /View invoice/);
+  assert.match(page, /Refund full debit/);
 });

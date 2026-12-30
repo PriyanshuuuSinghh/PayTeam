@@ -53,6 +53,31 @@ export function reportStatus(row) {
   if (row.needsReconciliation || row.rawStatus === "UNKNOWN") return "Pending review";
   return "Pending";
 }
+// Report the saved PayTeam status, not just the observed provider status.
+export function pgStatusCheckMessage(result, requestId) {
+  if (result?.requestId !== requestId ||
+      !["INITIATED", "PENDING", "SUCCESS", "FAILED", "REVERSED"].includes(result.status) ||
+      typeof result.flagged !== "boolean") throw new Error("Invalid status check response");
+
+  switch (result.verificationResult) {
+    case "VERIFIED_NOT_APPLIED":
+      return "Provider status checked, but PayTeam could not safely apply it. Reconciliation required.";
+    case "NOT_FOUND":
+      return "Provider could not find the transaction. This is not a confirmed failure.";
+    case "DEFERRED":
+      return "Status verification is not due yet. Check again shortly.";
+    case "NOT_CHECKED":
+      return "No new provider verification. The latest PayTeam status will be shown in the report.";
+    case "VERIFIED":
+      if (result.flagged) return "Provider checked. Transaction requires reconciliation.";
+      return "Recorded payment status: " + result.status +
+        (result.status === "SUCCESS" && result.settlementStatus === "AWAITING_RELEASE"
+          ? " · Wallet settlement awaiting release." : ".");
+    default:
+      throw new Error("Invalid status check response");
+  }
+}
+
 export function walletDisplay(value) {
   if (value == null) return { text: "—", tone: "neutral" };
   const match = /^(-?)(\d+(?:\.\d{1,2})?)$/.exec(String(value));

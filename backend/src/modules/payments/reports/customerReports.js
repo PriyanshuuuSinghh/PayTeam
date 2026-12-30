@@ -59,7 +59,7 @@ export function createAdminReportsReader(options) {
   return createReportsReader(options, true);
 }
 
-function createReportsReader({ db, gatewayCodes }, admin) {
+function createReportsReader({ db, gatewayCodes, canCheck = () => false }, admin) {
   if (!Array.isArray(gatewayCodes) || !gatewayCodes.length) throw new Error("Report gateway catalogue missing");
   const placeholders = gatewayCodes.map(() => "?").join(", ");
   return async function readReports({ userId, report, query }) {
@@ -195,6 +195,9 @@ function createReportsReader({ db, gatewayCodes }, admin) {
       ...(report === "all" ? { walletDelta:row.walletDelta } : {}),
       ...(includeWalletBalance ? { mainWalletBalance: row.mainWalletBalance } : {}),
       ...(admin ? { customerId: row.customerId, customerName: row.customerName } : {}),
+      ...(admin && row.kind === "pg" && !f.exportAll ? {
+        statusCheckAvailable: canCheck({ service: "PG", gateway: row.gateway, status: row.rawStatus }),
+      } : {}),
     }));
     return { available:true, coverage, stats, rows, page:f.page, pageSize:f.pageSize };
   };

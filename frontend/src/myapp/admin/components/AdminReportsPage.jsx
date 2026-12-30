@@ -2,10 +2,10 @@ import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import RouteSkeleton from "../../../routes/RouteSkeleton";
 import api from "../../../api/axios";
-import { useReadApi } from "../../../hooks/useReadApi.js";
+import { refreshAdminData, useReadApi } from "../../../hooks/useReadApi.js";
 import { useAuth } from "../../auth/useAuth.js";
 import { invoiceMoney } from "../../services/add-money/payinInvoice.js";
-import { reportDate, reportStatus, transactionDetail, reportCsv } from "../../reports/reportFormatting.js";
+import { reportDate, reportStatus, transactionDetail, reportCsv, pgStatusCheckMessage } from "../../reports/reportFormatting.js";
 import {
   BarChart3,
   Check,
@@ -85,37 +85,70 @@ function Metric({ label, icon: Icon, tone, value, loading }) {
 
 function TransactionReport({ includeWallet, draft, setDraft, query, page, setPage, pageSize, setPageSize, apply, reset, exportReport, exporting, notice }) {
   const [showFilters, setShowFilters] = useState(false);
-  const [bbpsAction, setBbpsAction] = useState(null);
-  const [bbpsNotice, setBbpsNotice] = useState("");
-  const bbpsRequest = useRef(null);
-  useEffect(() => () => bbpsRequest.current?.abort(), []);
+  const [reportAction, setReportAction] = useState(null);
+  const [actionNotice, setActionNotice] = useState("");
+  const actionRequest = useRef(null);
+  useEffect(() => () => actionRequest.current?.abort(), []);
   async function resolveBbps(row, action) {
-    if (bbpsRequest.current || row.kind !== "bbps") return;
+    if (actionRequest.current || row.kind !== "bbps") return;
     if (action === "refund" && (row.rawStatus !== "FAILED" ||
       !/^\d+\.\d{2}$/.test(row.customerPayable ?? "") ||
       !window.confirm("Refund " + invoiceMoney(row.customerPayable) + " to the customer's main wallet (full original BBPS debit including scheme charge)?"))) return;
     const controller = new AbortController();
-    bbpsRequest.current = controller;
-    setBbpsAction(row.requestId);
-    setBbpsNotice("");
+    actionRequest.current = controller;
+    setReportAction("bbps:" + row.requestId);
+    setActionNotice("");
     try {
       const { data } = await api.post("/admin/reports/bbps/" + encodeURIComponent(row.requestId) + "/" + action,
         {}, { signal: controller.signal, timeout: 70000 });
       if (controller.signal.aborted) return;
       const receipt = data?.data;
       if (receipt?.orderId !== row.requestId) throw new Error("Order mismatch");
-      setBbpsNotice(receipt.status === "REFUNDED" ? "Full original debit refunded."
+      setActionNotice(receipt.status === "REFUNDED" ? "Full original debit refunded."
         : receipt.status === "FAILED" ? "Verified failure. Full refund is available."
         : receipt.status === "SUCCESS" ? "Payment confirmed."
         : "Payment remains pending. Do not issue another payment or refund.");
       await query.refresh();
     } catch {
       if (!controller.signal.aborted)
-        setBbpsNotice("Could not complete the action. Refresh the report before trying again.");
+        setActionNotice("Could not complete the action. Refresh the report before trying again.");
     } finally {
-      if (bbpsRequest.current === controller) {
-        bbpsRequest.current = null;
-        if (!controller.signal.aborted) setBbpsAction(null);
+      if (actionRequest.current === controller) {
+        actionRequest.current = null;
+        if (!controller.signal.aborted) setReportAction(null);
+      }
+    }
+  }
+  async function checkPgStatus(row) {
+    if (actionRequest.current || row.kind !== "pg" || row.statusCheckAvailable !== true) return;
+    const controller = new AbortController();
+    actionRequest.current = controller;
+    setReportAction("pg:" + row.requestId);
+    setActionNotice("");
+    try {
+      const { data } = await api.post(
+        "/admin/operations/reconciliation/check-status/PG/" + encodeURIComponent(row.requestId),
+        {}, { signal: controller.signal, timeout: 70000 });
+      if (controller.signal.aborted) return;
+      if (data?.success !== true) throw new Error("Invalid status check response");
+      setActionNotice(row.requestId + ": " + pgStatusCheckMessage(data.data, row.requestId));
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setActionNotice(row.requestId + ": " + (error?.response?.data?.code === "STATUS_CHECK_UNAVAILABLE"
+          ? "Status check no longer available."
+          : "Could not confirm the check. Review the latest report before retrying."));
+    } finally {
+      if (!controller.signal.aborted) {
+        // Refresh the currently mounted report, even if its filters changed during the check.
+        try {
+          await refreshAdminData("admin-reports");
+        } catch {
+          if (!controller.signal.aborted) setActionNotice("Status check finished, but the report could not refresh. Click Refresh.");
+        }
+      }
+      if (actionRequest.current === controller) {
+        actionRequest.current = null;
+        if (!controller.signal.aborted) setReportAction(null);
       }
     }
   }
@@ -124,7 +157,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
   const rows = data?.available ? data.rows : [];
   const maxPage = Math.max(1, Math.ceil((stats?.total ?? 0) / pageSize));
   const change = (key, value) => setDraft((previous) => ({ ...previous, [key]: value }));
-  const tableColumns = [...columns, ...(includeWallet ? ["Wallet balance"] : []), "Invoice"];
+  const tableColumns = [...columns, ...(includeWallet ? ["Wallet balance"] : []), "Action"];
   const today = analyticsToday();
   return (
     <section className="pt-panel pt-report-panel" aria-label="Transaction report">
@@ -246,7 +279,7 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
             </button>
           </div>
           {notice && <p role="status" className="pt-report-notice">{notice}</p>}
-          {bbpsNotice && <p role="status" className="pt-report-notice">{bbpsNotice}</p>}
+          {actionNotice && <p role="status" className="pt-report-notice">{actionNotice}</p>}
           <div className="pt-table-wrap" tabIndex={0} role="region" aria-label="Transaction table">
             <table className="pt-table">
               <thead>
@@ -276,14 +309,25 @@ function TransactionReport({ includeWallet, draft, setDraft, query, page, setPag
                       <td data-tone={row.status === "SUCCESS" ? "success" : row.status === "FAILED" ? "danger" : "warning"}>
                         {reportStatus(row)}
                         {row.kind === "bbps" && ["PENDING", "FAILED"].includes(row.rawStatus) && (
-                          <button type="button" className="pt-button" disabled={Boolean(bbpsAction) || (row.rawStatus === "FAILED" && !row.customerPayable)}
+                          <button type="button" className="pt-button" disabled={Boolean(reportAction) || (row.rawStatus === "FAILED" && !row.customerPayable)}
                             onClick={() => void resolveBbps(row, row.rawStatus === "FAILED" ? "refund" : "status")}>
-                            {bbpsAction === row.requestId ? "Processing…" : row.rawStatus === "FAILED" ? "Refund full debit" : "Check status"}
+                            {reportAction === "bbps:" + row.requestId ? "Processing…" : row.rawStatus === "FAILED" ? "Refund full debit" : "Check status"}
                           </button>
                         )}
                       </td>
                       {includeWallet && <td title="MAIN wallet balance after the latest ledger posting linked to this transaction" data-tone={row.mainWalletBalance == null ? "warning" : "success"}>{row.mainWalletBalance == null ? "Not available" : invoiceMoney(row.mainWalletBalance)}</td>}
-                      <td><Link className="pt-button" to={"/admin/reports/invoice?kind=" + encodeURIComponent(row.kind) + "&id=" + encodeURIComponent(row.id)}>View invoice</Link></td>
+                      <td>
+                        <div className="pt-actions">
+                          <Link className="pt-button" to={"/admin/reports/invoice?kind=" + encodeURIComponent(row.kind) + "&id=" + encodeURIComponent(row.id)}>View invoice</Link>
+                          {row.kind === "pg" && row.statusCheckAvailable === true && (
+                            <button type="button" className="pt-button" disabled={Boolean(reportAction) || query.fetching}
+                              onClick={() => void checkPgStatus(row)}>
+                              <RefreshCw size={14} aria-hidden="true" />
+                              {reportAction === "pg:" + row.requestId ? "Checking…" : "Check Status"}
+                            </button>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -350,6 +394,7 @@ function AdminReportContent({ report, sessionKey, enabled }) {
   const params = { from: applied.from, to: applied.to, q: applied.search.trim(), kind: applied.kind, status: applied.status, method: applied.method };
   const query = useReadApi({
     cacheMs: 15000,
+    group: "admin-reports",
     reuseInFlight: true,
     key: ["admin-report", sessionKey, report, params, page, pageSize],
     load: ({ signal }) => readReport(report, { ...params, page, pageSize }, signal),

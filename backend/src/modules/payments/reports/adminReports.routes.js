@@ -5,6 +5,7 @@ import asyncHandler from "../../../utils/asyncHandler.js";
 import ApiResponse from "../../../utils/ApiResponse.js";
 import { gatewayCodes } from "../payin/payinGateways.js";
 import { createAdminReportsReader, createAdminInvoiceReader } from "./customerReports.js";
+import { createStatusCheckCapability } from "../../admin/operations/statusCheck.service.js";
 
 import ApiError from "../../../utils/ApiError.js";
 import { createBbpsOrdersRepository } from "../bbps/bbpsOrders.repository.js";
@@ -13,7 +14,7 @@ import { createInspayClient } from "../bbps/inspay.client.js";
 
 export function createAdminReportsRouter({
   bbps = createBbpsPaymentService({ repository: createBbpsOrdersRepository(), client: createInspayClient() }),
-  readReports = createAdminReportsReader({ db: pool, gatewayCodes }),
+  readReports = createAdminReportsReader({ db: pool, gatewayCodes, canCheck: createStatusCheckCapability() }),
   readInvoice = createAdminInvoiceReader({ db: pool }),
 } = {}) {
   const router = Router();

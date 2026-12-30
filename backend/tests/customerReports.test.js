@@ -73,6 +73,40 @@ test("admin reports use customer-role scope, without altering customer report au
   await assert.rejects(reader({ report: "all", query: { ...query, userId: "42" } }), { statusCode: 400 });
 });
 
+test("only admin PG report rows expose status check eligibility from the existing capability", async () => {
+  const canCheckCalls = [];
+  const canCheck = row => {
+    canCheckCalls.push(row);
+    return row.gateway === "SILVER_PG_1" && ["PENDING", "INITIATED"].includes(row.status);
+  };
+  const records = [
+    { ...summary, ...pg, rawStatus: "PENDING", status: "PENDING" },
+    { ...summary, ...pg, id: "10", rawStatus: "INITIATED", status: "PENDING" },
+    { ...summary, ...pg, id: "11", gateway: "SILVER_PG_5", rawStatus: "PENDING", status: "PENDING" },
+    { ...summary, ...pg, id: "12", rawStatus: "SUCCESS", status: "SUCCESS" },
+    { ...summary, ...pg, id: "13", rawStatus: "FAILED", status: "FAILED" },
+    { ...summary, ...pg, id: "14", rawStatus: "SUCCESS", status: "PENDING", needsReconciliation: 1 },
+    { ...summary, ...pg, id: "15", kind: "bbps", rawStatus: "PENDING", status: "PENDING" },
+    { ...summary, ...pg, id: "16", kind: "payout", rawStatus: "PENDING", status: "PENDING" },
+  ];
+  const db = { execute: async () => [records] };
+  const reader = createAdminReportsReader({ db, gatewayCodes, canCheck });
+  const result = await reader({ report: "all", query });
+  assert.deepEqual(result.rows.map(row => row.statusCheckAvailable),
+    [true, true, false, false, false, false, undefined, undefined]);
+  assert.deepEqual(canCheckCalls[0], { service: "PG", gateway: "SILVER_PG_1", status: "PENDING" });
+  assert.equal(canCheckCalls.length, 6);
+
+  const exported = await reader({ report: "all", query: { ...query, export: "1" } });
+  assert.ok(exported.rows.every(row => !Object.hasOwn(row, "statusCheckAvailable")));
+  assert.equal(canCheckCalls.length, 6);
+  const customer = await createCustomerReportsReader({ db, gatewayCodes, canCheck })({ userId, report: "all", query });
+  assert.ok(customer.rows.every(row => !Object.hasOwn(row, "statusCheckAvailable")));
+  assert.equal(canCheckCalls.length, 6);
+  const unavailable = await createAdminReportsReader({ db, gatewayCodes })({ report: "all", query });
+  assert.equal(unavailable.rows[0].statusCheckAvailable, false);
+});
+
 test("admin trend counts all statuses and fills empty IST days", async () => {
   const reader = createAdminReportsReader({ gatewayCodes, db: { async execute(sql) {
     assert.ok(sql.includes("DATE_ADD(createdAt, INTERVAL 330 MINUTE)"));
