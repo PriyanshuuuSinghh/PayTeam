@@ -100,7 +100,7 @@ export default function ServicePricingWorkspace({
       <OperatorPricingTable
         operators={operators}
         dmt={dmt}
-        bbps={service.serviceCode === "BBPS"}
+        bbps={["BBPS", "BBPS_2"].includes(service.serviceCode)}
         showOperatorStatus={!standardPayin}
         editable={editable}
         disabled={disabled}

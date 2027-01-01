@@ -13,6 +13,7 @@ import {
   verifyLoginOtp,
   resendLoginOtp,
 } from "../../myapp/auth/authApi.js";
+import { preloadCustomerPage } from "../../myapp/customerPageLoaders.js";
 import { preloadAdminPage } from "../../myapp/admin/adminPageLoaders.js";
 import { useAuth } from "../../myapp/auth/useAuth.js";
 import { isAdminRole, isNormalUserRole } from "../../constants/roles";
@@ -119,6 +120,7 @@ export const LoginPage = () => {
       );
     }
     if (isAdminRole(verifiedUser)) preloadAdminPage("/admin/dashboard");
+    else preloadCustomerPage(routeFor(verifiedUser), { workspace: true });
     toast.success("Signed in successfully.");
     setOtp("");
     setSuccessRoute(routeFor(verifiedUser));

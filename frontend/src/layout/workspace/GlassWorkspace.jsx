@@ -19,9 +19,10 @@ import "../../components/workspace/workspace-pages.css";
 export default function GlassWorkspace({
   admin = false,
   customerKycApproved = false,
+  dashboardRefresh = null,
   children,
 }) {
-  const { user, logout, adminLogout } = useAuth();
+  const { user, logout, adminLogout, sessionTag } = useAuth();
   const location = useLocation();
   const navigationType = useNavigationType();
   const reduced = useReducedMotion();
@@ -139,15 +140,22 @@ export default function GlassWorkspace({
         admin={admin}
         customerKycPage={customerKycPage}
         userName={user?.name}
+        sessionTag={sessionTag}
         theme={theme}
         toggleTheme={toggleTheme}
         logout={admin ? adminLogout : logout}
         openMenu={openMenu}
         customerKycApproved={customerKycApproved}
+        dashboardRefresh={dashboardRefresh}
       />
       <main className="gw-main" id="workspace-main" ref={mainRef}>
         {admin ? (
-          <div className={overview ? "gw-overview" : "gw-internal"}>
+          <motion.div
+            key={location.pathname}
+            className={overview ? "gw-overview" : "gw-internal"}
+            initial={reduced ? false : { opacity: 0.65 }}
+            animate={{ opacity: 1, transition: { duration: reduced ? 0 : 0.38, ease: [0.22, 1, 0.36, 1] } }}
+          >
             {children}
             {adminPath === "/admin/profile" && (
               <section className="gw-panel gw-admin-appearance" aria-label="Appearance">
@@ -160,30 +168,27 @@ export default function GlassWorkspace({
                 </button>
               </section>
             )}
-          </div>
+          </motion.div>
         ) : (
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={location.pathname}
-              className={overview ? "gw-overview" : "gw-internal"}
-              initial={reduced ? false : { opacity: 0 }}
-              animate={{ opacity: 1, transition: { duration: reduced ? 0 : 0.32, ease: [0.22, 1, 0.36, 1] } }}
-              exit={{ opacity: 0, transition: { duration: reduced ? 0 : 0.12, ease: [0.4, 0, 1, 1] } }}
-            >
-              {!customerKycPage && compactPaymentNavigation && (
-                <nav className="gw-payment-toolbar" aria-label="Payment navigation">
-                  <SeamlessBack
-                    to={isPaymentInvoice ? paymentReportPath(normalizedPath) : "/user/dashboard"}
-                    label={isPaymentInvoice ? "Back to reports" : "Back to dashboard"}
-                  />
-                  <Link className="ptg-pill" to={paymentReportPath(normalizedPath)}>
-                    Reports
-                  </Link>
-                </nav>
-              )}
-              {children}
-            </motion.div>
-          </AnimatePresence>
+          <motion.div
+            key={location.pathname}
+            className={overview ? "gw-overview" : "gw-internal"}
+            initial={reduced || overview ? false : { opacity: 0.65 }}
+            animate={{ opacity: 1, transition: { duration: reduced || overview ? 0 : 0.38, ease: [0.22, 1, 0.36, 1] } }}
+          >
+            {!customerKycPage && compactPaymentNavigation && (
+              <nav className="gw-payment-toolbar" aria-label="Payment navigation">
+                <SeamlessBack
+                  to={isPaymentInvoice ? paymentReportPath(normalizedPath) : "/user/dashboard"}
+                  label={isPaymentInvoice ? "Back to reports" : "Back to dashboard"}
+                />
+                <Link className="ptg-pill" to={paymentReportPath(normalizedPath)}>
+                  Reports
+                </Link>
+              </nav>
+            )}
+            {children}
+          </motion.div>
         )}
       </main>
     </>

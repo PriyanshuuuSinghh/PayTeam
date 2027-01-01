@@ -6,9 +6,9 @@ const CACHE_TTL_SECONDS = 300;
 
 // The router/service passes the existing getRedisClient function. No new
 // Redis connection, timer, dependency or frontend polling is introduced.
-export function createInspayOperatorCatalogue({ client, getRedisClient, keyPrefix = "" }) {
+export function createInspayOperatorCatalogue({ client, getRedisClient, keyPrefix = "", cacheKey = CACHE_KEY }) {
   let refresh;
-  const key = keyPrefix ? `${keyPrefix}:${CACHE_KEY}` : CACHE_KEY;
+  const key = keyPrefix ? `${keyPrefix}:${cacheKey}` : cacheKey;
   async function load() {
     let redis;
     let raw;

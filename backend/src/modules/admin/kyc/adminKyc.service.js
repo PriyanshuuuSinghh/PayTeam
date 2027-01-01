@@ -6,7 +6,8 @@ import {
   getKolkataDayWindow,
   parseMetricRecordWindow,
 } from "../../../utils/metricRecordWindow.js";
-import { r2Storage } from "../../../config/r2.js";
+import { createDocumentAccess } from "../../kyc/media/privateDocumentAccess.js";
+import { selectProfileSelfie } from "../../kyc/media/profileSelfie.service.js";
 import { requireReviewEvidence } from "../../kyc/financialEligibility.js";
 
 const DEFAULT_STATUSES = ["submitted", "under_review"];
@@ -35,15 +36,8 @@ const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 100;
 
-const DOCUMENT_URL_TTL_SECONDS = 5 * 60;
-
 const REVIEWABLE_STATUSES = ["submitted", "under_review"];
 const MAX_REJECTION_REASON_LENGTH = 500;
-
-const MEDIA_FORMATS = new Set([
-  "image/jpeg", "image/png", "image/webp",
-  "video/mp4", "video/quicktime", "video/webm",
-]);
 
 function parsePositiveId(value, fieldName) {
   const parsed = Number(value);
@@ -226,11 +220,8 @@ async function getUserSelfieDocumentAccess(userId) {
   const parsedUserId = parsePositiveId(userId, "user ID");
   const selfies = await adminKycModel.findActiveSelfiesByUserId(parsedUserId);
 
-  // Do not guess which upload is the profile photo if the case has
-  // multiple active selfie assets.
-  if (selfies.length !== 1) return null;
-
-  return createDocumentAccess(selfies[0]);
+  const selected = selectProfileSelfie(selfies);
+  return selected ? createDocumentAccess(selected) : null;
 }
 
 async function getKycDocumentAccess(caseId, assetId) {
@@ -273,60 +264,16 @@ export async function attachDirectorySelfies(result, lookup = findDirectorySelfi
     items: await Promise.all(items.map(async user => {
       const matches = byUser.get(String(user.id)) || [];
       let selfieUrl = null;
-      if (matches.length === 1) {
+      const selected = selectProfileSelfie(matches);
+      if (selected) {
         try {
-          selfieUrl = (await createDocumentAccess(matches[0])).documentUrl;
+          selfieUrl = (await createDocumentAccess(selected)).documentUrl;
         } catch {
           // Fall back to initials when a private URL cannot be generated.
         }
       }
       return { ...user, selfieUrl };
     })),
-  };
-}
-
-// Both document endpoints use the same private, short-lived URL generator.
-async function createDocumentAccess(asset) {
-  if (asset.storage_provider !== "r2") {
-    throw new ApiError(
-      400,
-      "Unsupported document storage provider",
-      [],
-      "UNSUPPORTED_STORAGE_PROVIDER",
-    );
-  }
-
-  if (!MEDIA_FORMATS.has(asset.mime_type) || !asset.storage_key) {
-    throw new ApiError(
-      400,
-      "Unsupported or invalid document format",
-      [],
-      "INVALID_DOCUMENT_FORMAT",
-    );
-  }
-
-  const expiresAt = Math.floor(Date.now() / 1000) + DOCUMENT_URL_TTL_SECONDS;
-
-  let documentUrl;
-
-  try {
-    documentUrl = await r2Storage.sign(asset.storage_key, DOCUMENT_URL_TTL_SECONDS);
-  } catch {
-    throw new ApiError(
-      503,
-      "Document access is temporarily unavailable",
-      [],
-      "DOCUMENT_ACCESS_UNAVAILABLE",
-    );
-  }
-
-  return {
-    assetId: asset.id,
-    caseId: asset.case_id,
-    assetType: asset.asset_type,
-    mimeType: asset.mime_type,
-    documentUrl,
-    expiresAt: new Date(expiresAt * 1000).toISOString(),
   };
 }
 

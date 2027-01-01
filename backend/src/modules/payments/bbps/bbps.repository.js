@@ -3,14 +3,15 @@ import schemeModel from "../../scheme-management/schemeManagement.model.js";
 import pricingModel from "../../scheme-management/schemePricing.model.js";
 import { database } from "../../scheme-management/schemeManagementContext.js";
 import { resolveCustomerScheme } from "../../scheme-management/schemeResolution.js";
-import { BBPS_SERVICE_CODE, requireBbpsPricing } from "./bbpsPricing.js";
+import { BBPS_SERVICE_CODE, BBPS_SERVICE_CODES, requireBbpsPricing } from "./bbpsPricing.js";
 
 // Use the same scheme resolver for display and transaction-local validation.
 export async function resolveBbpsPricingOnConnection(
   userId,
   connection,
-  { lock = false } = {},
+  { lock = false, serviceCode = BBPS_SERVICE_CODE } = {},
 ) {
+  if (!BBPS_SERVICE_CODES.includes(serviceCode)) throw new ApiError(400, "Unsupported BBPS service");
   const resolution = await resolveCustomerScheme(userId, connection, {
     activeOnly: true,
     lock,
@@ -24,7 +25,7 @@ export async function resolveBbpsPricingOnConnection(
        JOIN scheme_service_availability live ON live.scheme_id=s.id AND live.service_id=svc.id
        WHERE s.id=CAST(? AS UNSIGNED) AND s.status=1
        ORDER BY v.version_number DESC LIMIT 1${lock ? " FOR SHARE" : ""}`,
-    [BBPS_SERVICE_CODE, resolution.effectiveScheme.id],
+    [serviceCode, resolution.effectiveScheme.id],
   );
   if (Number(row?.serviceStatus) !== 1)
     throw new ApiError(
@@ -47,10 +48,10 @@ export async function resolveBbpsPricingOnConnection(
   };
 }
 
-export async function resolveBbpsPricing(userId) {
+export async function resolveBbpsPricing(userId, serviceCode = BBPS_SERVICE_CODE) {
   return database(() =>
     schemeModel.transaction(
-      (connection) => resolveBbpsPricingOnConnection(userId, connection),
+      (connection) => resolveBbpsPricingOnConnection(userId, connection, { serviceCode }),
       { consistentSnapshot: true },
     ),
   );

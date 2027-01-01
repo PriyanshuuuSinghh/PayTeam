@@ -130,3 +130,17 @@ test("monthly count is independent of lifetime count, including zero and older A
     assert.throws(() => mapDashboardOverview(data), /monthly transaction count/);
   }
 });
+
+test("independent dashboard analytics need no wallet fields and invalid history is isolated", async () => {
+  const { mapDashboardAnalytics, mapDashboardBalances } = await import("../src/myapp/dashboard/dashboardOverview.js");
+  const data = overview();
+  delete data.balance;
+  delete data.settlementBalance;
+  data.transactions[0].requestId = "";
+  const metrics = mapDashboardAnalytics(data);
+  assert.equal(metrics.monthTransactionCount, 7);
+  assert.equal(metrics.transactions, null);
+  assert.equal(metrics.partial, true);
+  assert.throws(() => mapDashboardBalances(data), /Invalid dashboard amount/);
+  assert.deepEqual(mapDashboardBalances(overview()), { balance: "0.00", settlementBalance: "96.53" });
+});

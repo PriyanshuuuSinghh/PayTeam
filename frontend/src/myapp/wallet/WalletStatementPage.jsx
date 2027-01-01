@@ -81,6 +81,8 @@ export default function WalletStatementPage({ summary, session }) {
   const [selectedId, setSelectedId] = useState(null);
   const before = cursors.at(-1);
   const result = useReadApi({
+    cacheMs: 10000,
+    reuseInFlight: true,
     key: ["wallet-statement", session, filters, before],
     load: async ({ signal }) => mapWalletStatement(await getCustomerActivity("ledger", before, signal, filters)),
   });

@@ -1,6 +1,6 @@
 import express from "express";
 import helmet from "helmet";
-import { accessSync, constants, statSync } from "node:fs";
+import { accessSync, constants, statSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { backendRoot } from "./config/env.js";
 
@@ -18,7 +18,27 @@ export function frontendHandler(root = path.resolve(backendRoot, "../frontend/di
   accessSync(index, constants.R_OK);
   if (!statSync(index).isFile()) throw new Error("Invalid frontend build");
 
-  const files = express.static(root, { redirect: false, index: false });
+  let versioned = new Set();
+  try {
+    const manifest = JSON.parse(readFileSync(path.join(root, ".vite/manifest.json"), "utf8"));
+    versioned = new Set(Object.values(manifest).flatMap(entry =>
+      [entry.file, ...(entry.css ?? []), ...(entry.assets ?? [])]));
+  } catch {
+    // Older builds without a manifest use normal conditional caching.
+  }
+
+  const files = express.static(root, {
+    redirect: false,
+    index: false,
+    setHeaders(res, filename) {
+      const relative = path.relative(root, filename).split(path.sep).join("/");
+      // Vite's content-hashed output is safe across deployments; public
+      // filenames and the navigation shell must remain revalidatable.
+      if (versioned.has(relative) && /^assets\/[^/]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2?|png|jpe?g|webp|avif|svg)$/i.test(relative)) {
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      }
+    },
+  });
   return (req, res, next) => {
     if (!["GET", "HEAD"].includes(req.method) || /^\/api(?:\/|$)/i.test(req.path)) {
       return next();

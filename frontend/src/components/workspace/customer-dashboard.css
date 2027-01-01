@@ -390,16 +390,10 @@
 .ptg-donut-segment {
   transition: opacity 275ms;
 }
-.ptg-donut-reveal {
-  animation: ptg-ring-in 950ms 0.16s both cubic-bezier(0.22, 1, 0.36, 1);
-}
-@keyframes ptg-ring-in {
-  from {
-    stroke-dasharray: 0 100;
-  }
-  to {
-    stroke-dasharray: 100 0;
-  }
+/* Donut geometry is drawn by the shared clockwise progress clock.
+   CSS only controls hover/selection opacity. */
+@media (prefers-reduced-motion: reduce) {
+  .ptg-donut-segment { transition: none !important; }
 }
 .ptg-category-list {
   display: grid;
@@ -2162,7 +2156,11 @@
 .ptg-refined-dashboard .ptg-recent-reference { color: var(--ptg-ink); font-weight: 650; min-width: 0; }
 .ptg-refined-dashboard .ptg-recent-reference:hover { color: var(--payteam-link); text-decoration: underline; }
 .ptg-refined-dashboard .ptg-recent-table .ptg-status { display: inline-block; max-width: 100%; padding: 4px 8px; font-size: 10px; }
-.ptg-refined-dashboard .ptg-dashboard-analytics { grid-template-rows: minmax(218px, auto) 1fr; }
+.ptg-refined-dashboard .ptg-dashboard-analytics {
+  /* Keep chart rows content-sized even when the primary column is taller. */
+  grid-template-rows: auto minmax(218px, auto);
+  align-content: start;
+}
 .ptg-refined-dashboard .ptg-trends-panel { min-height: 218px; }
 .ptg-refined-dashboard .ptg-chart-period { font-size: 11px; color: var(--ptg-muted); text-align: right; }
 .ptg-refined-dashboard .ptg-chart-period strong { color: var(--ptg-ink); display: inline-block; font-size: 13px; overflow-wrap: anywhere; }
@@ -2177,7 +2175,7 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  flex: 1;
+  flex: none;
 }
 .ptg-refined-dashboard .ptg-month-breakdown .ptg-donut { width: min(100%, 174px); margin: auto; }
 .ptg-refined-dashboard .ptg-month-breakdown .ptg-donut-center strong { font-size: clamp(12px, 1.3cqi, 20px); }
@@ -2207,11 +2205,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .ptg-refined-dashboard .ptg-dashboard-top .ptg-metrics {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-template-rows: auto;
+    grid-template-rows: auto auto;
   }
-  .ptg-refined-dashboard .ptg-dashboard-top .ptg-metrics > .ptg-savings { grid-column: auto; }
-  .ptg-refined-dashboard .ptg-dashboard-analytics { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto; }
+  .ptg-refined-dashboard .ptg-dashboard-analytics { grid-template-rows: auto auto; }
 }
 @container ptg-dashboard (max-width: 650px) {
   .ptg-refined-dashboard .ptg-dashboard-heading { align-items: flex-start; }
@@ -2232,4 +2228,82 @@
 
 .gw[data-theme="dark"] .ptg-refined-dashboard .ptg-savings .ptg-dashboard-metric-icon {
   color: #f2c878;
+}
+
+/* Dashboard-only presentation: a single shell entrance, stable placeholder
+   geometry and one initial data reveal. Never animate a glass panel's filter. */
+.ptg-coordinated-dashboard {
+  animation: ptg-dashboard-enter 380ms cubic-bezier(.22,1,.36,1) both;
+}
+.ptg-dashboard-visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* Use the original 1050ms digit reels, including their per-digit stagger.
+   Avoid a competing wrapper animation or changing inline digit geometry. */
+.ptg-coordinated-dashboard .ptg-skeleton {
+  display: inline-block;
+  width: min(100%, 84px);
+  height: .85em;
+  min-width: 12px;
+  border-radius: 6px;
+  vertical-align: middle;
+  background: var(--ptg-line);
+}
+.ptg-coordinated-dashboard .ptg-skeleton-value {
+  width: min(82%, 168px);
+  height: .9em;
+}
+.ptg-coordinated-dashboard .ptg-dashboard-wallet .ptg-skeleton {
+  background: rgba(255,255,255,.32);
+}
+.ptg-coordinated-dashboard .ptg-skeleton-icon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.ptg-coordinated-dashboard .ptg-category-list .ptg-skeleton-icon {
+  width: 12px;
+  height: 12px;
+}
+.ptg-coordinated-dashboard .ptg-category-list strong > .ptg-skeleton,
+.ptg-coordinated-dashboard .ptg-chart-period strong > .ptg-skeleton {
+  width: 70px;
+}
+.ptg-coordinated-dashboard .ptg-skeleton-ring {
+  box-sizing: border-box;
+  border: clamp(16px, 2cqi, 26px) solid var(--ptg-line);
+  border-radius: 50%;
+  filter: none;
+}
+.ptg-coordinated-dashboard .ptg-skeleton-plot {
+  border-radius: 10px;
+  background: var(--ptg-line);
+  opacity: .65;
+}
+.ptg-coordinated-dashboard .ptg-chart-axis .ptg-skeleton {
+  width: 100%;
+}
+.ptg-coordinated-dashboard .ptg-recent-table-scroll,
+.ptg-coordinated-dashboard .ptg-dashboard-empty {
+  min-block-size: 300px;
+}
+/* Bar chart and donut retain their relaxed reveal durations. */
+@keyframes ptg-dashboard-enter {
+  from { opacity: .88; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ptg-coordinated-dashboard,
+  .ptg-coordinated-dashboard :is(.reel, .ptg-line-reveal) {
+    animation: none !important;
+  }
 }

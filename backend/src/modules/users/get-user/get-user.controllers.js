@@ -41,10 +41,10 @@ const getUsers = asyncHandler(async (req, res) => {
 
   // getUsers has already checked active administrator access for this mode.
   // Sign after the cache read, so temporary private URLs never enter Redis.
-  const data = customers === "directory" && includeSelfies === "1" &&
-    !Array.isArray(result) && result.pagination
-    ? await attachDirectorySelfies(result)
-    : result;
+  const includePhotos = customers === "directory" && includeSelfies === "1" &&
+    !Array.isArray(result) && result.pagination;
+  if (includePhotos) res.set("Cache-Control", "no-store");
+  const data = includePhotos ? await attachDirectorySelfies(result) : result;
   const items = Array.isArray(data) ? data : data.items;
   const message = items.length ? "Users fetched successfully" : "No users found";
 

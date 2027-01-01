@@ -77,6 +77,8 @@
   text-align: center;
 }
 .pt-profile-avatar {
+  position: relative;
+  overflow: hidden;
   width: clamp(79px, 8cqi, 104px);
   aspect-ratio: 1;
   border-radius: 50%;

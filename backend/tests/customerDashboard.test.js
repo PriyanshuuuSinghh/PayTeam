@@ -14,6 +14,7 @@ test("dashboard uses IST month/day boundaries, including year rollover", () => {
 test("owner-scoped full-history metrics use exact paise, wallet snapshot, and real recent records", async () => {
   const userId = "52";
   const calls = [];
+  let analyticsRequested = false;
   const db = {
     async execute(sql, args) {
       calls.push({ sql, args });
@@ -62,6 +63,7 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
     payinService: {
       async overview(input) {
         assert.equal(input.userId, userId);
+        analyticsRequested = input.analyticsOnly === true;
         assert.equal(typeof input.loadAdditional, "function");
         assert.equal(calls.length, 0);
         return {
@@ -128,6 +130,14 @@ test("owner-scoped full-history metrics use exact paise, wallet snapshot, and re
   assert.doesNotMatch(calls[1].sql + calls[2].sql, /dmt_dev_unfunded_payouts/);
   assert.deepEqual(calls[3].args, [userId, userId]);
   assert.ok(calls.every((x) => /^SELECT\b/.test(x.sql)));
+  assert.equal(analyticsRequested, false);
+  calls.length = 0;
+  const analytics = await read({ userId, analyticsOnly: true });
+  assert.equal(analyticsRequested, true);
+  assert.equal("balance" in analytics, false);
+  assert.equal("settlementBalance" in analytics, false);
+  assert.equal(analytics.monthSpent, data.monthSpent);
+  assert.deepEqual(analytics.transactions, data.transactions);
 });
 // PayTeam dashboard reads run after wallet authorization
 test("denied overview prevents dashboard queries", async () => {

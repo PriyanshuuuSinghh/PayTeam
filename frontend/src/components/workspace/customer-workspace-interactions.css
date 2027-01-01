@@ -44,6 +44,8 @@
   color: var(--ptg-menu-ink);
 }
 .ptg-account-menu .ptg-account-avatar {
+  position: relative;
+  overflow: hidden;
   flex: none;
   display: grid;
   place-items: center;
@@ -378,7 +380,7 @@
   min-width: 0;
   margin: -8px -8px 0;
   padding: 8px;
-  overflow: hidden;
+  overflow: visible;
   scrollbar-width: thin;
   scrollbar-gutter: stable;
   pointer-events: none;
@@ -587,5 +589,39 @@
     object-position: left top;
     animation-duration: 480ms;
     animation-timing-function: cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+}
+
+/* Dashboard refresh is a sibling of the profile, not a wallet action. */
+.gw.gw-customer-floating:not(.gw-admin-shell) .gw-customer-tools > .ptg-dashboard-toolbar-refresh {
+  flex: none;
+  width: var(--customer-control-height);
+  margin-inline-start: auto;
+}
+.gw.gw-customer-floating:not(.gw-admin-shell) .gw-customer-tools > .ptg-dashboard-toolbar-refresh + .ptg-account-trigger {
+  margin-inline-start: 0;
+}
+.gw.gw-customer-floating:not(.gw-admin-shell) .gw-customer-tools > .ptg-dashboard-toolbar-refresh[data-refresh-state="error"] {
+  color: var(--payteam-error);
+}
+.gw.gw-customer-floating:not(.gw-admin-shell) .gw-customer-tools > .ptg-dashboard-toolbar-refresh[data-refresh-state="loading"] > svg {
+  animation: ptg-toolbar-refresh-spin 1s linear infinite;
+}
+@keyframes ptg-toolbar-refresh-spin {
+  to { transform: rotate(360deg); }
+}
+@media (max-width: 650px) {
+  .gw.gw-customer-floating:not(.gw-admin-shell) .gw-customer-tools > .ptg-dashboard-toolbar-refresh {
+    margin-inline-start: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gw.gw-customer-floating:not(.gw-admin-shell) .gw-customer-tools > .ptg-dashboard-toolbar-refresh > svg {
+    animation: none !important;
+  }
+}
+@media (max-width: 460px) {
+  .gw.gw-customer-floating:not(.gw-admin-shell) .gw-customer-tools:has(> .ptg-dashboard-toolbar-refresh) > .gw-brand > span:last-child {
+    display: none;
   }
 }

@@ -349,6 +349,8 @@ function AdminReportContent({ report, sessionKey, enabled }) {
   const exportRef = useRef(null);
   const params = { from: applied.from, to: applied.to, q: applied.search.trim(), kind: applied.kind, status: applied.status, method: applied.method };
   const query = useReadApi({
+    cacheMs: 15000,
+    reuseInFlight: true,
     key: ["admin-report", sessionKey, report, params, page, pageSize],
     load: ({ signal }) => readReport(report, { ...params, page, pageSize }, signal),
     enabled,

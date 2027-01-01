@@ -59,13 +59,13 @@ test("customer dashboard renders approved hierarchy, real data, and guarded serv
         const markup = render();
         const headings = [
           "Main Wallet",
+          "Total Coins Earned",
           "Monthly Transactions",
           "Spent This Month",
-          "Total Coins Earned",
           "Quick Services",
           "Recent Transactions",
-          "Transaction Activity",
           "Monthly Spending",
+          "Transaction Activity",
         ];
         assert.ok(
           headings.every(
@@ -91,6 +91,8 @@ test("customer dashboard renders approved hierarchy, real data, and guarded serv
         for (const heading of ["Service", "Date", "Amount", "Status"])
           assert.ok(markup.includes(`<th scope="col">${heading}</th>`));
         assert.equal((markup.match(/class="num"/g) || []).length, 5);
+        assert.match(markup, /href="\/user\/coins"/);
+        assert.match(markup, /View history/);
         assert.match(markup, /<img[^>]*customer-wallet-ribbon\.webp/);
         assert.doesNotMatch(markup, /<canvas\b/);
         const artwork = readFileSync(
@@ -170,10 +172,26 @@ test("customer dashboard renders approved hierarchy, real data, and guarded serv
             /24,580|8,500|Record-0|href="\/user\/payments\//,
           );
           assert.match(markup, /Balance unavailable/);
+          assert.doesNotMatch(markup, /href="\/user\/coins"/);
           assert.equal((markup.match(/data-service-state="unavailable"/g) || []).length, 8);
         }
       },
     );
+    await t.test("initial skeletons do not display fictional balances or unavailable errors", () => {
+      const markup = render({
+        financials: undefined,
+        available: {},
+        balancesLoading: true,
+        analyticsLoading: true,
+        servicesLoading: true,
+        refresh: { loading: true },
+      });
+      assert.match(markup, /ptg-skeleton-value/);
+      assert.match(markup, /ptg-skeleton-ring/);
+      assert.match(markup, /ptg-skeleton-plot/);
+      assert.doesNotMatch(markup, /Balance unavailable|Transaction history unavailable|₹0\.00|Welcome back/);
+      assert.doesNotMatch(markup, /href="\/user\/payments\//);
+    });
     await t.test(
       "zero and unavailable differ; refreshed failures stay visible",
       () => {

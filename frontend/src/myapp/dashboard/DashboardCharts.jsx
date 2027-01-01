@@ -1,6 +1,8 @@
-import { memo, useId, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import { History } from "lucide-react";
 import { formatMoney } from "../../components/workspace/format.js";
+import { spendingRingSegments, visibleSpendingSegments, spendingArcPath } from "./spendingRing.js";
+import { useSpendingReveal, useAnimatedSpendingSegments } from "./useSpendingRingMotion.js";
 
 const spendingCategories = [
   { label: "Payouts", color: "#0668f5", sourceIndex: 0 },
@@ -167,12 +169,17 @@ function MonthSummaryView({ categories, total, reduced }) {
     categories.every((value) => Number.isFinite(value) && value >= 0);
   // API order stays payouts / verification / BBPS; the approved legend
   // displays BBPS before verification without changing any financial values.
-  const displayed = hasTotals ? spendingCategories.map(({ sourceIndex }) => categories[sourceIndex]) : [];
-  const sum = hasTotals ? displayed.reduce((a, b) => a + b, 0) : 0;
-  const hasData = hasTotals && sum > 0;
-  const shares = hasTotals
-    ? displayed.map((value) => (sum > 0 ? (value / sum) * 100 : 0))
-    : [];
+  const payouts = hasTotals ? categories[0] : 0;
+  const bbps = hasTotals ? categories[2] : 0;
+  const verification = hasTotals ? categories[1] : 0;
+  const displayed = hasTotals ? [payouts, bbps, verification] : [];
+  const segments = useMemo(() => hasTotals
+    ? spendingRingSegments([payouts, bbps, verification]) : [],
+  [hasTotals, payouts, bbps, verification]);
+  const hasData = segments.length > 0;
+  const progress = useSpendingReveal(hasData, reduced);
+  const animated = useAnimatedSpendingSegments(segments, reduced);
+  const visible = visibleSpendingSegments(animated, progress);
   return (
     <>
       <div
@@ -186,28 +193,15 @@ function MonthSummaryView({ categories, total, reduced }) {
       >
         <svg viewBox="0 0 200 200" aria-hidden="true">
           <defs>
-            <mask id={maskId}>
-              <circle
-                className={hasData && !reduced ? "ptg-donut-reveal" : ""}
-                cx="100"
-                cy="100"
-                r="82"
-                fill="none"
-                stroke="white"
-                strokeWidth="31"
-                pathLength="100"
-                strokeDasharray="100 0"
-                transform="rotate(-90 100 100)"
-              />
-            </mask>
             {spendingCategories.map(({ color }, index) => (
               <linearGradient
                 key={index}
                 id={`${maskId}-${index}`}
-                x1="0"
-                y1="0"
-                x2="1"
-                y2="1"
+                gradientUnits="userSpaceOnUse"
+                x1="18"
+                y1="18"
+                x2="182"
+                y2="182"
               >
                 <stop stopColor={color} />
                 <stop offset="1" stopColor={color} stopOpacity=".8" />
@@ -223,21 +217,15 @@ function MonthSummaryView({ categories, total, reduced }) {
             strokeWidth="29"
           />
           {hasData && (
-            <g mask={`url(#${maskId})`} transform="rotate(-90 100 100)">
-              {shares.map((share, index) => (
-                <circle
+            <g>
+              {visible.map(({ start, end }, index) => (
+                <path
                   key={index}
-                  cx="100"
-                  cy="100"
-                  r="82"
+                  d={spendingArcPath(start, end)}
                   fill="none"
                   stroke={`url(#${maskId}-${index})`}
                   strokeWidth="29"
-                  pathLength="100"
-                  strokeDasharray={`${Math.max(0, share - 0.35)} 100`}
-                  strokeDashoffset={
-                    -shares.slice(0, index).reduce((a, b) => a + b, 0)
-                  }
+                  strokeLinecap="butt"
                   className="ptg-donut-segment"
                   opacity={active === null || active === index ? 1 : 0.35}
                 />

@@ -44,7 +44,7 @@ test("payment status cannot downgrade success to pending or overwrite terminal o
 });
 
 test("service catalogue preserves names and declares the five standard pay-in operators", () => {
-  assert.equal(SERVICE_CATALOGUE.length, 28);
+  assert.equal(SERVICE_CATALOGUE.length, 29);
   assert.deepEqual(
     SERVICE_CATALOGUE.filter((service) => service.provider).map(
       ({ id, provider }) => [id, provider],
@@ -57,6 +57,7 @@ test("service catalogue preserves names and declares the five standard pay-in op
       ["Premium 5", "Nixa Premium 4"],
       ["Silver 4", "Nixa Silver 4"],
       ["BBPS", "Inspay"],
+      ["BBPS_2", "NixaSoft"],
       ["Silver 5", "Nixa Silver 5"],
       ["Platinum 2", "Pinlab Yana Grocery"],
     ],
@@ -76,6 +77,9 @@ test("service catalogue preserves names and declares the five standard pay-in op
   assert.deepEqual(SERVICE_CATALOGUE.find((service) => service.id === "BBPS").operators, ["CREDIT_CARD"]);
   assert.equal(validateServiceOperator("BBPS", "CREDIT_CARD"), true);
   assert.equal(validateServiceOperator("BBPS", "VISA"), false);
+  assert.deepEqual(SERVICE_CATALOGUE.find((service) => service.id === "BBPS_2").operators, ["CREDIT_CARD"]);
+  assert.equal(validateServiceOperator("BBPS_2", "CREDIT_CARD"), true);
+  assert.equal(validateServiceOperator("BBPS_2", "VISA"), false);
   assert.equal(validateServiceOperator("Diamond 4", "UPI"), true);
   assert.equal(validateServiceOperator("Silver 1", "UPI"), true);
   assert.equal(validateServiceOperator("Diamond 4", "NOT_MAPPED"), false);
